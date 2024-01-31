@@ -35,7 +35,7 @@ impl Bird {
 		}
 	}
 	
-	fn update(&mut self, dt: f32, pipe_pairs: &Vec<PipePair>) {
+	fn update(&mut self, dt: f32) {
 		self.apply_gravity(dt);
 		
 		// Hit bottom of screen, die
@@ -48,14 +48,6 @@ impl Bird {
 		if self.collider.top() < 0.0 {
 			self.collider.y = 0.0;
 			self.vy = 0.0;
-		}
-		
-		// Check collisions with all pipe pairs
-		for pipes in pipe_pairs {
-			if pipes.overlaps(&self) {
-				self.is_dead = true;
-				return;
-			}
 		}
 		
 		self.draw();
@@ -129,11 +121,30 @@ impl PipePair {
 		}
 	}
 	
+	fn update(&mut self, bird: &mut Bird, scoreboard: &mut Scoreboard, dt: f32) {
+		self.move_left(dt);
+		
+		if self.has_passed_bird(bird) {
+			scoreboard.increase();
+			self.is_passed_bird = true;
+		}
+		
+		if self.overlaps(bird) {
+			bird.is_dead = true;
+		}
+	}
+	
+	fn draw(&self) {
+		self.top_pipe.draw();
+		self.bot_pipe.draw();
+	}
+	
 	fn move_left(&mut self, dt: f32) {
 		let dx = PIPE_VX * dt;
 		self.top_pipe.collider.x += dx;
 		self.bot_pipe.collider.x += dx;
 		
+		// Once offscreen, reset back to right of screen at a random y-pos
 		if self.bot_pipe.collider.right() < 0.0 { 
 			let (y_min, y_max) = self.respawn_y_range;
 			let y_bot = rand::gen_range(y_min, y_max);
@@ -149,14 +160,21 @@ impl PipePair {
 		}
 	}
 	
-	fn draw(&self) {
-		self.top_pipe.draw();
-		self.bot_pipe.draw();
-	}
 	
 	fn overlaps(&self, bird: &Bird) -> bool {
 		return self.top_pipe.collider.overlaps(&bird.collider)
 			|| self.bot_pipe.collider.overlaps(&bird.collider);
+	}
+	
+	// Returns true if bird has passed this pipe pair 
+	fn has_passed_bird(&self, bird: &Bird) -> bool {
+		
+		// Already passed the bird 
+		if self.is_passed_bird {
+			return false;
+		}
+		
+		bird.collider.left() > self.bot_pipe.collider.right()
 	}
 }
 
@@ -196,9 +214,15 @@ impl PipeManager {
 		}
 	}
 	
-	fn update(&mut self, dt: f32) {
+	fn update(&mut self, bird: &mut Bird, scoreboard: &mut Scoreboard, dt: f32) {
 		for pairs in &mut self.pipe_pairs {
-			pairs.move_left(dt);
+			pairs.update(bird, scoreboard, dt);
+			pairs.draw();
+		}
+	}
+	
+	fn draw(&self) {
+		for pairs in &self.pipe_pairs {
 			pairs.draw();
 		}
 	}
@@ -207,36 +231,26 @@ impl PipeManager {
 struct Scoreboard {
 	score: u32,
 	text: String,
-	position: Vec2,
-	font_size: u16,
-	font_scale: f32,
-	text_dimensions: TextDimensions,
+	font_size: f32,
 }
 
 impl Scoreboard {
 	fn new() -> Self {
 		let score: u32 = 0;
 		let text = String::from("Score: 0");
-		let position = Vec2::new(50.0, 30.0);
-		let font_size: u16 = 30;
-		let font_scale = 1.0;
-		let text_dimensions = measure_text(&text, None, font_size, font_scale);
+		let font_size = 30.0;
 		
-		Self { score, text, position, font_size, font_scale, text_dimensions }
+		Self { score, text, font_size }
 	}
 	
 	fn increase(&mut self) {
 		self.score += 1;
 		self.text = String::from("Score: ");
 		self.text.push_str(&self.score.to_string());
-		self.text_dimensions = measure_text(&self.text, None, self.font_size, self.font_scale);
 	}
 	
-	fn draw(&self) {
-		let Vec2 { x, y } = self.position;
-		let TextDimensions { width, height, offset_y } = self.text_dimensions;
-		draw_rectangle(x, y, width, height, BLACK);
-		draw_text(&self.text, x, y + offset_y, self.font_size.into(), WHITE);
+	fn draw(&self, x: f32, y: f32) {
+		draw_text(&self.text, x, y, self.font_size, WHITE);
 	}
 }
 
@@ -253,7 +267,7 @@ enum GameState {
 #[macroquad::main(window_conf)]
 async fn main() {
 	let mut gamestate = GameState::Title;
-
+	
 	let mut bird: Bird;
 	let mut pipe_manager: PipeManager;
 	let mut scoreboard: Scoreboard;
@@ -266,7 +280,7 @@ async fn main() {
 		
 		match gamestate {			
 			GameState::Title => {
-				if is_mouse_button_pressed(MouseButton::Left) {
+				if is_key_pressed(KeyCode::Space) {
 					gamestate = GameState::Play;
 				}
 				
@@ -274,27 +288,31 @@ async fn main() {
 			},
 			
 			GameState::Play => {
-				if is_mouse_button_pressed(MouseButton::Left) {
+				if is_key_pressed(KeyCode::Space) {
 					bird.jump();
 				}
 				
-				pipe_manager.update(dt);				
-				bird.update(dt, &pipe_manager.pipe_pairs);
+				bird.update(dt);
+				pipe_manager.update(&mut bird, &mut scoreboard, dt);
 				
 				if bird.is_dead {
 					gamestate = GameState::GameOver;
 				}
 
-				scoreboard.draw();
+				scoreboard.draw(50.0, 30.0);
 			},
 			
 			GameState::GameOver => {
-				if is_mouse_button_pressed(MouseButton::Left) {
+				if is_key_pressed(KeyCode::Space) {
 					(bird, pipe_manager, scoreboard) = init();
 					gamestate = GameState::Play;
 				}
 				
+				bird.draw();
+				pipe_manager.draw();
+				
 				draw_text("Game Over!", 50.0, 50.0, 50.0, WHITE);
+				scoreboard.draw(50.0, 90.0);
 			},
 		};
 		
