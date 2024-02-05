@@ -40,9 +40,9 @@ impl PipeManager {
 		}
 	}
 	
-	pub fn update(&mut self, bird: &mut Bird, scoreboard: &mut Scoreboard, dt: f32) {
+	pub fn update(&mut self, bird: &mut Bird, scoreboard: &mut Scoreboard) {
 		for pairs in &mut self.pipe_pairs {
-			pairs.update(bird, scoreboard, dt);
+			pairs.update(bird, scoreboard);
 			pairs.draw();
 		}
 	}

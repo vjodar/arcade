@@ -22,6 +22,44 @@ pub struct FlappyBird {
 	scoreboard: Scoreboard,
 }
 
+fn update_title(game: &mut FlappyBird) {
+	if is_key_pressed(KeyCode::Space) {
+		game.gamestate = GameState::Play;
+	}
+	
+	draw_text("Start!", 50.0, 50.0, 50.0, WHITE);
+}
+
+fn update_play(game: &mut FlappyBird) {
+	if is_key_pressed(KeyCode::Space) {
+		game.bird.jump();
+	}
+	
+	game.bird.update();
+	game.pipe_manager.update(&mut game.bird, &mut game.scoreboard);
+	
+	if game.bird.is_dead {
+		game.gamestate = GameState::GameOver;
+	}
+
+	game.scoreboard.draw(50.0, 30.0);
+}
+
+fn update_gameover(game: &mut FlappyBird) {
+	if is_key_pressed(KeyCode::Space) {
+		game.gamestate = GameState::Play;
+		game.bird = Bird::new();
+		game.pipe_manager = PipeManager::new();
+		game.scoreboard = Scoreboard::new();
+	}
+	
+	game.bird.draw();
+	game.pipe_manager.draw();
+	
+	draw_text("Game Over!", 50.0, 50.0, 50.0, WHITE);
+	game.scoreboard.draw(50.0, 90.0);
+}
+
 impl FlappyBird {
 	pub fn new() -> Self {
 		Self {
@@ -30,49 +68,13 @@ impl FlappyBird {
 			pipe_manager: PipeManager::new(),
 			scoreboard: Scoreboard::new(),
 		}
-	}
+	}	
 	
-	pub fn update(&mut self) {
-		let dt = get_frame_time();
-				
+	pub fn update(&mut self) {		
 		match self.gamestate {	
-			GameState::Title => {
-				if is_key_pressed(KeyCode::Space) {
-					self.gamestate = GameState::Play;
-				}
-				
-				draw_text("Start!", 50.0, 50.0, 50.0, WHITE);
-			},
-			
-			GameState::Play => {
-				if is_key_pressed(KeyCode::Space) {
-					self.bird.jump();
-				}
-				
-				self.bird.update(dt);
-				self.pipe_manager.update(&mut self.bird, &mut self.scoreboard, dt);
-				
-				if self.bird.is_dead {
-					self.gamestate = GameState::GameOver;
-				}
-
-				self.scoreboard.draw(50.0, 30.0);
-			},
-			
-			GameState::GameOver => {
-				if is_key_pressed(KeyCode::Space) {
-					self.gamestate = GameState::Play;
-					self.bird = Bird::new();
-					self.pipe_manager = PipeManager::new();
-					self.scoreboard = Scoreboard::new();
-				}
-				
-				self.bird.draw();
-				self.pipe_manager.draw();
-				
-				draw_text("Game Over!", 50.0, 50.0, 50.0, WHITE);
-				self.scoreboard.draw(50.0, 90.0);
-			},
+			GameState::Title => update_title(self),			
+			GameState::Play => update_play(self),			
+			GameState::GameOver => update_gameover(self),
 		};
 	}
 }

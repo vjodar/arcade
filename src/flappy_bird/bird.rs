@@ -24,8 +24,8 @@ impl Bird {
 		}
 	}
 	
-	pub fn update(&mut self, dt: f32) {
-		self.apply_gravity(dt);
+	pub fn update(&mut self) {
+		self.apply_gravity();
 		
 		// Hit bottom of screen, die
 		if self.collider.bottom() > screen_height() {
@@ -50,7 +50,8 @@ impl Bird {
 		)
 	}
 	
-	pub fn apply_gravity(&mut self, dt: f32) {
+	fn apply_gravity(&mut self) {
+		let dt = get_frame_time();
 		self.vy = {
 			let vy = self.vy + self.gravity * dt;
 			let max = self.terminal_veloctiy;

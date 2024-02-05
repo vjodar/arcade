@@ -49,8 +49,8 @@ impl PipePair {
 		}
 	}
 	
-	pub fn update(&mut self, bird: &mut Bird, scoreboard: &mut Scoreboard, dt: f32) {
-		self.move_left(dt);
+	pub fn update(&mut self, bird: &mut Bird, scoreboard: &mut Scoreboard) {
+		self.move_left();
 		
 		if self.has_passed_bird(bird) {
 			scoreboard.increase();
@@ -67,8 +67,8 @@ impl PipePair {
 		self.bot_pipe.draw();
 	}
 	
-	pub fn move_left(&mut self, dt: f32) {
-		let dx = PIPE_VX * dt;
+	pub fn move_left(&mut self) {
+		let dx = PIPE_VX * get_frame_time();
 		self.top_pipe.collider.x += dx;
 		self.bot_pipe.collider.x += dx;
 		
