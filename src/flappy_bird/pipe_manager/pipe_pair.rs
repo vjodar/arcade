@@ -1,5 +1,6 @@
-use crate::flappy_bird::{FRAMERATE, Bird, Scoreboard};
 use macroquad::prelude::*;
+use crate::FRAMERATE;
+use crate::flappy_bird::{Bird, Scoreboard};
 
 const PIPE_VX: f32 = -4.0 * FRAMERATE;
 

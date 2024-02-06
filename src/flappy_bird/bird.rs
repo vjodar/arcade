@@ -1,5 +1,5 @@
-use crate::flappy_bird::FRAMERATE;
 use macroquad::prelude::*;
+use crate::FRAMERATE;
 
 pub struct Bird {
 	pub collider: Rect,
