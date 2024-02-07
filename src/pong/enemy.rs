@@ -1,5 +1,6 @@
 use macroquad::prelude::*;
 use crate::{WINDOW_WIDTH, WINDOW_HEIGHT, FRAMERATE};
+use crate::pong::scoreboard::Scoreboard;
 
 const ENEMY_WIDTH: f32 = 10.0;
 const ENEMY_HEIGHT: f32 = 50.0;
@@ -16,8 +17,9 @@ enum State {
 }
 
 pub struct Enemy {
-	paddle: Rect,
 	state: State,
+	paddle: Rect,
+	scoreboard: Scoreboard 
 }
 
 impl Enemy {
@@ -28,26 +30,29 @@ impl Enemy {
 		let h = ENEMY_HEIGHT;
 		
 		Self {
-			paddle: Rect::new(x, y, w, h),
 			// state: State::Idle,
 			state: State::Move { y_target: 250.0 },
+			paddle: Rect::new(x, y, w, h),
+			scoreboard: Scoreboard::new(280.0, 50.0),
 		}
 	}
 	
 	pub fn update(&mut self) {
 		match self.state {
-			State::Idle => self.update_idle(),
+			State::Idle => (),
 			State::Move { y_target } => self.update_move(y_target),
 		}
 	}
 	
-	pub fn draw(&self) {			
+	pub fn draw(&self) {
+		self.scoreboard.draw();
+		
 		let Rect { x, y, w, h } = self.paddle;
 		draw_rectangle(x, y, w, h, ENEMY_COLOR);
 	}
 	
-	fn update_idle(&mut self) {
-		
+	pub fn increase_score(&mut self) {
+		self.scoreboard.increase();
 	}
 	
 	fn update_move(&mut self, y_target: f32) {
@@ -64,5 +69,13 @@ impl Enemy {
 		let vy = ENEMY_SPEED * dt;
 		let dy = f32::clamp(dist, -vy, vy);
 		self.paddle.y += dy;
+	}
+	
+	pub fn score(&self) -> i32 {
+		return self.scoreboard.get_score();
+	}
+	
+	pub fn get_paddle(&self) -> Rect {
+		return self.paddle;
 	}
 }

@@ -10,7 +10,7 @@ const BALL_COLOR: Color = WHITE;
 const BALL_SERVE_TIMER: f32 = 1.0;
 
 fn rnd_sign() -> f32 {
-	if rand::gen_range(1, 2) == 2 { 1.0 } else { -1.0 }
+	if rand::gen_range(-1.0, 1.0) > 0.0 { 1.0 } else { -1.0 }
 }
 
 enum State {
@@ -45,7 +45,7 @@ impl Ball {
 		}
 	}
 	
-	pub fn update(&mut self, player: &Player, enemy: &Enemy) {
+	pub fn update(&mut self, player: &mut Player, enemy: &mut Enemy) {
 		match self.state {
 			State::Idle => self.update_idle(),
 			State::Move => self.update_move(player, enemy),
@@ -65,12 +65,23 @@ impl Ball {
 		}
 	}
 	
-	fn update_move(&mut self) {
+	fn update_move(&mut self, player: &mut Player, enemy: &mut Enemy) {
 		let dt = get_frame_time();
 		
 		self.collider.x += self.velocity.x * dt;
 		self.collider.y += self.velocity.y * dt;
 		
+		// Resolve paddle collision
+		self.resolve_paddle_collision(player, enemy);
+		
+		// Bounce off ceiling and floor
+		self.bounce();
+		
+		// Check goals
+		self.check_goals(player, enemy);
+	}
+	
+	fn bounce(&mut self) {
 		if self.collider.top() < 0.0 {
 			self.collider.y = 0.0;
 			self.velocity.y = -self.velocity.y;
@@ -79,5 +90,35 @@ impl Ball {
 			self.collider.y = WINDOW_HEIGHT - self.collider.h;
 			self.velocity.y = -self.velocity.y;
 		}
+	}
+	
+	fn check_goals(&mut self, player: &mut Player, enemy: &mut Enemy) {
+		if self.collider.right() < 0.0 {
+			enemy.increase_score();
+			self.reset();
+			
+		} else if self.collider.left() > WINDOW_WIDTH {
+			player.increase_score();
+			self.reset();
+		}
+	}
+	
+	fn reset(&mut self) {
+		*self = Self::new();
+	}
+	
+	fn resolve_paddle_collision(&mut self, player: &Player, enemy: &Enemy) {
+		let player_paddle = player.get_paddle();
+		let enemy_paddle = enemy.get_paddle();
+		
+		if self.collider.overlaps(&player_paddle) {
+			self.resolve_collision(&player_paddle)
+		} else if self.collider.overlaps(&enemy_paddle) {
+			self.resolve_collision(&enemy_paddle)
+		}
+	}
+	
+	fn resolve_collision(&mut self, other: &Rect) {
+		todo!();
 	}
 }
