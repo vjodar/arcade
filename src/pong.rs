@@ -53,7 +53,7 @@ impl Pong {
 
 	fn update_play(&mut self) {	
 		self.player.update();
-		self.enemy.update();
+		self.enemy.update(&self.ball);
 		self.ball.update(&mut self.player, &mut self.enemy);
 		
 		if self.player.score() == MATCH_POINT {

@@ -27,14 +27,12 @@ impl Player {
 		}
 	}
 	
-	pub fn update(&mut self) {
-		let dt = get_frame_time();
-		
+	pub fn update(&mut self) {		
 		let mut vy = 0.0;
 		if is_key_down(KeyCode::Up) { vy -= PLAYER_SPEED }
 		if is_key_down(KeyCode::Down) { vy += PLAYER_SPEED }
 		
-		self.paddle.y += vy * dt;
+		self.paddle.y += vy * get_frame_time();
 		self.paddle.y = f32::clamp(self.paddle.y, 0.0, WINDOW_HEIGHT - self.paddle.h);
 	}
 	
