@@ -30,12 +30,18 @@ impl FlappyBird {
 		}
 	}	
 	
-	pub fn update(&mut self) {		
+	pub fn update(&mut self) -> Option<&str> {		
 		match self.state {	
 			State::Title => self.update_title(),
 			State::Play => self.update_play(),
 			State::GameOver => self.update_gameover(),
 		};
+		
+		if is_key_pressed(KeyCode::Backspace) {
+			Some("MainMenu")
+		} else {
+			None 
+		}
 	}
 	
 	fn update_title(&mut self) {
@@ -72,7 +78,7 @@ impl FlappyBird {
 		self.bird.draw();
 		self.pipe_manager.draw();
 		
-		draw_text("self Over!", 50.0, 50.0, 50.0, WHITE);
+		draw_text("Game Over!", 50.0, 50.0, 50.0, WHITE);
 		self.scoreboard.draw(50.0, 90.0);
 	}
 }

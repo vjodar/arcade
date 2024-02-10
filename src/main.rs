@@ -1,7 +1,17 @@
+mod utils {
+	use macroquad::prelude::*;
+	
+	pub fn text(text: &str, center_x: f32, center_y: f32, font_size: i32) {
+		let offset = get_text_center(text, None, font_size as u16, 1.0, 0.0);
+		draw_text(text, center_x - offset.x, center_y - offset.y, font_size as f32, WHITE);
+	}
+}
+
 mod flappy_bird;
 mod pong;
 
 use macroquad::prelude::*;
+use utils::*;
 use flappy_bird::FlappyBird;
 use pong::Pong;
 
@@ -9,7 +19,25 @@ const FRAMERATE: f32 = 60.0;
 const WINDOW_WIDTH: f32 = 400.0;
 const WINDOW_HEIGHT: f32 = 300.0;
 
+struct MainMenu; 
+impl MainMenu {	
+	fn update(&mut self) -> Option<&str> {
+		if is_key_pressed(KeyCode::Key1) {
+			return Some("FlappyBird");
+		}
+		
+		if is_key_pressed(KeyCode::Key2) {
+			return Some("Pong");
+		}
+		
+		text("Main Menu", 200.0, 150.0, 50);
+		
+		None
+	}
+}
+
 enum App {
+	MainMenuApp(MainMenu),
 	FlappyBirdApp(FlappyBird),
 	PongApp(Pong),
 }
@@ -19,6 +47,7 @@ impl App {
 		use App::*;
 		
 		match name {
+			"MainMenu" => MainMenuApp(MainMenu),
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new()),
 			"Pong" => PongApp(Pong::new()),
 			
@@ -26,10 +55,11 @@ impl App {
 		}
 	}
 	
-	fn update(&mut self) {		
+	fn update(&mut self) -> Option<&str> {		
 		use App::*;
 		
 		match self {
+			MainMenuApp(app) => app.update(),
 			FlappyBirdApp(app) => app.update(),
 			PongApp(app) => app.update(),
 		}
@@ -45,17 +75,65 @@ fn window_conf() -> Conf {
 }
 
 #[macroquad::main(window_conf)]
-async fn main() {
-	let mut app = App::new("Pong");
+async fn main() {	
+	// Setup 'render_target', used to hold the rendering result so we can resize it
+    let render_target = render_target(WINDOW_WIDTH as u32, WINDOW_HEIGHT as u32);
+    render_target.texture.set_filter(FilterMode::Nearest);
+
+    // Setup camera for the virtual screen, that will render to 'render_target'
+    let mut render_target_cam = Camera2D::from_display_rect(
+		Rect::new(0., 0., WINDOW_WIDTH, WINDOW_HEIGHT)
+	);
+    render_target_cam.render_target = Some(render_target.clone());
+	
+	let mut app = App::new("MainMenu");
 	
 	loop {
+		// Close program
 		if is_key_pressed(KeyCode::Escape) { return }
 		
-		if is_key_pressed(KeyCode::Backspace) {
-			app = App::new("FlappyBird");
-		}
+		// Get required scaling value
+        let scale: f32 = f32::min(
+            screen_width() / WINDOW_WIDTH,
+            screen_height() / WINDOW_HEIGHT,
+        );
+
+        // // Mouse position in the virtual screen
+		// let (mouse_x, mouse_y) = mouse_position();
+		// let mouse_x = (mouse_x - (screen_width() - (WINDOW_WIDTH * scale)) * 0.5) / scale;
+		// let mouse_y = (mouse_y - (screen_height() - (WINDOW_HEIGHT * scale)) * 0.5) / scale;
+
+        // ------------------------------------------------------------------------
+        // Begin drawing the virtual screen to 'render_target'
+        // ------------------------------------------------------------------------
+        set_camera(&render_target_cam);
 		
-		app.update();
+		clear_background(BLACK);
+		
+		// Run app. If update returns Some(app_name), switch to that app 
+		if let Some(app_name) = app.update() {
+			app = App::new(app_name);
+		}
+
+        // ------------------------------------------------------------------------
+        // Begin drawing the window screen
+        // ------------------------------------------------------------------------
+        set_default_camera();
+
+        clear_background(BLACK); // Will be the letterbox color
+
+        // Draw 'render_target' to window screen, porperly scaled and letterboxed
+        draw_texture_ex(
+            &render_target.texture,
+            (screen_width() - (WINDOW_WIDTH * scale)) * 0.5,
+            (screen_height() - (WINDOW_HEIGHT * scale)) * 0.5,
+            WHITE,
+            DrawTextureParams {
+                dest_size: Some(vec2(WINDOW_WIDTH * scale, WINDOW_HEIGHT * scale)),
+                flip_y: true, // Must flip y otherwise 'render_target' will be upside down
+                ..Default::default()
+            },
+        );
 		
 		next_frame().await
 	}

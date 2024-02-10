@@ -35,11 +35,17 @@ impl Pong {
 		}
     }
 	
-	pub fn update(&mut self) {
+	pub fn update(&mut self) -> Option<&str> {
 		match self.state {
 			State::Title => self.update_title(),
 			State::Play => self.update_play(),
 			State::GameOver => self.update_gameover(),
+		};
+		
+		if is_key_pressed(KeyCode::Backspace) {
+			Some("MainMenu")
+		} else {
+			None 
 		}
 	}
 
