@@ -4,6 +4,7 @@ mod enemy;
 mod scoreboard;
 
 use macroquad::prelude::*;
+use crate::utils::*;
 use ball::Ball;
 use player::Player;
 use enemy::Enemy;
@@ -54,7 +55,9 @@ impl Pong {
 			self.state = State::Play;
 		}
 		
-		draw_text("Start!", 50.0, 50.0, 50.0, WHITE);
+		text("Pong", 200.0, 100.0, 50);
+		text("Move paddle with ARROW KEYS", 200.0, 160.0, 25);
+		text("Start: SPACEBAR", 200.0, 220.0, 25);
 	}
 
 	fn update_play(&mut self) {	
@@ -88,7 +91,8 @@ impl Pong {
 			self.gameover_text = String::new()
 		}
 		
-		draw_text("Game Over!", 50.0, 50.0, 50.0, WHITE);
-		draw_text(&self.gameover_text, 50.0, 100.0, 50.0, WHITE);
+		text(&self.gameover_text, 200.0, 100.0, 50);
+		text("Play Again: SPACEBAR", 200.0, 200.0, 25);
+		text("Main Menu: BACKSPACE", 200.0, 230.0, 25);
 	}
 }

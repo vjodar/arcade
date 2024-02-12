@@ -1,16 +1,17 @@
 use macroquad::prelude::*;
+use crate::utils::*;
 
 pub struct Scoreboard {
     score: u32,
     text: String,
-    font_size: f32,
+    font_size: i32,
 }
 
 impl Scoreboard {
     pub fn new() -> Self {
         let score: u32 = 0;
         let text = String::from("Score: 0");
-        let font_size = 30.0;
+        let font_size = 35;
         
         Self { score, text, font_size }
     }
@@ -22,6 +23,6 @@ impl Scoreboard {
     }
     
     pub fn draw(&self, x: f32, y: f32) {
-        draw_text(&self.text, x, y, self.font_size, WHITE);
+        text(&self.text, x, y, self.font_size);
     }
 }

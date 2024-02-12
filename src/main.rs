@@ -1,19 +1,21 @@
 mod utils {
-	use macroquad::prelude::*;
+	use macroquad::prelude::*;	
 	
 	pub fn text(text: &str, center_x: f32, center_y: f32, font_size: i32) {
 		let offset = get_text_center(text, None, font_size as u16, 1.0, 0.0);
 		draw_text(text, center_x - offset.x, center_y - offset.y, font_size as f32, WHITE);
-	}
+	}	
 }
 
 mod flappy_bird;
 mod pong;
+mod breakout;
 
 use macroquad::prelude::*;
 use utils::*;
 use flappy_bird::FlappyBird;
 use pong::Pong;
+use breakout::Breakout;
 
 const FRAMERATE: f32 = 60.0;
 const WINDOW_WIDTH: f32 = 400.0;
@@ -30,6 +32,10 @@ impl MainMenu {
 			return Some("Pong");
 		}
 		
+		if is_key_pressed(KeyCode::Key3) {
+			return Some("Breakout");
+		}
+		
 		text("Main Menu", 200.0, 150.0, 50);
 		
 		None
@@ -40,6 +46,7 @@ enum App {
 	MainMenuApp(MainMenu),
 	FlappyBirdApp(FlappyBird),
 	PongApp(Pong),
+	BreakoutApp(Breakout),
 }
 
 impl App {
@@ -50,6 +57,7 @@ impl App {
 			"MainMenu" => MainMenuApp(MainMenu),
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new()),
 			"Pong" => PongApp(Pong::new()),
+			"Breakout" => BreakoutApp(Breakout::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -62,6 +70,7 @@ impl App {
 			MainMenuApp(app) => app.update(),
 			FlappyBirdApp(app) => app.update(),
 			PongApp(app) => app.update(),
+			BreakoutApp(app) => app.update(),
 		}
 	}
 }
@@ -122,7 +131,7 @@ async fn main() {
 
         clear_background(BLACK); // Will be the letterbox color
 
-        // Draw 'render_target' to window screen, porperly scaled and letterboxed
+        // Draw 'render_target' to window screen, properly scaled and letterboxed
         draw_texture_ex(
             &render_target.texture,
             (screen_width() - (WINDOW_WIDTH * scale)) * 0.5,

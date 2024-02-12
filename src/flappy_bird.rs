@@ -3,6 +3,7 @@ mod pipe_manager;
 mod scoreboard;
 
 use macroquad::prelude::*;
+use crate::utils::*;
 use bird::Bird;
 use pipe_manager::PipeManager;
 use scoreboard::Scoreboard;
@@ -49,7 +50,9 @@ impl FlappyBird {
 			self.state = State::Play;
 		}
 		
-		draw_text("Start!", 50.0, 50.0, 50.0, WHITE);
+		text("Flappy Bird", 200.0, 100.0, 50);
+		text("Jump with SPACEBAR", 200.0, 160.0, 25);
+		text("Start: SPACEBAR", 200.0, 220.0, 25);
 	}
 
 	fn update_play(&mut self) {
@@ -64,7 +67,7 @@ impl FlappyBird {
 			self.state = State::GameOver;
 		}
 
-		self.scoreboard.draw(50.0, 30.0);
+		self.scoreboard.draw(200.0, 30.0);
 	}
 
 	fn update_gameover(&mut self) {
@@ -78,7 +81,9 @@ impl FlappyBird {
 		self.bird.draw();
 		self.pipe_manager.draw();
 		
-		draw_text("Game Over!", 50.0, 50.0, 50.0, WHITE);
-		self.scoreboard.draw(50.0, 90.0);
+		text("Game Over!", 200.0, 100.0, 50);
+		self.scoreboard.draw(200.0, 130.0);
+		text("Play Again: SPACEBAR", 200.0, 200.0, 25);
+		text("Main Menu: BACKSPACE", 200.0, 230.0, 25);
 	}
 }
