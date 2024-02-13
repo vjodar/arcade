@@ -1,7 +1,6 @@
 mod paddle;
 mod ball;
 mod bricks;
-mod collision;
 
 use macroquad::prelude::*;
 use crate::{
@@ -58,15 +57,21 @@ impl Breakout {
 	
 	fn update_play(&mut self) {		
 		// testing
-		if is_key_pressed(KeyCode::Space) {
-			let angle = rand::gen_range(0., 2. * std::f32::consts::PI);
-			self.balls.push(Ball::new(200., 150., angle));
+		if is_key_down(KeyCode::Space) {
+			let pi = std::f32::consts::PI;
+			let angle = rand::gen_range(1.1 * pi, 1.9 * pi);
+			self.balls.push(Ball::new(200., 250., angle));
 		}
 		// testing
 		
 		self.paddle.update();
-		self.balls.iter_mut().for_each(|ball| ball.update(&self.paddle, &mut self.bricks));
+		self.balls.retain_mut(|ball| ball.update(&self.paddle, &mut self.bricks));
 		self.bricks.update();
+		
+		if self.bricks.grid.is_empty() {
+			self.state = State::Gameover;
+			return;
+		}
 		
 		self.paddle.draw();
 		self.balls.iter().for_each(|ball| ball.draw());
@@ -74,6 +79,15 @@ impl Breakout {
 	}
 	
 	fn update_gameover(&mut self) {
+		if is_key_pressed(KeyCode::Space) {
+			self.state = State::Title;
+			self.paddle = Paddle::new();
+			self.bricks = Bricks::new();
+			self.balls = Vec::new();
+			self.state = State::Play;
+		}
 		
+		text("Game Over", 200., 100., 50);
+		text("Play Again: SPACEBAR", 200., 220., 25);
 	}
 }

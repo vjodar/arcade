@@ -1,15 +1,15 @@
 use macroquad::prelude::*;
 use crate::{
 	WINDOW_WIDTH, WINDOW_HEIGHT, FRAMERATE,
+	utils::resolve_rect_collision,
 	breakout::{
 		paddle::Paddle,
 		bricks::Bricks,
-		collision,
 	},
 };
 
-const BALL_SIZE: f32 = 14.;
-const BALL_SPEED: f32 = 4. * FRAMERATE;
+const BALL_SIZE: f32 = 12.;
+const BALL_SPEED: f32 = 2.5 * FRAMERATE;
 
 pub struct Ball {
 	collider: Rect,
@@ -29,11 +29,14 @@ impl Ball {
 		Self { collider, velocity }
 	}
 	
-	pub fn update(&mut self, paddle: &Paddle, bricks: &mut Bricks) {
+	pub fn update(&mut self, paddle: &Paddle, bricks: &mut Bricks) -> bool {
 		self.update_position();
 		self.resolve_paddle_collision(&paddle);	
 		self.resolve_brick_collision(bricks);
-		self.bounce();
+		self.resolve_wall_collision();
+		
+		// Return true to retain() as long as ball is above ground
+		return self.collider.top() < WINDOW_HEIGHT;
 	}
 	
 	pub fn draw(&self) {
@@ -55,23 +58,25 @@ impl Ball {
 	}
 	
 	fn resolve_paddle_collision(&mut self, paddle: &Paddle) {
-		if let Some(delta) = collision::resolve(&self.collider, &paddle.collider()) {
-			self.resolve_delta(&delta);			
+		if let Some(delta) = resolve_rect_collision(&self.collider, &paddle.collider()) {
+			self.resolve_delta(&delta);	
 		}
 	}
 	
 	fn resolve_brick_collision(&mut self, bricks: &mut Bricks) {
-		let active_bricks = bricks.iter_mut().filter(|b| b.is_active());
-		
-		for brick in active_bricks {
-			if let Some(delta) = collision::resolve(&self.collider, &brick.collider()) {
-				self.resolve_delta(&delta);
-				brick.take_damage();
+		bricks.grid.retain_mut(
+			|brick| match resolve_rect_collision(&self.collider, &brick.collider()) {
+				None => true,
+				
+				Some(delta) => {
+					self.resolve_delta(&delta);
+					return brick.take_damage();
+				},
 			}
-		}
+		);
 	}
 	
-	fn bounce(&mut self) {
+	fn resolve_wall_collision(&mut self) {
 		if self.collider.left() < 0. {
 			self.collider.x = 0.;
 			self.velocity.x = -self.velocity.x;
@@ -83,11 +88,7 @@ impl Ball {
 		
 		if self.collider.top() < 0. {
 			self.collider.y = 0.;
-			self.velocity.y = -self.velocity.y;
-			
-		} else if self.collider.bottom() > WINDOW_HEIGHT { 
-			self.collider.y = WINDOW_HEIGHT - self.collider.h;
-			self.velocity.y = -self.velocity.y;
-		}		
-	}	
+			self.velocity.y = -self.velocity.y;			
+		}
+	}
 }

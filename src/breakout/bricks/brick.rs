@@ -1,19 +1,21 @@
 use macroquad::prelude::*;
 
-pub const BRICK_WIDTH: f32 = 40.;
-pub const BRICK_HEIGHT: f32 = 10.;
+pub const BRICK_WIDTH: f32 = 34.;
+pub const BRICK_HEIGHT: f32 = 12.;
 
 pub struct Brick {
 	collider: Rect,
-	is_active: bool,
+	health: u8,
+	color: Color,
 }
 
 impl Brick {
 	pub fn new(x: f32, y: f32) -> Self {
 		let collider = Rect::new(x, y, BRICK_WIDTH, BRICK_HEIGHT);
-		let is_active = true;
+		let health = 2;
+		let color = WHITE;
 		
-		Self { collider, is_active }
+		Self { collider, health, color }
 	}
 	
 	pub fn update(&mut self) {
@@ -22,20 +24,21 @@ impl Brick {
 	
 	pub fn draw(&self) {
 		let Rect { x, y, w, h } = self.collider;
-		if self.is_active {
-			draw_rectangle(x, y, w, h, GRAY);
-		}
+		draw_rectangle(x, y, w, h, self.color);
 	}
 	
 	pub fn collider(&self) -> &Rect {
 		&self.collider
 	}
 	
-	pub fn is_active(&self) -> bool {
-		self.is_active
-	}
-	
-	pub fn take_damage(&mut self) {
-		self.is_active = false;
+	pub fn take_damage(&mut self) -> bool {
+		self.health -= 1;
+		self.color = match self.health {
+			2 => WHITE,
+			1 => GRAY,
+			_ => BLACK,
+		};
+		
+		return self.health > 0;
 	}
 }

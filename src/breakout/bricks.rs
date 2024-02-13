@@ -5,15 +5,18 @@ use brick::{BRICK_WIDTH, BRICK_HEIGHT, Brick};
 
 const GRID_WIDTH: i32 = 8;
 const GRID_HEIGHT: i32 = 4;
+const GRID_BORDER: f32 = 14.;
+const GRID_PADDING: f32 = 14.;
 
 fn new_brick_grid() -> Vec<Brick> {
 	let capacity = GRID_WIDTH * GRID_HEIGHT;
 	let mut grid = Vec::with_capacity(capacity as usize);
 	
-	let padding = 40.; // testing
 	for i in 0 .. capacity {
-		let x = (i % GRID_WIDTH) as f32 * BRICK_WIDTH + padding;
-		let y = (i / GRID_WIDTH) as f32 * BRICK_HEIGHT + padding; 
+		let gx = (i % GRID_WIDTH) as f32;
+		let gy = (i / GRID_WIDTH) as f32;
+		let x = GRID_BORDER + gx * BRICK_WIDTH + gx * GRID_PADDING;
+		let y = GRID_BORDER + gy * BRICK_HEIGHT + gy * GRID_PADDING; 
 		grid.push(Brick::new(x, y));
 	}
 	
@@ -21,7 +24,7 @@ fn new_brick_grid() -> Vec<Brick> {
 }
 
 pub struct Bricks {
-	grid: Vec<Brick>,
+	pub grid: Vec<Brick>,
 }
 
 impl Bricks {
@@ -37,10 +40,5 @@ impl Bricks {
 	
 	pub fn draw(&self) {
 		self.grid.iter().for_each(|brick| brick.draw());
-	}
-	
-	// Returns an iterator over all active bricks
-	pub fn iter_mut(&mut self) -> std::slice::IterMut<Brick> {
-		self.grid.iter_mut()
 	}
 }

@@ -1,21 +1,15 @@
-mod utils {
-	use macroquad::prelude::*;	
-	
-	pub fn text(text: &str, center_x: f32, center_y: f32, font_size: i32) {
-		let offset = get_text_center(text, None, font_size as u16, 1.0, 0.0);
-		draw_text(text, center_x - offset.x, center_y - offset.y, font_size as f32, WHITE);
-	}	
-}
-
+mod utils;
 mod flappy_bird;
 mod pong;
 mod breakout;
 
 use macroquad::prelude::*;
-use utils::*;
-use flappy_bird::FlappyBird;
-use pong::Pong;
-use breakout::Breakout;
+use crate::{
+	utils::text,
+	flappy_bird::FlappyBird,
+	pong::Pong,
+	breakout::Breakout,
+};
 
 const FRAMERATE: f32 = 60.0;
 const WINDOW_WIDTH: f32 = 400.0;
@@ -84,7 +78,10 @@ fn window_conf() -> Conf {
 }
 
 #[macroquad::main(window_conf)]
-async fn main() {	
+async fn main() {
+	// Seet RNG
+	rand::srand(miniquad::date::now() as u64);
+	
 	// Setup 'render_target', used to hold the rendering result so we can resize it
     let render_target = render_target(WINDOW_WIDTH as u32, WINDOW_HEIGHT as u32);
     render_target.texture.set_filter(FilterMode::Nearest);
