@@ -1,12 +1,19 @@
 mod brick;
 
 use macroquad::prelude::*;
-use brick::{BRICK_WIDTH, BRICK_HEIGHT, Brick};
+use crate::{
+	breakout::{
+		bricks::brick::{
+			BRICK_WIDTH, BRICK_HEIGHT, Brick
+		},
+		powerup::Powerup,
+	},
+};
 
-const GRID_WIDTH: i32 = 8;
-const GRID_HEIGHT: i32 = 4;
-const GRID_BORDER: f32 = 14.;
-const GRID_PADDING: f32 = 14.;
+const GRID_WIDTH: i32 = 9;
+const GRID_HEIGHT: i32 = 6;
+const GRID_BORDER: f32 = 24.;
+const GRID_PADDING: f32 = 6.;
 
 fn new_brick_grid() -> Vec<Brick> {
 	let capacity = GRID_WIDTH * GRID_HEIGHT;
@@ -20,7 +27,7 @@ fn new_brick_grid() -> Vec<Brick> {
 		grid.push(Brick::new(x, y));
 	}
 	
-	grid 
+	return grid;
 }
 
 pub struct Bricks {
@@ -34,8 +41,8 @@ impl Bricks {
 		Self { grid }
 	}
 	
-	pub fn update(&mut self) {
-		self.grid.iter_mut().for_each(|brick| brick.update());
+	pub fn update(&mut self, powerups: &mut Vec<Powerup>) {
+		self.grid.retain_mut(|brick| brick.update(powerups));
 	}
 	
 	pub fn draw(&self) {

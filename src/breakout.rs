@@ -1,14 +1,16 @@
 mod paddle;
-mod ball;
+mod balls;
 mod bricks;
+mod powerup;
 
 use macroquad::prelude::*;
 use crate::{
 	utils::*,
 	breakout::{
 		paddle::Paddle,
-		ball::Ball,
+		balls::Balls,
 		bricks::Bricks,
+		powerup::Powerup,
 	},
 };
 
@@ -22,17 +24,21 @@ pub struct Breakout {
 	state: State,
 	paddle: Paddle,
 	bricks: Bricks,
-	balls: Vec<Ball>,
+	balls: Balls,
+	powerups: Vec<Powerup>,
+	gameover_text: String,
 }
 
 impl Breakout {
 	pub fn new() -> Self {
-		let state = State::Title;
-		let paddle = Paddle::new();
-		let bricks = Bricks::new();
-		let balls = Vec::new();
-		
-		Self { state, paddle, bricks, balls }
+		Self { 
+			state: State::Title, 
+			paddle: Paddle::new(), 
+			bricks: Bricks::new(), 
+			balls: Balls::new(),
+			powerups: Vec::new(),
+			gameover_text: String::from("")
+		}
 	}
 	
 	pub fn update(&mut self) -> Option<&str> {
@@ -47,7 +53,9 @@ impl Breakout {
 	
 	fn update_title(&mut self) {		
 		if is_key_pressed(KeyCode::Space) {
+			self.balls.serve_new_ball();
 			self.state = State::Play;
+			return;
 		}
 		
 		text("Breakout", 200., 100., 50);
@@ -56,38 +64,49 @@ impl Breakout {
 	}
 	
 	fn update_play(&mut self) {		
-		// testing
-		if is_key_down(KeyCode::Space) {
-			let pi = std::f32::consts::PI;
-			let angle = rand::gen_range(1.1 * pi, 1.9 * pi);
-			self.balls.push(Ball::new(200., 250., angle));
-		}
-		// testing
-		
 		self.paddle.update();
-		self.balls.retain_mut(|ball| ball.update(&self.paddle, &mut self.bricks));
-		self.bricks.update();
+		self.balls.update(&mut self.paddle, &mut self.bricks);
+		self.bricks.update(&mut self.powerups);
+		self.update_powerups();
+		
+		if self.balls.is_empty() {
+			self.state = State::Gameover;
+			self.gameover_text = String::from("You Lost!");
+			return;
+		}
 		
 		if self.bricks.grid.is_empty() {
 			self.state = State::Gameover;
+			self.gameover_text = String::from("You Win!");
 			return;
 		}
 		
 		self.paddle.draw();
-		self.balls.iter().for_each(|ball| ball.draw());
+		self.balls.draw();
 		self.bricks.draw();
+		self.draw_powerups();
 	}
 	
 	fn update_gameover(&mut self) {
 		if is_key_pressed(KeyCode::Space) {
-			self.state = State::Title;
 			self.paddle = Paddle::new();
 			self.bricks = Bricks::new();
-			self.balls = Vec::new();
+			self.balls = Balls::new();
+			self.powerups = Vec::new();
+			
+			self.balls.serve_new_ball();
 			self.state = State::Play;
 		}
 		
-		text("Game Over", 200., 100., 50);
+		text(&self.gameover_text, 200., 100., 50);
 		text("Play Again: SPACEBAR", 200., 220., 25);
+	}
+	
+	fn update_powerups(&mut self) {
+		self.powerups.retain_mut(|p| p.update(&mut self.paddle, &mut self.balls));
+	}
+	
+	fn draw_powerups(&self) {
+		self.powerups.iter().for_each(|p| p.draw());
 	}
 }

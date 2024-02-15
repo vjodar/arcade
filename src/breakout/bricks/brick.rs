@@ -1,11 +1,17 @@
 use macroquad::prelude::*;
+use crate::{
+	utils::rng_check,
+	breakout::{
+		powerup::Powerup,
+	},
+};
 
 pub const BRICK_WIDTH: f32 = 34.;
 pub const BRICK_HEIGHT: f32 = 12.;
 
 pub struct Brick {
 	collider: Rect,
-	health: u8,
+	health: i32,
 	color: Color,
 }
 
@@ -18,8 +24,17 @@ impl Brick {
 		Self { collider, health, color }
 	}
 	
-	pub fn update(&mut self) {
+	pub fn update(&mut self, powerups: &mut Vec<Powerup>) -> bool {
+		if self.health > 0 {
+			return true;
+		}
 		
+		if rng_check(50) {
+			let Vec2 { x, y } = self.collider.center();
+			powerups.push(Powerup::new(x, y));
+		}
+		
+		return false;
 	}
 	
 	pub fn draw(&self) {
@@ -31,14 +46,12 @@ impl Brick {
 		&self.collider
 	}
 	
-	pub fn take_damage(&mut self) -> bool {
-		self.health -= 1;
+	pub fn take_damage(&mut self, amount: i32) {
+		self.health -= amount;
 		self.color = match self.health {
 			2 => WHITE,
 			1 => GRAY,
 			_ => BLACK,
 		};
-		
-		return self.health > 0;
 	}
 }
