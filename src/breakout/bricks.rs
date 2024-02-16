@@ -12,7 +12,7 @@ use crate::{
 
 const GRID_WIDTH: i32 = 9;
 const GRID_HEIGHT: i32 = 6;
-const GRID_BORDER: f32 = 24.;
+const GRID_BORDER: f32 = 30.;
 const GRID_PADDING: f32 = 6.;
 
 fn new_brick_grid() -> Vec<Brick> {

@@ -5,17 +5,20 @@ const PADDLE_WIDTH: f32 = 50.;
 const PADDLE_HEIGHT: f32 = 10.;
 const SPAWN_X: f32 = 200. - PADDLE_WIDTH * 0.5;
 const SPAWN_Y: f32 = 270. - PADDLE_HEIGHT * 0.5;
-const PADDLE_SPEED: f32 = 6. * FRAMERATE;
+const BASE_SPEED: f32 = 6. * FRAMERATE;
 const EXPAND_AMOUNT: f32 = 10.;
+const SPEED_INCREMENT: f32 = 0.5 * FRAMERATE;
 
 pub struct Paddle {
 	collider: Rect,
+	speed: f32,
 }
 
 impl Paddle {
 	pub fn new() -> Self {
 		Self {
 			collider: Rect::new(SPAWN_X, SPAWN_Y, PADDLE_WIDTH, PADDLE_HEIGHT),
+			speed: BASE_SPEED,
 		}
 	}
 	
@@ -37,12 +40,13 @@ impl Paddle {
 		self.collider.w = f32::min(self.collider.w + amount, WINDOW_WIDTH);
 		self.collider.x -= amount * 0.5;
 		self.clamp_to_window();
+		self.speed += SPEED_INCREMENT;
 	}
 	
 	fn update_pos(&mut self) {
 		let mut vx = 0.;
-		if is_key_down(KeyCode::Left) { vx -= PADDLE_SPEED; }
-		if is_key_down(KeyCode::Right) { vx += PADDLE_SPEED; }
+		if is_key_down(KeyCode::Left) { vx -= self.speed; }
+		if is_key_down(KeyCode::Right) { vx += self.speed; }
 		self.collider.x += vx * get_frame_time();
 		self.clamp_to_window();
 	}

@@ -7,7 +7,7 @@ const PLAYER_HEIGHT: f32 = 50.0;
 const PLAYER_SPAWN_X: f32 = 20.0;
 const PLAYER_SPAWN_Y: f32 = (WINDOW_HEIGHT - PLAYER_HEIGHT) * 0.5;
 const PLAYER_COLOR: Color = WHITE;
-const PLAYER_SPEED: f32 = 4.0 * FRAMERATE;
+const PLAYER_SPEED: f32 = 5.0 * FRAMERATE;
 
 pub struct Player {
 	paddle: Rect,
@@ -51,7 +51,7 @@ impl Player {
 		return self.scoreboard.get_score();
 	}
 	
-	pub fn get_paddle(&self) -> Rect {
-		return self.paddle;
+	pub fn paddle(&self) -> &Rect {
+		return &self.paddle;
 	}
 }

@@ -1,20 +1,26 @@
 use macroquad::prelude::*;
-use crate::{WINDOW_WIDTH, WINDOW_HEIGHT, FRAMERATE};
-use crate::pong::player::Player;
-use crate::pong::enemy::Enemy;
+use std::f32::consts::PI;
+use crate::{
+	WINDOW_WIDTH, WINDOW_HEIGHT, FRAMERATE,
+	utils::{
+		rnd_sign,
+		resolve_rect_collision,
+	},
+	pong:: {
+		player::Player,
+		enemy::Enemy,
+	},
+};
 
 const BALL_SIZE: f32 = 14.0;
 const BALL_SPAWN_X: f32 = (WINDOW_WIDTH - BALL_SIZE) * 0.5;
 const BALL_SPAWN_Y: f32 = (WINDOW_HEIGHT - BALL_SIZE) * 0.5;
 const BALL_COLOR: Color = WHITE;
-const BALL_MAX_SPEED: f32 = 2.5 * FRAMERATE;
+const BALL_MIN_SPEED: f32 = 2.5 * FRAMERATE;
+const BALL_MAX_SPEED: f32 = 3.0 * FRAMERATE;
 const BALL_SERVE_TIMER: f32 = 1.0;
 
-fn rnd_sign() -> f32 {
-	if rand::gen_range(-1.0, 1.0) > 0.0 { 1.0 } else { -1.0 }
-}
-
-enum State {
+pub enum State {
 	Idle,
 	Move,
 }
@@ -22,6 +28,7 @@ enum State {
 pub struct Ball {
 	state: State,
 	collider: Rect,
+	speed: f32,
 	velocity: Vec2,
 	serve_timer: f32,
 }
@@ -33,13 +40,15 @@ impl Ball {
 		let w = BALL_SIZE;
 		let h = BALL_SIZE;			
 		
-		let speed = BALL_MAX_SPEED;
-		let vx = speed * rnd_sign();
-		let vy = rand::gen_range(speed * 0.25, speed) * rnd_sign();
+		let speed = rand::gen_range(BALL_MIN_SPEED, BALL_MAX_SPEED);
+		let angle = rand::gen_range(-0.25 * PI, 0.25 * PI);
+		let vx = angle.cos() * speed * rnd_sign();
+		let vy = angle.sin() * speed;
 		
 		Self {
 			state: State::Idle,
 			collider: Rect::new(x, y, w, h),
+			speed,
 			velocity: Vec2::new(vx, vy),
 			serve_timer: BALL_SERVE_TIMER,
 		}
@@ -61,6 +70,18 @@ impl Ball {
 		self.collider.center()
 	}
 	
+	pub fn speed(&self) -> f32 {
+		self.speed
+	}
+	
+	pub fn velocity(&self) -> &Vec2 {
+		&self.velocity
+	}
+	
+	pub fn state(&self) -> &State {
+		&self.state
+	}
+	
 	fn update_idle(&mut self) {
 		self.serve_timer -= get_frame_time();
 		if self.serve_timer < 0.0 {
@@ -76,16 +97,17 @@ impl Ball {
 		self.collider.y += self.velocity.y * dt;
 		
 		// Resolve paddle collision
-		self.resolve_paddle_collision(player, enemy);
+		self.resolve_collision(player.paddle());
+		self.resolve_collision(enemy.paddle());
 		
 		// Bounce off ceiling and floor
-		self.bounce();
+		self.resolve_wall_collision();
 		
 		// Check goals
 		self.check_goals(player, enemy);
 	}
 	
-	fn bounce(&mut self) {
+	fn resolve_wall_collision(&mut self) {
 		if self.collider.top() < 0.0 {
 			self.collider.y = 0.0;
 			self.velocity.y = -self.velocity.y;
@@ -111,43 +133,28 @@ impl Ball {
 		*self = Self::new();
 	}
 	
-	fn resolve_paddle_collision(&mut self, player: &Player, enemy: &Enemy) {		
-		self.resolve_collision(&player.get_paddle());
-		self.resolve_collision(&enemy.get_paddle());
-	}
-	
 	fn resolve_collision(&mut self, paddle: &Rect) {
-		if self.collider.overlaps(paddle) == false {
-			return;
-		}
-		
-		let Rect { x, y, w, h } = self.collider;
-		let ball = Rect::new(x, y, w, h);
-		
-		let dl = paddle.left() - ball.right();
-		let dr = paddle.right() - ball.left();
-		let dt = paddle.top() - ball.bottom();
-		let db = paddle.bottom() - ball.top();
-		
-		let mut smallest = dl;
-		for dir in [dr, dt, db] {
-			if dir.abs() < smallest.abs() {
-				smallest = dir;
+		if let Some(delta) = resolve_rect_collision(&self.collider, paddle) {
+			let (dx, dy) = (delta.x, delta.y);
+			
+			self.collider.x += dx;
+			self.collider.y += dy;			
+			
+			// Bounce off paddle 
+			if dx != 0.0 {
+				self.velocity.x = self.velocity.x.copysign(dx);
+				
+			} else if dy != 0.0 {
+				self.velocity.y = self.velocity.y.copysign(dy);				
 			}
-		}
-		
-		if smallest == dl || smallest == dr {
-			self.collider.x += smallest;
-			self.velocity.x = self.velocity.x.copysign(smallest);
 			
-			// Speed up vx on each bounce, adjust vy based on angle ball hit paddle
-			let adjust = ball.center().y - paddle.center().y;
-			self.velocity.x *= 1.1;
-			self.velocity.y += adjust * 2.0;
-			
-		} else if smallest == dt || smallest == db {
-			self.collider.y += smallest;
-			self.velocity.y = self.velocity.y.copysign(smallest);
+			// Increase speed each bounce, adjust angle based on where ball hit paddle
+			self.speed *= 1.1;
+			let adjust = (self.collider.center().y - paddle.center().y) * 3.0;
+			self.velocity += adjust;
+			let normalized = self.velocity.normalize();
+			self.velocity.x = normalized.x * self.speed;
+			self.velocity.y = normalized.y * self.speed;
 		}
 	}
 }

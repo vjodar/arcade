@@ -25,7 +25,7 @@ impl Balls {
 	}
 	
 	pub fn draw(&self) {
-		self.array.iter().for_each(|ball| ball.draw());		
+		self.array.iter().for_each(|ball| ball.draw());
 	}	
 	
 	pub fn serve_new_ball(&mut self) {

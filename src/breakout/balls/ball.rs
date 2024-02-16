@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use std::f32::consts::PI;
 use crate::{
 	WINDOW_WIDTH, WINDOW_HEIGHT, FRAMERATE,
 	utils::resolve_rect_collision,
@@ -9,14 +10,16 @@ use crate::{
 };
 
 const BALL_SIZE: f32 = 12.;
-const MIN_SIZE: f32 = 4.;
-const MAX_SIZE: f32 = 24.;
+const SIZE_INCREMENT: f32 = 3.;
+const MIN_SIZE: f32 = BALL_SIZE - SIZE_INCREMENT * 3.;
+const MAX_SIZE: f32 = BALL_SIZE + SIZE_INCREMENT * 3.;
+
 const BALL_SPEED: f32 = 4. * FRAMERATE;
-const MIN_SPEED: f32 = 0.5 * FRAMERATE;
-const MAX_SPEED: f32 = 100. * FRAMERATE;
-const SERVE_TIMER: f32 = 1.;
-const SIZE_INCREMENT: f32 = 4.;
 const SPEED_INCREMENT: f32 = 0.5 * FRAMERATE;
+const MIN_SPEED: f32 = BALL_SPEED - SPEED_INCREMENT * 3.;
+const MAX_SPEED: f32 = BALL_SPEED + SPEED_INCREMENT * 3.;
+
+const SERVE_TIMER: f32 = 1.;
 
 enum State {
 	Serve,
@@ -75,16 +78,23 @@ impl Ball {
 		return true;
 	}
 	
-	pub fn split(&self) -> Self {
+	// Split ball into another identical ball.
+	// Balls angle of travel is PI/10 deviation from original angle.
+	pub fn split(&mut self) -> Self {
 		let Rect { x, y, w, h } = self.collider;
 		let speed = self.speed;
-		let vx = -self.velocity.x;
-		let vy = self.velocity.y;
+		let angle = f32::atan2(self.velocity.y, self.velocity.x);
+		let da = PI * 0.1;
+		let (angle_a, angle_b) = (angle + da, angle - da);
+		let velocity_a = vec2(angle_a.cos() * speed, angle_a.sin() * speed);
+		let velocity_b = vec2(angle_b.cos() * speed, angle_b.sin() * speed);
+		
+		self.velocity = velocity_a;
 		
 		Self {
 			state: State::Move,
 			collider: Rect::new(x, y, w, h),
-			velocity: vec2(vx, vy),
+			velocity: velocity_b,
 			speed,
 			serve_timer: SERVE_TIMER,
 		}
@@ -170,8 +180,8 @@ impl Ball {
 				self.resolve_delta(&delta);
 				
 				let size = self.collider.w;
-				let damage = if size >= 20. { 2 } else { 1 };
-				if size < 24. { 
+				let damage = if size >= MAX_SIZE - SIZE_INCREMENT { 2 } else { 1 };
+				if size != MAX_SIZE { 
 					self.bounce(&delta); 
 				}
 				

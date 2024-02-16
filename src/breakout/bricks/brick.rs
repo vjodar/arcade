@@ -6,7 +6,7 @@ use crate::{
 	},
 };
 
-pub const BRICK_WIDTH: f32 = 34.;
+pub const BRICK_WIDTH: f32 = 32.;
 pub const BRICK_HEIGHT: f32 = 12.;
 
 pub struct Brick {
