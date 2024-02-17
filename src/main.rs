@@ -2,6 +2,7 @@ mod utils;
 mod flappy_bird;
 mod pong;
 mod breakout;
+mod shmup;
 
 use macroquad::prelude::*;
 use crate::{
@@ -9,6 +10,7 @@ use crate::{
 	flappy_bird::FlappyBird,
 	pong::Pong,
 	breakout::Breakout,
+	shmup::Shmup,
 };
 
 const FRAMERATE: f32 = 60.0;
@@ -30,6 +32,10 @@ impl MainMenu {
 			return Some("Breakout");
 		}
 		
+		if is_key_pressed(KeyCode::Key4) {
+			return Some("Shmup");
+		}
+		
 		text("Main Menu", 200.0, 150.0, 50);
 		
 		None
@@ -41,6 +47,7 @@ enum App {
 	FlappyBirdApp(FlappyBird),
 	PongApp(Pong),
 	BreakoutApp(Breakout),
+	ShmupApp(Shmup),
 }
 
 impl App {
@@ -52,6 +59,7 @@ impl App {
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new()),
 			"Pong" => PongApp(Pong::new()),
 			"Breakout" => BreakoutApp(Breakout::new()),
+			"Shmup" => ShmupApp(Shmup::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -65,6 +73,7 @@ impl App {
 			FlappyBirdApp(app) => app.update(),
 			PongApp(app) => app.update(),
 			BreakoutApp(app) => app.update(),
+			ShmupApp(app) => app.update(),
 		}
 	}
 }

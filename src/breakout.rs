@@ -99,7 +99,8 @@ impl Breakout {
 		}
 		
 		text(&self.gameover_text, 200., 100., 50);
-		text("Play Again: SPACEBAR", 200., 220., 25);
+		text("Play Again: SPACEBAR", 200.0, 200.0, 25);
+		text("Main Menu: BACKSPACE", 200.0, 230.0, 25);
 	}
 	
 	fn update_powerups(&mut self) {
