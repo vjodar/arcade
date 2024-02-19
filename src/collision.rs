@@ -1,5 +1,7 @@
 use macroquad::prelude::*;
 
+const ERROR_MARGIN: f32 = 1e-4;
+
 pub enum Direction {
 	Left,
 	Right,
@@ -55,13 +57,13 @@ pub fn resolve(rect: &Rect, dest: (f32, f32), others: &Vec<&Rect>) -> Option<Res
 		let smallest = [dr, dt, db].iter().fold(dl, |s, &e| if e.abs() < s.abs() {e} else {s});
 		
 		let (position, direction) = if smallest == dl {
-			(vec2(x + smallest, y), Direction::Left)
+			(vec2(x + smallest - ERROR_MARGIN, y), Direction::Left)
 		} else if smallest == dr {
-			(vec2(x + smallest, y), Direction::Right)			
+			(vec2(x + smallest + ERROR_MARGIN, y), Direction::Right)			
 		} else if smallest == dt {
-			(vec2(x, y + smallest), Direction::Up)			
+			(vec2(x, y + smallest - ERROR_MARGIN), Direction::Up)			
 		} else {
-			(vec2(x, y + smallest), Direction::Down)			
+			(vec2(x, y + smallest + ERROR_MARGIN), Direction::Down)			
 		};
 		
 		return Some(ResolutionResult { position, direction, index });
