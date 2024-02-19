@@ -2,7 +2,7 @@ use macroquad::prelude::*;
 use std::f32::consts::PI;
 use crate::{
 	WINDOW_WIDTH, WINDOW_HEIGHT, FRAMERATE,
-	utils::resolve_rect_collision,
+	collision::{self, *},
 	breakout::{
 		paddle::Paddle,
 		bricks::Bricks,
@@ -46,7 +46,7 @@ impl Ball {
 		Self { 
 			state: State::Serve,
 			collider: Rect::new(x, y, BALL_SIZE, BALL_SIZE), 
-			velocity: vec2(vx, vy), 
+			velocity: vec2(vx, vy),
 			speed,
 			serve_timer: SERVE_TIMER,
 		}
@@ -108,9 +108,10 @@ impl Ball {
 	}
 	
 	fn update_move(&mut self, paddle: &Paddle, bricks: &mut Bricks) {
-		self.update_position();
-		self.resolve_paddle_collision(paddle);	
-		self.resolve_brick_collision(bricks);
+		// Update position, resolve collisions 
+		self.update_position(paddle, bricks);
+		
+		// Bounce off walls 
 		self.resolve_wall_collision();
 		
 		if self.collider.top() > WINDOW_HEIGHT {
@@ -118,10 +119,59 @@ impl Ball {
 		};
 	}
 	
-	fn update_position(&mut self) {		
+	fn update_position(&mut self, paddle: &Paddle, bricks: &mut Bricks) {		
 		let dt = get_frame_time();
-		self.collider.x += self.velocity.x * dt;
-		self.collider.y += self.velocity.y * dt;
+		let x = self.collider.x + self.velocity.x * dt;
+		let y = self.collider.y + self.velocity.y * dt;
+		let paddle_colliders = vec![paddle.collider()];
+		let brick_colliders: Vec<&Rect> = bricks.grid.iter().map(|b| b.collider()).collect();
+		
+		// Resolve collision with paddle 
+		if let Some(result) = collision::resolve(&self.collider, (x, y), &paddle_colliders) {
+			self.collider.move_to(result.position);
+			self.bounce(result.direction);
+			
+			// Influence ball's velocity if hit on outer thirds of paddle 
+			let ball_center = self.collider.center();
+			let paddle_center = paddle.collider().center();
+			let dx = ball_center.x - paddle_center.x;
+			let dy = ball_center.y - paddle_center.y;
+			
+			if dx.abs() > paddle.collider().w * 0.2 {
+				let paddle_angle = f32::atan2(dy, dx);
+				let ball_angle = f32::atan2(self.velocity.y, self.velocity.x);
+				let mid_angle = (paddle_angle + ball_angle) * 0.5;
+				
+				self.velocity.x = mid_angle.cos() * self.speed;
+				self.velocity.y = mid_angle.sin() * self.speed;				
+			}
+			
+		// No collision with paddle, resolve collisions with bricks 
+		} else if let Some(result) = collision::resolve(&self.collider, (x, y), &brick_colliders) {
+			self.collider.move_to(result.position);
+			
+			let size = self.collider.w;			
+			if size != MAX_SIZE { 
+				self.bounce(result.direction); 
+			}
+			
+			let damage = if size >= MAX_SIZE - SIZE_INCREMENT { 2 } else { 1 };
+			bricks.grid.get_mut(result.index).unwrap().take_damage(damage);
+			
+		// No collision, move freely to destination
+		} else {
+			self.collider.move_to(vec2(x, y));
+		}
+	}
+	
+	fn bounce(&mut self, dir: Direction) {
+		let (vx, vy) = (self.velocity.x, self.velocity.y);
+		match dir {
+			Direction::Left => self.velocity.x = vx.copysign(-1.0),
+			Direction::Right => self.velocity.x = vx.copysign(1.0),
+			Direction::Up => self.velocity.y = vy.copysign(-1.0),
+			Direction::Down => self.velocity.y = vy.copysign(1.0),
+		}
 	}
 	
 	fn adjust_size(&mut self, amount: f32) {
@@ -141,68 +191,20 @@ impl Ball {
 		self.velocity.x = vx;
 		self.velocity.y = vy;
 	}
-	
-	fn resolve_delta(&mut self, delta: &Vec2) {
-		self.collider.x += delta.x;
-		self.collider.y += delta.y;
-	}
-	
-	fn bounce(&mut self, delta: &Vec2) {
-		if delta.x != 0. { self.velocity.x = self.velocity.x.copysign(delta.x); }
-		if delta.y != 0. { self.velocity.y = self.velocity.y.copysign(delta.y); }		
-	}
-	
-	fn resolve_paddle_collision(&mut self, paddle: &Paddle) {
-		if let Some(delta) = resolve_rect_collision(&self.collider, &paddle.collider()) {
-			self.resolve_delta(&delta);	
-			self.bounce(&delta);
-			
-			// Influence ball's velocity if hit on outer thirds of paddle 
-			let ball_center = self.collider.center();
-			let paddle_center = paddle.collider().center();
-			let dx = ball_center.x - paddle_center.x;
-			let dy = ball_center.y - paddle_center.y;
-			
-			if dx.abs() > paddle.collider().w * 0.2 {
-				let paddle_angle = f32::atan2(dy, dx);
-				let ball_angle = f32::atan2(self.velocity.y, self.velocity.x);
-				let mid_angle = (paddle_angle + ball_angle) * 0.5;
-				
-				self.velocity.x = mid_angle.cos() * self.speed;
-				self.velocity.y = mid_angle.sin() * self.speed;				
-			}
-		}
-	}
-	
-	fn resolve_brick_collision(&mut self, bricks: &mut Bricks) {		
-		for brick in bricks.grid.iter_mut() {
-			if let Some(delta) = resolve_rect_collision(&self.collider, &brick.collider()) {
-				self.resolve_delta(&delta);
-				
-				let size = self.collider.w;
-				let damage = if size >= MAX_SIZE - SIZE_INCREMENT { 2 } else { 1 };
-				if size != MAX_SIZE { 
-					self.bounce(&delta); 
-				}
-				
-				return brick.take_damage(damage);
-			}
-		}
-	}
-	
+		
 	fn resolve_wall_collision(&mut self) {
 		if self.collider.left() < 0. {
 			self.collider.x = 0.;
-			self.velocity.x = -self.velocity.x;
+			self.bounce(Direction::Right);
 			
 		} else if self.collider.right() > WINDOW_WIDTH {
 			self.collider.x = WINDOW_WIDTH - self.collider.w;
-			self.velocity.x = -self.velocity.x;
+			self.bounce(Direction::Left);
 		}
 		
 		if self.collider.top() < 0. {
 			self.collider.y = 0.;
-			self.velocity.y = -self.velocity.y;			
+			self.bounce(Direction::Down);
 		}
 	}
 }

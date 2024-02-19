@@ -2,9 +2,9 @@ use macroquad::prelude::*;
 use std::f32::consts::PI;
 use crate::{
 	WINDOW_WIDTH, WINDOW_HEIGHT, FRAMERATE,
+	collision::{self, *},
 	utils::{
 		rnd_sign,
-		resolve_rect_collision,
 	},
 	pong:: {
 		player::Player,
@@ -90,21 +90,54 @@ impl Ball {
 		}
 	}
 	
-	fn update_move(&mut self, player: &mut Player, enemy: &mut Enemy) {
-		let dt = get_frame_time();
-		
-		self.collider.x += self.velocity.x * dt;
-		self.collider.y += self.velocity.y * dt;
-		
-		// Resolve paddle collision
-		self.resolve_collision(player.paddle());
-		self.resolve_collision(enemy.paddle());
+	fn update_move(&mut self, player: &mut Player, enemy: &mut Enemy) {		
+		// Update position, resolve any paddle collisions
+		self.update_position(player, enemy);
 		
 		// Bounce off ceiling and floor
 		self.resolve_wall_collision();
 		
 		// Check goals
 		self.check_goals(player, enemy);
+	}
+	
+	fn update_position(&mut self, player: &Player, enemy: &Enemy) {
+		let dt = get_frame_time();
+		let x = self.collider.x + self.velocity.x * dt;
+		let y = self.collider.y + self.velocity.y * dt;
+		let dest = (x, y);
+		let paddles = [player.paddle(), enemy.paddle()].to_vec();
+		
+		if let Some(result) = collision::resolve(&self.collider, dest, &paddles) {
+			self.collider.move_to(result.position);		
+			self.bounce_off_paddle(&paddles, &result);
+			
+		} else {
+			self.collider.move_to(vec2(x, y));
+		}
+	}
+	
+	// Increase speed each bounce, adjust angle based on where ball hit paddle
+	fn bounce_off_paddle(&mut self, paddles: &Vec<&Rect>, result: &ResolutionResult) {
+		self.bounce(&result.direction);
+		
+		let paddle = paddles.get(result.index).unwrap();
+		self.speed *= 1.1;
+		let adjust = (self.collider.center().y - paddle.center().y) * 3.0;
+		self.velocity += adjust;
+		let normalized = self.velocity.normalize();
+		self.velocity.x = normalized.x * self.speed;
+		self.velocity.y = normalized.y * self.speed;
+	}
+	
+	fn bounce(&mut self, dir: &Direction) {
+		let (vx, vy) = (self.velocity.x, self.velocity.y);
+		match dir {
+			Direction::Left => self.velocity.x = vx.copysign(-1.0),
+			Direction::Right => self.velocity.x = vx.copysign(1.0),
+			Direction::Up => self.velocity.y = vy.copysign(-1.0),
+			Direction::Down => self.velocity.y = vy.copysign(1.0),
+		}
 	}
 	
 	fn resolve_wall_collision(&mut self) {
@@ -131,30 +164,5 @@ impl Ball {
 	
 	fn reset(&mut self) {
 		*self = Self::new();
-	}
-	
-	fn resolve_collision(&mut self, paddle: &Rect) {
-		if let Some(delta) = resolve_rect_collision(&self.collider, paddle) {
-			let (dx, dy) = (delta.x, delta.y);
-			
-			self.collider.x += dx;
-			self.collider.y += dy;			
-			
-			// Bounce off paddle 
-			if dx != 0.0 {
-				self.velocity.x = self.velocity.x.copysign(dx);
-				
-			} else if dy != 0.0 {
-				self.velocity.y = self.velocity.y.copysign(dy);				
-			}
-			
-			// Increase speed each bounce, adjust angle based on where ball hit paddle
-			self.speed *= 1.1;
-			let adjust = (self.collider.center().y - paddle.center().y) * 3.0;
-			self.velocity += adjust;
-			let normalized = self.velocity.normalize();
-			self.velocity.x = normalized.x * self.speed;
-			self.velocity.y = normalized.y * self.speed;
-		}
 	}
 }

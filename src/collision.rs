@@ -8,9 +8,9 @@ pub enum Direction {
 }
 
 pub struct ResolutionResult {
-	position: Vec2,			// Point where the collision resolved to 
-	direction: Direction,	// Direction of resolution from point of collision
-	index: usize,			// Index of the 'other' that collision resolved from 
+	pub position: Vec2,			// Point where the collision resolved to 
+	pub direction: Direction,	// Direction of resolution from point of collision
+	pub index: usize,			// Index of the 'other' that collision resolved from 
 }
 
 /// Given check() detects a collision between 'rect' and any of the other rects in 'others' while
@@ -44,8 +44,8 @@ pub struct ResolutionResult {
 ///		player.collider.move_to(dest.into());
 /// }
 /// ```
-pub fn resolve(dest: (f32, f32), rect: &Rect, others: &Vec<&Rect>) -> Option<ResolutionResult> {	
-	if let Some(result) = check(dest, rect, others) {
+pub fn resolve(rect: &Rect, dest: (f32, f32), others: &Vec<&Rect>) -> Option<ResolutionResult> {	
+	if let Some(result) = check(rect, dest, others) {
 		let CheckResult { position, minkowsky, index } = result;
 		let Vec2 { x, y } = position;
 		let dl = minkowsky.left() - x;
@@ -71,9 +71,9 @@ pub fn resolve(dest: (f32, f32), rect: &Rect, others: &Vec<&Rect>) -> Option<Res
 }
 
 pub struct CheckResult {
-	position: Vec2,		// Point where the collision occured
-	minkowsky: Rect,	// Minkowsky sum of 'rect' and the 'other' that collision occured in
-	index: usize,		// Index of the 'other' that collision occured in 
+	pub position: Vec2,		// Point where the collision occured
+	pub minkowsky: Rect,	// Minkowsky sum of 'rect' and the 'other' that collision occured in
+	pub index: usize,		// Index of the 'other' that collision occured in 
 }
 
 /// Projects a 'rect' toward a destination point. Checks if it collides with any other rect in 
@@ -100,7 +100,7 @@ pub struct CheckResult {
 ///		collided_entity.take_damage(); // Example mutating method 
 /// } 
 /// ```
-pub fn check(dest: (f32, f32), rect: &Rect, others: &Vec<&Rect>) -> Option<CheckResult> {
+pub fn check(rect: &Rect, dest: (f32, f32), others: &Vec<&Rect>) -> Option<CheckResult> {
 	let (x, y) = dest;
 	let broadphase_area = rect.combine_with(Rect::new(x, y, rect.w, rect.h));
 	let broadphase: Vec<(usize, &&Rect)> = {
@@ -154,8 +154,7 @@ fn bresenham(x1: f32, y1: f32, x2: f32, y2: f32) -> Vec<Vec2> {
 		(dy / sy).abs()
 	} as usize;
 	
-	let mut res = Vec::with_capacity(count + 1);
-	res.push(vec2(x, y));
+	let mut res = Vec::with_capacity(count);
 	
 	for _ in 0 .. count {
 		let e2 = err + err;
