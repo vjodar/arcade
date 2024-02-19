@@ -1,4 +1,5 @@
 mod utils;
+mod collision;
 mod flappy_bird;
 mod pong;
 mod breakout;
