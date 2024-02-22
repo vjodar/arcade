@@ -1,0 +1,111 @@
+mod systems;
+mod ball;
+mod player;
+
+use macroquad::prelude::*;
+use crate::{
+	utils::{
+		text,
+	},
+	pong_ecs::{
+		components::*,
+		systems::*,
+		ball::new_ball,
+		player::new_player,
+	}
+};
+
+mod components {	
+	pub struct Ball;
+	pub enum BallState {
+		Idle {
+			serve_timer: f32,
+		},
+		Move,
+	}
+	pub struct Player;
+	pub struct Enemy;
+}
+
+#[derive(Default)]
+pub struct Entity {
+	ball: Option<Ball>,
+	ball_state: Option<BallState>,
+	collider: Option<Rect>,
+	speed: Option<f32>,
+	velocity: Option<Vec2>,
+	color: Option<Color>,
+	player: Option<Player>,
+	enemy: Option<Enemy>,
+}
+
+enum State {
+	Title,
+	Play,
+	Gameover,
+}
+
+pub struct Pong {
+	state: State,
+    entities: Vec<Entity>,
+}
+
+impl Pong {
+    pub fn new() -> Self {	
+		let state = State::Title;
+		let entities = vec![
+			new_ball(),
+			new_player(),
+		];
+	
+		return Self {
+			state,
+			entities,
+		}
+    }
+	
+	pub fn update(&mut self) -> Option<&str> {
+		match self.state {
+			State::Title => self.update_title(),
+			State::Play => self.update_play(),
+			State::Gameover => self.update_gameover(),
+		};
+		
+		if is_key_pressed(KeyCode::Backspace) {
+			return Some("MainMenu");
+		}
+		
+		return None;
+	}
+
+	fn update_title(&mut self) {
+		if is_key_pressed(KeyCode::Space) {
+			self.state = State::Play;
+		}
+		
+		text("Pong", 200.0, 100.0, 50);
+		text("Move paddle with ARROW KEYS", 200.0, 160.0, 25);
+		text("Start: SPACEBAR", 200.0, 220.0, 25);
+	}
+
+	fn update_play(&mut self) {	
+		handle_input(&mut self.entities);
+		run_serve_timer(&mut self.entities);
+		update_collider_position(&mut self.entities);
+		clamp_paddles(&mut self.entities);
+		resolve_collisions(&mut self.entities);
+		bounce_off_walls(&mut self.entities);
+		
+		draw_collider(&self.entities);
+	}
+
+	fn update_gameover(&mut self) {
+		if is_key_pressed(KeyCode::Space) {
+			self.state = State::Play;
+		}
+		
+		// text(&self.gameover_text, 200.0, 100.0, 50);
+		text("Play Again: SPACEBAR", 200.0, 200.0, 25);
+		text("Main Menu: BACKSPACE", 200.0, 230.0, 25);
+	}
+}
