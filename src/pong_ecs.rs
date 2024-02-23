@@ -1,6 +1,7 @@
 mod systems;
 mod ball;
-mod player;
+mod paddle;
+mod scoreboard;
 
 use macroquad::prelude::*;
 use crate::{
@@ -11,20 +12,30 @@ use crate::{
 		components::*,
 		systems::*,
 		ball::new_ball,
-		player::new_player,
+		paddle::{
+			new_player_paddle,
+			new_enemy_paddle,
+		},
+		scoreboard::{
+			new_player_scoreboard,
+			new_enemy_scoreboard,
+		},
 	}
 };
 
 mod components {	
 	pub struct Ball;
+	pub struct Player;
+	pub struct Enemy;
+	pub struct Paddle;
+	pub struct Scoreboard;
+	pub struct Reset;
 	pub enum BallState {
 		Idle {
 			serve_timer: f32,
 		},
 		Move,
 	}
-	pub struct Player;
-	pub struct Enemy;
 }
 
 #[derive(Default)]
@@ -37,6 +48,13 @@ pub struct Entity {
 	color: Option<Color>,
 	player: Option<Player>,
 	enemy: Option<Enemy>,
+	paddle: Option<Paddle>,
+	scoreboard: Option<Scoreboard>,
+	score: Option<u32>,
+	text: Option<String>,
+	position: Option<Vec2>,
+	size: Option<f32>,
+	reset: Option<Reset>,
 }
 
 enum State {
@@ -55,7 +73,10 @@ impl Pong {
 		let state = State::Title;
 		let entities = vec![
 			new_ball(),
-			new_player(),
+			new_player_paddle(),
+			new_player_scoreboard(),
+			// new_enemy_paddle(),
+			new_enemy_scoreboard(),
 		];
 	
 		return Self {
@@ -95,8 +116,13 @@ impl Pong {
 		clamp_paddles(&mut self.entities);
 		resolve_collisions(&mut self.entities);
 		bounce_off_walls(&mut self.entities);
+		score_goal(&mut self.entities);
+		reset_balls(&mut self.entities);
 		
+		draw_scoreboard(&self.entities);
 		draw_collider(&self.entities);
+		
+		if is_key_down(KeyCode::Space) { self.entities.push(new_ball()) };
 	}
 
 	fn update_gameover(&mut self) {

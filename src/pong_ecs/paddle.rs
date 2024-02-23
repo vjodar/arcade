@@ -14,7 +14,7 @@ const PLAYER_SPAWN_Y: f32 = (WINDOW_HEIGHT - PLAYER_HEIGHT) * 0.5;
 const PLAYER_COLOR: Color = WHITE;
 const PLAYER_SPEED: f32 = 5.0 * FRAMERATE;
 
-pub fn new_player() -> Entity {
+pub fn new_player_paddle() -> Entity {
 	let x = PLAYER_SPAWN_X;
 	let y = PLAYER_SPAWN_Y;
 	let w = PLAYER_WIDTH;
@@ -22,10 +22,18 @@ pub fn new_player() -> Entity {
 	
 	return Entity {
 		player: Some(Player),
+		paddle: Some(Paddle),
 		collider: Some(Rect::new(x, y, w, h)),
 		speed: Some(PLAYER_SPEED),
 		velocity: Some(vec2(0.0, 0.0)),
 		color: Some(PLAYER_COLOR),
+		..Default::default()
+	}
+}
+
+pub fn new_enemy_paddle() -> Entity {
+	
+	return Entity {
 		..Default::default()
 	}
 }
