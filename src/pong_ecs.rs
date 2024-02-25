@@ -13,8 +13,8 @@ use crate::{
 		systems::*,
 		ball::new_ball,
 		paddle::{
-			new_player_paddle,
-			new_enemy_paddle,
+			new_player,
+			new_enemy,
 		},
 		scoreboard::{
 			new_player_scoreboard,
@@ -31,10 +31,16 @@ mod components {
 	pub struct Scoreboard;
 	pub struct Reset;
 	pub enum BallState {
-		Idle {
-			serve_timer: f32,
-		},
+		Idle,
 		Move,
+	}
+	pub enum EnemyState {
+		Idle,
+		Move { y_target: f32 },		
+	}
+	pub struct Timer {
+		pub current: f32,
+		pub limit: f32,
 	}
 }
 
@@ -55,9 +61,11 @@ pub struct Entity {
 	position: Option<Vec2>,
 	size: Option<f32>,
 	reset: Option<Reset>,
+	enemy_state: Option<EnemyState>,
+	timer: Option<Timer>,
 }
 
-enum State {
+pub enum State {
 	Title,
 	Play,
 	Gameover,
@@ -66,6 +74,8 @@ enum State {
 pub struct Pong {
 	state: State,
     entities: Vec<Entity>,
+	gameover_text: String,
+	game_point: u32,
 }
 
 impl Pong {
@@ -73,15 +83,17 @@ impl Pong {
 		let state = State::Title;
 		let entities = vec![
 			new_ball(),
-			new_player_paddle(),
+			new_player(),
 			new_player_scoreboard(),
-			// new_enemy_paddle(),
+			new_enemy(),
 			new_enemy_scoreboard(),
 		];
 	
 		return Self {
 			state,
 			entities,
+			gameover_text: String::new(),
+			game_point: 30,
 		}
     }
 	
@@ -111,18 +123,21 @@ impl Pong {
 
 	fn update_play(&mut self) {	
 		handle_input(&mut self.entities);
-		run_serve_timer(&mut self.entities);
-		update_collider_position(&mut self.entities);
+		ball_state_machine(&mut self.entities);
+		run_enemy_target_timer(&mut self.entities);
+		enemy_state_machine(&mut self.entities);
 		clamp_paddles(&mut self.entities);
 		resolve_collisions(&mut self.entities);
 		bounce_off_walls(&mut self.entities);
 		score_goal(&mut self.entities);
-		reset_balls(&mut self.entities);
 		
 		draw_scoreboard(&self.entities);
-		draw_collider(&self.entities);
+		draw_collider(&self.entities); 
 		
-		if is_key_down(KeyCode::Space) { self.entities.push(new_ball()) };
+		reset_balls(&mut self.entities);
+		check_gameover(self);
+		
+		// if is_key_down(KeyCode::Space) { self.entities.push(new_ball()) }; // testing
 	}
 
 	fn update_gameover(&mut self) {
@@ -130,7 +145,7 @@ impl Pong {
 			self.state = State::Play;
 		}
 		
-		// text(&self.gameover_text, 200.0, 100.0, 50);
+		text(&self.gameover_text, 200.0, 100.0, 50);
 		text("Play Again: SPACEBAR", 200.0, 200.0, 25);
 		text("Main Menu: BACKSPACE", 200.0, 230.0, 25);
 	}

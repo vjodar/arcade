@@ -3,28 +3,14 @@ use std::f32::consts::PI;
 use crate::{
 	WINDOW_WIDTH,
 	WINDOW_HEIGHT,
-	utils::{
-		rnd_sign,
-	},
+	utils::rnd_sign,
 	pong_ecs::{
+		Pong,
+		State as GameState,
 		components::*,
 		Entity,
 	}
 };
-	
-// Moves entities' colliders based on velocity 
-pub fn update_collider_position(entities: &mut Vec<Entity>) {
-	let query = entities
-		.iter_mut()
-		.filter(|e| e.collider.is_some() && e.velocity.is_some())
-		.map(|e| (e.collider.as_mut().unwrap(), e.velocity.as_ref().unwrap()));
-		
-	for (collider, velocity) in query {
-		let dt = get_frame_time();
-		collider.x += velocity.x * dt;
-		collider.y += velocity.y * dt;
-	}
-}
 
 // Bounces ball entities off of ceilings and floors
 pub fn bounce_off_walls(entities: &mut Vec<Entity>) {
@@ -63,17 +49,15 @@ pub fn handle_input(entities: &mut Vec<Entity>) {
 	let query = entities
 		.iter_mut()
 		.filter(|e| e.player.is_some() && e.paddle.is_some())
-		.map(|e| (e.velocity.as_mut().unwrap(), e.speed.as_ref().unwrap()));
+		.map(|e| (e.collider.as_mut().unwrap(), e.speed.as_ref().unwrap()));
 	
-	for (velocity, speed) in query {
-		velocity.y = 0.0;
-		
+	for (collider, speed) in query {
 		if is_key_down(KeyCode::Up) {
-			velocity.y -= speed;
+			collider.y -= speed * get_frame_time();
 		}
 		
 		if is_key_down(KeyCode::Down) {
-			velocity.y += speed;
+			collider.y += speed * get_frame_time();
 		}
 	}
 }
@@ -98,32 +82,40 @@ pub fn resolve_collisions(entities: &mut Vec<Entity>) {
 			let c1 = e1.collider.as_mut().unwrap();
 			let c2 = e2.collider.as_mut().unwrap();
 			
-			// If there's a collision, resolve by pushing ball out of paddle, then bounce
-			// ball away by matching velocity's sign to that of then resolution directon.
-			if c1.overlaps(&c2) {
-				let (ball, paddle, ball_vel) = if e1.ball.is_some() { 
-					(c1, c2, e1.velocity.as_mut().unwrap()) 
-				} else { 
-					(c2, c1, e2.velocity.as_mut().unwrap()) 
-				};
+			// No collision
+			if c1.overlaps(&c2) == false { continue }
 			
-				let dl = paddle.left() - ball.right();
-				let dr = paddle.right() - ball.left();
-				let dt = paddle.top() - ball.bottom();
-				let db = paddle.bottom() - ball.top();
-				let smallest = [dl, dr, dt]
-					.iter()
-					.fold(db, |s, &e| if e.abs() < s.abs() {e} else {s});
+			// Resolve collision by pushing ball out of paddle, bounce ball away by matching
+			// velocity's signum to that of the resolution delta
+			let (ball, paddle, ball_vel, ball_speed) = if e1.ball.is_some() { 
+				(c1, c2, e1.velocity.as_mut().unwrap(), e1.speed.as_ref().unwrap()) 
+			} else { 
+				(c2, c1, e2.velocity.as_mut().unwrap(), e2.speed.as_ref().unwrap()) 
+			};
+		
+			let dl = paddle.left() - ball.right();
+			let dr = paddle.right() - ball.left();
+			let dt = paddle.top() - ball.bottom();
+			let db = paddle.bottom() - ball.top();
+			let smallest = [dl, dr, dt]
+				.iter()
+				.fold(db, |s, &e| if e.abs() < s.abs() {e} else {s});
+			
+			if smallest == dl || smallest == dr {					
+				ball.x += smallest;	
+				ball_vel.x = ball_vel.x.copysign(smallest);
 				
-				if smallest == dl || smallest == dr {					
-					ball.x += smallest;					
-					ball_vel.x = ball_vel.x.copysign(smallest);
-					
-				} else {
-					ball.y += smallest;
-					ball_vel.y = ball_vel.y.copysign(smallest);
-				}				
+			} else {
+				ball.y += smallest;
+				ball_vel.y = ball_vel.y.copysign(smallest);
 			}
+			
+			// Influence the angle of travel with the y-distance from paddle to ball 
+			let adjust = (ball.center().y - paddle.center().y) * 3.0;
+			ball_vel.y += adjust;
+			let normalized = ball_vel.normalize();
+			ball_vel.x = normalized.x * ball_speed;
+			ball_vel.y = normalized.y * ball_speed;
 		}
 	}
 }
@@ -145,28 +137,38 @@ pub fn clamp_paddles(entities: &mut Vec<Entity>) {
 	}
 }
 
-// Runs the 'serve_timer' of any ball in the Idle BallState. 
-// Once depleted, pick semi-random angle to move in, change BallState to Move.
-pub fn run_serve_timer(entities: &mut Vec<Entity>) {
-	let query = entities
+pub fn ball_state_machine(entities: &mut Vec<Entity>) {
+	let query = entities 
 		.iter_mut()
-		.filter(|e| e.ball.is_some())
-		.filter(|e| matches!(e.ball_state, Some(BallState::Idle {..})))
+		.filter(|e| e.ball_state.is_some())
 		.map(|e| (
-			e.ball_state.as_mut().unwrap(), 
+			e.ball_state.as_mut().unwrap(),
+			e.timer.as_mut().unwrap(),
 			e.speed.as_ref().unwrap(),
 			e.velocity.as_mut().unwrap(),
+			e.collider.as_mut().unwrap(),
 		));
 		
-	for (state, speed, velocity) in query {
-		if let BallState::Idle { serve_timer } = state {
-			*serve_timer -= get_frame_time();
-			if *serve_timer < 0.0 {
-				let angle = rand::gen_range(-0.25 * PI, 0.25 * PI);
-				velocity.x = angle.cos() * speed * rnd_sign();
-				velocity.y = angle.sin() * speed;
-				*state = BallState::Move;
-			}
+	for (state, timer, speed, velocity, collider) in query {
+		match state {
+			BallState::Idle => {			
+				timer.current += get_frame_time();
+				if timer.current > timer.limit {
+					timer.current = 0.0;	
+					
+					let angle = rand::gen_range(-0.25 * PI, 0.25 * PI);					
+					velocity.x = angle.cos() * speed * rnd_sign();
+					velocity.y = angle.sin() * speed;
+					
+					*state = BallState::Move;
+				}
+			},
+			
+			BallState::Move => {
+				let dt = get_frame_time();
+				collider.x += velocity.x * dt;
+				collider.y += velocity.y * dt;
+			},
 		}
 	}
 }
@@ -189,57 +191,177 @@ pub fn draw_scoreboard(entities: &Vec<Entity>) {
 	}
 }
 
+// Increase appropriate scoreboard's score upon ball crossing a goal
 pub fn score_goal(entities: &mut Vec<Entity>) {
 	let query = entities 
 		.iter_mut()
-		.filter(|e| e.ball.is_some());
+		.filter(|e| e.ball.is_some())
+		.map(|e| (e.collider.as_mut().unwrap(), &mut e.reset)); 
 		
 	let mut player_score_increase = 0;
 	let mut enemy_score_increase = 0;
 		
-	for ball in query {
-		let collider = ball.collider.as_mut().unwrap();
+	for (collider, reset) in query {
 		if collider.right() < 0.0 {
 			enemy_score_increase += 1;
-			ball.reset = Some(Reset);
+			*reset = Some(Reset);
 			
 		} else if collider.left() > WINDOW_WIDTH {
 			player_score_increase += 1;
-			ball.reset = Some(Reset);
+			*reset = Some(Reset);
 		}
 	}
 	
 	if player_score_increase > 0 {
-		entities.iter_mut()
+		entities
+			.iter_mut()
 			.filter(|e| e.scoreboard.is_some() && e.player.is_some())
 			.for_each(|s| increase_score(s, player_score_increase));
 	}
 	
 	if enemy_score_increase > 0 {
-		entities.iter_mut()
+		entities
+			.iter_mut()
 			.filter(|e| e.scoreboard.is_some() && e.enemy.is_some())
 			.for_each(|s| increase_score(s, enemy_score_increase));
 	}
 }
 
-fn increase_score(scoreboard: &mut Entity, increment: u32) {
+// Increases the score and text of a scoreboard by given amount
+fn increase_score(scoreboard: &mut Entity, amount: u32) {
 	let score = scoreboard.score.as_mut().unwrap();
 	let text = scoreboard.text.as_mut().unwrap();
-	*score += increment; 
+	*score += amount; 
 	*text = String::from(score.to_string());	
 }
 
+// Resets any ball entity with reset component
 pub fn reset_balls(entities: &mut Vec<Entity>) {
-	let query = entities
+	entities
 		.iter_mut()
-		.filter(|e| e.reset.is_some() && e.ball.is_some());
+		.filter(|e| e.reset.is_some() && e.ball.is_some())
+		.for_each(reset_ball);
+}
+
+// Sets the ball to the center of the screen, changes state to Idle, and zeros out velocity.
+fn reset_ball(ball: &mut Entity) {
+	let collider = ball.collider.as_mut().unwrap();
+	collider.x = (WINDOW_WIDTH - collider.w) * 0.5;
+	collider.y = (WINDOW_HEIGHT - collider.h) * 0.5;
+	ball.ball_state = Some(BallState::Idle);
+	ball.velocity = Some(Vec2::ZERO);
+	ball.reset = None;
+}
+
+// Sets gameover_text and updates game's state upon a scoreboard reaching game_point
+pub fn check_gameover(game: &mut Pong) {
+	let query = game.entities 
+		.iter()
+		.filter(|e| e.scoreboard.is_some());
 		
-	for ball in query {
-		let collider = ball.collider.as_mut().unwrap();
-		collider.x = (WINDOW_WIDTH - collider.w) * 0.5;
-		collider.y = (WINDOW_HEIGHT - collider.h) * 0.5;
-		ball.ball_state = Some(BallState::Idle { serve_timer: 1.0 });
-		ball.velocity = Some(vec2(0.0, 0.0));
-		ball.reset = None;
+	for scoreboard in query {
+		let score = scoreboard.score.unwrap();
+		if score < game.game_point { continue }
+		
+		if let Some(Player) = scoreboard.player {
+			game.gameover_text = String::from("You Win!");
+		}
+		
+		if let Some(Enemy) = scoreboard.enemy {
+			game.gameover_text = String::from("You Lose!");
+		}
+		
+		game.state = GameState::Gameover;
+		return;
+	}
+}
+
+// Runs enemy paddles' timer. Upon reaching time limit, set to move state with new y_target.
+pub fn run_enemy_target_timer(entities: &mut Vec<Entity>) {
+	let ball_pos_and_vel: Vec<(Vec2, Vec2)> = entities
+		.iter()
+		.filter(|e| e.ball.is_some())
+		.map(|e| (e.collider.unwrap().center(), e.velocity.unwrap()))
+		.collect();	
+	
+	let query = entities 
+		.iter_mut()
+		.filter(|e| e.enemy.is_some() && e.paddle.is_some())
+		.map(|e| (
+			e.timer.as_mut().unwrap(),
+			e.collider.as_mut().unwrap(),
+			e.enemy_state.as_mut().unwrap(),
+		));
+		
+	for (timer, collider, state) in query {		
+		timer.current += get_frame_time();
+		if timer.current > timer.limit {
+			timer.current = 0.0;
+			let y_target = predict_ball_pos(collider.center(), &ball_pos_and_vel);
+			*state = EnemyState::Move { y_target };
+		}
+	}
+}
+
+// Selects the closest ball moving toward the paddle. Uses position and velocity to 
+// predict where the paddle should move to intercept the ball with some added variance.
+fn predict_ball_pos(enemy_pos: Vec2, ball_pos_and_vel: &Vec<(Vec2, Vec2)>) -> f32 {
+	let closest_ball = ball_pos_and_vel
+		.iter()
+		.filter(|(_, vel)| vel.x > 0.0)
+		.map(|(pos, vel)| (vec2(pos.x, pos.y), vec2(vel.x, vel.y)))
+		.reduce(|(closest_pos, closest_vel), (ball_pos, ball_vel)| 
+			if ball_pos.x > closest_pos.x {
+				(ball_pos, ball_vel)
+			} else {
+				(closest_pos, closest_vel)
+			}
+		);
+
+	match closest_ball {
+		// No ball moving toward paddle, target center of screen 
+		None => return WINDOW_HEIGHT * 0.5,
+		
+		// Predict ball's y-pos when it reaches paddle's x-position, add some variance
+		Some((ball_pos, ball_vel)) => {
+			let tx = (enemy_pos.x - ball_pos.x) / ball_vel.x;
+			let dy = ball_vel.y * tx;
+			let y_target = ball_pos.y + dy;
+			let variance = ball_vel.y * 0.5;
+			
+			return y_target + rand::gen_range(-variance, variance);
+		}
+	}
+}
+
+pub fn enemy_state_machine(entities: &mut Vec<Entity>) {
+	let query = entities 
+		.iter_mut()
+		.filter(|e| e.enemy_state.is_some())
+		.map(|e| (
+			e.enemy_state.as_mut().unwrap(),
+			e.collider.as_mut().unwrap(),
+			e.speed.as_ref().unwrap(),
+		));
+		
+	for (state, collider, speed) in query {		
+		match *state {
+			EnemyState::Idle => (),
+			
+			EnemyState::Move { y_target } => {	
+				let dist = y_target - collider.center().y;
+				
+				// Reached target, return to idle state 
+				if dist == 0.0 {
+					*state = EnemyState::Idle;
+					return;
+				}
+				
+				// Move to target, clamp to ensure paddle doesn't overshoot target
+				let vy = speed * get_frame_time();
+				let dy = dist.clamp(-vy, vy);
+				collider.y += dy;
+			},
+		}
 	}
 }
