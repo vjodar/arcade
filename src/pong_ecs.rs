@@ -2,6 +2,7 @@ mod systems;
 mod ball;
 mod paddle;
 mod scoreboard;
+mod spawner;
 
 use macroquad::prelude::*;
 use crate::{
@@ -12,6 +13,7 @@ use crate::{
 		components::*,
 		systems::*,
 		ball::new_ball,
+		spawner::new_spawner,
 		paddle::{
 			new_player,
 			new_enemy,
@@ -30,6 +32,7 @@ mod components {
 	pub struct Paddle;
 	pub struct Scoreboard;
 	pub struct Reset;
+	pub struct Spawner;
 	pub enum BallState {
 		Idle,
 		Move,
@@ -63,6 +66,7 @@ pub struct Entity {
 	reset: Option<Reset>,
 	enemy_state: Option<EnemyState>,
 	timer: Option<Timer>,
+	spawner: Option<Spawner>,
 }
 
 pub enum State {
@@ -81,19 +85,13 @@ pub struct Pong {
 impl Pong {
     pub fn new() -> Self {	
 		let state = State::Title;
-		let entities = vec![
-			new_ball(),
-			new_player(),
-			new_player_scoreboard(),
-			new_enemy(),
-			new_enemy_scoreboard(),
-		];
+		let entities = new_entities();
 	
 		return Self {
 			state,
 			entities,
 			gameover_text: String::new(),
-			game_point: 30,
+			game_point: 10,
 		}
     }
 	
@@ -118,7 +116,8 @@ impl Pong {
 		
 		text("Pong", 200.0, 100.0, 50);
 		text("Move paddle with ARROW KEYS", 200.0, 160.0, 25);
-		text("Start: SPACEBAR", 200.0, 220.0, 25);
+		text("A new ball spawns every 10sec!", 200.0, 190.0, 25);
+		text("Start: SPACEBAR", 200.0, 230.0, 25);
 	}
 
 	fn update_play(&mut self) {	
@@ -130,23 +129,34 @@ impl Pong {
 		resolve_collisions(&mut self.entities);
 		bounce_off_walls(&mut self.entities);
 		score_goal(&mut self.entities);
+		spawn_new_ball(&mut self.entities);
 		
 		draw_scoreboard(&self.entities);
 		draw_collider(&self.entities); 
 		
 		reset_balls(&mut self.entities);
 		check_gameover(self);
-		
-		// if is_key_down(KeyCode::Space) { self.entities.push(new_ball()) }; // testing
 	}
 
 	fn update_gameover(&mut self) {
 		if is_key_pressed(KeyCode::Space) {
 			self.state = State::Play;
+			self.entities = new_entities();
 		}
 		
 		text(&self.gameover_text, 200.0, 100.0, 50);
 		text("Play Again: SPACEBAR", 200.0, 200.0, 25);
 		text("Main Menu: BACKSPACE", 200.0, 230.0, 25);
 	}
+}
+
+fn new_entities() -> Vec<Entity> {
+	return vec![
+		new_ball(),
+		new_player(),
+		new_player_scoreboard(),
+		new_enemy(),
+		new_enemy_scoreboard(),
+		new_spawner(),
+	];
 }

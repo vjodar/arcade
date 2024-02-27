@@ -9,6 +9,7 @@ use crate::{
 		State as GameState,
 		components::*,
 		Entity,
+		ball::new_ball,
 	}
 };
 
@@ -99,23 +100,23 @@ pub fn resolve_collisions(entities: &mut Vec<Entity>) {
 			let db = paddle.bottom() - ball.top();
 			let smallest = [dl, dr, dt]
 				.iter()
-				.fold(db, |s, &e| if e.abs() < s.abs() {e} else {s});
+				.fold(db, |s, &e| if e * e < s * s {e} else {s});
 			
 			if smallest == dl || smallest == dr {					
 				ball.x += smallest;	
 				ball_vel.x = ball_vel.x.copysign(smallest);
+			
+				// Influence the angle of travel with the y-distance from paddle to ball 
+				let adjust = (ball.center().y - paddle.center().y) * 3.0;
+				ball_vel.y += adjust;
+				let normalized = ball_vel.normalize();
+				ball_vel.x = normalized.x * ball_speed;
+				ball_vel.y = normalized.y * ball_speed;
 				
 			} else {
 				ball.y += smallest;
 				ball_vel.y = ball_vel.y.copysign(smallest);
 			}
-			
-			// Influence the angle of travel with the y-distance from paddle to ball 
-			let adjust = (ball.center().y - paddle.center().y) * 3.0;
-			ball_vel.y += adjust;
-			let normalized = ball_vel.normalize();
-			ball_vel.x = normalized.x * ball_speed;
-			ball_vel.y = normalized.y * ball_speed;
 		}
 	}
 }
@@ -363,5 +364,27 @@ pub fn enemy_state_machine(entities: &mut Vec<Entity>) {
 				collider.y += dy;
 			},
 		}
+	}
+}
+
+// Spawns a new ball every 10 seconds
+pub fn spawn_new_ball(entities: &mut Vec<Entity>) {
+	let query = entities 
+		.iter_mut()
+		.filter(|e| e.spawner.is_some())
+		.map(|e| e.timer.as_mut().unwrap());
+		
+	let mut new_ball_count = 0;
+	
+	for timer in query {
+		timer.current += get_frame_time();
+		if timer.current > timer.limit {
+			timer.current = 0.0;
+			new_ball_count += 1;
+		}
+	}
+	
+	for _ in 0 .. new_ball_count {
+		entities.push(new_ball());
 	}
 }
