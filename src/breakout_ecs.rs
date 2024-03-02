@@ -12,7 +12,7 @@ mod components {
 }
 
 mod ball;
-mod brick;
+// mod brick;
 
 use macroquad::prelude::*;
 use crate::{
@@ -24,7 +24,7 @@ use crate::{
 	breakout_ecs::{
 		components::*,
 		ball::Ball,
-		brick::Brick,
+		// brick::Brick,
 	}
 };
 

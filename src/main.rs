@@ -5,6 +5,8 @@ mod flappy_bird;
 // mod breakout;
 mod pong_ecs;
 mod breakout_ecs;
+mod roguelike;
+mod grid;
 
 use macroquad::prelude::*;
 use crate::{
@@ -12,6 +14,7 @@ use crate::{
 	flappy_bird::FlappyBird,
 	pong_ecs::Pong,
 	breakout_ecs::Breakout,
+	roguelike::Roguelike,
 };
 
 const FRAMERATE: f32 = 60.0;
@@ -33,6 +36,12 @@ impl MainMenu {
 			return Some("Breakout");
 		}
 		
+		// testing //
+		if true {
+			return Some("Roguelike");
+		}
+		// testing //
+		
 		text("Main Menu", 200.0, 150.0, 50);
 		
 		None
@@ -44,6 +53,7 @@ enum App {
 	FlappyBirdApp(FlappyBird),
 	PongApp(Pong),
 	BreakoutApp(Breakout),
+	RoguelikeApp(Roguelike),
 }
 
 impl App {
@@ -55,6 +65,7 @@ impl App {
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new()),
 			"Pong" => PongApp(Pong::new()),
 			"Breakout" => BreakoutApp(Breakout::new()),
+			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -68,6 +79,7 @@ impl App {
 			FlappyBirdApp(app) => app.update(),
 			PongApp(app) => app.update(),
 			BreakoutApp(app) => app.update(),
+			RoguelikeApp(app) => app.update(),
 		}
 	}
 }
