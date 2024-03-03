@@ -6,6 +6,7 @@ use crate::grid::{
 pub struct GridCell {
 	item_ids: HashSet<ItemId>,	// Set of currently occupying GridItems 
 	clearance: usize,			// Current maximum supported GridItem size
+	walkable: bool,				// Is cell walkable by Pather items
 }
 
 impl GridCell {
@@ -13,6 +14,7 @@ impl GridCell {
 		return Self {
 			item_ids: HashSet::new(),
 			clearance: 0,
+			walkable: true,
 		}
 	}
 	
@@ -28,5 +30,21 @@ impl GridCell {
 	
 	pub fn item_count(&self) -> usize {
 		return self.item_ids.len();
+	}
+	
+	pub fn get_clearance(&self) -> usize {
+		return self.clearance;
+	}
+	
+	pub fn set_clearance(&mut self, clearance: usize) {
+		self.clearance = clearance;
+	}
+	
+	pub fn is_walkable(&self) -> bool {
+		return self.walkable;
+	}
+	
+	pub fn set_walkable(&mut self, walkable: bool) {
+		self.walkable = walkable;
 	}
 }

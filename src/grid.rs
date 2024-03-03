@@ -35,6 +35,8 @@ impl<T> Grid<T> {
 			cells,
 		};
 		
+		Self::annotate_clearance(&mut grid, width - 1, height - 1);
+		
 		return grid;
 	}
 	
@@ -47,8 +49,14 @@ impl<T> Grid<T> {
 			x, y, w, h,
 		};
 		
+		// Pather type items must pass a clearance check and must be square
+		if let ItemType::Pather = item_data.item_type {
+			assert!(self.get_cell(x, y).get_clearance() > w);
+			asserteq!(w, h);
+		}
+		
+		// Allocate item on the items vec, update occupied cells with id
 		let item_id = self.allocate(item_data);
-		// self.items[item_id] = Some(item_data);
 		self.update_occupied_cells(item_id, UpdateCellAction::Add);
 		
 		return item_id;
@@ -80,18 +88,101 @@ impl<T> Grid<T> {
 	// Either adds or removes the ItemIds from cells occupied by an item 
 	fn update_occupied_cells(&mut self, id: ItemId, action: UpdateCellAction) {
 		let item_data = self.items[id].as_ref().unwrap();
+		let is_obstacle = if let ItemType::Obstacle = item_data.item_type {true} else {false};
 		let (x1, y1, x2, y2) = self.get_item_bounds(item_data);
 		
 		for y in y1 ..= y2 {
 			for x in x1 ..= x2 {
-				let mut cell = self.get_cell_mut(x, y);
+				let cell = self.get_cell_mut(x, y); 
 				
 				match action {
-					UpdateCellAction::Add => cell.add_item(id),
-					UpdateCellAction::Remove => cell.remove_item(id),
+					UpdateCellAction::Add => {
+						cell.add_item(id);
+						if is_obstacle { cell.set_walkable(false) }
+					},
+					
+					UpdateCellAction::Remove => {
+						cell.remove_item(id);
+						if is_obstacle { cell.set_walkable(true) }
+					},
 				}
 			}
 		}
+		
+		// Obstacles affect clearance, re-annotate grid
+		if is_obstacle {
+			self.annotate_clearance(x2, y2);
+		}
+	}
+	
+	// Annotates the tiles of the grid with their clearance metric. Starts at given coordinates and
+	// traverses to the top left until all tiles are updated. Stops after an iteration with no changes.
+	// The function is meant to be called right after the grid is created to annotate the entire grid,
+	// then each time after an obstacle is placed in order to update the affected portion of the grid.
+	fn annotate_clearance(&mut self, right: usize, bottom: usize) {		
+		let mut updated = true;
+		let mut r = 0;
+		
+		while updated {
+			updated = false;
+			
+			if r <= bottom {
+				let y = bottom - r;
+				let left = if r > right { 0 } else { right - r }; 
+				for x in (left ..= right).rev() { 
+					if self.contains(x, y) && self.update_cell_clearance(x, y) {
+						updated = true;
+					}
+				}				
+			}
+
+			if r <= right {
+				let x = right - r;
+				let top = if r > bottom { 0 } else { bottom - r };
+				for y in (top ..= bottom).rev() { 
+					if self.contains(x, y) && self.update_cell_clearance(x, y) {
+						updated = true;
+					}
+				}				
+			}
+			
+			r += 1;
+		}
+	}
+	
+	// Returns true if given cell coordinate is within grid bounds
+	fn contains(&self, x: usize, y: usize) -> bool {
+		return x < self.w && y < self.h;
+	}
+	
+	// Updates the clearance metric of a tile based on the minimum clearance of the tiles to it's
+	// right, below, and bottom right. Returns true if tile's clearance was changed 
+	fn update_cell_clearance(&mut self, x: usize, y: usize) -> bool {
+		let cell = self.get_cell(x, y);
+		let prev_clearance = cell.get_clearance();		
+		let mut new_clearance = 0;
+		
+		if cell.is_walkable() {
+			let (rx, ry) = (x + 1, y);
+			let (dx, dy) = (x, y + 1);
+			let (rdx, rdy) = (rx, dy);
+			
+			if self.contains(rdx, rdy) {
+				let r_clearance = self.get_cell(rx, ry).get_clearance();
+				let d_clearance = self.get_cell(dx, dy).get_clearance();
+				let rd_clearance = self.get_cell(rdx, rdy).get_clearance();
+				let min_clearance = r_clearance.min(d_clearance).min(rd_clearance);
+				new_clearance = min_clearance + 1;
+			} else {
+				new_clearance = 1;
+			}
+		}
+		
+		if new_clearance == prev_clearance { return false }
+		
+		let cell = self.get_cell_mut(x, y);
+		cell.set_clearance(new_clearance);
+		return true;
 	}
 	
 	// Places given ItemData in an available open slot if one exists, or a newly created 
@@ -118,17 +209,30 @@ impl<T> Grid<T> {
 	
 	// Testing //
 	pub fn print_item_count(&self) {
-		println!("  Item Counts:");
+		println!("  Item Count:");
+		self.debug("item_count");
+	}
+	
+	pub fn print_clearance(&self) {
+		println!("  Clearance:");
+		self.debug("clearance");
+	}
+	
+	fn debug(&self, cell_field: &str) {
 		for y in 0 .. self.h {
 			let mut row = String::new();
 			for x in 0 .. self.w {
-				let count = self.get_cell(x, y).item_count();
+				let count = match cell_field {
+					"item_count" => self.get_cell(x, y).item_count(),
+					"clearance" => self.get_cell(x, y).get_clearance(),
+					_ => panic!(),
+				} ;
 				let val = if count > 0 { count.to_string() } else { String::from(".") };
 				row.push_str(&format!("{val} "));
 			}
 			println!("{row}");
 		}
-		println!("");
+		println!("");	
 	}
 	// Testing //
 }
