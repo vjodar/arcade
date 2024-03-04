@@ -7,6 +7,7 @@ mod pong_ecs;
 mod breakout_ecs;
 mod roguelike;
 mod grid;
+mod generational_array;
 
 use macroquad::prelude::*;
 use crate::{

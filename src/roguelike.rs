@@ -22,9 +22,9 @@ impl Roguelike {
 		let enemy = Entity::Enemy(Enemy(String::from("Monster")));
 		let rock = Entity::Rock(Rock(String::from("Rock")));
 		
-		let rock_id = world.add_item(rock, ItemType::Obstacle, 0, 0, 4, 4);
 		let player_id = world.add_item(player, ItemType::Pather, 2, 2, 3, 3);
 		let enemy_id = world.add_item(enemy, ItemType::Pather, 0, 0, 4, 4);
+		let rock_id = world.add_item(rock, ItemType::Obstacle, 5, 5, 4, 4);
 		// let rock_id = world.add_item(rock, ItemType::Obstacle, 4, 0, 4, 1);
 		world.print_item_count();
 		world.remove_item(player_id);
