@@ -112,4 +112,15 @@ impl<T> GenerationalArray<T> {
 		
 		return entry.value.as_ref();
 	}
+	
+	// Returns an option to a mutable reference to an entry given a GenerationalId.
+	// Returns None if the id is invalid or the index has not been allocated to.
+	pub fn get_entry_mut(&mut self, id: &GenerationalId) -> Option<&mut T> {
+		let (index, gen) = (id.index, id.generation);
+		let entry = self.array.get_mut(index).unwrap(); 	
+		
+		if entry.generation != gen { return None }
+		
+		return entry.value.as_mut();
+	}
 }

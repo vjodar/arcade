@@ -41,7 +41,7 @@ impl<T> Grid<T> {
 		return grid;
 	}
 	
-	// Adds an item to the grid, returns ItemId (index in self.items the item was placed).
+	// Adds an item to the grid, returns GenerationalId (index in Generational Array).
 	pub fn add_item(&mut self, item: T, item_type: ItemType, 
 		x: usize, y: usize, w: usize, h: usize
 	) -> GenerationalId {
@@ -62,6 +62,45 @@ impl<T> Grid<T> {
 		self.update_occupied_cells(&id, UpdateCellAction::Add);
 		
 		return id;
+	}
+	
+	// Attempts to Move an item to given position. Returns success status
+	pub fn move_item(&mut self, id: &GenerationalId, x: usize, y: usize) -> bool {
+		if self.contains(x, y) == false { return false }
+		
+		let item_data = self.items.get_entry(id).unwrap();
+		let dx = x - item_data.x;
+		let dy = y - item_data.y;
+		if dx == 0 && dy == 0 { return true }
+		
+		let (w, h) = (item_data.w, item_data.h);
+		
+		match &item_data.item_type {
+			
+			// Goal tile must have enough clearance for pather items 
+			ItemType::Pather => if self.get_cell(x, y).get_clearance() < w { return false },
+			
+			// Ensure sensor items aren't moved outisde of world bounds
+			ItemType::Sensor => if w + h > 2 {
+				let (_, _, x2, y2) = self.get_item_bounds(item_data);
+				if self.contains(x2, y2) == false { return false }
+			},
+			
+			// Obstacle items can't be moved!
+			ItemType::Obstacle => panic!("Can't move obstacles!"),
+		}
+		
+		// If item is larger than 1 tile and only moving 1 tile, step efficiently
+		if (w + h) > 2 && (dx * dx) <= 1 && (dy * dy) <= 1 {
+			self.step_item(id, dx, dy);
+			
+		// Otherwise relocate item completely
+		} else {
+			self.relocate_item(id, dx, dy);
+		}
+		
+		// Movement successfull
+		return true;
 	}
 	
 	// Remove item at given ItemId from grid  
@@ -118,10 +157,10 @@ impl<T> Grid<T> {
 		}
 	}
 	
-	// Annotates the tiles of the grid with their clearance metric. Starts at given coordinates and
-	// traverses to the top left until all tiles are updated. Stops after an iteration with no changes.
-	// The function is meant to be called right after the grid is created to annotate the entire grid,
-	// then each time after an obstacle is placed in order to update the affected portion of the grid.
+	// Annotates the tiles of the grid with their clearance metric. Starts at given coordinates,
+	// traverses to the top left until all tiles are updated. Stops after an iteration with no 
+	// changes. This function is meant to be called right after the grid is created to annotate the
+	// entire grid, and each time an obstacle is placed to update the affected portion of the grid.
 	fn annotate_clearance(&mut self, right: usize, bottom: usize) {		
 		let mut updated = true;
 		let mut r = 0;
@@ -186,6 +225,23 @@ impl<T> Grid<T> {
 		let cell = self.get_cell_mut(x, y);
 		cell.set_clearance(new_clearance);
 		return true;
+	}
+	
+	// Moves an item by one tile in given direction. Only removes and adds items from 
+	// those grid tiles outside of the inital and final position intersection.
+	fn step_item(&mut self, id: &GenerationalId, dx: usize, dy: usize) {
+		let item_data = self.items.get_entry(id).unwrap();
+		let item_index = id.index();
+		// Need to add Perimiter/Rasterizer module to continue
+	}
+	
+	// Completely removes an item from grid, then re-adds it at a new position given a delta.
+	fn relocate_item(&mut self, id: &GenerationalId, dx: usize, dy: usize) {
+		self.update_occupied_cells(id, UpdateCellAction::Remove);
+		let item_data = self.items.get_entry_mut(id).unwrap();
+		item_data.x += dx;
+		item_data.y += dy;
+		self.update_occupied_cells(id, UpdateCellAction::Add);		
 	}
 	
 	// Testing //
