@@ -4,29 +4,10 @@ type Generation = u32;
 // Generational Ids are used to index into Generational Arrays to extract their values.
 // They store the actual index as well as their generation which will be used to ensure  
 // id's can't extract values from entries with differing generations.
+#[derive(Copy, Clone, Eq, PartialEq, Hash)]
 pub struct GenerationalId {
 	index: Index,
 	generation: Generation,
-}
-
-impl GenerationalId {
-	fn new(index: Index, generation: Generation) -> Self {
-		return Self {
-			index,
-			generation,
-		}
-	}
-	
-	pub fn clone(&self) -> Self {
-		return Self {
-			index: self.index,
-			generation: self.generation,
-		}
-	}
-	
-	pub fn index(&self) -> Index {
-		return self.index;
-	}
 }
 
 // Generational Entries are the 'elements' of a Generational Array. They store their index 
@@ -51,12 +32,10 @@ impl<T> GenerationalEntry<T> {
 		self.value = value;
 		self.generation += 1;
 		
-		return self.create_id();
-	}
-	
-	// Create a new Id to extract the value from this Entry.
-	fn create_id(&self) -> GenerationalId {
-		return GenerationalId::new(self.index, self.generation);
+		return GenerationalId { 
+			index: self.index, 
+			generation: self.generation,
+		}
 	}
 }
 
@@ -104,7 +83,7 @@ impl<T> GenerationalArray<T> {
 	
 	// Returns an option to an immutable reference to an entry given a GenerationalId.
 	// Returns None if the id is invalid or the index has not been allocated to.
-	pub fn get_entry(&self, id: &GenerationalId) -> Option<&T> {
+	pub fn get_entry(&self, id: GenerationalId) -> Option<&T> {
 		let (index, gen) = (id.index, id.generation);
 		let entry = self.array.get(index).unwrap(); 	
 		
@@ -115,7 +94,7 @@ impl<T> GenerationalArray<T> {
 	
 	// Returns an option to a mutable reference to an entry given a GenerationalId.
 	// Returns None if the id is invalid or the index has not been allocated to.
-	pub fn get_entry_mut(&mut self, id: &GenerationalId) -> Option<&mut T> {
+	pub fn get_entry_mut(&mut self, id: GenerationalId) -> Option<&mut T> {
 		let (index, gen) = (id.index, id.generation);
 		let entry = self.array.get_mut(index).unwrap(); 	
 		

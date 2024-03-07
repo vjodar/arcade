@@ -1,12 +1,15 @@
 use std::collections::HashSet;
-
-// Only the Index of a GenerationalId
-type IdIndex = usize;
+use crate::generational_array::GenerationalId;
 
 pub struct GridCell {
-	item_ids: HashSet<IdIndex>,	// Set of currently occupying GridItems 
-	clearance: usize,			// Current maximum supported GridItem size
-	walkable: bool,				// Is cell walkable by Pather items
+	// Set of currently occupying GridItem Ids
+	item_ids: HashSet<GenerationalId>,
+	
+	// Current maximum supported GridItem size
+	clearance: usize,
+	
+	// Is cell traversable by Pather type items
+	walkable: bool,
 }
 
 impl GridCell {
@@ -18,13 +21,13 @@ impl GridCell {
 		}
 	}
 	
-	// Adds an IdIndex to the cell
-	pub fn add_item(&mut self, id: IdIndex) {
+	// Adds a GenerationalId to the cell
+	pub fn add_item(&mut self, id: GenerationalId) {
 		self.item_ids.insert(id);
 	}
 	
-	// Removes an IdIndex from the cell 
-	pub fn remove_item(&mut self, id: IdIndex) {
+	// Removes a GenerationalId from the cell 
+	pub fn remove_item(&mut self, id: GenerationalId) {
 		self.item_ids.remove(&id);
 	}
 	

@@ -6,7 +6,7 @@ use crate::grid::{
 pub struct Roguelike;
 impl Roguelike {
 	pub fn new() -> Self {
-		// add_remove_items();
+		add_remove_items();
 		move_items();
 		
 		return Self;
@@ -21,30 +21,49 @@ fn add_remove_items() {
 	struct Player(String);
 	struct Enemy(String);
 	struct Rock(String);
+	struct Projectile(String);
 	
 	enum Entity {
 		Player(Player),
 		Enemy(Enemy),
 		Rock(Rock),
+		Projectile(Projectile),
 	}
 	
 	let mut world = Grid::new(9, 9);	
 	let player = Entity::Player(Player(String::from("Vic")));		
 	let enemy = Entity::Enemy(Enemy(String::from("Monster")));
 	let rock = Entity::Rock(Rock(String::from("Rock")));
+	let bullet = Entity::Projectile(Projectile(String::from("Bullet")));
 	
 	let player_id = world.add_item(player, ItemType::Pather, 2, 2, 3, 3);
 	let enemy_id = world.add_item(enemy, ItemType::Pather, 0, 0, 4, 4);
 	let rock_id = world.add_item(rock, ItemType::Obstacle, 5, 5, 4, 4);
-	// let rock_id = world.add_item(rock, ItemType::Obstacle, 4, 0, 4, 1);
+	let bullet_id = world.add_item(bullet, ItemType::Sensor, 6, 6, 2, 2);
+	
+	if let Some(Entity::Player(Player(name))) = world.get_item_mut(player_id) {
+		*name = String::from("Bob");
+	}
+	
+	if let Some(Entity::Player(Player(name))) = world.get_item(player_id) {
+		println!("Player's name is {name}");
+	}
+	
 	world.print_item_count();
 	world.remove_item(player_id);
 	world.print_item_count();
 	world.remove_item(enemy_id);
 	world.print_item_count();
+	world.remove_item(bullet_id);
+	world.print_item_count();
 	world.print_clearance();
 	world.remove_item(rock_id);
 	world.print_clearance();
+	
+	match world.get_item(player_id) {
+		Some(_) => println!("Player found!"),
+		None => println!("Player has been removed!"),
+	}
 }
 
 fn move_items() {
@@ -61,56 +80,56 @@ fn move_items() {
 	// world.print_clearance();
 	
 	println!("Right");
-	match world.move_item(&player_id, 1, 0) {
+	match world.move_item(player_id, 1, 0) {
 		true => println!("movement successfull!"),
 		false => println!("movement failed!"),
 	}
 	world.print_item_count();
 	
 	println!("Left");
-	match world.move_item(&player_id, 0, 0) {
+	match world.move_item(player_id, 0, 0) {
 		true => println!("movement successfull!"),
 		false => println!("movement failed!"),
 	}
 	world.print_item_count();
 	
 	println!("Down");
-	match world.move_item(&player_id, 0, 1) {
+	match world.move_item(player_id, 0, 1) {
 		true => println!("movement successfull!"),
 		false => println!("movement failed!"),
 	}
 	world.print_item_count();
 	
 	println!("Up");
-	match world.move_item(&player_id, 0, 0) {
+	match world.move_item(player_id, 0, 0) {
 		true => println!("movement successfull!"),
 		false => println!("movement failed!"),
 	}
 	world.print_item_count();
 	
 	println!("Down Right");
-	match world.move_item(&player_id, 1, 1) {
+	match world.move_item(player_id, 1, 1) {
 		true => println!("movement successfull!"),
 		false => println!("movement failed!"),
 	}
 	world.print_item_count();
 	
 	println!("Down Left");
-	match world.move_item(&player_id, 0, 2) {
+	match world.move_item(player_id, 0, 2) {
 		true => println!("movement successfull!"),
 		false => println!("movement failed!"),
 	}
 	world.print_item_count();
 	
 	println!("Up Right");
-	match world.move_item(&player_id, 1, 1) {
+	match world.move_item(player_id, 1, 1) {
 		true => println!("movement successfull!"),
 		false => println!("movement failed!"),
 	}
 	world.print_item_count();
 	
 	println!("Up Left");
-	match world.move_item(&player_id, 0, 0) {
+	match world.move_item(player_id, 0, 0) {
 		true => println!("movement successfull!"),
 		false => println!("movement failed!"),
 	}

@@ -85,13 +85,13 @@ impl<T> Grid<T> {
 		
 		// Allocate item on the items vec, update occupied cells with id
 		let id = self.items.allocate(item_data);
-		self.update_occupied_cells(&id, UpdateCellAction::Add);
+		self.update_occupied_cells(id, UpdateCellAction::Add);
 		
 		return id;
 	}
 	
 	// Attempts to Move an item to given position. Returns success status
-	pub fn move_item(&mut self, id: &GenerationalId, x: usize, y: usize) -> bool {
+	pub fn move_item(&mut self, id: GenerationalId, x: usize, y: usize) -> bool {
 		if self.contains(x, y) == false { return false }
 		
 		let item_data = self.items.get_entry(id).unwrap();
@@ -134,9 +134,8 @@ impl<T> Grid<T> {
 	
 	// Moves an item by one tile in given direction. Only removes and adds items from 
 	// those grid tiles outside of the inital and final position intersection.
-	fn step_item(&mut self, id: &GenerationalId, dx: isize, dy: isize) {
+	fn step_item(&mut self, id: GenerationalId, dx: isize, dy: isize) {
 		let item_data = self.items.get_entry(id).unwrap();
-		let item_index = id.index();
 		let (prev_x, prev_y) = (item_data.x, item_data.y);
 		let next_x = (prev_x as isize + dx) as usize;
 		let next_y = (prev_y as isize + dy) as usize;
@@ -145,8 +144,8 @@ impl<T> Grid<T> {
 		let opp_positions = perimeter.get_side_positions(prev_x, prev_y, -dx, -dy);
 		
 		// Clear cells being moved from, occupy cells being moved to
-		opp_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).remove_item(item_index));
-		side_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).add_item(item_index));
+		opp_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).remove_item(id));
+		side_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).add_item(id));
 		
 		// Finally, update position of item_data
 		let item_data = self.items.get_entry_mut(id).unwrap();
@@ -154,7 +153,7 @@ impl<T> Grid<T> {
 	}
 	
 	// Completely removes an item from grid, then re-adds it at a new position given a delta.
-	fn relocate_item(&mut self, id: &GenerationalId, x: usize, y: usize) {
+	fn relocate_item(&mut self, id: GenerationalId, x: usize, y: usize) {
 		self.update_occupied_cells(id, UpdateCellAction::Remove);
 		let item_data = self.items.get_entry_mut(id).unwrap();
 		item_data.x = x;
@@ -164,8 +163,20 @@ impl<T> Grid<T> {
 	
 	// Remove item from grid given its GenerationalId 
 	pub fn remove_item(&mut self, id: GenerationalId) {
-		self.update_occupied_cells(&id, UpdateCellAction::Remove);
+		self.update_occupied_cells(id, UpdateCellAction::Remove);
 		self.items.deallocate(id);
+	}
+	
+	// Returns an option of an immmutable reference to the item, given a GenerationalId
+	pub fn get_item(&self, id: GenerationalId) -> Option<&T> {
+		let item_data = self.items.get_entry(id)?;
+		return Some(&item_data.item);
+	}
+	
+	// Returns an option of a mutable reference to the item, given a GenerationalId
+	pub fn get_item_mut(&mut self, id: GenerationalId) -> Option<&mut T> {
+		let item_data = self.items.get_entry_mut(id)?;
+		return Some(&mut item_data.item);
 	}
 	
 	// Returns true if given cell coordinate is within grid bounds
@@ -191,24 +202,23 @@ impl<T> Grid<T> {
 	}
 	
 	// Either adds or removes the ItemIds from cells occupied by an item 
-	fn update_occupied_cells(&mut self, id: &GenerationalId, action: UpdateCellAction) {
+	fn update_occupied_cells(&mut self, id: GenerationalId, action: UpdateCellAction) {
 		let item_data = self.items.get_entry(id).unwrap();
 		let is_obstacle = if let ItemType::Obstacle = item_data.item_type {true} else {false};
 		let (x1, y1, x2, y2) = self.get_item_bounds(item_data);
 		
-		let entry_index = id.index();
 		for y in y1 ..= y2 {
 			for x in x1 ..= x2 {
 				let cell = self.get_cell_mut(x, y); 
 				
 				match action {
 					UpdateCellAction::Add => {
-						cell.add_item(entry_index);
+						cell.add_item(id);
 						if is_obstacle { cell.set_walkable(false) }
 					},
 					
 					UpdateCellAction::Remove => {
-						cell.remove_item(entry_index);
+						cell.remove_item(id);
 						if is_obstacle { cell.set_walkable(true) }
 					},
 				}
