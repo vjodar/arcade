@@ -1,13 +1,35 @@
-pub mod grid_item;
 pub mod grid_cell;
+mod rasterizer;
 
 use crate::{
 	generational_array::*,
 	grid::{
-		grid_item::*,
 		grid_cell::*,
+		rasterizer::*,
 	},
 };
+
+pub enum ItemType {
+	// Pathers can't occupy tiles with Obstacles and so must use pathfinding to navigate around.
+	// Pathers must also be square (w = h) to make use of clearance metrics for fast pathfinding.
+	Pather,
+	
+	// Obstacles can't move and affect the walkability of the Pathers.
+	Obstacle,
+	
+	// Sensors have no collision and so can move anywhere on the grid freely.
+	// Good for things like projectiles.
+	Sensor,
+}
+
+struct ItemData<T> {
+	item: T,
+	item_type: ItemType,
+	x: usize, 
+	y: usize,
+	w: usize, 
+	h: usize,
+}
 
 enum UpdateCellAction {
 	Add,
@@ -19,11 +41,12 @@ pub struct Grid<T> {
 	h: usize,
 	items: GenerationalArray<ItemData<T>>,
 	cells: Vec<GridCell>,
+	rasterizer: Rasterizer,
 }
 
 impl<T> Grid<T> {
 	pub fn new(width: usize, height: usize) -> Self {
-		let capacity = (width * height) as usize;
+		let capacity = width * height;
 		let mut cells = Vec::with_capacity(capacity);		
 		
 		for _ in 0 .. capacity {
@@ -34,6 +57,7 @@ impl<T> Grid<T> {
 			w: width, h: height,
 			items: GenerationalArray::new(),	
 			cells,
+			rasterizer: Default::default(),
 		};
 		
 		Self::annotate_clearance(&mut grid, width - 1, height - 1);
@@ -45,6 +69,8 @@ impl<T> Grid<T> {
 	pub fn add_item(&mut self, item: T, item_type: ItemType, 
 		x: usize, y: usize, w: usize, h: usize
 	) -> GenerationalId {
+		assert!(self.contains(x, y));
+		
 		let item_data = ItemData {
 			item,
 			item_type,
@@ -69,8 +95,11 @@ impl<T> Grid<T> {
 		if self.contains(x, y) == false { return false }
 		
 		let item_data = self.items.get_entry(id).unwrap();
-		let dx = x - item_data.x;
-		let dy = y - item_data.y;
+		let (item_x, item_y) = (item_data.x, item_data.y);
+		let dx = x as isize - item_x as isize;
+		let dy = y as isize - item_y as isize;
+		
+		// Successfully moved no distance
 		if dx == 0 && dy == 0 { return true }
 		
 		let (w, h) = (item_data.w, item_data.h);
@@ -91,22 +120,57 @@ impl<T> Grid<T> {
 		}
 		
 		// If item is larger than 1 tile and only moving 1 tile, step efficiently
-		if (w + h) > 2 && (dx * dx) <= 1 && (dy * dy) <= 1 {
+		if (w + h) > 2 && dx * dx <= 1 && dy * dy <= 1 {			
 			self.step_item(id, dx, dy);
 			
 		// Otherwise relocate item completely
 		} else {
-			self.relocate_item(id, dx, dy);
+			self.relocate_item(id, x, y);
 		}
 		
 		// Movement successfull
 		return true;
 	}
 	
-	// Remove item at given ItemId from grid  
+	// Moves an item by one tile in given direction. Only removes and adds items from 
+	// those grid tiles outside of the inital and final position intersection.
+	fn step_item(&mut self, id: &GenerationalId, dx: isize, dy: isize) {
+		let item_data = self.items.get_entry(id).unwrap();
+		let item_index = id.index();
+		let (prev_x, prev_y) = (item_data.x, item_data.y);
+		let next_x = (prev_x as isize + dx) as usize;
+		let next_y = (prev_y as isize + dy) as usize;
+		let perimeter = self.rasterizer.perimeter(item_data.w, item_data.h);
+		let side_positions = perimeter.get_side_positions(next_x, next_y, dx, dy);
+		let opp_positions = perimeter.get_side_positions(prev_x, prev_y, -dx, -dy);
+		
+		// Clear cells being moved from, occupy cells being moved to
+		opp_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).remove_item(item_index));
+		side_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).add_item(item_index));
+		
+		// Finally, update position of item_data
+		let item_data = self.items.get_entry_mut(id).unwrap();
+		(item_data.x, item_data.y) = (next_x, next_y);
+	}
+	
+	// Completely removes an item from grid, then re-adds it at a new position given a delta.
+	fn relocate_item(&mut self, id: &GenerationalId, x: usize, y: usize) {
+		self.update_occupied_cells(id, UpdateCellAction::Remove);
+		let item_data = self.items.get_entry_mut(id).unwrap();
+		item_data.x = x;
+		item_data.y = y;
+		self.update_occupied_cells(id, UpdateCellAction::Add);		
+	}
+	
+	// Remove item from grid given its GenerationalId 
 	pub fn remove_item(&mut self, id: GenerationalId) {
 		self.update_occupied_cells(&id, UpdateCellAction::Remove);
 		self.items.deallocate(id);
+	}
+	
+	// Returns true if given cell coordinate is within grid bounds
+	fn contains(&self, x: usize, y: usize) -> bool {
+		return x < self.w && y < self.h;
 	}
 	
 	// Returns an immutable reference to the cell at (x, y)
@@ -192,11 +256,6 @@ impl<T> Grid<T> {
 		}
 	}
 	
-	// Returns true if given cell coordinate is within grid bounds
-	fn contains(&self, x: usize, y: usize) -> bool {
-		return x < self.w && y < self.h;
-	}
-	
 	// Updates the clearance metric of a tile based on the minimum clearance of the tiles to it's
 	// right, below, and bottom right. Returns true if tile's clearance was changed 
 	fn update_cell_clearance(&mut self, x: usize, y: usize) -> bool {
@@ -225,23 +284,6 @@ impl<T> Grid<T> {
 		let cell = self.get_cell_mut(x, y);
 		cell.set_clearance(new_clearance);
 		return true;
-	}
-	
-	// Moves an item by one tile in given direction. Only removes and adds items from 
-	// those grid tiles outside of the inital and final position intersection.
-	fn step_item(&mut self, id: &GenerationalId, dx: usize, dy: usize) {
-		let item_data = self.items.get_entry(id).unwrap();
-		let item_index = id.index();
-		// Need to add Perimiter/Rasterizer module to continue
-	}
-	
-	// Completely removes an item from grid, then re-adds it at a new position given a delta.
-	fn relocate_item(&mut self, id: &GenerationalId, dx: usize, dy: usize) {
-		self.update_occupied_cells(id, UpdateCellAction::Remove);
-		let item_data = self.items.get_entry_mut(id).unwrap();
-		item_data.x += dx;
-		item_data.y += dy;
-		self.update_occupied_cells(id, UpdateCellAction::Add);		
 	}
 	
 	// Testing //
