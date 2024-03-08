@@ -6,6 +6,7 @@ use crate::grid::{
 pub struct Roguelike;
 impl Roguelike {
 	pub fn new() -> Self {
+		clearance();
 		add_remove_items();
 		move_items();
 		find_path();
@@ -16,6 +17,23 @@ impl Roguelike {
 	pub fn update(&mut self) -> Option<&str> {
 		return None;
 	}
+}
+
+fn clearance() {
+	let mut world = Grid::new(9, 9);	
+	world.print_clearance();
+	
+	let id = world.add_item(1, ItemType::Obstacle, 3, 3, 3, 3);
+	world.print_clearance();
+	world.remove_item(id);
+	
+	let id = world.add_item(1, ItemType::Obstacle, 3, 0, 3, 1);
+	world.print_clearance();
+	world.remove_item(id);
+	
+	let id = world.add_item(1, ItemType::Obstacle, 0, 3, 1, 3);
+	world.print_clearance();
+	world.remove_item(id);
 }
 
 fn add_remove_items() {
@@ -145,7 +163,7 @@ fn move_items() {
 
 fn find_path() {
 	let mut world = Grid::new(9, 9);
-	let player_id = world.add_item(String::from("Vic"), ItemType::Pather, 0, 0, 3, 3);
+	let player_id = world.add_item(String::from("Vic"), ItemType::Pather, 0, 0, 2, 2);
 	world.add_item(String::from("Rock"), ItemType::Obstacle, 3, 3, 2, 4);
 	
 	world.print_item_count();

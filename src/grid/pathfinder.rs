@@ -2,10 +2,10 @@
 // to find paths for arbitrarily sized entities as fast as possible.
 
 use std::collections::HashSet;
-type Point = (usize, usize);
+type Point = (i32, i32);
 
 // Approximate Euclidean distance between two points, for efficiently comparing distances
-fn distance(x1: usize, y1: usize, x2: usize, y2: usize) -> usize {
+fn distance(x1: i32, y1: i32, x2: i32, y2: i32) -> i32 {
 	let dx = x2 - x1;
 	let dy = y2 - y1;
 	return dx * dx + dy * dy;
@@ -13,14 +13,14 @@ fn distance(x1: usize, y1: usize, x2: usize, y2: usize) -> usize {
 
 #[derive(Eq, PartialEq, Hash)]
 struct Node {
-	x: usize,
-	y: usize,
-	score: usize,
+	x: i32,
+	y: i32,
+	score: i32,
 	parent_index: Option<usize>,
 }
 
 impl Node {
-	fn new(x1: usize, y1: usize, x2: usize, y2: usize, parent_index: Option<usize>) -> Self {
+	fn new(x1: i32, y1: i32, x2: i32, y2: i32, parent_index: Option<usize>) -> Self {
 		return Self {
 			x: x1, y: y1,
 			score: distance(x1, y1, x2, y2),
@@ -30,22 +30,22 @@ impl Node {
 }
 
 pub struct Pathfinder {
-	w: usize,
-	h: usize,
+	w: i32,
+	h: i32,
 	search_limit: u32,
 }
 
 impl Pathfinder {
-	pub fn new(w: usize, h: usize, search_limit: Option<u32>) -> Self {
+	pub fn new(w: i32, h: i32, search_limit: Option<u32>) -> Self {
 		let search_limit = search_limit.unwrap_or(u32::MAX);
 		return Self { w, h, search_limit };
 	}
 	
 	pub fn find<P>(
-		&self, start_x: usize, start_y: usize, 
-		goal_x: usize, goal_y: usize, predicate: P) -> Option<Vec<Point>> 
+		&self, start_x: i32, start_y: i32, 
+		goal_x: i32, goal_y: i32, predicate: P) -> Option<Vec<Point>> 
 	where 
-		P: Fn((usize, usize)) -> bool 
+		P: Fn((i32, i32)) -> bool 
 	{
 		let mut open = vec![Node::new(start_x, start_y, goal_x, goal_y, None)];
 		let mut closed = Vec::new();
@@ -101,19 +101,18 @@ impl Pathfinder {
 		return Some(path);
 	}
 	
-	fn within_bounds(&self, x: isize, y: isize) -> bool {
-		return x >= 0 && y >= 0 && x <= self.w as isize && y <= self.h as isize;
+	fn within_bounds(&self, x: i32, y: i32) -> bool {
+		return x >= 0 && y >= 0 && x <= self.w && y <= self.h;
 	}
 	
 	fn get_adjacent(&self, node: &Node) -> Vec<Point> {		
-		let x = node.x as isize;
-		let y = node.y as isize;
+		let x = node.x;
+		let y = node.y;
 		
 		return [(-1, 0), (1, 0), (0, -1), (0, 1)]
 			.iter_mut()
 			.map(|(dx, dy)| (x + *dx, y + *dy))
 			.filter(|(x, y)| self.within_bounds(*x, *y))
-			.map(|(x, y)| (x as usize, y as usize))
 			.collect();
 	}
 }

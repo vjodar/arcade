@@ -1,5 +1,5 @@
 type Index = usize;
-type Generation = u32;
+type Generation = i32;
 
 // Generational Ids are used to index into Generational Arrays to extract their values.
 // They store the actual index as well as their generation which will be used to ensure  

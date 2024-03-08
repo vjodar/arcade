@@ -1,14 +1,14 @@
 use std::collections::HashMap;
-pub type Point = (usize, usize);
+pub type Point = (i32, i32);
 
 #[derive (Default)]
 pub struct Rasterizer {
-	perimeter_cache: HashMap<(usize, usize), Perimeter>,
+	perimeter_cache: HashMap<(i32, i32), Perimeter>,
 }
 
 impl Rasterizer {	
 	// Register a new Perimeter if it's not already in the cache, return it.
-	pub fn perimeter(&mut self, w: usize, h: usize) -> &Perimeter {
+	pub fn perimeter(&mut self, w: i32, h: i32) -> &Perimeter {
 		return self.perimeter_cache.entry((w, h)).or_insert(Perimeter::new(w, h));
 	}
 }
@@ -36,7 +36,7 @@ pub enum Perimeter {
 }
 
 impl Perimeter {
-	fn new(w: usize, h: usize) -> Self {
+	fn new(w: i32, h: i32) -> Self {
 		if w == 1 || h == 1 { return Self::new_line(w, h) }
 		
 		let mut l = Vec::new();
@@ -74,8 +74,8 @@ impl Perimeter {
 	
 	// Special Perimeter where width and/or height is 1.
 	// In this case, perimeter is simply the offsets to all of its cells
-	fn new_line(w: usize, h: usize) -> Self {
-		let mut offsets = Vec::with_capacity(w * h);
+	fn new_line(w: i32, h: i32) -> Self {
+		let mut offsets = Vec::with_capacity((w * h) as usize);
 		
 		for y in 0 .. h - 1 {
 			for x in 0 .. w - 1 {
@@ -87,7 +87,7 @@ impl Perimeter {
 	}
 	
 	// Gets the list of offsets for a given side 
-	fn get_side(&self, dx: isize, dy: isize) -> &Vec<Point> {
+	fn get_side(&self, dx: i32, dy: i32) -> &Vec<Point> {
 		return match self {			
 			Self::Rect { l, r, t, b, tl, bl, tr, br } => match (dx, dy) {
 				(-1, 0) => l,
@@ -106,7 +106,7 @@ impl Perimeter {
 	}
 	
 	// Returns a new vec of all positions a perimeter's side is occupying given an origin.
-	pub fn get_side_positions(&self, x: usize, y: usize, dx: isize, dy: isize) -> Vec<(usize, usize)> {
+	pub fn get_side_positions(&self, x: i32, y: i32, dx: i32, dy: i32) -> Vec<(i32, i32)> {
 		return self.get_side(dx, dy).iter().map(|(ox, oy)| (x + ox, y + oy)).collect();
 	}
 }

@@ -27,10 +27,10 @@ pub enum ItemType {
 struct ItemData<T> {
 	item: T,
 	item_type: ItemType,
-	x: usize, 
-	y: usize,
-	w: usize, 
-	h: usize,
+	x: i32, 
+	y: i32,
+	w: i32, 
+	h: i32,
 }
 
 enum UpdateCellAction {
@@ -39,8 +39,8 @@ enum UpdateCellAction {
 }
 
 pub struct Grid<T> {
-	w: usize,
-	h: usize,
+	w: i32,
+	h: i32,
 	items: GenerationalArray<ItemData<T>>,
 	cells: Vec<GridCell>,
 	rasterizer: Rasterizer,
@@ -48,8 +48,10 @@ pub struct Grid<T> {
 }
 
 impl<T> Grid<T> {
-	pub fn new(width: usize, height: usize) -> Self {
-		let capacity = width * height;
+	pub fn new(width: i32, height: i32) -> Self {
+		assert!(width > 0 && height > 0);
+		
+		let capacity = (width * height) as usize;
 		let mut cells = Vec::with_capacity(capacity);		
 		
 		for _ in 0 .. capacity {
@@ -71,9 +73,9 @@ impl<T> Grid<T> {
 	
 	// Adds an item to the grid, returns GenerationalId (index in Generational Array).
 	pub fn add_item(&mut self, item: T, item_type: ItemType, 
-		x: usize, y: usize, w: usize, h: usize
+		x: i32, y: i32, w: i32, h: i32
 	) -> GenerationalId {
-		assert!(self.contains(x, y));
+		assert!(self.contains(x, y) && w > 0 && h > 0);
 		
 		let item_data = ItemData {
 			item,
@@ -95,13 +97,13 @@ impl<T> Grid<T> {
 	}
 	
 	// Attempts to Move an item to given position. Returns success status
-	pub fn move_item(&mut self, id: GenerationalId, x: usize, y: usize) -> bool {
+	pub fn move_item(&mut self, id: GenerationalId, x: i32, y: i32) -> bool {
 		if self.contains(x, y) == false { return false }
 		
 		let item_data = self.items.get_entry(id).unwrap();
 		let (item_x, item_y) = (item_data.x, item_data.y);
-		let dx = x as isize - item_x as isize;
-		let dy = y as isize - item_y as isize;
+		let dx = x as i32 - item_x as i32;
+		let dy = y as i32 - item_y as i32;
 		
 		// Successfully moved no distance
 		if dx == 0 && dy == 0 { return true }
@@ -138,11 +140,11 @@ impl<T> Grid<T> {
 	
 	// Moves an item by one tile in given direction. Only removes and adds items from 
 	// those grid tiles outside of the inital and final position intersection.
-	fn step_item(&mut self, id: GenerationalId, dx: isize, dy: isize) {
+	fn step_item(&mut self, id: GenerationalId, dx: i32, dy: i32) {
 		let item_data = self.items.get_entry(id).unwrap();
 		let (prev_x, prev_y) = (item_data.x, item_data.y);
-		let next_x = (prev_x as isize + dx) as usize;
-		let next_y = (prev_y as isize + dy) as usize;
+		let next_x = prev_x + dx;
+		let next_y = prev_y + dy;
 		let perimeter = self.rasterizer.perimeter(item_data.w, item_data.h);
 		let side_positions = perimeter.get_side_positions(next_x, next_y, dx, dy);
 		let opp_positions = perimeter.get_side_positions(prev_x, prev_y, -dx, -dy);
@@ -157,7 +159,7 @@ impl<T> Grid<T> {
 	}
 	
 	// Completely removes an item from grid, then re-adds it at a new position given a delta.
-	fn relocate_item(&mut self, id: GenerationalId, x: usize, y: usize) {
+	fn relocate_item(&mut self, id: GenerationalId, x: i32, y: i32) {
 		self.update_occupied_cells(id, UpdateCellAction::Remove);
 		let item_data = self.items.get_entry_mut(id).unwrap();
 		item_data.x = x;
@@ -183,7 +185,7 @@ impl<T> Grid<T> {
 		return Some(&mut item_data.item);
 	}
 	
-	pub fn find_path(&self, id: GenerationalId, goal_x: usize, goal_y: usize) -> Option<Vec<(usize, usize)>> {
+	pub fn find_path(&self, id: GenerationalId, goal_x: i32, goal_y: i32) -> Option<Vec<(i32, i32)>> {
 		let item_data = self.items.get_entry(id).unwrap();
 		let clearance = item_data.w;
 		let predicate = |(x, y)| self.get_cell(x, y).get_clearance() >= clearance;
@@ -191,22 +193,24 @@ impl<T> Grid<T> {
 	}
 	
 	// Returns true if given cell coordinate is within grid bounds
-	fn contains(&self, x: usize, y: usize) -> bool {
-		return x < self.w && y < self.h;
+	fn contains(&self, x: i32, y: i32) -> bool {
+		return x >= 0 && y >= 0 && x < self.w && y < self.h;
 	}
 	
 	// Returns an immutable reference to the cell at (x, y)
-	fn get_cell(&self, x: usize, y: usize) -> &GridCell {
-		return self.cells.get(y * self.w + x).unwrap();
+	fn get_cell(&self, x: i32, y: i32) -> &GridCell {
+		let i = (y * self.w + x) as usize;
+		return self.cells.get(i).unwrap();
 	}
 	
 	// Returns a mutable reference to the cell at (x, y)
-	fn get_cell_mut(&mut self, x: usize, y: usize) -> &mut GridCell {
-		return self.cells.get_mut(y * self.w + x).unwrap();
+	fn get_cell_mut(&mut self, x: i32, y: i32) -> &mut GridCell {
+		let i = (y * self.w + x) as usize;
+		return self.cells.get_mut(i).unwrap();
 	}
 	
 	// Returns the top left and bottom right grid positions of an item 
-	fn get_item_bounds(&self, data: &ItemData<T>) -> (usize, usize, usize, usize) {
+	fn get_item_bounds(&self, data: &ItemData<T>) -> (i32, i32, i32, i32) {
 		let x2 = data.x + data.w - 1;
 		let y2 = data.y + data.h - 1;
 		return (data.x, data.y, x2, y2);
@@ -246,32 +250,28 @@ impl<T> Grid<T> {
 	// traverses to the top left until all tiles are updated. Stops after an iteration with no 
 	// changes. This function is meant to be called right after the grid is created to annotate the
 	// entire grid, and each time an obstacle is placed to update the affected portion of the grid.
-	fn annotate_clearance(&mut self, right: usize, bottom: usize) {		
+	fn annotate_clearance(&mut self, right: i32, bottom: i32) {		
 		let mut updated = true;
 		let mut r = 0;
 		
 		while updated {
 			updated = false;
 			
-			if r <= bottom {
-				let y = bottom - r;
-				let left = if r > right { 0 } else { right - r }; 
-				for x in (left ..= right).rev() { 
-					if self.contains(x, y) && self.update_cell_clearance(x, y) {
-						updated = true;
-					}
-				}				
+			let y = bottom - r;
+			let left = right - r + 1;
+			for x in (left ..= right).rev() { 
+				if self.contains(x, y) && self.update_cell_clearance(x, y) {
+					updated = true;
+				}
 			}
 
-			if r <= right {
-				let x = right - r;
-				let top = if r > bottom { 0 } else { bottom - r };
-				for y in (top ..= bottom).rev() { 
-					if self.contains(x, y) && self.update_cell_clearance(x, y) {
-						updated = true;
-					}
-				}				
-			}
+			let x = right - r;
+			let top = bottom - r;
+			for y in (top ..= bottom).rev() { 
+				if self.contains(x, y) && self.update_cell_clearance(x, y) {
+					updated = true;
+				}
+			}	
 			
 			r += 1;
 		}
@@ -279,7 +279,7 @@ impl<T> Grid<T> {
 	
 	// Updates the clearance metric of a tile based on the minimum clearance of the tiles to it's
 	// right, below, and bottom right. Returns true if tile's clearance was changed 
-	fn update_cell_clearance(&mut self, x: usize, y: usize) -> bool {
+	fn update_cell_clearance(&mut self, x: i32, y: i32) -> bool {
 		let cell = self.get_cell(x, y);
 		let prev_clearance = cell.get_clearance();		
 		let mut new_clearance = 0;
@@ -324,7 +324,7 @@ impl<T> Grid<T> {
 			for x in 0 .. self.w {
 				let count = match cell_field {
 					"item_count" => self.get_cell(x, y).item_count(),
-					"clearance" => self.get_cell(x, y).get_clearance(),
+					"clearance" => self.get_cell(x, y).get_clearance() as usize,
 					_ => panic!(),
 				} ;
 				let val = if count > 0 { count.to_string() } else { String::from(".") };

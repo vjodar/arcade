@@ -6,9 +6,9 @@ pub struct GridCell {
 	item_ids: HashSet<GenerationalId>,
 	
 	// Current maximum supported GridItem size
-	clearance: usize,
+	clearance: i32,
 	
-	// Is cell traversable by Pather type items
+	// Is cell traversable by Pather type items (actually used for clearance annotation)
 	walkable: bool,
 }
 
@@ -35,11 +35,11 @@ impl GridCell {
 		return self.item_ids.len();
 	}
 	
-	pub fn get_clearance(&self) -> usize {
+	pub fn get_clearance(&self) -> i32 {
 		return self.clearance;
 	}
 	
-	pub fn set_clearance(&mut self, clearance: usize) {
+	pub fn set_clearance(&mut self, clearance: i32) {
 		self.clearance = clearance;
 	}
 	
