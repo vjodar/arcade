@@ -10,6 +10,7 @@ impl Roguelike {
 		add_remove_items();
 		move_items();
 		find_path();
+		// pathfinding_benchmark();
 		
 		return Self;
 	}
@@ -164,12 +165,12 @@ fn move_items() {
 fn find_path() {
 	let mut world = Grid::new(9, 9);
 	let player_id = world.add_item(String::from("Vic"), ItemType::Pather, 0, 0, 2, 2);
-	world.add_item(String::from("Rock"), ItemType::Obstacle, 3, 3, 2, 4);
+	let _ = world.add_item(String::from("Rock"), ItemType::Obstacle, 3, 3, 2, 4);
 	
 	world.print_item_count();
 	world.print_clearance();
 	
-	let res = world.find_path(player_id, 6, 6);
+	let res = world.find_path(player_id, 3, 3);
 	match res {
 		None => println!("No path found!"),
 		Some(mut points) => {
@@ -180,4 +181,38 @@ fn find_path() {
 			}
 		}
 	}
+}
+
+fn _pathfinding_benchmark() {
+	use std::time::*;
+	
+	let iterations = 50;
+	let now = Instant::now();
+	
+	for c in 0 .. iterations {
+		let mut world = Grid::new(100, 100);
+		
+		for i in 1..10 {
+			let mut y = 2;
+			if i % 2 == 0 { y += 6; }
+			world.add_item(0, ItemType::Obstacle, i * 10, y, 5, 90);
+		}
+		
+		let id = world.add_item(1, ItemType::Pather, 0, c, 3, 3);
+		
+		// world.print_item_count();
+		
+		if let Some(mut points) = world.find_path(id, 97, 97) {
+			let length = points.len();
+			// println!("Path length: {length}");
+			for _ in 0 .. length {
+				let (x, y) = points.pop().unwrap();
+				world.move_item(id, x, y);			
+			}
+		} else { panic!("No path!"); }
+		
+		// world.print_item_count();		
+	}
+	
+	println!("Duration: {} ms", now.elapsed().as_millis());
 }

@@ -50,6 +50,7 @@ impl Pathfinder {
 		let mut open = vec![Node::new(start_x, start_y, goal_x, goal_y, None)];
 		let mut closed = Vec::new();
 		let mut visited: HashSet<Point> = HashSet::new();
+		let mut cells_traversed = 0;
 		
 		let mut res = None;
 		while open.len() > 0 {
@@ -60,12 +61,18 @@ impl Pathfinder {
 				break;
 			}
 			
+			// Early return upon exceeding search limit
+			cells_traversed += 1;
+			if cells_traversed > self.search_limit {
+				return None;
+			}
+			
 			// Index of the current node in the closed list once it's been processed.
 			// Will be used as the parent_index of all adjacent nodes.
 			let current_index = closed.len();
 			
 			// Add to the open list all valid adjacent positions that are within grid bounds,
-			// aren't already visite, pass the predicate function test.
+			// aren't already visited, and pass the predicate function test.
 			for pos in self.get_adjacent(&current) {
 				if visited.get(&pos).is_none() && predicate(pos) {
 					let (x, y) = pos;
@@ -94,10 +101,6 @@ impl Pathfinder {
 		// Finally, add start position (This may not be necessary, may delete in the future)
 		path.push((start_x, start_y));
 		
-		// testing
-		path.iter().rev().for_each(|(x, y)| println!("({x}, {y})"));
-		// testing
-		
 		return Some(path);
 	}
 	
@@ -109,7 +112,7 @@ impl Pathfinder {
 		let x = node.x;
 		let y = node.y;
 		
-		return [(-1, 0), (1, 0), (0, -1), (0, 1)]
+		return [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
 			.iter_mut()
 			.map(|(dx, dy)| (x + *dx, y + *dy))
 			.filter(|(x, y)| self.within_bounds(*x, *y))

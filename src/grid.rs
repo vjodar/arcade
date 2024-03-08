@@ -185,10 +185,31 @@ impl<T> Grid<T> {
 		return Some(&mut item_data.item);
 	}
 	
+	// Returns a path from the item's current position to given goal position, if any.
+	// If goal position is outside of grid bounds or within an obstacle, goal will be resolved 
+	// to the nearest open cell, if possible.
 	pub fn find_path(&self, id: GenerationalId, goal_x: i32, goal_y: i32) -> Option<Vec<(i32, i32)>> {
 		let item_data = self.items.get_entry(id).unwrap();
+		
+		match item_data.item_type {
+			ItemType::Pather => (),
+			_ => panic!("Only Pather type items allowed to use find_path()"),
+		}
+		
+		// Clamp goal to grid bounds, respecting item's dimensions
+		let (mut goal_x, mut goal_y) = self.clamp_to_grid(goal_x, goal_y);
+		let (w, h) = (item_data.w, item_data.h);
+		if w > 1 && goal_x + w > self.w { goal_x = self.w - w; }
+		if h > 1 && goal_y + h > self.h { goal_y = self.h - h; }
+		
 		let clearance = item_data.w;
-		let predicate = |(x, y)| self.get_cell(x, y).get_clearance() >= clearance;
+		if self.cell_has_clearance(goal_x, goal_y, clearance) == false {
+			// TODO: resolveToNearestOpenTile(goal_x, goal_y, &itemData)
+			println!("goal has no clearance!");
+			return None;
+		}
+		
+		let predicate = |(x, y)| self.cell_has_clearance(x, y, clearance);
 		return self.pathfinder.find(item_data.x, item_data.y, goal_x, goal_y, predicate);
 	}
 	
@@ -209,11 +230,23 @@ impl<T> Grid<T> {
 		return self.cells.get_mut(i).unwrap();
 	}
 	
+	// Returns true if cell has a certain clearance.
+	// Does not do bounds checking, will simply panic if cell is outside grid bounds.
+	fn cell_has_clearance(&self, x: i32, y: i32, clearance: i32) -> bool {
+		return self.get_cell(x, y).get_clearance() >= clearance;
+	}
+	
 	// Returns the top left and bottom right grid positions of an item 
 	fn get_item_bounds(&self, data: &ItemData<T>) -> (i32, i32, i32, i32) {
 		let x2 = data.x + data.w - 1;
 		let y2 = data.y + data.h - 1;
 		return (data.x, data.y, x2, y2);
+	}
+	
+	// Returns given position clamped to grid bounds 
+	fn clamp_to_grid(&self, x: i32, y: i32) -> (i32, i32) {
+		if self.contains(x, y) { return (x, y) }
+		return (x.clamp(0, self.w), y.clamp(0, self.h));
 	}
 	
 	// Either adds or removes the ItemIds from cells occupied by an item 
