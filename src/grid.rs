@@ -1,11 +1,13 @@
 pub mod grid_cell;
 mod rasterizer;
+mod pathfinder;
 
 use crate::{
 	generational_array::*,
 	grid::{
 		grid_cell::*,
-		rasterizer::*,
+		rasterizer::Rasterizer,
+		pathfinder::Pathfinder,
 	},
 };
 
@@ -42,6 +44,7 @@ pub struct Grid<T> {
 	items: GenerationalArray<ItemData<T>>,
 	cells: Vec<GridCell>,
 	rasterizer: Rasterizer,
+	pathfinder: Pathfinder,
 }
 
 impl<T> Grid<T> {
@@ -58,6 +61,7 @@ impl<T> Grid<T> {
 			items: GenerationalArray::new(),	
 			cells,
 			rasterizer: Default::default(),
+			pathfinder: Pathfinder::new(width, height, None),
 		};
 		
 		Self::annotate_clearance(&mut grid, width - 1, height - 1);
@@ -177,6 +181,13 @@ impl<T> Grid<T> {
 	pub fn get_item_mut(&mut self, id: GenerationalId) -> Option<&mut T> {
 		let item_data = self.items.get_entry_mut(id)?;
 		return Some(&mut item_data.item);
+	}
+	
+	pub fn find_path(&self, id: GenerationalId, goal_x: usize, goal_y: usize) -> Option<Vec<(usize, usize)>> {
+		let item_data = self.items.get_entry(id).unwrap();
+		let clearance = item_data.w;
+		let predicate = |(x, y)| self.get_cell(x, y).get_clearance() >= clearance;
+		return self.pathfinder.find(item_data.x, item_data.y, goal_x, goal_y, predicate);
 	}
 	
 	// Returns true if given cell coordinate is within grid bounds

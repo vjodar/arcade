@@ -8,6 +8,7 @@ impl Roguelike {
 	pub fn new() -> Self {
 		add_remove_items();
 		move_items();
+		find_path();
 		
 		return Self;
 	}
@@ -140,4 +141,25 @@ fn move_items() {
 		// false => println!("movement failed!"),
 	// }
 	// world.print_item_count();
+}
+
+fn find_path() {
+	let mut world = Grid::new(9, 9);
+	let player_id = world.add_item(String::from("Vic"), ItemType::Pather, 0, 0, 3, 3);
+	world.add_item(String::from("Rock"), ItemType::Obstacle, 3, 3, 2, 4);
+	
+	world.print_item_count();
+	world.print_clearance();
+	
+	let res = world.find_path(player_id, 6, 6);
+	match res {
+		None => println!("No path found!"),
+		Some(mut points) => {
+			for _ in 0 .. points.len() {
+				let (x, y) = points.pop().unwrap();
+				world.move_item(player_id, x, y);
+				world.print_item_count();
+			}
+		}
+	}
 }
