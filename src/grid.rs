@@ -13,6 +13,8 @@ use crate::{
 	},
 };
 
+type Point = (i32, i32);
+
 pub enum ItemType {
 	// Pathers can't occupy tiles with Obstacles and so must use pathfinding to navigate around.
 	// Pathers must also be square (w = h) to make use of clearance metrics for fast pathfinding.
@@ -188,15 +190,9 @@ impl<T> Grid<T> {
 	
 	// Return a list of all ItemIds occupying a single GridCell 
 	pub fn query_point(&self, x: i32, y: i32) -> Vec<GenerationalId> {
-		let mut res = Vec::new();
+		if self.contains(x, y) == false { return Vec::new() }
 		
-		if self.contains(x, y) {
-			for id in self.get_cell(x, y).get_item_ids() {
-				res.push(*id);
-			}
-		}
-		
-		return res;
+		return self.get_cell(x, y).get_item_ids().iter().map(|id| *id).collect();
 	}
 	
 	// Return a list of all ItemIds within a region of cells defined by a two points
@@ -208,20 +204,13 @@ impl<T> Grid<T> {
 			return self.query_point(x1, y1);
 		}
 		
-		let mut res = Vec::new();
 		let mut visited = HashSet::new();
 		
-		for y in y1 .. y2 {
-			for x in x1 .. x2 {
-				for id in self.get_cell(x, y).get_item_ids() {
-					if visited.insert(id) {
-						res.push(*id);
-					}
-				}
-			}
-		}
-		
-		return res;	
+		return self.points_in_rect(x1, y1, x2, y2)
+			.iter()
+			.flat_map(|(x, y)| self.get_cell(*x, *y).get_item_ids().iter())
+			.filter_map(|id| if visited.insert(*id) { Some(*id) } else { None })
+			.collect();
 	}
 	
 	// Returns a list of all ItemIds occupying the cells contacting a line segment
@@ -230,44 +219,26 @@ impl<T> Grid<T> {
 			return self.query_point(x1, y1);
 		}
 		
-		let line = self.rasterizer.line(x1, y1, x2, y2);
-		let mut res = Vec::new();
-		let mut visited = HashSet::new();
+		let mut visited = HashSet::new();		
 		
-		for (x, y) in line {
-			if self.contains(x, y) {
-				for id in self.get_cell(x, y).get_item_ids() {
-					if visited.insert(id) {
-						res.push(*id);
-					}
-				}
-			}
-		}
-		
-		return res;
+		return self.rasterizer.line(x1, y1, x2, y2)
+			.iter()
+			.filter(|(x, y)| self.contains(*x, *y))
+			.flat_map(|(x, y)| self.get_cell(*x, *y).get_item_ids().iter())
+			.filter_map(|id| if visited.insert(*id) { Some(*id) } else { None })
+			.collect();
 	}
 	
 	// Returns a list of all ItemIds within a set of cell coordinates
-	pub fn query_cells(&self, cells: Vec<(i32, i32)>) -> Vec<GenerationalId> {
-		let mut res = Vec::new();
-		let mut visited = HashSet::new();		
+	pub fn query_cells(&self, cells: Vec<Point>) -> Vec<GenerationalId> {		
+		let mut visited = HashSet::new();
 		
-		for (x, y) in cells {
-			if self.contains(x, y) {
-				for id in self.get_cell(x, y).get_item_ids() {
-					if visited.insert(id) {
-						res.push(*id);
-					}
-				}
-			}
-		}
-		
-		// return cells
-			// .iter()
-			// .filter(|(x, y)| self.contains(x, y))
-			// .map(|(x, y)| ())
-		
-		return res;
+		return cells 
+			.iter()
+			.filter(|(x, y)| self.contains(*x, *y))
+			.flat_map(|(x, y)| self.get_cell(*x, *y).get_item_ids().iter())
+			.filter_map(|id| if visited.insert(*id) { Some(*id) } else { None })
+			.collect();
 	}
 	
 	// Returns true if given cell coordinate is within grid bounds
@@ -306,27 +277,37 @@ impl<T> Grid<T> {
 		return (x.clamp(0, self.w), y.clamp(0, self.h));
 	}
 	
+	// Returns a list of the points within a given rect in order of top left to bottom right
+	fn points_in_rect(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> Vec<Point> {
+		let count = ((x2 - x1) * (y2 - y1)) as usize;
+		let mut points = Vec::with_capacity(count);
+		for y in y1 ..= y2 {
+			for x in x1 ..= x2 {
+				points.push((x, y));
+			}
+		}
+		return points;
+	}
+	
 	// Either adds or removes the ItemIds from cells occupied by an item 
 	fn update_occupied_cells(&mut self, id: GenerationalId, action: UpdateCellAction) {
 		let item_data = self.items.get_entry(id).unwrap();
 		let is_obstacle = if let ItemType::Obstacle = item_data.item_type {true} else {false};
 		let (x1, y1, x2, y2) = self.get_item_bounds(item_data);
 		
-		for y in y1 ..= y2 {
-			for x in x1 ..= x2 {
-				let cell = self.get_cell_mut(x, y); 
+		for (x, y) in self.points_in_rect(x1, y1, x2, y2) {
+			let cell = self.get_cell_mut(x, y); 
 				
-				match action {
-					UpdateCellAction::Add => {
-						cell.add_item(id);
-						if is_obstacle { cell.set_walkable(false) }
-					},
-					
-					UpdateCellAction::Remove => {
-						cell.remove_item(id);
-						if is_obstacle { cell.set_walkable(true) }
-					},
-				}
+			match action {
+				UpdateCellAction::Add => {
+					cell.add_item(id);
+					if is_obstacle { cell.set_walkable(false) }
+				},
+				
+				UpdateCellAction::Remove => {
+					cell.remove_item(id);
+					if is_obstacle { cell.set_walkable(true) }
+				},
 			}
 		}
 		

@@ -6,14 +6,15 @@ use crate::grid::{
 pub struct Roguelike;
 impl Roguelike {
 	pub fn new() -> Self {
+		// pathfinding_benchmark();
 		clearance();
 		add_remove_items();
 		move_items();
 		find_path();
-		// pathfinding_benchmark();
 		query_point();
 		query_rect();
 		query_line();
+		query_cells();
 		
 		return Self;
 	}
@@ -37,12 +38,16 @@ fn query_point() {
 
 fn query_rect() {
 	let mut world = Grid::new(9, 9);
-	world.add_item(1, ItemType::Pather, 3, 3, 3, 3);
-	world.add_item(2, ItemType::Pather, 3, 3, 3, 3);
-	world.add_item(3, ItemType::Pather, 3, 3, 3, 3);
+	for y in 0 .. 9 {
+		for x in 0 .. 9 {
+			world.add_item(1, ItemType::Sensor, x, y, 1, 1);
+		}
+	}
 	world.print_item_count();
-	let res = world.query_rect(-10, -10, 10, 10);
-	println!("items: {}", res.len());
+	for id in world.query_rect(2, 2, 6, 6) {
+		world.remove_item(id);
+	}
+	world.print_item_count();
 }
 
 fn query_line() {
@@ -61,6 +66,30 @@ fn query_line() {
 	}
 	
 	world.print_item_count();
+}
+
+fn query_cells() {
+	let mut world = Grid::new(9, 9);
+	for y in 0 .. 9 {
+		for x in 0 .. 9 {
+			world.add_item(1, ItemType::Sensor, x, y, 1, 1);
+		}
+	}
+	
+	world.add_item(1, ItemType::Pather, 0, 0, 9, 9);
+	world.print_item_count();
+	
+	let cells = vec![
+		(0, 0), (4, 0), (8, 0), 
+		(0, 4), (4, 4), (8, 4),
+		(0, 8), (4, 8), (8, 8),
+	];
+	
+	for id in world.query_cells(cells) {
+		world.remove_item(id);
+	}
+	
+	world.print_item_count();	
 }
 
 fn clearance() {

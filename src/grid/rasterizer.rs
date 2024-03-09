@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-pub type Point = (i32, i32);
+type Point = (i32, i32);
 
 #[derive (Default)]
 pub struct Rasterizer {
