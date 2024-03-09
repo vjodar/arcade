@@ -11,6 +11,9 @@ impl Roguelike {
 		move_items();
 		find_path();
 		// pathfinding_benchmark();
+		query_point();
+		query_rect();
+		query_line();
 		
 		return Self;
 	}
@@ -18,6 +21,46 @@ impl Roguelike {
 	pub fn update(&mut self) -> Option<&str> {
 		return None;
 	}
+}
+
+fn query_point() {
+	let mut world = Grid::new(9, 9);
+	for i in 0 .. 9 {
+		world.add_item(1, ItemType::Sensor, 0, 0, i+1, i+1);		
+	}
+	world.print_item_count();
+	for i in 0 .. 9 {
+		let res = world.query_point(i, i);
+		println!("{i}, {i} contains {} items", res.len());		
+	}
+}
+
+fn query_rect() {
+	let mut world = Grid::new(9, 9);
+	world.add_item(1, ItemType::Pather, 3, 3, 3, 3);
+	world.add_item(2, ItemType::Pather, 3, 3, 3, 3);
+	world.add_item(3, ItemType::Pather, 3, 3, 3, 3);
+	world.print_item_count();
+	let res = world.query_rect(-10, -10, 10, 10);
+	println!("items: {}", res.len());
+}
+
+fn query_line() {
+	let mut world = Grid::new(9, 9);
+	for y in 0 .. 9 {
+		for x in 0 .. 9 {
+			world.add_item(1, ItemType::Sensor, x, y, 1, 1);
+		}
+	}
+	
+	world.add_item(1, ItemType::Pather, 0, 0, 9, 9);
+	world.print_item_count();
+	
+	for id in world.query_line(0, 8, 8, 0) {
+		world.remove_item(id);
+	}
+	
+	world.print_item_count();
 }
 
 fn clearance() {
@@ -170,7 +213,7 @@ fn find_path() {
 	world.print_item_count();
 	world.print_clearance();
 	
-	let res = world.find_path(player_id, 3, 3);
+	let res = world.find_path(player_id, 10, 10);
 	match res {
 		None => println!("No path found!"),
 		Some(mut points) => {

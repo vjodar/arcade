@@ -50,4 +50,8 @@ impl GridCell {
 	pub fn set_walkable(&mut self, walkable: bool) {
 		self.walkable = walkable;
 	}
+	
+	pub fn get_item_ids(&self) -> &HashSet<GenerationalId> {
+		return &self.item_ids;
+	}
 }

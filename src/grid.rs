@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 pub mod grid_cell;
 mod rasterizer;
 mod pathfinder;
@@ -85,7 +87,7 @@ impl<T> Grid<T> {
 		
 		// Pather type items must pass a clearance check and must be square
 		if let ItemType::Pather = item_data.item_type {
-			assert!(self.get_cell(x, y).get_clearance() > w);
+			assert!(self.get_cell(x, y).get_clearance() >= w);
 			assert_eq!(w, h);
 		}
 		
@@ -138,35 +140,6 @@ impl<T> Grid<T> {
 		return true;
 	}
 	
-	// Moves an item by one tile in given direction. Only removes and adds items from 
-	// those grid tiles outside of the inital and final position intersection.
-	fn step_item(&mut self, id: GenerationalId, dx: i32, dy: i32) {
-		let item_data = self.items.get_entry(id).unwrap();
-		let (prev_x, prev_y) = (item_data.x, item_data.y);
-		let next_x = prev_x + dx;
-		let next_y = prev_y + dy;
-		let perimeter = self.rasterizer.perimeter(item_data.w, item_data.h);
-		let side_positions = perimeter.get_side_positions(next_x, next_y, dx, dy);
-		let opp_positions = perimeter.get_side_positions(prev_x, prev_y, -dx, -dy);
-		
-		// Clear cells being moved from, occupy cells being moved to
-		opp_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).remove_item(id));
-		side_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).add_item(id));
-		
-		// Finally, update position of item_data
-		let item_data = self.items.get_entry_mut(id).unwrap();
-		(item_data.x, item_data.y) = (next_x, next_y);
-	}
-	
-	// Completely removes an item from grid, then re-adds it at a new position given a delta.
-	fn relocate_item(&mut self, id: GenerationalId, x: i32, y: i32) {
-		self.update_occupied_cells(id, UpdateCellAction::Remove);
-		let item_data = self.items.get_entry_mut(id).unwrap();
-		item_data.x = x;
-		item_data.y = y;
-		self.update_occupied_cells(id, UpdateCellAction::Add);		
-	}
-	
 	// Remove item from grid given its GenerationalId 
 	pub fn remove_item(&mut self, id: GenerationalId) {
 		self.update_occupied_cells(id, UpdateCellAction::Remove);
@@ -211,6 +184,90 @@ impl<T> Grid<T> {
 		
 		let predicate = |(x, y)| self.cell_has_clearance(x, y, clearance);
 		return self.pathfinder.find(item_data.x, item_data.y, goal_x, goal_y, predicate);
+	}
+	
+	// Return a list of all ItemIds occupying a single GridCell 
+	pub fn query_point(&self, x: i32, y: i32) -> Vec<GenerationalId> {
+		let mut res = Vec::new();
+		
+		if self.contains(x, y) {
+			for id in self.get_cell(x, y).get_item_ids() {
+				res.push(*id);
+			}
+		}
+		
+		return res;
+	}
+	
+	// Return a list of all ItemIds within a region of cells defined by a two points
+	pub fn query_rect(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> Vec<GenerationalId> {
+		let (x1, y1) = self.clamp_to_grid(x1, y1);
+		let (x2, y2) = self.clamp_to_grid(x2, y2);
+		
+		if x1 == x2 && y1 == y2 {
+			return self.query_point(x1, y1);
+		}
+		
+		let mut res = Vec::new();
+		let mut visited = HashSet::new();
+		
+		for y in y1 .. y2 {
+			for x in x1 .. x2 {
+				for id in self.get_cell(x, y).get_item_ids() {
+					if visited.insert(id) {
+						res.push(*id);
+					}
+				}
+			}
+		}
+		
+		return res;	
+	}
+	
+	// Returns a list of all ItemIds occupying the cells contacting a line segment
+	pub fn query_line(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> Vec<GenerationalId> {
+		if x1 == x2 && y1 == y2 {
+			return self.query_point(x1, y1);
+		}
+		
+		let line = self.rasterizer.line(x1, y1, x2, y2);
+		let mut res = Vec::new();
+		let mut visited = HashSet::new();
+		
+		for (x, y) in line {
+			if self.contains(x, y) {
+				for id in self.get_cell(x, y).get_item_ids() {
+					if visited.insert(id) {
+						res.push(*id);
+					}
+				}
+			}
+		}
+		
+		return res;
+	}
+	
+	// Returns a list of all ItemIds within a set of cell coordinates
+	pub fn query_cells(&self, cells: Vec<(i32, i32)>) -> Vec<GenerationalId> {
+		let mut res = Vec::new();
+		let mut visited = HashSet::new();		
+		
+		for (x, y) in cells {
+			if self.contains(x, y) {
+				for id in self.get_cell(x, y).get_item_ids() {
+					if visited.insert(id) {
+						res.push(*id);
+					}
+				}
+			}
+		}
+		
+		// return cells
+			// .iter()
+			// .filter(|(x, y)| self.contains(x, y))
+			// .map(|(x, y)| ())
+		
+		return res;
 	}
 	
 	// Returns true if given cell coordinate is within grid bounds
@@ -338,6 +395,35 @@ impl<T> Grid<T> {
 		let cell = self.get_cell_mut(x, y);
 		cell.set_clearance(new_clearance);
 		return true;
+	}
+	
+	// Moves an item by one tile in given direction. Only removes and adds items from 
+	// those grid tiles outside of the inital and final position intersection.
+	fn step_item(&mut self, id: GenerationalId, dx: i32, dy: i32) {
+		let item_data = self.items.get_entry(id).unwrap();
+		let (prev_x, prev_y) = (item_data.x, item_data.y);
+		let next_x = prev_x + dx;
+		let next_y = prev_y + dy;
+		let perimeter = self.rasterizer.perimeter(item_data.w, item_data.h);
+		let side_positions = perimeter.get_side_positions(next_x, next_y, dx, dy);
+		let opp_positions = perimeter.get_side_positions(prev_x, prev_y, -dx, -dy);
+		
+		// Clear cells being moved from, occupy cells being moved to
+		opp_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).remove_item(id));
+		side_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).add_item(id));
+		
+		// Finally, update position of item_data
+		let item_data = self.items.get_entry_mut(id).unwrap();
+		(item_data.x, item_data.y) = (next_x, next_y);
+	}
+	
+	// Completely removes an item from grid, then re-adds it at a new position given a delta.
+	fn relocate_item(&mut self, id: GenerationalId, x: i32, y: i32) {
+		self.update_occupied_cells(id, UpdateCellAction::Remove);
+		let item_data = self.items.get_entry_mut(id).unwrap();
+		item_data.x = x;
+		item_data.y = y;
+		self.update_occupied_cells(id, UpdateCellAction::Add);		
 	}
 	
 	// Testing //

@@ -11,6 +11,49 @@ impl Rasterizer {
 	pub fn perimeter(&mut self, w: i32, h: i32) -> &Perimeter {
 		return self.perimeter_cache.entry((w, h)).or_insert(Perimeter::new(w, h));
 	}
+	
+	// Bresenham's line rasterization algorithm. Returns a vec of all point within a line.
+	pub fn line(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> Vec<Point> {
+		let (sx, dx) = if x1 < x2 { 
+			(1, x2 - x1) 
+		} else { 
+			(-1, x1 - x2) 
+		};
+		
+		let (sy, dy) = if y1 < y2 { 
+			(1, y2 - y1) 
+		} else { 
+			(-1, y1 - y2) 
+		};
+		
+		let mut err = dx - dy;
+		let (mut x, mut y) = (x1, y1);	
+		let count = if dx > dy {
+			(dx / sx).abs()
+		} else {
+			(dy / sy).abs()
+		} as usize;
+		
+		let mut res = Vec::with_capacity(count);
+		res.push((x1, y1));
+		for _ in 0 .. count {
+			let e2 = err + err;
+			
+			if e2 > -dy {
+				err -= dy;
+				x += sx;
+			}
+			
+			if e2 < dx {
+				err += dx;
+				y += sy;
+			}
+			
+			res.push((x, y));
+		}
+		
+		return res;
+	}
 }
 
 // A Perimeter represents all eight sides of a grid item. Each side is a list of offsets that,
