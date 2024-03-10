@@ -36,17 +36,21 @@ fn query_point() {
 	}
 }
 
-fn query_rect() {
+fn query_rect() {	
 	let mut world = Grid::new(9, 9);
+	
 	for y in 0 .. 9 {
 		for x in 0 .. 9 {
 			world.add_item(1, ItemType::Sensor, x, y, 1, 1);
 		}
 	}
+	
 	world.print_item_count();
+	
 	for id in world.query_rect(2, 2, 6, 6) {
 		world.remove_item(id);
 	}
+	
 	world.print_item_count();
 }
 
