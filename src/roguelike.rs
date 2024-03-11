@@ -6,7 +6,6 @@ use crate::grid::{
 pub struct Roguelike;
 impl Roguelike {
 	pub fn new() -> Self {
-		// pathfinding_benchmark();
 		clearance();
 		add_remove_items();
 		move_items();
@@ -17,12 +16,33 @@ impl Roguelike {
 		query_cells();
 		get_open_cells();
 		get_open_adjacent_cells();
+		resolve_nearest_open_cell();
+		
+		// pathfinding_benchmark();
 		
 		return Self;
 	}
 	
 	pub fn update(&mut self) -> Option<&str> {
 		return None;
+	}
+}
+
+fn resolve_nearest_open_cell() {
+	println!("resolve_nearest_open_cell()");
+	
+	let mut world = Grid::new(9, 9);
+	let _ = world.add_item(0, ItemType::Obstacle, 3, 3, 3, 3);
+	let p = world.add_item(1, ItemType::Pather, 0, 0, 3, 3);
+	
+	let res = world.find_path(p, 5, 1);
+	match res {
+		None => println!("Couldn't resolve!"),
+		Some(path) => {
+			let (x, y) = path.get(0).unwrap();
+			world.move_item(p, *x, *y);
+			world.print_item_count();
+		}
 	}
 }
 
@@ -290,35 +310,27 @@ fn find_path() {
 }
 
 fn _pathfinding_benchmark() {
-	use std::time::*;
+	use std::time::Instant;
 	
-	let iterations = 50;
-	let now = Instant::now();
+	let mut world = Grid::new(100, 100);
 	
-	for c in 0 .. iterations {
-		let mut world = Grid::new(100, 100);
-		
-		for i in 1..10 {
-			let mut y = 2;
-			if i % 2 == 0 { y += 6; }
-			world.add_item(0, ItemType::Obstacle, i * 10, y, 5, 90);
-		}
-		
-		let id = world.add_item(1, ItemType::Pather, 0, c, 3, 3);
-		
-		// world.print_item_count();
-		
-		if let Some(mut points) = world.find_path(id, 97, 97) {
-			let length = points.len();
-			// println!("Path length: {length}");
-			for _ in 0 .. length {
-				let (x, y) = points.pop().unwrap();
-				world.move_item(id, x, y);			
-			}
-		} else { panic!("No path!"); }
-		
-		// world.print_item_count();		
+	for i in 1..10 {
+		let mut y = 2;
+		if i % 2 == 0 { y += 6; }
+		world.add_item(0, ItemType::Obstacle, i * 10, y, 5, 90);
+		world.add_item(0, ItemType::Obstacle, i * 10, y, 5, 90);
+		world.add_item(0, ItemType::Obstacle, i * 10, y, 5, 90);
 	}
 	
-	println!("Duration: {} ms", now.elapsed().as_millis());
+	let id = world.add_item(1, ItemType::Pather, 0, 0, 3, 3);
+	
+	let now = Instant::now();
+	let res = world.find_path(id, 99, 0);
+	if let Some(path) = res {
+		path.iter().for_each(|(x, y)| { world.add_item(2, ItemType::Sensor, *x, *y, 1, 1); });
+		world.print_item_count();
+	} else {
+		println!("No path found!");
+	}
+	println!("Pathfinding took: {:?}", now.elapsed());
 }

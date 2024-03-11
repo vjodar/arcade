@@ -74,9 +74,8 @@ impl Pathfinder {
 			// Add to the open list all valid adjacent positions that are within grid bounds,
 			// aren't already visited, and pass the predicate function test.
 			for pos in self.get_adjacent(&current) {
-				if visited.get(&pos).is_none() && predicate(pos) {
+				if visited.insert(pos) && predicate(pos) {
 					let (x, y) = pos;
-					visited.insert(pos);					
 					open.push(Node::new(x, y, goal_x, goal_y, Some(current_index)));
 				}
 			}

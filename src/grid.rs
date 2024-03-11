@@ -164,25 +164,39 @@ impl<T> Grid<T> {
 	// Returns a path from the item's current position to given goal position, if any.
 	// If goal position is outside of grid bounds or within an obstacle, goal will be resolved 
 	// to the nearest open cell, if possible.
-	pub fn find_path(&self, id: GenerationalId, goal_x: i32, goal_y: i32) -> Option<Vec<(i32, i32)>> {
+	pub fn find_path(&mut self, id: GenerationalId, goal_x: i32, goal_y: i32) -> Option<Vec<(i32, i32)>> {
 		let item_data = self.get_item_data(id);		
 		assert!(item_data.item_type == ItemType::Pather);
 		
 		// Clamp goal to grid bounds, respecting item's dimensions
-		let (mut goal_x, mut goal_y) = self.clamp_to_grid(goal_x, goal_y);
 		let (w, h) = (item_data.w, item_data.h);
+		let (x, y) = (item_data.x, item_data.y);
+		let (mut goal_x, mut goal_y) = self.clamp_to_grid(goal_x, goal_y);
 		if w > 1 && goal_x + w > self.w { goal_x = self.w - w; }
 		if h > 1 && goal_y + h > self.h { goal_y = self.h - h; }
+		let clearance = w;
 		
-		let clearance = item_data.w;
+		// Goal cell doesn't have enough clearance, attempt to resolve to nearest open cell.
 		if self.cell_has_clearance(goal_x, goal_y, clearance) == false {
-			// TODO: resolveToNearestOpenTile(goal_x, goal_y, &itemData)
-			println!("goal has no clearance!");
-			return None;
+			(goal_x, goal_y) = self.resolve_nearest_open_cell(goal_x, goal_y, id)?;
 		}
 		
 		let predicate = |(x, y)| self.cell_has_clearance(x, y, clearance);
-		return self.pathfinder.find(item_data.x, item_data.y, goal_x, goal_y, predicate);
+		return self.pathfinder.find(x, y, goal_x, goal_y, predicate);
+	}
+	
+	// Attempts to resolve cell position that doesn't have adequate clearance for a Pather 
+	// to the nearest open cell surrounding the blocking Obstacle.
+	fn resolve_nearest_open_cell(&mut self, x: i32, y: i32, id: GenerationalId) -> Option<Point> {
+		// Find the obstacle 
+		let dist_to_obstacle = self.get_cell(x, y).get_clearance();
+		let obstacle_id = self.query_rect(x, y, x + dist_to_obstacle, y + dist_to_obstacle)
+			.into_iter()
+			.find(|id| self.get_item_data(*id).item_type == ItemType::Obstacle)?;
+		
+		return self.get_open_adjacent_cells(id, obstacle_id)
+			.into_iter()
+			.min_by_key(|(open_x, open_y)| distance(x, y, *open_x, *open_y));
 	}
 	
 	// Return a list of all ItemIds occupying a single GridCell 
@@ -488,4 +502,12 @@ impl<T> Grid<T> {
 		println!("");	
 	}
 	// Testing //
+}
+
+// Return an approximate Euclidean distance between two points.
+// Only an approximation; to be used for comparison only.
+fn distance(x1: i32, y1: i32, x2: i32, y2: i32) -> i32 {
+	let dx = x2 - x1;
+	let dy = y2 - y1;
+	return (dx * dx) + (dy * dy);
 }
