@@ -17,6 +17,8 @@ impl Roguelike {
 		get_open_cells();
 		get_open_adjacent_cells();
 		resolve_nearest_open_cell();
+		has_los();
+		item_distance();
 		
 		// pathfinding_benchmark();
 		
@@ -26,6 +28,47 @@ impl Roguelike {
 	pub fn update(&mut self) -> Option<&str> {
 		return None;
 	}
+}
+
+fn item_distance() {
+	println!("item_distance()");
+	
+	let mut world = Grid::new(9, 9);
+	let p1 = world.add_item(0, ItemType::Pather, 0, 0, 1, 1);
+	let p2 = world.add_item(0, ItemType::Pather, 3, 3, 3, 3);
+	
+	for i in 0 .. 9 {
+		world.move_item(p1, i, i);
+		let distance = world.item_distance(p1, p2);
+		if distance < 1 {
+			println!("p1 is overlapping with p2");
+		} else if distance == 1 {
+			println!("p1 is adjacent to p2");
+		} else {
+			println!("p1 is {distance} cells away from p2");
+		}
+		world.print_item_count();
+	}
+}
+
+fn has_los() {
+	println!("has_los()");
+	
+	let mut world = Grid::new(9, 9);
+	world.add_item(0, ItemType::Obstacle, 3, 3, 2, 2);
+	let p1 = world.add_item(0, ItemType::Pather, 5, 0, 2, 2);
+	let p2 = world.add_item(0, ItemType::Pather, 8, 8, 1, 1);
+	world.print_item_count();
+	
+	match world.has_los(p1, p2) {
+		None => println!("p1 does not have LOS to p2"),
+		Some((x, y)) => {
+			println!("p1 has LOS to p2");
+			world.move_item(p1, x, y);
+		}
+	}
+	
+	world.print_item_count();
 }
 
 fn resolve_nearest_open_cell() {

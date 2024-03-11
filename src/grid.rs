@@ -308,6 +308,62 @@ impl<T> Grid<T> {
 			.collect();
 	}
 	
+	// Checks if source item has ling of sight to target item.
+	// Source has LOS to target if it can freely move to nearest adjacent position 
+	// around target in a straight line without encountering any Obstacles.
+	// Returns an Option containing that nearest adjacent position, if LOS is clear.
+	pub fn has_los(&mut self, source: GenerationalId, target: GenerationalId) -> Option<Point> {
+		let source_data = self.get_item_data(source);
+		let target_data = self.get_item_data(target);
+		let (sx, sy) = (source_data.x, source_data.y);
+		let (tx, ty) = (target_data.x, target_data.y);
+		let (sw, sh) = (source_data.w, source_data.h);
+		let (tw, th) = (target_data.w, target_data.h);
+		let minkowsky_w = sw + tw + 1;
+		let minkowsky_h = sh + th + 1;
+		let origin_x = tx - sw;
+		let origin_y = ty - sh;
+		let dx = (sx - tx).clamp(-1, 1);
+		let dy = (sy - ty).clamp(-1, 1);
+		
+		let (x, y) = self.rasterizer.perimeter(minkowsky_w, minkowsky_h)
+			.get_side_positions(origin_x, origin_y, dx, dy)
+			.into_iter()
+			.filter(|(x, y)| self.contains(*x, *y) && self.cell_has_clearance(*x, *y, sw))
+			.min_by_key(|(x, y)| distance(sx, sy, *x, *y))?;
+			
+		let has_los = self.rasterizer.line(sx, sy, x, y)
+			.into_iter()
+			.all(|(x, y)| self.contains(x, y) && self.cell_has_clearance(x, y, sw));
+		
+		return match has_los {
+			true => Some((x, y)),
+			false => None,
+		}
+	}
+	
+	// Returns the Chebychev distance between two items 
+	pub fn item_distance(&self, a: GenerationalId, b: GenerationalId) -> i32 {
+		let (a, b) = (self.get_item_data(a), self.get_item_data(b));
+		
+		let (left_x2, right_x1) = if a.x < b.x {
+			(a.x + a.w - 1, b.x)
+		} else {
+			(b.x + b.w - 1, a.x)
+		};
+		
+		let (top_y2, bottom_y1) = if a.y < b.y {
+			(a.y + a.h - 1, b.y)
+		} else {
+			(b.y + b.h - 1, a.y)
+		};
+		
+		// Larger delta is Chebychev distance
+		let dx = right_x1 - left_x2;
+		let dy = bottom_y1 - top_y2;
+		return i32::max(dx, dy);
+	}
+	
 	// Returns true if given cell coordinate is within grid bounds
 	fn contains(&self, x: i32, y: i32) -> bool {
 		return x >= 0 && y >= 0 && x < self.w && y < self.h;
