@@ -15,6 +15,7 @@ use crate::{
 
 type Point = (i32, i32);
 
+#[derive(PartialEq)]
 pub enum ItemType {
 	// Pathers can't occupy tiles with Obstacles and so must use pathfinding to navigate around.
 	// Pathers must also be square (w = h) to make use of clearance metrics for fast pathfinding.
@@ -104,7 +105,7 @@ impl<T> Grid<T> {
 	pub fn move_item(&mut self, id: GenerationalId, x: i32, y: i32) -> bool {
 		if self.contains(x, y) == false { return false }
 		
-		let item_data = self.items.get_entry(id).unwrap();
+		let item_data = self.get_item_data(id);
 		let (item_x, item_y) = (item_data.x, item_data.y);
 		let dx = x as i32 - item_x as i32;
 		let dy = y as i32 - item_y as i32;
@@ -164,12 +165,8 @@ impl<T> Grid<T> {
 	// If goal position is outside of grid bounds or within an obstacle, goal will be resolved 
 	// to the nearest open cell, if possible.
 	pub fn find_path(&self, id: GenerationalId, goal_x: i32, goal_y: i32) -> Option<Vec<(i32, i32)>> {
-		let item_data = self.items.get_entry(id).unwrap();
-		
-		match item_data.item_type {
-			ItemType::Pather => (),
-			_ => panic!("Only Pather type items allowed to use find_path()"),
-		}
+		let item_data = self.get_item_data(id);		
+		assert!(item_data.item_type == ItemType::Pather);
 		
 		// Clamp goal to grid bounds, respecting item's dimensions
 		let (mut goal_x, mut goal_y) = self.clamp_to_grid(goal_x, goal_y);
@@ -260,6 +257,43 @@ impl<T> Grid<T> {
 		return res;
 	}
 	
+	// Returns a list of all cells that can accomodate a square item (w == h) of given size.
+	pub fn get_open_cells(&self, x1: i32, y1: i32, x2: i32, y2: i32, size: i32) -> Vec<Point> {
+		assert!(size > 0);
+		
+		let (x1, y1) = self.clamp_to_grid(x1, y1);
+		let (x2, y2) = self.clamp_to_grid(x2, y2);
+		let mut res = Vec::new();
+		
+		for y in y1 ..= y2 - size + 1 {
+			for x in x1 ..= x2 - size + 1 {
+				if self.cell_has_clearance(x, y, size) {
+					res.push((x, y));
+				}
+			}
+		}
+		
+		return res;
+	}
+	
+	// Returns a list of cells adjacent to the target Item that can accomodate the source Item
+	pub fn get_open_adjacent_cells(&mut self, source: GenerationalId, target: GenerationalId) -> Vec<Point> {
+		let source_data = self.get_item_data(source);
+		let target_data = self.get_item_data(target);
+		let (sw, sh) = (source_data.w, source_data.h);
+		let (tw, th) = (target_data.w, target_data.h);
+		let origin_x = target_data.x - sw;
+		let origin_y = target_data.y - sh;
+		let minkowsky_w = sw + tw + 1;
+		let minkowsky_h = sh + th + 1;
+		
+		return self.rasterizer.perimeter(minkowsky_w, minkowsky_h)
+			.get_all_positions(origin_x, origin_y)
+			.into_iter()
+			.filter(|(x, y)| self.contains(*x, *y) && self.cell_has_clearance(*x, *y, sw))
+			.collect();
+	}
+	
 	// Returns true if given cell coordinate is within grid bounds
 	fn contains(&self, x: i32, y: i32) -> bool {
 		return x >= 0 && y >= 0 && x < self.w && y < self.h;
@@ -275,6 +309,16 @@ impl<T> Grid<T> {
 	fn get_cell_mut(&mut self, x: i32, y: i32) -> &mut GridCell {
 		let i = (y * self.w + x) as usize;
 		return self.cells.get_mut(i).unwrap();
+	}
+	
+	// Returns an immutable reference to an ItemData given it's id.
+	fn get_item_data(&self, id: GenerationalId) -> &ItemData<T> {
+		return self.items.get_entry(id).unwrap();
+	}
+	
+	// Returns an immutable reference to an ItemData given it's id.
+	fn get_item_data_mut(&mut self, id: GenerationalId) -> &mut ItemData<T> {
+		return self.items.get_entry_mut(id).unwrap();
 	}
 	
 	// Returns true if cell has a certain clearance.
@@ -298,7 +342,7 @@ impl<T> Grid<T> {
 	
 	// Either adds or removes the ItemIds from cells occupied by an item 
 	fn update_occupied_cells(&mut self, id: GenerationalId, action: UpdateCellAction) {
-		let item_data = self.items.get_entry(id).unwrap();
+		let item_data = self.get_item_data(id);
 		let is_obstacle = if let ItemType::Obstacle = item_data.item_type {true} else {false};
 		let (x1, y1, x2, y2) = self.get_item_bounds(item_data);
 		
@@ -390,7 +434,7 @@ impl<T> Grid<T> {
 	// Moves an item by one tile in given direction. Only removes and adds items from 
 	// those grid tiles outside of the inital and final position intersection.
 	fn step_item(&mut self, id: GenerationalId, dx: i32, dy: i32) {
-		let item_data = self.items.get_entry(id).unwrap();
+		let item_data = self.get_item_data(id);
 		let (prev_x, prev_y) = (item_data.x, item_data.y);
 		let next_x = prev_x + dx;
 		let next_y = prev_y + dy;
@@ -403,14 +447,14 @@ impl<T> Grid<T> {
 		side_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).add_item(id));
 		
 		// Finally, update position of item_data
-		let item_data = self.items.get_entry_mut(id).unwrap();
+		let item_data = self.get_item_data_mut(id);
 		(item_data.x, item_data.y) = (next_x, next_y);
 	}
 	
 	// Completely removes an item from grid, then re-adds it at a new position given a delta.
 	fn relocate_item(&mut self, id: GenerationalId, x: i32, y: i32) {
 		self.update_occupied_cells(id, UpdateCellAction::Remove);
-		let item_data = self.items.get_entry_mut(id).unwrap();
+		let item_data = self.get_item_data_mut(id);
 		item_data.x = x;
 		item_data.y = y;
 		self.update_occupied_cells(id, UpdateCellAction::Add);		

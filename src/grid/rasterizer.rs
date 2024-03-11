@@ -72,7 +72,10 @@ pub enum Perimeter {
 		tl: Vec<Point>,
 		bl: Vec<Point>,
 		tr: Vec<Point>,
-		br: Vec<Point>,		
+		br: Vec<Point>,	
+
+		// All (Perimeter itself)
+		all: Vec<Point>,
 	},
 	
 	Line(Vec<Point>),
@@ -90,29 +93,30 @@ impl Perimeter {
 		let mut bl = Vec::new();
 		let mut tr = Vec::new();
 		let mut br = Vec::new();
+		let mut all = Vec::new();
 		
 		// Adjust dimensions to be offets starting at 0
 		let (w, h) = (w - 1, h - 1);		
 		
 		// Corner cells 
-		vec![&mut l, &mut t, &mut tl, &mut bl, &mut tr].iter_mut().for_each(|v| v.push((0, 0)));			
-		vec![&mut r, &mut t, &mut tr, &mut br, &mut tl].iter_mut().for_each(|v| v.push((w, 0)));			
-		vec![&mut l, &mut b, &mut bl, &mut tl, &mut br].iter_mut().for_each(|v| v.push((0, h)));			
-		vec![&mut r, &mut b, &mut br, &mut tr, &mut bl].iter_mut().for_each(|v| v.push((w, h)));
+		vec![&mut l, &mut t, &mut tl, &mut bl, &mut tr, &mut all].iter_mut().for_each(|v| v.push((0, 0)));			
+		vec![&mut r, &mut t, &mut tr, &mut br, &mut tl, &mut all].iter_mut().for_each(|v| v.push((w, 0)));			
+		vec![&mut l, &mut b, &mut bl, &mut tl, &mut br, &mut all].iter_mut().for_each(|v| v.push((0, h)));			
+		vec![&mut r, &mut b, &mut br, &mut tr, &mut bl, &mut all].iter_mut().for_each(|v| v.push((w, h)));
 		
 		// Vetical sides cells 
 		for y in 1 .. h {
-			vec![&mut l, &mut tl, &mut bl].iter_mut().for_each(|v| v.push((0, y)));
-			vec![&mut r, &mut tr, &mut br].iter_mut().for_each(|v| v.push((w, y)));
+			vec![&mut l, &mut tl, &mut bl, &mut all].iter_mut().for_each(|v| v.push((0, y)));
+			vec![&mut r, &mut tr, &mut br, &mut all].iter_mut().for_each(|v| v.push((w, y)));
 		}
 		
 		// Horizontal side cells 
 		for x in 1 .. w {
-			vec![&mut t, &mut tl, &mut tr].iter_mut().for_each(|v| v.push((x, 0)));
-			vec![&mut b, &mut bl, &mut br].iter_mut().for_each(|v| v.push((x, h)));
+			vec![&mut t, &mut tl, &mut tr, &mut all].iter_mut().for_each(|v| v.push((x, 0)));
+			vec![&mut b, &mut bl, &mut br, &mut all].iter_mut().for_each(|v| v.push((x, h)));
 		}
 		
-		return Self::Rect { l, r, t, b, tl, bl, tr, br }
+		return Self::Rect { l, r, t, b, tl, bl, tr, br, all }
 	}
 	
 	// Special Perimeter where width and/or height is 1.
@@ -129,10 +133,10 @@ impl Perimeter {
 		return Self::Line(offsets);
 	}
 	
-	// Gets the list of offsets for a given side 
+	// Returns the list of offsets for a given side 
 	fn get_side(&self, dx: i32, dy: i32) -> &Vec<Point> {
 		return match self {			
-			Self::Rect { l, r, t, b, tl, bl, tr, br } => match (dx, dy) {
+			Self::Rect { l, r, t, b, tl, bl, tr, br, .. } => match (dx, dy) {
 				(-1, 0) => l,
 				(1, 0) => r,
 				(0, -1) => t,
@@ -144,12 +148,24 @@ impl Perimeter {
 				_ => panic!("Delta must be in range [-1:1]")
 			},
 			Self::Line(ref offsets) => offsets,
+		}		
+	}
+	
+	// Returns the list of all offsets
+	fn get_all(&self) -> &Vec<Point> {
+		return match self {
+			Self::Rect { all, .. } => all,
+			Self::Line(ref offsets) => offsets,
 		}
-		
 	}
 	
 	// Returns a new vec of all positions a perimeter's side is occupying given an origin.
 	pub fn get_side_positions(&self, x: i32, y: i32, dx: i32, dy: i32) -> Vec<(i32, i32)> {
 		return self.get_side(dx, dy).iter().map(|(ox, oy)| (x + ox, y + oy)).collect();
+	}
+	
+	// Returns a new vec of all positions a perimeter if occupying given an origin.
+	pub fn get_all_positions(&self, x: i32, y: i32) -> Vec<Point> {
+		return self.get_all().iter().map(|(ox, oy)| (x + ox, y + oy)).collect();
 	}
 }

@@ -15,12 +15,42 @@ impl Roguelike {
 		query_rect();
 		query_line();
 		query_cells();
+		get_open_cells();
+		get_open_adjacent_cells();
 		
 		return Self;
 	}
 	
 	pub fn update(&mut self) -> Option<&str> {
 		return None;
+	}
+}
+
+fn get_open_adjacent_cells() {
+	println!("get_open_adjacent_cells()");
+	
+	let mut world = Grid::new(9, 9);
+	
+	let target = world.add_item("target", ItemType::Obstacle, 3, 3, 3, 3);
+	let source = world.add_item("source", ItemType::Pather, 0, 0, 3, 3);
+	
+	let res = world.get_open_adjacent_cells(source, target);
+	for (x, y) in res {
+		world.move_item(source, x, y);
+		world.print_item_count();
+	}
+}
+
+fn get_open_cells() {
+	let mut world = Grid::new(9, 9);
+	
+	world.add_item(0, ItemType::Obstacle, 3, 3, 3, 3);
+	let res = world.get_open_cells(0, 0, 8, 8, 3);
+	
+	for (x, y) in res {		
+		let id = world.add_item(0, ItemType::Pather, x, y, 3, 3);
+		world.print_item_count();
+		world.remove_item(id);
 	}
 }
 
