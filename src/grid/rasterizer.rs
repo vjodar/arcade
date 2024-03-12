@@ -54,6 +54,61 @@ impl Rasterizer {
 		
 		return res;
 	}
+	
+	// Given a set of points, rasterize an arbitrary Quad. 
+	pub fn quad(
+		&self,
+		x1: i32, y1: i32, x2: i32, y2: i32, 
+		x3: i32, y3: i32, x4: i32, y4: i32
+	) -> Quad {
+		// Find bounds 
+		let x_min = [x1, x2, x3, x4].into_iter().min().unwrap();
+		let x_max = [x1, x2, x3, x4].into_iter().max().unwrap();
+		let y_min = [y1, y2, y3, y4].into_iter().min().unwrap();
+		let y_max = [y1, y2, y3, y4].into_iter().max().unwrap();
+		
+		// Adjust all points such that quad's top left bounds = (0, 0)
+		let (x1, y1) = (x1 - x_min, y1 - y_min);
+		let (x2, y2) = (x2 - x_min, y2 - y_min);
+		let (x3, y3) = (x3 - x_min, y3 - y_min);
+		let (x4, y4) = (x4 - x_min, y4 - y_min);
+		
+		// Iterate through cells of each side to build span map
+		let capacity = (y_max - y_min + 1) as usize;
+		let mut spans: Vec<(i32, i32)> = (0 .. capacity).map(|_| (x_max, x_min)).collect();
+	
+		self.line(x1, y1, x2, y2)
+			.into_iter()
+			.chain(self.line(x2, y2, x3, y3))
+			.chain(self.line(x3, y3, x4, y4))
+			.chain(self.line(x4, y4, x1, y1))
+			.for_each(|(x, y)| {
+				let (current_min, current_max) = spans.get_mut(y as usize).unwrap();
+				if x < *current_min { *current_min = x; }
+				if x > *current_max { *current_max = x; }
+			});
+		
+		// Build offsets list by adding all points from span map, adjusted to (x1, y1)
+		let mut offsets = Vec::new();
+		for (y, (x_min, x_max)) in spans.into_iter().enumerate() {
+			for x in x_min ..= x_max {
+				let y = y as i32;
+				offsets.push((x - x1, y - y1));
+			}
+		}
+		
+		return Quad(offsets);
+	}
+}
+
+pub struct Quad(Vec<Point>);
+impl Quad {
+	// Applies offsets of the Quad to the given origin position to produce a list of all 
+	// positions within the Quad. Does not do bounds checking.
+	pub fn get_positions(&self, center_x: i32, center_y: i32) -> Vec<Point> {
+		let Self(ref offsets) = self;
+		return offsets.into_iter().map(|(ox, oy)| (center_x + *ox, center_y + *oy)).collect();
+	}
 }
 
 // A Perimeter represents all eight sides of a grid item. Each side is a list of offsets that,
@@ -99,21 +154,21 @@ impl Perimeter {
 		let (w, h) = (w - 1, h - 1);		
 		
 		// Corner cells 
-		vec![&mut l, &mut t, &mut tl, &mut bl, &mut tr, &mut all].iter_mut().for_each(|v| v.push((0, 0)));			
-		vec![&mut r, &mut t, &mut tr, &mut br, &mut tl, &mut all].iter_mut().for_each(|v| v.push((w, 0)));			
-		vec![&mut l, &mut b, &mut bl, &mut tl, &mut br, &mut all].iter_mut().for_each(|v| v.push((0, h)));			
-		vec![&mut r, &mut b, &mut br, &mut tr, &mut bl, &mut all].iter_mut().for_each(|v| v.push((w, h)));
+		[&mut l, &mut t, &mut tl, &mut bl, &mut tr, &mut all].iter_mut().for_each(|v| v.push((0, 0)));
+		[&mut r, &mut t, &mut tr, &mut br, &mut tl, &mut all].iter_mut().for_each(|v| v.push((w, 0)));
+		[&mut l, &mut b, &mut bl, &mut tl, &mut br, &mut all].iter_mut().for_each(|v| v.push((0, h)));
+		[&mut r, &mut b, &mut br, &mut tr, &mut bl, &mut all].iter_mut().for_each(|v| v.push((w, h)));
 		
 		// Vetical sides cells 
 		for y in 1 .. h {
-			vec![&mut l, &mut tl, &mut bl, &mut all].iter_mut().for_each(|v| v.push((0, y)));
-			vec![&mut r, &mut tr, &mut br, &mut all].iter_mut().for_each(|v| v.push((w, y)));
+			[&mut l, &mut tl, &mut bl, &mut all].iter_mut().for_each(|v| v.push((0, y)));
+			[&mut r, &mut tr, &mut br, &mut all].iter_mut().for_each(|v| v.push((w, y)));
 		}
 		
 		// Horizontal side cells 
 		for x in 1 .. w {
-			vec![&mut t, &mut tl, &mut tr, &mut all].iter_mut().for_each(|v| v.push((x, 0)));
-			vec![&mut b, &mut bl, &mut br, &mut all].iter_mut().for_each(|v| v.push((x, h)));
+			[&mut t, &mut tl, &mut tr, &mut all].iter_mut().for_each(|v| v.push((x, 0)));
+			[&mut b, &mut bl, &mut br, &mut all].iter_mut().for_each(|v| v.push((x, h)));
 		}
 		
 		return Self::Rect { l, r, t, b, tl, bl, tr, br, all }

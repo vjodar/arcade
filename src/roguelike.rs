@@ -19,6 +19,7 @@ impl Roguelike {
 		resolve_nearest_open_cell();
 		has_los();
 		item_distance();
+		rasterize_quad();
 		
 		// pathfinding_benchmark();
 		
@@ -28,6 +29,25 @@ impl Roguelike {
 	pub fn update(&mut self) -> Option<&str> {
 		return None;
 	}
+}
+
+fn rasterize_quad() {
+	println!("rasterize_quad()");
+	
+	let mut world = Grid::new(9, 9);
+	
+	for y in 0 .. 9 {
+		for x in 0 .. 9 {
+			world.add_item(0, ItemType::Sensor, x as i32, y as i32, 1, 1);
+		}
+	}
+	
+	world.print_item_count();	
+	let quad = world.rasterizer.quad(4,0, 8,4, 4,8, 0,4);
+	for id in world.query_cells(quad.get_positions(4, 0)) {
+		world.remove_item(id);
+	}
+	world.print_item_count();
 }
 
 fn item_distance() {
@@ -40,13 +60,8 @@ fn item_distance() {
 	for i in 0 .. 9 {
 		world.move_item(p1, i, i);
 		let distance = world.item_distance(p1, p2);
-		if distance < 1 {
-			println!("p1 is overlapping with p2");
-		} else if distance == 1 {
-			println!("p1 is adjacent to p2");
-		} else {
-			println!("p1 is {distance} cells away from p2");
-		}
+		println!("p1 is {distance} cells away from p2");
+		if world.is_adjacent(p1, p2) { println!("p1 is adjacent to p2"); }
 		world.print_item_count();
 	}
 }

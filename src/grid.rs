@@ -48,7 +48,7 @@ pub struct Grid<T> {
 	h: i32,
 	items: GenerationalArray<ItemData<T>>,
 	cells: Vec<GridCell>,
-	rasterizer: Rasterizer,
+	pub rasterizer: Rasterizer,
 	pathfinder: Pathfinder,
 }
 
@@ -362,6 +362,11 @@ impl<T> Grid<T> {
 		let dx = right_x1 - left_x2;
 		let dy = bottom_y1 - top_y2;
 		return i32::max(dx, dy);
+	}
+	
+	// Returns true if item a and b are adjacent (but not overlapping)
+	pub fn is_adjacent(&self, a: GenerationalId, b: GenerationalId) -> bool {
+		return self.item_distance(a, b) == 1;
 	}
 	
 	// Returns true if given cell coordinate is within grid bounds
