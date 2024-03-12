@@ -48,8 +48,8 @@ pub struct Grid<T> {
 	h: i32,
 	items: GenerationalArray<ItemData<T>>,
 	cells: Vec<GridCell>,
-	pub rasterizer: Rasterizer,
 	pathfinder: Pathfinder,
+	pub rasterizer: Rasterizer,
 }
 
 impl<T> Grid<T> {
@@ -67,8 +67,8 @@ impl<T> Grid<T> {
 			w: width, h: height,
 			items: GenerationalArray::new(),	
 			cells,
-			rasterizer: Default::default(),
 			pathfinder: Pathfinder::new(width, height, None),
+			rasterizer: Default::default(),
 		};
 		
 		Self::annotate_clearance(&mut grid, width - 1, height - 1);
@@ -231,7 +231,7 @@ impl<T> Grid<T> {
 		return res;
 	}
 	
-	// Returns a list of all ItemIds occupying the cells contacting a line segment
+	// Returns a list of all ItemIds occupying the cells within a line segment
 	pub fn query_line(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> Vec<GenerationalId> {
 		if x1 == x2 && y1 == y2 {
 			return self.query_point(x1, y1);
@@ -253,7 +253,7 @@ impl<T> Grid<T> {
 		return res;
 	}
 	
-	// Returns a list of all ItemIds within a set of cell coordinates
+	// Returns a list of all ItemIds within a given list of cell coordinates
 	pub fn query_cells(&self, cells: Vec<Point>) -> Vec<GenerationalId> {		
 		let mut res = Vec::new();
 		let mut visited = HashSet::new();
@@ -290,51 +290,49 @@ impl<T> Grid<T> {
 		return res;
 	}
 	
-	// Returns a list of cells adjacent to the target Item that can accomodate the source Item
-	pub fn get_open_adjacent_cells(&mut self, source: GenerationalId, target: GenerationalId) -> Vec<Point> {
-		let source_data = self.get_item_data(source);
-		let target_data = self.get_item_data(target);
-		let (sw, sh) = (source_data.w, source_data.h);
-		let (tw, th) = (target_data.w, target_data.h);
-		let origin_x = target_data.x - sw;
-		let origin_y = target_data.y - sh;
-		let minkowsky_w = sw + tw + 1;
-		let minkowsky_h = sh + th + 1;
+	// Returns a list of cells adjacent to item B that can accomodate item A.
+	pub fn get_open_adjacent_cells(&mut self, a: GenerationalId, b: GenerationalId) -> Vec<Point> {
+		let a = self.get_item_data(a);
+		let b = self.get_item_data(b);
+		let (aw, ah) = (a.w, a.h);
+		let (bw, bh) = (b.w, b.h);
+		let origin_x = b.x - aw;
+		let origin_y = b.y - ah;
+		let minkowsky_w = aw + bw + 1;
+		let minkowsky_h = ah + bh + 1;
 		
 		return self.rasterizer.perimeter(minkowsky_w, minkowsky_h)
 			.get_all_positions(origin_x, origin_y)
 			.into_iter()
-			.filter(|(x, y)| self.contains(*x, *y) && self.cell_has_clearance(*x, *y, sw))
+			.filter(|(x, y)| self.contains(*x, *y) && self.cell_has_clearance(*x, *y, aw))
 			.collect();
 	}
 	
-	// Checks if source item has ling of sight to target item.
-	// Source has LOS to target if it can freely move to nearest adjacent position 
-	// around target in a straight line without encountering any Obstacles.
+	// Checks if item A has line of sight to item B.
+	// A has LOS to B if it can freely move to nearest adjacent position 
+	// around B in a straight line without encountering any Obstacles.
 	// Returns an Option containing that nearest adjacent position, if LOS is clear.
-	pub fn has_los(&mut self, source: GenerationalId, target: GenerationalId) -> Option<Point> {
-		let source_data = self.get_item_data(source);
-		let target_data = self.get_item_data(target);
-		let (sx, sy) = (source_data.x, source_data.y);
-		let (tx, ty) = (target_data.x, target_data.y);
-		let (sw, sh) = (source_data.w, source_data.h);
-		let (tw, th) = (target_data.w, target_data.h);
-		let minkowsky_w = sw + tw + 1;
-		let minkowsky_h = sh + th + 1;
-		let origin_x = tx - sw;
-		let origin_y = ty - sh;
-		let dx = (sx - tx).clamp(-1, 1);
-		let dy = (sy - ty).clamp(-1, 1);
+	pub fn has_los(&mut self, a: GenerationalId, b: GenerationalId) -> Option<Point> {
+		let a = self.get_item_data(a);
+		let b = self.get_item_data(b);
+		let (ax, ay, aw, ah) = (a.x, a.y, a.w, a.h);
+		let (bx, by, bw, bh) = (b.x, b.y, b.w, b.h);
+		let minkowsky_w = aw + bw + 1;
+		let minkowsky_h = ah + bh + 1;
+		let origin_x = bx - aw;
+		let origin_y = by - ah;
+		let dx = (ax - bx).clamp(-1, 1);
+		let dy = (ay - by).clamp(-1, 1);
 		
 		let (x, y) = self.rasterizer.perimeter(minkowsky_w, minkowsky_h)
 			.get_side_positions(origin_x, origin_y, dx, dy)
 			.into_iter()
-			.filter(|(x, y)| self.contains(*x, *y) && self.cell_has_clearance(*x, *y, sw))
-			.min_by_key(|(x, y)| distance(sx, sy, *x, *y))?;
+			.filter(|(x, y)| self.contains(*x, *y) && self.cell_has_clearance(*x, *y, aw))
+			.min_by_key(|(x, y)| distance(ax, ay, *x, *y))?;
 			
-		let has_los = self.rasterizer.line(sx, sy, x, y)
+		let has_los = self.rasterizer.line(ax, ay, x, y)
 			.into_iter()
-			.all(|(x, y)| self.contains(x, y) && self.cell_has_clearance(x, y, sw));
+			.all(|(x, y)| self.contains(x, y) && self.cell_has_clearance(x, y, aw));
 		
 		return match has_los {
 			true => Some((x, y)),

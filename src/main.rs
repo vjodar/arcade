@@ -1,21 +1,22 @@
 mod utils;
-// mod collision;
-mod flappy_bird;
-// mod pong;
-// mod breakout;
-mod pong_ecs;
-mod breakout_ecs;
-mod roguelike;
+mod collision;
 mod grid;
 mod generational_array;
+
+mod flappy_bird;
+mod breakout;
+mod pong_ecs;
+mod roguelike;
+mod match3;
 
 use macroquad::prelude::*;
 use crate::{
 	utils::text,
 	flappy_bird::FlappyBird,
 	pong_ecs::Pong,
-	breakout_ecs::Breakout,
+	breakout::Breakout,
 	roguelike::Roguelike,
+	match3::Match3,
 };
 
 const FRAMERATE: f32 = 60.0;
@@ -37,11 +38,13 @@ impl MainMenu {
 			return Some("Breakout");
 		}
 		
-		// testing //
-		if true {
+		if is_key_pressed(KeyCode::Key4) {
+			return Some("Match3");
+		}
+		
+		if is_key_pressed(KeyCode::Key5) {
 			return Some("Roguelike");
 		}
-		// testing //
 		
 		text("Main Menu", 200.0, 150.0, 50);
 		
@@ -55,6 +58,7 @@ enum App {
 	PongApp(Pong),
 	BreakoutApp(Breakout),
 	RoguelikeApp(Roguelike),
+	Match3App(Match3),
 }
 
 impl App {
@@ -67,6 +71,7 @@ impl App {
 			"Pong" => PongApp(Pong::new()),
 			"Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
+			"Match3" => Match3App(Match3::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -81,6 +86,7 @@ impl App {
 			PongApp(app) => app.update(),
 			BreakoutApp(app) => app.update(),
 			RoguelikeApp(app) => app.update(),
+			Match3App(app) => app.update(),
 		}
 	}
 }
