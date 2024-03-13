@@ -164,7 +164,7 @@ impl<T> Grid<T> {
 	// Returns a path from the item's current position to given goal position, if any.
 	// If goal position is outside of grid bounds or within an obstacle, goal will be resolved 
 	// to the nearest open cell, if possible.
-	pub fn find_path(&mut self, id: GenerationalId, goal_x: i32, goal_y: i32) -> Option<Vec<(i32, i32)>> {
+	pub fn find_path(&mut self, id: GenerationalId, goal_x: i32, goal_y: i32) -> Option<Vec<Point>> {
 		let item_data = self.get_item_data(id);		
 		assert!(item_data.item_type == ItemType::Pather);
 		
