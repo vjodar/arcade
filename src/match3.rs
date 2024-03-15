@@ -1,30 +1,39 @@
 mod piece {
 	use macroquad::prelude::*;
 	
-	const PIECE_SPRITE_SIZE: f32 = 20.0;
-	const PIECE_BORDER: f32 = 2.0; // Space between pieces 	
+	const PIECE_SPRITE_SIZE: f32 = 18.0;
+	const PIECE_BORDER: f32 = 4.0; // Space between pieces 	
+	
 	pub const PIECE_SIZE: f32 = PIECE_SPRITE_SIZE + PIECE_BORDER;
 	
-	enum Bomb {
+	pub enum Bomb {
 		Horizontal,
 		Vertical,
 		Adjacent,
 		Color,
 	}
 	
+	pub enum PieceState {
+		Idle,
+		Fall,
+	}
+	
 	pub struct Piece {
+		state: PieceState,
 		position: (f32, f32),
-		color: Option<Color>,
+		pub color: Option<Color>,
 		bomb: Option<Bomb>,
 	}
 	
 	impl Piece {
 		// Spawn new regular piece with a random color 
 		pub fn new(x: f32, y: f32) -> Self {
-			let colors = [RED, LIME, BLUE, VIOLET, ORANGE, WHITE];
+			let colors = [RED, LIME, BLUE];
+			// let colors = [RED, LIME, BLUE, VIOLET, ORANGE, WHITE];
 			let c = colors[rand::gen_range(0, colors.len())];
 			
 			return Self {
+				state: PieceState::Idle,
 				position: (x, y),
 				color: Some(c),
 				bomb: None,
@@ -40,18 +49,166 @@ mod piece {
 	}
 }
 
+mod board {
+	use crate::match3::piece::*;
+	
+	const BOARD_W: usize = 8;
+	const BOARD_H: usize = 6;
+	
+	enum BoardState {
+		Idle,
+		PiecesFalling,
+	}
+	
+	pub struct Board {
+		state: BoardState,
+		pieces: Vec<Piece>,
+	}
+	
+	impl Board {
+		pub fn new() -> Self {
+			let capacity = BOARD_W * BOARD_H;
+			let mut pieces = Vec::with_capacity(capacity);
+			
+			for i in 0 .. capacity {
+				let board_x = (i % BOARD_W) as f32;
+				let board_y = (i / BOARD_W) as f32;
+				let x = (board_x + 1.0) * PIECE_SIZE * 2.0;
+				let y = (board_y + 1.0) * PIECE_SIZE * 2.0;				
+				pieces.push(Piece::new(x, y));
+			}
+			
+			let mut board = Self {
+				state: BoardState::Idle,
+				pieces,
+			};
+			
+			board.check_matches();
+			
+			return board;
+		}
+		
+		pub fn draw(&self) {
+			self.pieces.iter().for_each(Piece::draw);
+		}
+		
+		fn get_piece(&self, x: usize, y: usize) -> &Piece {
+			let i = y * BOARD_W + x;
+			return self.pieces.get(i).unwrap();
+		}
+		
+		// Traverse grid first by columns then rows. For each piece, iterate through remaining
+		// pieces below or to the right to see how many other pieces match the first piece's 
+		// color, if any. Finally, combine any vertical and horizontal matches at their shared
+		// piece and return a list of all matches as lists of piece positions.
+		fn check_matches(&mut self) -> Vec<Vec<(usize, usize)>>{
+			let mut matches = Vec::new();
+			
+			'columns: for x in 0 .. BOARD_W {
+				let mut y1 = 0;
+				
+				while y1 <= BOARD_H - 2 {					
+					let y1_color = match self.get_piece(x, y1).color {
+						Some(c) => c,
+						None => {
+							y1 += 1;
+							continue;
+						}
+					};
+					
+					let mut m = vec![(x, y1)];
+					
+					for y2 in y1 + 1 .. BOARD_H {						
+						let y2_color = match self.get_piece(x, y2).color {
+							Some(c) => c,
+							None => {
+								y1 = y2;
+								break;
+							}
+						};
+						
+						if y1_color == y2_color {
+							m.push((x, y2));							
+						} else {
+							y1 = y2;
+							break;
+						}
+						
+						if y2 == BOARD_H - 1 {
+							continue 'columns;
+						}
+					}
+					
+					if m.len() > 2 {
+						matches.push(m);
+					}
+				}
+			}
+			
+			'rows: for y in 0 .. BOARD_H {
+				let mut x1 = 0;
+				
+				while x1 <= BOARD_W - 2 {					
+					let x1_color = match self.get_piece(x1, y).color {
+						Some(c) => c,
+						None => {
+							x1 += 1;
+							continue;
+						}
+					};
+					
+					let mut m = vec![(x1, y)];
+					
+					for x2 in x1 + 1 .. BOARD_W { 
+						let x2_color = match self.get_piece(x2, y).color {
+							Some(c) => c,
+							None => {
+								x1 = x2;
+								break;
+							}
+						};
+						
+						if x1_color == x2_color {
+							m.push((x2, y));
+						} else {
+							x1 = x2;
+							break;
+						}
+						
+						if x2 == BOARD_W - 1 {
+							continue 'rows;
+						}
+					}
+					
+					if m.len() > 2 {
+						matches.push(m);
+					}
+				}
+			}
+			
+			println!("MATCHES:");
+			for (i, m) in matches.iter().enumerate() {
+				println!(" {i}");
+				for (x, y) in m {
+					println!("  ({}, {})", x, y);
+				}
+			}
+			
+			return matches;
+		}
+	}
+}
+
 use macroquad::prelude::*;
 use crate::{
 	utils::{
 		text,
 	},
 	match3::{
-		piece::*,
+		board::*,
 	}
 };
 
-const BOARD_W: usize = 8;
-const BOARD_H: usize = 6;
 
 enum State {
 	Title,
@@ -75,14 +232,14 @@ enum State {
 // 	- If match was caused by pieces falling, spawn special piece in a center point
 pub struct Match3 {
 	state: State,
-	board: Vec<Piece>,
+	board: Board,
 }
 
 impl Match3 {
 	pub fn new() -> Self {
 		return Self {
 			state: State::Title,
-			board: Vec::with_capacity(BOARD_W * BOARD_H),
+			board: Board::new(),
 		}
 	}
 	
@@ -101,15 +258,6 @@ impl Match3 {
 	
 	fn update_title(&mut self) {
 		if !is_key_pressed(KeyCode::Space) {
-			// Fill board with pieces
-			for i in 0 .. self.board.capacity() {
-				let board_x = (i % BOARD_W) as f32;
-				let board_y = (i / BOARD_W) as f32;
-				let x = (board_x + 1.0) * PIECE_SIZE * 2.0;
-				let y = (board_y + 1.0) * PIECE_SIZE * 2.0;
-				self.board.push(Piece::new(x, y));
-			}
-			
 			self.state = State::Play;
 		}
 		
@@ -122,7 +270,7 @@ impl Match3 {
 			self.state = State::Gameover;
 		}
 		
-		self.board.iter().for_each(Piece::draw);
+		self.board.draw();
 	}
 	
 	fn update_gameover(&mut self) {

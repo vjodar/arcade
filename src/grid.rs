@@ -106,9 +106,7 @@ impl<T> Grid<T> {
 		if self.contains(x, y) == false { return false }
 		
 		let item_data = self.get_item_data(id);
-		let (item_x, item_y) = (item_data.x, item_data.y);
-		let dx = x as i32 - item_x as i32;
-		let dy = y as i32 - item_y as i32;
+		let (dx, dy) = (x - item_data.x, y - item_data.y);
 		
 		// Successfully moved no distance
 		if dx == 0 && dy == 0 { return true }
@@ -118,7 +116,7 @@ impl<T> Grid<T> {
 		match &item_data.item_type {
 			
 			// Goal tile must have enough clearance for pather items 
-			ItemType::Pather => if self.get_cell(x, y).get_clearance() < w { return false },
+			ItemType::Pather => if !self.cell_has_clearance(x, y, w) { return false },
 			
 			// Ensure sensor items aren't moved outisde of world bounds
 			ItemType::Sensor => if w + h > 2 {
