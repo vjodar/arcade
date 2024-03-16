@@ -28,8 +28,8 @@ mod piece {
 	impl Piece {
 		// Spawn new regular piece with a random color 
 		pub fn new(x: f32, y: f32) -> Self {
-			let colors = [RED, LIME, BLUE];
 			// let colors = [RED, LIME, BLUE, VIOLET, ORANGE, WHITE];
+			let colors = [RED, LIME, BLUE];
 			let c = colors[rand::gen_range(0, colors.len())];
 			
 			return Self {
@@ -50,7 +50,7 @@ mod piece {
 }
 
 mod board {
-	use std::collections::HashMap;
+	use std::collections::HashSet;
 	use crate::match3::piece::*;
 	
 	const BOARD_W: usize = 8;
@@ -63,6 +63,7 @@ mod board {
 	
 	pub struct Board {
 		state: BoardState,
+		w: i32, h: i32,
 		pieces: Vec<Piece>,
 	}
 	
@@ -81,6 +82,8 @@ mod board {
 			
 			let mut board = Self {
 				state: BoardState::Idle,
+				w: BOARD_W as i32,
+				h: BOARD_H as i32,
 				pieces,
 			};
 			
@@ -93,143 +96,127 @@ mod board {
 			self.pieces.iter().for_each(Piece::draw);
 		}
 		
-		fn get_piece(&self, x: usize, y: usize) -> &Piece {
-			let i = y * BOARD_W + x;
-			return self.pieces.get(i).unwrap();
+		fn within_bounds(&self, x: i32, y: i32) -> bool {
+			return !(x < 0 || y < 0 || x >= self.w || y >= self.h);
 		}
 		
-		// Traverse grid first by columns then rows. For each piece, iterate through remaining
-		// pieces below or to the right to see how many other pieces match the first piece's 
-		// color, if any. Finally, combine any vertical and horizontal matches at their shared
-		// piece and return a list of all matches as lists of piece positions.
-		fn check_matches(&mut self) -> Vec<Vec<(usize, usize)>>{
-			let mut matches = Vec::new();			
-			let mut pos_to_matches_index = HashMap::new();
+		fn get_piece(&self, pos: (i32, i32)) -> Option<&Piece> {
+			let (x, y) = pos;
+			if !self.within_bounds(x, y) { return None }
 			
-			// By columns
-			for x in 0 .. BOARD_W {
-				let mut y1 = 0;
+			let i = (y * self.w + x) as usize;
+			return self.pieces.get(i);
+		}
+		
+		// Breaks the grid up into its subgraphs, returns a list containing all subgraphs.
+		// Each subgraph is a grouping of matching adjacent colored board pieces.
+		fn get_subgraphs_all(&self) -> Vec<HashSet<(i32, i32)>> {
+			let mut connections = Vec::new();
+			let mut visited = HashSet::new();
+			
+			for i in 0 .. self.pieces.len() {
+				let (x, y) = {
+					let i = i as i32;
+					let x = i % self.w;
+					let y = i / self.w;
+					let pos = (x, y);
+					if visited.insert(pos) == false { continue }
+					pos
+				};
 				
-				while y1 <= BOARD_H - 2 {					
-					let y1_color = match self.get_piece(x, y1).color {
-						Some(c) => c,
-						None => {
-							y1 += 1;
-							continue;
-						}
-					};
-					
-					let mut m = vec![(x, y1)];
-					
-					for y2 in y1 + 1 .. BOARD_H {						
-						let y2_color = match self.get_piece(x, y2).color {
-							Some(c) => c,
-							None => {
-								y1 = y2;
-								break;
-							}
-						};
-						
-						if y1_color == y2_color {
-							m.push((x, y2));							
-						} else {
-							y1 = y2;
-							break;
-						}
-						
-						if y2 == BOARD_H - 1 {
-							y1 = BOARD_H;
-							break;
-						}
-					}
-					
-					if m.len() > 2 {
-						// Record which 'matches vec' each position belongs to
-						let m_index = matches.len();
-						for pos in m.iter() {
-							pos_to_matches_index.insert(*pos, m_index);
-						}
-						
-						matches.push(m);
-					}
+				if let Some(subgraph) = self.get_subgraph(x, y) {
+					for pos in subgraph.iter() { visited.insert(*pos); }
+					connections.push(subgraph);					
 				}
 			}
 			
-			// By rows
-			for y in 0 .. BOARD_H {
-				let mut x1 = 0;
+			return connections;
+		}
+		
+		// Perform a DFS traversal on a board piece given its position to find its subgraph.
+		// Will not include any subgraphs of non-colored (bomb) pieces.
+		// subgraphs are returned as HashSets
+		fn get_subgraph(&self, x: i32, y: i32) -> Option<HashSet<(i32, i32)>> {
+			let cur_color = self.get_piece((x, y)).unwrap().color?;
+			
+			let mut subgraph = vec![(x, y)];
+			let mut open = vec![(x, y)];
+			let mut closed = HashSet::new();
+			
+			while let Some((cur_x, cur_y)) = open.pop() {					
+				let adj_pos = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+					.into_iter()
+					.map(|(off_x, off_y)| (cur_x + off_x, cur_y + off_y))
+					.filter(|(x, y)| self.within_bounds(*x, *y));
+					
+				for pos in adj_pos {
+					if closed.insert(pos) {							
+						if let Some(adj_color) = self.get_piece(pos).unwrap().color {
+							if cur_color == adj_color {
+								open.push(pos);
+								subgraph.push(pos);
+							}
+						}
+					} 
+				}	
 				
-				while x1 <= BOARD_W - 2 {					
-					let x1_color = match self.get_piece(x1, y).color {
-						Some(c) => c,
-						None => {
-							x1 += 1;
-							continue;
-						}
-					};
-					
-					let mut m = vec![(x1, y)];
-					
-					for x2 in x1 + 1 .. BOARD_W { 
-						let x2_color = match self.get_piece(x2, y).color {
-							Some(c) => c,
-							None => {
-								x1 = x2;
-								break;
-							}
-						};
-						
-						if x1_color == x2_color {
-							m.push((x2, y));
-						} else {
-							x1 = x2;
-							break;
-						}
-						
-						if x2 == BOARD_W - 1 {
-							x1 = BOARD_W;
-							break;
-						}
-					}
-					
-					if m.len() > 2 {
-						let mut should_combine = None;
-						
-						// Iterate through each position in match, see if it already belongs 
-						// to an existing 'matches vec'. 
-						for (i, pos) in m.iter().enumerate() {
-							if let Some(match_index) = pos_to_matches_index.get(pos) {								
-								should_combine = Some((i, match_index));
-								break;
-							}
-						}
-						
-						// Append pieces to existing 'match' if necessary, remove duplicate.
-						// Otherwise simply add to matches vec to create a new 'match'.
-						match should_combine {
-							Some((duplicate_index, match_index)) => {
-								m.swap_remove(duplicate_index);
-								let existing = matches.get_mut(*match_index).unwrap();
-								existing.append(&mut m);
-							},
-							
-							None => matches.push(m),
+				closed.insert((cur_x, cur_y));
+			}
+			
+			// Convert subgraph Vec into HashSet and return
+			return Some(subgraph.into_iter().collect());
+		}
+		
+		// Remove any pieces that aren't a part of a vertical or horizontal match 3
+		// configuration from each subgraph in board to find all valid matchings.
+		fn check_matches(&self) -> Vec<Vec<(i32, i32)>> {
+			let subgraphs = self.get_subgraphs_all();
+			let mut matchings = Vec::new();
+			
+			let match3_configurations = [
+				[(-1, 0), (-2, 0)], // two pieces to the left
+				[(1, 0), (2, 0)], 	// two pieces to the right
+				[(0, -1), (0, -2)], // two pieces above 
+				[(0, 1), (0, 2)], 	// two pieces below
+				[(-1, 0), (1, 0)], 	// middle of two pieces horizontally
+				[(0, -1), (0, 1)], 	// middle of two pieces vertically
+			];
+			
+			for subgraph in subgraphs.iter() {
+				if subgraph.len() < 3 { continue }
+				
+				let mut valid = HashSet::new();
+				
+				// Iterate over every piece of the subgraph. If piece is a part of any valid 
+				// match3 configuration, add it to valid set and continue to next piece.
+				'piece: for (x, y) in subgraph.iter() {
+					for offsets in match3_configurations.iter() {
+						if offsets.into_iter()
+							.all(|(off_x, off_y)| subgraph.contains(&(x + off_x, y + off_y))) 
+						{
+							valid.insert((*x, *y));
+							continue 'piece;								
 						}
 					}
+				}
+				
+				if valid.len() > 0 {
+					let v: Vec<(i32, i32)> = valid.into_iter().collect();
+					matchings.push(v);					
 				}
 			}
 			
 			println!("MATCHES:");
-			for (i, m) in matches.iter().enumerate() {
+			for (i, m) in matchings.iter().enumerate() {
 				println!(" {i}");
 				for (x, y) in m {
 					println!("  ({}, {})", x, y);
 				}
 			}
-			
-			return matches;
+
+			return matchings;
 		}
-	}	
+	}
 }
 
 use macroquad::prelude::*;
