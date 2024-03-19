@@ -2,8 +2,8 @@ use macroquad::prelude::*;
 use std::collections::HashSet;
 use crate::match3::piece::*;
 
-const BOARD_W: usize = 8;
-const BOARD_H: usize = 6;
+const BOARD_W: i32 = 8;
+const BOARD_H: i32 = 6;
 
 // While evaluating a piece, these offsets are used to get the 
 // other two pieces of a potential match3
@@ -23,42 +23,39 @@ enum BoardState {
 
 pub struct Board {
 	state: BoardState,
-	w: i32, h: i32,
 	pieces: Vec<Piece>,
 }
 
 impl Board {
 	pub fn new() -> Self {
 		let capacity = BOARD_W * BOARD_H;
-		let mut pieces = Vec::with_capacity(capacity);
+		let mut pieces = Vec::with_capacity(capacity as usize);
 		
-		// Initial Layout for testing		
+		// Initial Layout for testing
 		let debug = true;
 		let colors = [RED, LIME, BLUE, VIOLET, ORANGE, WHITE];
 		let layout = [
-			0, 0, 0, 0, 0, 0, 0, 0,
-			1, 1, 1, 1, 1, 1, 1, 1,
-			2, 2, 2, 2, 2, 2, 2, 2,
-			3, 3, 3, 3, 3, 3, 3, 3,
-			4, 4, 4, 4, 4, 4, 4, 4,
-			5, 5, 5, 5, 5, 5, 5, 5,
+			0, 1, 0, 1, 0, 1, 0, 1,
+			1, 0, 1, 0, 1, 0, 1, 0,
+			0, 1, 0, 1, 0, 1, 0, 1,
+			1, 0, 1, 0, 1, 0, 1, 0,
+			0, 1, 0, 1, 0, 1, 0, 1,
+			1, 0, 1, 0, 1, 0, 1, 0,
 		];
-		let get_color = |i| colors[layout[i]];
+		let get_color = |i| colors[layout[i as usize]];
 		let rnd_color = || colors[rand::gen_range(0, colors.len())];
 		
 		for i in 0 .. capacity {
 			let board_x = (i % BOARD_W) as f32;
 			let board_y = (i / BOARD_W) as f32;
 			let x = (board_x + 1.0) * PIECE_SIZE * 2.0;
-			let y = (board_y + 1.0) * PIECE_SIZE * 2.0;
+			let y = board_y - 30.0 * i as f32;
 			let color = if debug { get_color(i) } else { rnd_color() };
 			pieces.push(Piece::new(x, y, color));
 		}
 		
-		let mut board = Self {
-			state: BoardState::Idle,
-			w: BOARD_W as i32,
-			h: BOARD_H as i32,
+		let board = Self {
+			state: BoardState::PiecesFalling,
 			pieces,
 		};
 		
@@ -71,7 +68,6 @@ impl Board {
 				println!("  ({}, {})", x, y);
 			}
 		}
-		
 		println!("MATCH3 AT (0, 0):");
 		let match3_piece = board.match3_check_piece(0, 0);
 		if let Some(m) = match3_piece {
@@ -84,19 +80,47 @@ impl Board {
 		return board;
 	}
 	
-	pub fn draw(&self) {
-		self.pieces.iter().for_each(Piece::draw);
+	pub fn update(&mut self) {
+		match self.state {
+			BoardState::Idle => (),
+			BoardState::PiecesFalling => self.update_piecesfalling(),
+		}
 	}
 	
-	fn within_bounds(&self, x: i32, y: i32) -> bool {
-		return !(x < 0 || y < 0 || x >= self.w || y >= self.h);
+	fn update_piecesfalling(&mut self) {
+		let query = self.pieces 
+			.iter_mut()
+			.enumerate()
+			.filter(|(_, p)| p.state == PieceState::Fall)
+			.map(|(i, p)| (&mut p.state, &p.speed, &mut p.y, index_to_y_pos(i)));
+			
+		for (state, speed, y_current, y_final) in query {
+			let dist = y_final - *y_current;
+			let vy = speed * get_frame_time();
+			let dy = dist.clamp(-vy, vy);
+			*y_current += dy;
+			
+			if *y_current == y_final {
+				*state = PieceState::Idle;
+			}
+		}
+		
+		// Once all pieces are idle, switch to BoardState::Idle
+		if self.pieces.iter().all(|p| p.state == PieceState::Idle) {
+			println!("Switching to BoardState::Idle");
+			self.state = BoardState::Idle;
+		}
 	}
+	
+	pub fn draw(&self) {
+		self.pieces.iter().for_each(Piece::draw);
+	}	
 	
 	fn get_piece(&self, pos: (i32, i32)) -> Option<&Piece> {
 		let (x, y) = pos;
-		if !self.within_bounds(x, y) { return None }
+		if !within_bounds(x, y) { return None }
 		
-		let i = (y * self.w + x) as usize;
+		let i = (y * BOARD_W + x) as usize;
 		return self.pieces.get(i);
 	}
 	
@@ -109,8 +133,8 @@ impl Board {
 		for i in 0 .. self.pieces.len() {
 			let (x, y) = {
 				let i = i as i32;
-				let x = i % self.w;
-				let y = i / self.w;
+				let x = i % BOARD_W;
+				let y = i / BOARD_W;
 				let pos = (x, y);
 				if visited.insert(pos) == false { continue }
 				pos
@@ -139,7 +163,7 @@ impl Board {
 			let adj_pos = [(-1, 0), (1, 0), (0, -1), (0, 1)]
 				.into_iter()
 				.map(|(off_x, off_y)| (cur_x + off_x, cur_y + off_y))
-				.filter(|(x, y)| self.within_bounds(*x, *y));
+				.filter(|(x, y)| within_bounds(*x, *y));
 				
 			for pos in adj_pos {
 				if closed.insert(pos) {							
@@ -161,7 +185,8 @@ impl Board {
 	
 	// Return the match3 connected to a piece at given position, if any.
 	fn match3_check_piece(&self, x: i32, y: i32) -> Option<Vec<(i32, i32)>> {		
-		return self.get_subgraph(x, y).map(|m| m.into_iter().collect());
+		let subgraph = self.get_subgraph(x, y)?;
+		return get_match3(&subgraph).map(|m| m.into_iter().collect());
 	}
 	
 	// Return a list of all match3's on the board.
@@ -178,6 +203,18 @@ impl Board {
 
 		return matchings;
 	}
+}
+
+// Returns true if given position is within board bounds
+fn within_bounds(x: i32, y: i32) -> bool {
+	return !(x < 0 || y < 0 || x >= BOARD_W || y >= BOARD_H);
+}
+
+// Given an index in pieces vec, return that piece's resting y-position
+fn index_to_y_pos(index: usize) -> f32 {
+	let board_y = (index as i32 / BOARD_W) as f32;
+	let y = (board_y + 1.0) * PIECE_SIZE * 2.0;
+	return y;
 }
 
 // Given a subgraph, return the match3 by removing any piece that isn't a part of any 
@@ -200,7 +237,7 @@ fn get_match3(subgraph: &HashSet<(i32, i32)>) -> Option<HashSet<(i32, i32)>> {
 		}
 	}
 	
-	if valid.len() == 0 { return None }
+	if valid.len() < 3 { return None } 
 	
 	return Some(valid);
 }

@@ -72,6 +72,7 @@ impl Match3 {
 			self.state = State::Gameover;
 		}
 		
+		self.board.update();
 		self.board.draw();
 	}
 	
