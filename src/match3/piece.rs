@@ -2,9 +2,6 @@ use macroquad::prelude::*;
 
 const PIECE_SPRITE_SIZE: f32 = 18.0;
 const PIECE_BORDER: f32 = 4.0; // Space between pieces 	
-const PIECE_SPEED: f32 = 3.0 * 60.0;
-
-pub const PIECE_SIZE: f32 = PIECE_SPRITE_SIZE + PIECE_BORDER;
 
 // pub enum Bomb {
 	// Horizontal,
@@ -29,12 +26,16 @@ pub struct Piece {
 }
 
 impl Piece {
+	pub const SIZE: f32 = PIECE_SPRITE_SIZE + PIECE_BORDER;
+	pub const MIN_SPEED: f32 = 2.0 * 60.0;
+	pub const ACCEL: f32 = 8.0 * 60.0;
+	
 	// Spawn new regular piece with given color
 	pub fn new(x: f32, y: f32, color: Color) -> Self {		
 		return Self {
 			state: PieceState::Fall,
 			x, y,
-			speed: PIECE_SPEED,
+			speed: Self::MIN_SPEED,
 			color: Some(color),
 			// bomb: None,
 		}

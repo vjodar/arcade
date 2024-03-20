@@ -52,9 +52,9 @@ impl Board {
 			let (bx, by) = to_position(i);
 			let board_x = bx as f32;
 			let board_y = by as f32;
-			let x = (board_x + 1.0) * PIECE_SIZE * 2.0;
+			let x = (board_x + 1.0) * Piece::SIZE * 2.0;
 			// let y = board_y - 30.0 * i as f32;
-			let y = (board_y + 1.0) * PIECE_SIZE * 2.0 - 100.0;
+			let y = (board_y + 1.0) * Piece::SIZE * 2.0 - 100.0;
 			let color = if debug { get_color(i) } else { rnd_color() };
 			pieces.push(Piece::new(x, y, color));
 		}
@@ -82,15 +82,18 @@ impl Board {
 			.iter_mut()
 			.enumerate()
 			.filter(|(_, p)| p.state == PieceState::Fall)
-			.map(|(i, p)| (&mut p.state, &p.speed, &mut p.y, index_to_y_pos(i)));
+			.map(|(i, p)| (&mut p.state, &mut p.speed, &mut p.y, index_to_y_pos(i)));
 			
+		let dt = get_frame_time();
 		for (state, speed, y_current, y_final) in query {
+			*speed += Piece::ACCEL * dt;
 			let dist = y_final - *y_current;
-			let vy = speed * get_frame_time();
+			let vy = *speed * dt;
 			let dy = dist.clamp(-vy, vy);
 			*y_current += dy;
 			
 			if *y_current == y_final {
+				*speed = Piece::MIN_SPEED;
 				*state = PieceState::Idle;
 			}
 		}
@@ -110,13 +113,13 @@ impl Board {
 		}
 		
 		for match3 in match3_all.iter() {
-			for piece in match3 {
-				let (x, y_initial) = *piece;
+			for pos in match3 {
+				let (x, y_initial) = *pos;
 				
 				// Set piece to be above the topmost piece and change to a random color.
 				let topmost = self.get_piece(x, 0).y;
 				let piece = self.get_piece_mut(x, y_initial);
-				piece.y = topmost - PIECE_SIZE * 2.0;
+				piece.y = topmost - Piece::SIZE * 2.0;
 				piece.color = Some(rnd_color());
 				
 				// For each piece in the match3, 'bubble' it up by swapping  
@@ -242,7 +245,7 @@ fn to_position(index: usize) -> (i32, i32) {
 // Given an index in pieces vec, return that piece's resting y-position
 fn index_to_y_pos(index: usize) -> f32 {
 	let board_y = (index as i32 / BOARD_W) as f32;
-	let y = (board_y + 1.0) * PIECE_SIZE * 2.0;
+	let y = (board_y + 1.0) * Piece::SIZE * 2.0;
 	return y;
 }
 
