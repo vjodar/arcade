@@ -2,7 +2,7 @@ use macroquad::prelude::*;
 
 const PIECE_SPRITE_SIZE: f32 = 18.0;
 const PIECE_BORDER: f32 = 4.0; // Space between pieces 	
-const PIECE_SPEED: f32 = 10.0 * 60.0;
+const PIECE_SPEED: f32 = 3.0 * 60.0;
 
 pub const PIECE_SIZE: f32 = PIECE_SPRITE_SIZE + PIECE_BORDER;
 

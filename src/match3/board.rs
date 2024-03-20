@@ -5,6 +5,10 @@ use crate::match3::piece::*;
 const BOARD_W: i32 = 8;
 const BOARD_H: i32 = 6;
 
+// All valid piece colors
+const COLORS: [Color; 3] = [RED, LIME, BLUE];
+// const COLORS: [Color; 6] = [RED, LIME, BLUE, VIOLET, ORANGE, WHITE];
+
 // While evaluating a piece, these offsets are used to get the 
 // other two pieces of a potential match3
 const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
@@ -19,73 +23,59 @@ const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
 enum BoardState {
 	Idle,
 	PiecesFalling,
+	Check,
 }
 
 pub struct Board {
-	state: BoardState,
+	state: BoardState,	
 	pieces: Vec<Piece>,
 }
 
 impl Board {
 	pub fn new() -> Self {
-		let capacity = BOARD_W * BOARD_H;
-		let mut pieces = Vec::with_capacity(capacity as usize);
+		let capacity = (BOARD_W * BOARD_H) as usize;
+		let mut pieces = Vec::with_capacity(capacity);
 		
 		// Initial Layout for testing
-		let debug = true;
-		let colors = [RED, LIME, BLUE, VIOLET, ORANGE, WHITE];
+		let debug = false;
 		let layout = [
 			0, 1, 0, 1, 0, 1, 0, 1,
 			1, 0, 1, 0, 1, 0, 1, 0,
 			0, 1, 0, 1, 0, 1, 0, 1,
 			1, 0, 1, 0, 1, 0, 1, 0,
 			0, 1, 0, 1, 0, 1, 0, 1,
-			1, 0, 1, 0, 1, 0, 1, 0,
+			1, 1, 1, 0, 1, 0, 1, 0,
 		];
-		let get_color = |i| colors[layout[i as usize]];
-		let rnd_color = || colors[rand::gen_range(0, colors.len())];
+		let get_color = |i| COLORS[layout[i]];
 		
 		for i in 0 .. capacity {
-			let board_x = (i % BOARD_W) as f32;
-			let board_y = (i / BOARD_W) as f32;
+			let (bx, by) = to_position(i);
+			let board_x = bx as f32;
+			let board_y = by as f32;
 			let x = (board_x + 1.0) * PIECE_SIZE * 2.0;
-			let y = board_y - 30.0 * i as f32;
+			// let y = board_y - 30.0 * i as f32;
+			let y = (board_y + 1.0) * PIECE_SIZE * 2.0 - 100.0;
 			let color = if debug { get_color(i) } else { rnd_color() };
 			pieces.push(Piece::new(x, y, color));
 		}
 		
-		let board = Self {
+		return Self {
 			state: BoardState::PiecesFalling,
 			pieces,
 		};
-		
-		// testing 
-		println!("ALL MATCH3:");
-		let match3_all = board.match3_check_all();
-		for (i, m) in match3_all.iter().enumerate() {
-			println!(" {i}");
-			for (x, y) in m {
-				println!("  ({}, {})", x, y);
-			}
-		}
-		println!("MATCH3 AT (0, 0):");
-		let match3_piece = board.match3_check_piece(0, 0);
-		if let Some(m) = match3_piece {
-			for (x, y) in m {
-				println!(" ({}, {})", x, y);
-			}
-		}
-		// testing 
-		
-		return board;
 	}
 	
 	pub fn update(&mut self) {
 		match self.state {
 			BoardState::Idle => (),
 			BoardState::PiecesFalling => self.update_piecesfalling(),
+			BoardState::Check => self.update_check(),
 		}
 	}
+	
+	pub fn draw(&self) {
+		self.pieces.iter().for_each(Piece::draw);
+	}	
 	
 	fn update_piecesfalling(&mut self) {
 		let query = self.pieces 
@@ -106,22 +96,52 @@ impl Board {
 		}
 		
 		// Once all pieces are idle, switch to BoardState::Idle
-		if self.pieces.iter().all(|p| p.state == PieceState::Idle) {
-			println!("Switching to BoardState::Idle");
-			self.state = BoardState::Idle;
+		if self.pieces.iter().all(|p| p.state == PieceState::Idle) {			
+			self.state = BoardState::Check;
 		}
 	}
 	
-	pub fn draw(&self) {
-		self.pieces.iter().for_each(Piece::draw);
-	}	
-	
-	fn get_piece(&self, pos: (i32, i32)) -> Option<&Piece> {
-		let (x, y) = pos;
-		if !within_bounds(x, y) { return None }
+	fn update_check(&mut self) {
+		let match3_all = self.match3_check_all();
 		
-		let i = (y * BOARD_W + x) as usize;
-		return self.pieces.get(i);
+		if match3_all.is_empty() {
+			self.state = BoardState::Idle;
+			return;
+		}
+		
+		for match3 in match3_all.iter() {
+			for piece in match3 {
+				let (x, y_initial) = *piece;
+				
+				// Set piece to be above the topmost piece and change to a random color.
+				let topmost = self.get_piece(x, 0).y;
+				let piece = self.get_piece_mut(x, y_initial);
+				piece.y = topmost - PIECE_SIZE * 2.0;
+				piece.color = Some(rnd_color());
+				
+				// For each piece in the match3, 'bubble' it up by swapping  
+				// it with the piece above until it's in the top row.
+				for y in (1 ..= y_initial).rev() {
+					self.pieces.swap(to_index(x, y), to_index(x, y - 1));
+				}
+				
+				// Set all affected pieces to Fall state 
+				for y in 0 ..= y_initial {
+					self.get_piece_mut(x, y).state = PieceState::Fall;
+				}
+			}
+		}
+		
+		// Transition board to Falling state 
+		self.state = BoardState::PiecesFalling;
+	}
+	
+	fn get_piece(&self, x: i32, y: i32) -> &Piece {
+		return self.pieces.get(to_index(x, y)).unwrap();
+	}
+	
+	fn get_piece_mut(&mut self, x: i32, y: i32) -> &mut Piece {
+		return self.pieces.get_mut(to_index(x, y)).unwrap();
 	}
 	
 	// Breaks the grid up into its subgraphs, returns a list containing all subgraphs.
@@ -132,10 +152,7 @@ impl Board {
 		
 		for i in 0 .. self.pieces.len() {
 			let (x, y) = {
-				let i = i as i32;
-				let x = i % BOARD_W;
-				let y = i / BOARD_W;
-				let pos = (x, y);
+				let pos = to_position(i);
 				if visited.insert(pos) == false { continue }
 				pos
 			};
@@ -153,7 +170,7 @@ impl Board {
 	// Will not include any subgraphs of non-colored (bomb) pieces.
 	// subgraphs are returned as HashSets
 	fn get_subgraph(&self, x: i32, y: i32) -> Option<HashSet<(i32, i32)>> {
-		let cur_color = self.get_piece((x, y)).unwrap().color?;
+		let cur_color = self.get_piece(x, y).color?;
 		
 		let mut subgraph = HashSet::from([(x, y)]);
 		let mut open = vec![(x, y)];
@@ -166,8 +183,9 @@ impl Board {
 				.filter(|(x, y)| within_bounds(*x, *y));
 				
 			for pos in adj_pos {
-				if closed.insert(pos) {							
-					if let Some(adj_color) = self.get_piece(pos).unwrap().color {
+				if closed.insert(pos) {
+					let (x, y) = pos;
+					if let Some(adj_color) = self.get_piece(x, y).color {
 						if cur_color == adj_color {
 							open.push(pos);
 							subgraph.insert(pos);
@@ -210,6 +228,17 @@ fn within_bounds(x: i32, y: i32) -> bool {
 	return !(x < 0 || y < 0 || x >= BOARD_W || y >= BOARD_H);
 }
 
+// Returns the index of the element in the flat array given its grid position 
+fn to_index(x: i32, y: i32) -> usize {
+	return (y * BOARD_W + x) as usize;
+}
+
+// Returns the grid position of an element given its index in the flat array
+fn to_position(index: usize) -> (i32, i32) {
+	let i = index as i32;
+	return (i % BOARD_W, i / BOARD_W);
+}
+
 // Given an index in pieces vec, return that piece's resting y-position
 fn index_to_y_pos(index: usize) -> f32 {
 	let board_y = (index as i32 / BOARD_W) as f32;
@@ -217,8 +246,13 @@ fn index_to_y_pos(index: usize) -> f32 {
 	return y;
 }
 
+// Return a random color
+fn rnd_color() -> Color {
+	return COLORS[rand::gen_range(0, COLORS.len())];
+}
+
 // Given a subgraph, return the match3 by removing any piece that isn't a part of any 
-// vartical or horizontal match3 configuration.
+// vertical or horizontal match3 configuration.
 fn get_match3(subgraph: &HashSet<(i32, i32)>) -> Option<HashSet<(i32, i32)>> {
 	if subgraph.len() < 3 { return None }	
 		
