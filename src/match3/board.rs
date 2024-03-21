@@ -1,6 +1,9 @@
-use macroquad::prelude::*;
 use std::collections::HashSet;
-use crate::match3::piece::*;
+use macroquad::prelude::*;
+use crate::{
+	get_virtual_mouse,
+	match3::piece::*,
+};
 
 const BOARD_W: i32 = 8;
 const BOARD_H: i32 = 6;
@@ -21,9 +24,11 @@ const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
 ];
 
 enum BoardState {
-	Idle,
-	PiecesFalling,
-	Check,
+	PiecesFalling,	// Pieces are falling into place 
+	CheckAll,		// Check for all match3s on board 
+	Idle,			// Waiting for player input 
+	Hover(usize),	// Player is hovering over a piece 
+	Selected(usize),// Player has selected a piece 
 }
 
 pub struct Board {
@@ -44,7 +49,7 @@ impl Board {
 			0, 1, 0, 1, 0, 1, 0, 1,
 			1, 0, 1, 0, 1, 0, 1, 0,
 			0, 1, 0, 1, 0, 1, 0, 1,
-			1, 1, 1, 0, 1, 0, 1, 0,
+			1, 0, 1, 0, 1, 0, 1, 0,
 		];
 		let get_color = |i| COLORS[layout[i]];
 		
@@ -53,8 +58,8 @@ impl Board {
 			let board_x = bx as f32;
 			let board_y = by as f32;
 			let x = (board_x + 1.0) * Piece::SIZE * 2.0;
-			// let y = board_y - 30.0 * i as f32;
-			let y = (board_y + 1.0) * Piece::SIZE * 2.0 - 100.0;
+			// let y = board_y - Piece::SIZE * i as f32;
+			let y = (board_y + 1.0) * Piece::SIZE * 2.0 - 50.0;
 			let color = if debug { get_color(i) } else { rnd_color() };
 			pieces.push(Piece::new(x, y, color));
 		}
@@ -67,16 +72,54 @@ impl Board {
 	
 	pub fn update(&mut self) {
 		match self.state {
-			BoardState::Idle => (),
 			BoardState::PiecesFalling => self.update_piecesfalling(),
-			BoardState::Check => self.update_check(),
+			BoardState::CheckAll => self.update_check_all(),
+			BoardState::Idle => self.update_idle(),
+			BoardState::Hover(i) => self.update_hover(i),
+			BoardState::Selected(i) => self.update_selected(i),
 		}
 	}
 	
 	pub fn draw(&self) {
 		self.pieces.iter().for_each(Piece::draw);
-	}	
+	}
 	
+	// Once mouse is hovering over a piece, transition to Hover state
+	fn update_idle(&mut self) {		
+		let (mx, my) = get_virtual_mouse();
+		let mouse_over = self.pieces.iter().position(|p| p.contains_point(mx, my));
+		if let Some(i) = mouse_over {
+			let (x, y) = to_position(i);
+			self.get_piece_mut(x, y).state = PieceState::Hover;
+			self.state = BoardState::Hover(i);
+		}
+	}
+	
+	// If mouse moves away from hovering piece, transition to Idle state .
+	// Otherwise if mouse is clicked over hovering piece, transition to Selected state.
+	fn update_hover(&mut self, hover_piece_index: usize) {
+		let (mx, my) = get_virtual_mouse();	
+		let (x, y) = to_position(hover_piece_index);
+		let piece = self.get_piece_mut(x, y);			
+		let mouse_moved_away = !piece.contains_point(mx, my);
+		let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
+		
+		if mouse_moved_away {
+			piece.state = PieceState::Idle;
+			self.state = BoardState::Idle;
+			
+		} else if mouse_pressed {
+			piece.state = PieceState::Selected; 
+			self.state = BoardState::Selected(hover_piece_index);
+		}
+	}
+	
+	fn update_selected(&mut self, hover_piece_index: usize) {
+		// TODO
+	}
+	
+	// Move any falling piece down until all are in their resting position, then
+	// transition to Check state.
 	fn update_piecesfalling(&mut self) {
 		let query = self.pieces 
 			.iter_mut()
@@ -100,11 +143,13 @@ impl Board {
 		
 		// Once all pieces are idle, switch to BoardState::Idle
 		if self.pieces.iter().all(|p| p.state == PieceState::Idle) {			
-			self.state = BoardState::Check;
+			self.state = BoardState::CheckAll;
 		}
 	}
 	
-	fn update_check(&mut self) {
+	// Check for match3's. If none, transition to Idle state. Otherwise, remove all 
+	// pieces in a match3, place them above the screen, transition to PiecesFalling state.
+	fn update_check_all(&mut self) {
 		let match3_all = self.match3_check_all();
 		
 		if match3_all.is_empty() {

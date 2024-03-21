@@ -99,6 +99,23 @@ fn window_conf() -> Conf {
     }
 }
 
+// Return the scaling value of the virtual screen.
+fn get_scale() -> f32 {
+	return f32::min(
+		screen_width() / WINDOW_WIDTH,
+		screen_height() / WINDOW_HEIGHT,
+	);
+}
+
+// Return the mouse position in virtual screen space.
+fn get_virtual_mouse() -> (f32, f32) {
+	let scale = get_scale();
+	let (mouse_x, mouse_y) = mouse_position();
+	let mouse_x = (mouse_x - (screen_width() - (WINDOW_WIDTH * scale)) * 0.5) / scale;
+	let mouse_y = (mouse_y - (screen_height() - (WINDOW_HEIGHT * scale)) * 0.5) / scale;
+	return (mouse_x, mouse_y);
+}
+
 #[macroquad::main(window_conf)]
 async fn main() {
 	// Seet RNG
@@ -121,15 +138,7 @@ async fn main() {
 		if is_key_pressed(KeyCode::Escape) { return }
 		
 		// Get required scaling value
-        let scale: f32 = f32::min(
-            screen_width() / WINDOW_WIDTH,
-            screen_height() / WINDOW_HEIGHT,
-        );
-
-        // // Mouse position in the virtual screen
-		// let (mouse_x, mouse_y) = mouse_position();
-		// let mouse_x = (mouse_x - (screen_width() - (WINDOW_WIDTH * scale)) * 0.5) / scale;
-		// let mouse_y = (mouse_y - (screen_height() - (WINDOW_HEIGHT * scale)) * 0.5) / scale;
+        let scale = get_scale();
 
         // ------------------------------------------------------------------------
         // Begin drawing the virtual screen to 'render_target'
