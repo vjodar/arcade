@@ -73,7 +73,6 @@ impl Match3 {
 		}
 		
 		self.board.update();
-		self.board.draw();
 	}
 	
 	fn update_gameover(&mut self) {

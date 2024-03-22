@@ -15,10 +15,8 @@ const PIECE_BORDER: f32 = 4.0; // Space between pieces
 
 #[derive(PartialEq)]
 pub enum PieceState {
-	Idle,			// Piece is doing nothing
-	Fall,			// Piece is falling into position
-	Hover,			// Piece is under the mouse, but not selected
-	Selected,		// Piece has been clicked on 
+	Idle,
+	Fall,
 }
 
 pub struct Piece {
@@ -47,13 +45,9 @@ impl Piece {
 	}
 	
 	// Draw piece to screen at given scale. Scale is used to draw pieces that user selects larger.
-	pub fn draw(&self) {
+	pub fn draw(&self, scale: Option<f32>) {
 		if let Some(c) = self.color {
-			let scale = match self.state {
-				PieceState::Hover => 1.2,
-				PieceState::Selected => 1.35,
-				_ => 1.0,
-			};
+			let scale = scale.unwrap_or(1.0);
 			draw_circle(self.x, self.y, PIECE_SPRITE_SIZE * scale, c);
 		}
 	}

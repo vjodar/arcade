@@ -24,11 +24,29 @@ const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
 ];
 
 enum BoardState {
-	PiecesFalling,	// Pieces are falling into place 
-	CheckAll,		// Check for all match3s on board 
-	Idle,			// Waiting for player input 
-	Hover(usize),	// Player is hovering over a piece 
-	Selected(usize),// Player has selected a piece 
+	// Pieces are falling into place 
+	PiecesFalling, 	
+	
+	// Check for and remove all match3s on board
+	CheckAll, 	
+	
+	// Waiting for player input 
+	Idle,
+	
+	// Cursor is hovering over a piece 
+	Hover(usize),
+	
+	// Player has clicked on a piece to swap
+	Selected {
+		index: usize,
+		adj: HashSet<usize>,
+	},
+	
+	// Target piece selected and cursor is hovering over an adjacent piece 
+	SelectedHoverAdjacent(usize, usize),
+	
+	// Swapping two pieces 
+	Swap(usize, usize),
 }
 
 pub struct Board {
@@ -42,7 +60,7 @@ impl Board {
 		let mut pieces = Vec::with_capacity(capacity);
 		
 		// Initial Layout for testing
-		let debug = false;
+		let debug = true;
 		let layout = [
 			0, 1, 0, 1, 0, 1, 0, 1,
 			1, 0, 1, 0, 1, 0, 1, 0,
@@ -72,16 +90,55 @@ impl Board {
 	
 	pub fn update(&mut self) {
 		match self.state {
-			BoardState::PiecesFalling => self.update_piecesfalling(),
-			BoardState::CheckAll => self.update_check_all(),
-			BoardState::Idle => self.update_idle(),
-			BoardState::Hover(i) => self.update_hover(i),
-			BoardState::Selected(i) => self.update_selected(i),
+			BoardState::PiecesFalling => {
+				self.update_piecesfalling();
+				self.draw_pieces(None);
+			},
+			
+			BoardState::CheckAll => {
+				self.update_check_all();
+				self.draw_pieces(None);
+			},
+			
+			BoardState::Idle => {
+				self.update_idle();
+				self.draw_pieces(None);
+			},
+			
+			BoardState::Hover(i) => {
+				self.update_hover(i);
+				self.draw_pieces(Some((i, 1.1)));
+			},
+			
+			BoardState::Selected { .. } => {
+				self.update_selected();
+			},
+			
+			BoardState::SelectedHoverAdjacent(target, adjacent) => {
+				self.update_selected_hover_adjacent(target, adjacent);
+			},
+			
+			BoardState::Swap(p1, p2) => {
+				self.update_swap(p1, p2);
+			},
 		}
 	}
 	
-	pub fn draw(&self) {
-		self.pieces.iter().for_each(Piece::draw);
+	fn draw_pieces(&self, focused_piece: Option<(usize, f32)>) {		
+		match focused_piece {
+			Some((index, scale)) => {				
+				for (i, p) in self.pieces.iter().enumerate() {
+					p.draw(if i == index { Some(scale) } else { None });
+				}
+			},
+			None => self.pieces.iter().for_each(|p| p.draw(None)),
+		}
+	}
+	
+	// Swap two pieces' sprites. Once swap is completed, swap their positions in
+	// pieces vec and transition to check_points state 
+	fn update_swap(&mut self, p1: usize, p2: usize) {
+		
 	}
 	
 	// Once mouse is hovering over a piece, transition to Hover state
@@ -89,13 +146,11 @@ impl Board {
 		let (mx, my) = get_virtual_mouse();
 		let mouse_over = self.pieces.iter().position(|p| p.contains_point(mx, my));
 		if let Some(i) = mouse_over {
-			let (x, y) = to_position(i);
-			self.get_piece_mut(x, y).state = PieceState::Hover;
 			self.state = BoardState::Hover(i);
 		}
 	}
 	
-	// If mouse moves away from hovering piece, transition to Idle state .
+	// If mouse moves away from hovering piece, transition to Idle state.
 	// Otherwise if mouse is clicked over hovering piece, transition to Selected state.
 	fn update_hover(&mut self, hover_piece_index: usize) {
 		let (mx, my) = get_virtual_mouse();	
@@ -105,17 +160,83 @@ impl Board {
 		let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
 		
 		if mouse_moved_away {
-			piece.state = PieceState::Idle;
 			self.state = BoardState::Idle;
 			
 		} else if mouse_pressed {
-			piece.state = PieceState::Selected; 
-			self.state = BoardState::Selected(hover_piece_index);
+			self.state = BoardState::Selected { 
+				index: hover_piece_index, 
+				adj: get_adjacent_indexes(hover_piece_index), 
+			};
 		}
 	}
 	
-	fn update_selected(&mut self, hover_piece_index: usize) {
-		// TODO
+	// Once user hovers over an adjacent piece, transition to SelectedHoverAdjacent
+	fn update_selected(&mut self) {
+		let BoardState::Selected { index, ref adj } = self.state else { panic!() };
+		
+		// Draw Pieces, draw selected piece at 1.2x and adjacent pieces at 1.1x
+		for (i, p) in self.pieces.iter().enumerate() {
+			if i == index {
+				p.draw(Some(1.2));
+				
+			} else if adj.contains(&i) {
+				p.draw(Some(1.1));
+				
+			} else {
+				p.draw(None);
+			}
+		}
+		
+		// Get the index of piece the mouse is on, if any 
+		let (mx, my) = get_virtual_mouse();
+		let cursor_piece = self.pieces.iter().position(|p| p.contains_point(mx, my));
+		
+		if let Some(i) = cursor_piece {
+			// Cursor has moved over an adjacent piece
+			if adj.contains(&i) {
+				self.state = BoardState::SelectedHoverAdjacent(index, i);
+				return;
+			}
+			
+			// Not click, return early
+			if !is_mouse_button_pressed(MouseButton::Left) { return }		
+			
+			// Clicked on already selected piece, return to Hover state .
+			if i == index {
+				self.state = BoardState::Hover(i);
+				return;
+			} 
+			
+			// Clicked on some other piece, select it instead.
+			self.state = BoardState::Selected { 
+				index: i, 
+				adj: get_adjacent_indexes(i), 
+			};
+		}
+	}
+	
+	// If cursor leaves adjacent, return to Selected state. 
+	// If player clicks on adjacent, switch to swap state 
+	fn update_selected_hover_adjacent(&mut self, target: usize, adjacent: usize) {
+		for (i, p) in self.pieces.iter().enumerate() {
+			match i == target || i == adjacent {
+				true => p.draw(Some(1.2)),
+				false => p.draw(None),
+			}
+		}
+		
+		let (mx, my) = get_virtual_mouse();
+		if !self.pieces[adjacent].contains_point(mx, my) {
+			self.state = BoardState::Selected { 
+				index: target, 
+				adj: get_adjacent_indexes(target), 
+			};
+			return;
+		}
+		
+		if is_mouse_button_pressed(MouseButton::Left) {
+			self.state = BoardState::Swap(target, adjacent);
+		}
 	}
 	
 	// Move any falling piece down until all are in their resting position, then
@@ -297,6 +418,17 @@ fn index_to_y_pos(index: usize) -> f32 {
 // Return a random color
 fn rnd_color() -> Color {
 	return COLORS[rand::gen_range(0, COLORS.len())];
+}
+	
+// Returns the indexes of the pieces adjacent to given piece's index as a HashSet
+fn get_adjacent_indexes(index: usize) -> HashSet<usize> {
+	let (x, y) = to_position(index);
+	return [(-1, 0), (1, 0), (0, -1), (0, 1)]
+		.into_iter()
+		.map(|(off_x, off_y)| (x + off_x, y + off_y))
+		.filter(|(x, y)| within_bounds(*x, *y))
+		.map(|(x, y)| to_index(x, y))
+		.collect();
 }
 
 // Given a subgraph, return the match3 by removing any piece that isn't a part of any 
