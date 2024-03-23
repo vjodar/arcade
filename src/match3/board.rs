@@ -23,12 +23,20 @@ const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
 	[(0, -1), (0, 1)], 	// middle of two pieces vertically
 ];
 
+enum SwapDirection {
+	Forward,	// After a Forward swap, board will check for Match3s.
+	Backward,	// After a Backward swap, board will return to Idle.
+}
+
 enum BoardState {
 	// Pieces are falling into place 
 	PiecesFalling, 	
 	
 	// Check for and remove all match3s on board
-	CheckAll, 	
+	CheckAll,
+	
+	// Check for an remove all match3s resulting from swapping two pieces.
+	CheckPieces(usize, usize),
 	
 	// Waiting for player input 
 	Idle,
@@ -46,7 +54,32 @@ enum BoardState {
 	SelectedHoverAdjacent(usize, usize),
 	
 	// Swapping two pieces 
-	Swap(usize, usize),
+	Swap {
+		p1_index: usize,
+		p1_dest_pos: (f32, f32),
+		p2_index: usize,
+		p2_dest_pos: (f32, f32),
+		swap_direction: SwapDirection,
+	},
+}
+
+impl BoardState {	
+	fn selected(index: usize) -> Self {
+		return Self::Selected { 
+			index, 
+			adj: get_adjacent_indexes(index),
+		};
+	}
+	
+	fn swap(p1: usize, p2: usize, direction: SwapDirection) -> Self {
+		return Self::Swap {
+			p1_index: p1,
+			p1_dest_pos: to_screen_pos(p2),
+			p2_index: p2,
+			p2_dest_pos: to_screen_pos(p1),
+			swap_direction: direction,
+		}
+	}
 }
 
 pub struct Board {
@@ -72,14 +105,11 @@ impl Board {
 		let get_color = |i| COLORS[layout[i]];
 		
 		for i in 0 .. capacity {
-			let (bx, by) = to_position(i);
-			let board_x = bx as f32;
-			let board_y = by as f32;
-			let x = (board_x + 1.0) * Piece::SIZE * 2.0;
-			// let y = board_y - Piece::SIZE * i as f32;
-			let y = (board_y + 1.0) * Piece::SIZE * 2.0 - 50.0;
+			let (screen_x, mut screen_y) = to_screen_pos(i);
+			screen_y -= 50.0;
+			// screen_y -= Piece::SIZE * i as f32;
 			let color = if debug { get_color(i) } else { rnd_color() };
-			pieces.push(Piece::new(x, y, color));
+			pieces.push(Piece::new(screen_x, screen_y, color));
 		}
 		
 		return Self {
@@ -91,7 +121,7 @@ impl Board {
 	pub fn update(&mut self) {
 		match self.state {
 			BoardState::PiecesFalling => {
-				self.update_piecesfalling();
+				self.update_pieces_falling();
 				self.draw_pieces(None);
 			},
 			
@@ -99,6 +129,11 @@ impl Board {
 				self.update_check_all();
 				self.draw_pieces(None);
 			},
+			
+			BoardState::CheckPieces(p1, p2) => {
+				self.update_check_pieces(p1, p2);
+				self.draw_pieces(None);
+			}
 			
 			BoardState::Idle => {
 				self.update_idle();
@@ -118,8 +153,9 @@ impl Board {
 				self.update_selected_hover_adjacent(target, adjacent);
 			},
 			
-			BoardState::Swap(p1, p2) => {
-				self.update_swap(p1, p2);
+			BoardState::Swap { .. } => {
+				self.update_swap();
+				self.draw_pieces(None);
 			},
 		}
 	}
@@ -137,8 +173,37 @@ impl Board {
 	
 	// Swap two pieces' sprites. Once swap is completed, swap their positions in
 	// pieces vec and transition to check_points state 
-	fn update_swap(&mut self, p1: usize, p2: usize) {
+	fn update_swap(&mut self) {
+		let BoardState::Swap {
+			p1_index, p1_dest_pos, 
+			p2_index, p2_dest_pos, 
+			ref swap_direction
+		} = self.state else { panic!() };
 		
+		let dt = get_frame_time();
+		let done = [(p1_index, p1_dest_pos), (p2_index, p2_dest_pos)]
+			.into_iter()
+			.map(|(i, (dest_x, dest_y))| {
+				let p = &mut self.pieces[i];
+				let (dist_x, dist_y) = (dest_x - p.x, dest_y - p.y);
+				let vel = Piece::SWAP_SPEED * dt;
+				let dx = dist_x.clamp(-vel, vel);
+				let dy = dist_y.clamp(-vel, vel);
+				p.x += dx;
+				p.y += dy;
+				
+				p.x == dest_x && p.y == dest_y
+			})
+			.filter(|e| *e)
+			.count() == 2;
+		
+		if done {
+			self.pieces.swap(p1_index, p2_index);
+			self.state = match swap_direction {
+				SwapDirection::Forward => BoardState::CheckPieces(p1_index, p2_index),
+				SwapDirection::Backward => BoardState::Idle,
+			};
+		}
 	}
 	
 	// Once mouse is hovering over a piece, transition to Hover state
@@ -154,7 +219,7 @@ impl Board {
 	// Otherwise if mouse is clicked over hovering piece, transition to Selected state.
 	fn update_hover(&mut self, hover_piece_index: usize) {
 		let (mx, my) = get_virtual_mouse();	
-		let (x, y) = to_position(hover_piece_index);
+		let (x, y) = to_board_pos(hover_piece_index);
 		let piece = self.get_piece_mut(x, y);			
 		let mouse_moved_away = !piece.contains_point(mx, my);
 		let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
@@ -163,10 +228,7 @@ impl Board {
 			self.state = BoardState::Idle;
 			
 		} else if mouse_pressed {
-			self.state = BoardState::Selected { 
-				index: hover_piece_index, 
-				adj: get_adjacent_indexes(hover_piece_index), 
-			};
+			self.state = BoardState::selected(hover_piece_index);
 		}
 	}
 	
@@ -201,17 +263,14 @@ impl Board {
 			// Not click, return early
 			if !is_mouse_button_pressed(MouseButton::Left) { return }		
 			
-			// Clicked on already selected piece, return to Hover state .
+			// Clicked on already selected piece, return to Hover state.
 			if i == index {
 				self.state = BoardState::Hover(i);
 				return;
 			} 
 			
 			// Clicked on some other piece, select it instead.
-			self.state = BoardState::Selected { 
-				index: i, 
-				adj: get_adjacent_indexes(i), 
-			};
+			self.state = BoardState::selected(i);
 		}
 	}
 	
@@ -235,13 +294,13 @@ impl Board {
 		}
 		
 		if is_mouse_button_pressed(MouseButton::Left) {
-			self.state = BoardState::Swap(target, adjacent);
+			self.state = BoardState::swap(target, adjacent, SwapDirection::Forward);
 		}
 	}
 	
 	// Move any falling piece down until all are in their resting position, then
 	// transition to Check state.
-	fn update_piecesfalling(&mut self) {
+	fn update_pieces_falling(&mut self) {
 		let query = self.pieces 
 			.iter_mut()
 			.enumerate()
@@ -278,7 +337,35 @@ impl Board {
 			return;
 		}
 		
-		for match3 in match3_all.iter() {
+		self.remove_match3s(match3_all);
+		
+		// Transition board to Falling state 
+		self.state = BoardState::PiecesFalling;
+	}
+	
+	fn update_check_pieces(&mut self, p1: usize, p2: usize) {
+		let mut match3s = Vec::with_capacity(2);
+		for i in [p1, p2] {
+			let (x, y) = to_board_pos(i);
+			if let Some(m) = self.match3_check_piece(x, y) { 
+				match3s.push(m);
+			}
+		}
+		
+		if match3s.is_empty() {
+			self.state = BoardState::swap(p1, p2, SwapDirection::Backward);
+			return;
+		}
+		
+		self.remove_match3s(match3s);
+		self.state = BoardState::PiecesFalling;
+	}
+	
+	fn remove_match3s(&mut self, mut match3s: Vec<Vec<(i32, i32)>>) {		
+		for match3 in match3s.iter_mut() {
+			// Must be sorted by y-pos 
+			match3.sort_unstable_by_key(|(_, y)| *y);
+			
 			for pos in match3 {
 				let (x, y_initial) = *pos;
 				
@@ -290,7 +377,7 @@ impl Board {
 				
 				// For each piece in the match3, 'bubble' it up by swapping  
 				// it with the piece above until it's in the top row.
-				for y in (1 ..= y_initial).rev() {
+				for y in (1 ..= y_initial).rev() { 
 					self.pieces.swap(to_index(x, y), to_index(x, y - 1));
 				}
 				
@@ -300,9 +387,6 @@ impl Board {
 				}
 			}
 		}
-		
-		// Transition board to Falling state 
-		self.state = BoardState::PiecesFalling;
 	}
 	
 	fn get_piece(&self, x: i32, y: i32) -> &Piece {
@@ -321,7 +405,7 @@ impl Board {
 		
 		for i in 0 .. self.pieces.len() {
 			let (x, y) = {
-				let pos = to_position(i);
+				let pos = to_board_pos(i);
 				if visited.insert(pos) == false { continue }
 				pos
 			};
@@ -366,12 +450,11 @@ impl Board {
 			closed.insert((cur_x, cur_y));
 		}
 		
-		// Convert subgraph Vec into HashSet and return
 		return Some(subgraph);
 	}
 	
 	// Return the match3 connected to a piece at given position, if any.
-	fn match3_check_piece(&self, x: i32, y: i32) -> Option<Vec<(i32, i32)>> {		
+	fn match3_check_piece(&self, x: i32, y: i32) -> Option<Vec<(i32, i32)>> {
 		let subgraph = self.get_subgraph(x, y)?;
 		return get_match3(&subgraph).map(|m| m.into_iter().collect());
 	}
@@ -402,17 +485,24 @@ fn to_index(x: i32, y: i32) -> usize {
 	return (y * BOARD_W + x) as usize;
 }
 
-// Returns the grid position of an element given its index in the flat array
-fn to_position(index: usize) -> (i32, i32) {
+// Returns the board position of a Piece given its index in the pieces array
+fn to_board_pos(index: usize) -> (i32, i32) {
 	let i = index as i32;
 	return (i % BOARD_W, i / BOARD_W);
 }
 
+// Returns the screen position of a Piece given its index in pieces array 
+fn to_screen_pos(index: usize) -> (f32, f32) {
+	let (bx, by) = to_board_pos(index);
+	let sx = (bx + 1) as f32 * Piece::SIZE * 2.0;
+	let sy = (by + 1) as f32 * Piece::SIZE * 2.0;
+	return (sx, sy);
+} 
+
 // Given an index in pieces vec, return that piece's resting y-position
 fn index_to_y_pos(index: usize) -> f32 {
-	let board_y = (index as i32 / BOARD_W) as f32;
-	let y = (board_y + 1.0) * Piece::SIZE * 2.0;
-	return y;
+	let (_, sy) = to_screen_pos(index);
+	return sy;
 }
 
 // Return a random color
@@ -422,7 +512,7 @@ fn rnd_color() -> Color {
 	
 // Returns the indexes of the pieces adjacent to given piece's index as a HashSet
 fn get_adjacent_indexes(index: usize) -> HashSet<usize> {
-	let (x, y) = to_position(index);
+	let (x, y) = to_board_pos(index);
 	return [(-1, 0), (1, 0), (0, -1), (0, 1)]
 		.into_iter()
 		.map(|(off_x, off_y)| (x + off_x, y + off_y))
@@ -434,8 +524,8 @@ fn get_adjacent_indexes(index: usize) -> HashSet<usize> {
 // Given a subgraph, return the match3 by removing any piece that isn't a part of any 
 // vertical or horizontal match3 configuration.
 fn get_match3(subgraph: &HashSet<(i32, i32)>) -> Option<HashSet<(i32, i32)>> {
-	if subgraph.len() < 3 { return None }	
-		
+	if subgraph.len() < 3 { return None }
+	
 	let mut valid = HashSet::new();
 	
 	// Iterate over every piece of the subgraph. If piece is a part of any valid 

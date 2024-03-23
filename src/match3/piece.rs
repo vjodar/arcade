@@ -32,6 +32,7 @@ impl Piece {
 	pub const SIZE: f32 = PIECE_SPRITE_SIZE + PIECE_BORDER;
 	pub const MIN_SPEED: f32 = 2.0 * FRAMERATE;
 	pub const ACCEL: f32 = 8.0 * FRAMERATE;
+	pub const SWAP_SPEED: f32 = 5.0 * FRAMERATE;
 	
 	// Spawn new regular piece with given color
 	pub fn new(x: f32, y: f32, color: Color) -> Self {		
