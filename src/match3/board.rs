@@ -104,9 +104,9 @@ impl Board {
 			r, g, r, g, r, g, r, r,
 			g, r, g, r, g, r, g, r,
 			r, g, r, g, r, g, r, g,
-			g, r, g, r, g, r, g, r,
-			r, g, r, g, r, g, r, r,
-			b, p, o, w, h, v, x, c,
+			g, r, v, r, g, r, g, r,
+			r, g, r, g, r, g, r, g,
+			b, p, h, o, w, r, x, c,
 		];
 		
 		for i in 0 .. capacity {
@@ -238,25 +238,66 @@ impl Board {
 		if !mouse_pressed { return }
 		
 		// Clicked on piece, activate if bomb, select if regular colored piece
-		let piece_type = self.pieces[hover_piece_index].piece_type;
-		self.state = match piece_type {
-			PieceType::Color(_) => BoardState::selected(hover_piece_index),
-			PieceType::Bomb(b) => {
-				self.activate_bomb(x, y, &b);
-				BoardState::PiecesFalling				
-			},
-		};
+		if let PieceType::Bomb(b) = self.pieces[hover_piece_index].piece_type {
+			self.activate_bomb(x, y, &b);
+			self.state = BoardState::PiecesFalling;
+			return;
+		}
+		
+		self.state = BoardState::selected(hover_piece_index);
 	}
 	
-	fn activate_bomb(&mut self, x: i32, y: i32, bomb: &Bomb) {		
+	// Horizontal: Remove all colored pieces in row
+	// Vertical: Remove all colored pieces in column
+	// Cross: Remove all colored pieces in a diagonal cross intersecting at bomb
+	// Color: Remove all pieces of a randomly selected color
+	fn activate_bomb(&mut self, bx: i32, by: i32, bomb: &Bomb) {		
 		let affected_pieces: Vec<(i32, i32)> = match bomb {
-			Bomb::Horizontal => (0..BOARD_W).into_iter().map(|x| (x, y)).collect(),
-			Bomb::Vertical => (0..BOARD_H).into_iter().map(|y| (x, y)).collect(),
-			Bomb::Cross => todo!(),
-			Bomb::Color => todo!(),
+			Bomb::Horizontal => {
+				(0..BOARD_W)
+					.into_iter()
+					.filter_map(|x| match self.get_piece(x, by).piece_type {
+						PieceType::Color(_) => Some((x, by)),
+						PieceType::Bomb(_) => None,
+					})
+					.chain([(bx, by)])
+					.collect()
+			},
+			Bomb::Vertical => {
+				(0..BOARD_H)
+					.into_iter()
+					.filter_map(|y| match self.get_piece(bx, y).piece_type {
+						PieceType::Color(_) => Some((bx, y)),
+						PieceType::Bomb(_) => None,
+					})
+					.chain([(bx, by)])
+					.collect()
+			},
+			Bomb::Cross => {
+				let mut res = vec![(bx, by)];
+				for (off_x, off_y) in [(-1, -1), (-1, 1), (1, -1), (1, 1)] {
+					let (mut x, mut y) = (bx + off_x, by + off_y);
+					while within_bounds(x, y) {
+						res.push((x, y));
+						x += off_x;
+						y += off_y;
+					}
+				}
+				res
+			},
+			Bomb::Color => {
+				let c = Piece::rnd_color();
+				self.pieces
+					.iter()
+					.enumerate()
+					.filter(|(_, p)| p.piece_type == PieceType::Color(c))
+					.map(|(i, _)| to_board_pos(i))
+					.chain([(bx, by)])
+					.collect()
+			},
 		};
 		
-		self.remove_pieces(&affected_pieces);
+		self.remove_pieces(affected_pieces);
 	}
 	
 	// Once user hovers over an adjacent piece, transition to SelectedHoverAdjacent
@@ -387,34 +428,42 @@ impl Board {
 	}
 	
 	// Removes all pieces in match3s.
-	fn remove_match3s(&mut self, mut match3s: Vec<Vec<(i32, i32)>>) {		
-		for match3 in match3s.iter_mut() {
+	fn remove_match3s(&mut self, match3s: Vec<Vec<(i32, i32)>>) {		
+		for mut match3 in match3s {
 			
 			// If a match3 is a match4/5+, remove a piece from the match3 and 
 			// convert it to the appropriate Bomb 
 			let count = match3.len();
 			if count > 3 {
-				let bomb = match count {
-					4 => {
-						Bomb::Vertical
-					},
-					5.. => Bomb::Horizontal,
+				let (x_min, _) = match3.iter().min_by_key(|(x, _)| *x).unwrap();
+				let (x_max, _) = match3.iter().max_by_key(|(x, _)| *x).unwrap();
+				let (_, y_min) = match3.iter().min_by_key(|(_, y)| *y).unwrap();
+				let (_, y_max) = match3.iter().max_by_key(|(_, y)| *y).unwrap();
+				let horizontal_line = y_min == y_max;
+				let vertical_line = x_min == x_max;
+				// println!("x: ({x_min}, {x_max}), y: ({y_min}, {y_max})");
+				let bomb = match (count, horizontal_line, vertical_line) {
+					(4, true, _) => Bomb::Horizontal,
+					(4, _, true) => Bomb::Vertical,
+					(5.., false, false) => Bomb::Cross,
+					(5.., _, _) => Bomb::Color,
 					_ => panic!(),
 				};
 				
-				let (x, y) = match3.pop().unwrap();
+				let (x, y) = match3.remove(0);
 				self.get_piece_mut(x, y).piece_type = PieceType::Bomb(bomb);
 			}
 			
-			// Must be sorted by y-pos 
-			match3.sort_unstable_by_key(|(_, y)| *y);			
 			self.remove_pieces(match3);
 		}
 	}
 	
-	fn remove_pieces(&mut self, pieces: &Vec<(i32, i32)>) {
+	fn remove_pieces(&mut self, mut pieces: Vec<(i32, i32)>) {		
+		// Must be sorted by y-pos 
+		pieces.sort_unstable_by_key(|(_, y)| *y);	
+		
 		for pos in pieces {
-			let (x, y_initial) = *pos;
+			let (x, y_initial) = pos;
 			
 			// Set piece to be above the topmost piece and change to a random color.
 			let topmost = self.get_piece(x, 0).y;

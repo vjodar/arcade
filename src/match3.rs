@@ -21,13 +21,13 @@ enum State {
 // Special Pieces: 
 //	- Horizontal (breaks all elements in the row)
 //	- Vertical (breaks all elements in the column)
-// 	- Bomb (breaks all adjacent elements)
+// 	- Cross (breaks all elements in a diagonal cross intersected at bomb)
 // 	- Color (breaks all elements of a randomly chosen color)
 //
 // Matching Rules:
 // 	- 4 in a line results in Vertical/Horizontal Bomb
 // 	- 5+ in a line results in a Color Bomb 
-// 	- 5+ in T or L results in an Adjacent Bomb
+// 	- 5+ in T or L results in an Cross Bomb
 pub struct Match3 {
 	state: State,
 	board: Board,
