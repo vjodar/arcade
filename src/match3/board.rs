@@ -8,11 +8,7 @@ use crate::{
 const BOARD_W: i32 = 8;
 const BOARD_H: i32 = 6;
 
-// All valid piece colors
-const COLORS: [Color; 3] = [RED, LIME, BLUE];
-// const COLORS: [Color; 6] = [RED, LIME, BLUE, VIOLET, ORANGE, WHITE];
-
-// While evaluating a piece, these offsets are used to get the 
+// While evaluating a piece in a subgraph, these offsets are used to get the 
 // other two pieces of a potential match3
 const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
 	[(-1, 0), (-2, 0)], // two pieces to the left
@@ -93,23 +89,32 @@ impl Board {
 		let mut pieces = Vec::with_capacity(capacity);
 		
 		// Initial Layout for testing
-		let debug = true;
+		let debug = true;		
+		let r = || PieceType::Color(RED);
+		let g = || PieceType::Color(LIME);
+		let b = || PieceType::Color(BLUE);
+		let p = || PieceType::Color(VIOLET);
+		let o = || PieceType::Color(ORANGE);
+		let w = || PieceType::Color(WHITE);
+		let h = || PieceType::Bomb(Bomb::Horizontal);
+		let v = || PieceType::Bomb(Bomb::Vertical);
+		let x = || PieceType::Bomb(Bomb::Cross);
+		let c = || PieceType::Bomb(Bomb::Color);
 		let layout = [
-			0, 1, 0, 1, 0, 1, 0, 1,
-			1, 0, 1, 0, 1, 0, 1, 0,
-			0, 1, 0, 1, 0, 1, 0, 1,
-			1, 0, 1, 0, 1, 0, 1, 0,
-			0, 1, 0, 1, 0, 1, 0, 1,
-			1, 0, 1, 0, 1, 0, 1, 0,
+			r, g, r, g, r, g, r, r,
+			g, r, g, r, g, r, g, r,
+			r, g, r, g, r, g, r, g,
+			g, r, g, r, g, r, g, r,
+			r, g, r, g, r, g, r, r,
+			b, p, o, w, h, v, x, c,
 		];
-		let get_color = |i| COLORS[layout[i]];
 		
 		for i in 0 .. capacity {
 			let (screen_x, mut screen_y) = to_screen_pos(i);
 			screen_y -= 50.0;
 			// screen_y -= Piece::SIZE * i as f32;
-			let color = if debug { get_color(i) } else { rnd_color() };
-			pieces.push(Piece::new(screen_x, screen_y, color));
+			let p_type = if debug { layout[i]() } else { PieceType::Color(Piece::rnd_color()) };
+			pieces.push(Piece::new(screen_x, screen_y, p_type));
 		}
 		
 		return Self {
@@ -216,7 +221,8 @@ impl Board {
 	}
 	
 	// If mouse moves away from hovering piece, transition to Idle state.
-	// Otherwise if mouse is clicked over hovering piece, transition to Selected state.
+	// Otherwise if mouse is clicked over hovering piece, transition to Selected state
+	// for regular colored pieces, or activate if piece is a bomb.
 	fn update_hover(&mut self, hover_piece_index: usize) {
 		let (mx, my) = get_virtual_mouse();	
 		let (x, y) = to_board_pos(hover_piece_index);
@@ -226,10 +232,31 @@ impl Board {
 		
 		if mouse_moved_away {
 			self.state = BoardState::Idle;
-			
-		} else if mouse_pressed {
-			self.state = BoardState::selected(hover_piece_index);
-		}
+			return;
+		} 
+		
+		if !mouse_pressed { return }
+		
+		// Clicked on piece, activate if bomb, select if regular colored piece
+		let piece_type = self.pieces[hover_piece_index].piece_type;
+		self.state = match piece_type {
+			PieceType::Color(_) => BoardState::selected(hover_piece_index),
+			PieceType::Bomb(b) => {
+				self.activate_bomb(x, y, &b);
+				BoardState::PiecesFalling				
+			},
+		};
+	}
+	
+	fn activate_bomb(&mut self, x: i32, y: i32, bomb: &Bomb) {		
+		let affected_pieces: Vec<(i32, i32)> = match bomb {
+			Bomb::Horizontal => (0..BOARD_W).into_iter().map(|x| (x, y)).collect(),
+			Bomb::Vertical => (0..BOARD_H).into_iter().map(|y| (x, y)).collect(),
+			Bomb::Cross => todo!(),
+			Bomb::Color => todo!(),
+		};
+		
+		self.remove_pieces(&affected_pieces);
 	}
 	
 	// Once user hovers over an adjacent piece, transition to SelectedHoverAdjacent
@@ -330,27 +357,25 @@ impl Board {
 	// Check for match3's. If none, transition to Idle state. Otherwise, remove all 
 	// pieces in a match3, place them above the screen, transition to PiecesFalling state.
 	fn update_check_all(&mut self) {
-		let match3_all = self.match3_check_all();
+		let match3s = self.match3_check_all();
 		
-		if match3_all.is_empty() {
+		if match3s.is_empty() {
 			self.state = BoardState::Idle;
 			return;
 		}
 		
-		self.remove_match3s(match3_all);
-		
-		// Transition board to Falling state 
+		self.remove_match3s(match3s);
 		self.state = BoardState::PiecesFalling;
 	}
 	
-	fn update_check_pieces(&mut self, p1: usize, p2: usize) {
-		let mut match3s = Vec::with_capacity(2);
-		for i in [p1, p2] {
-			let (x, y) = to_board_pos(i);
-			if let Some(m) = self.match3_check_piece(x, y) { 
-				match3s.push(m);
-			}
-		}
+	// Check for match3s after swapping two pieces. If none swap them back.
+	// Otherwise remove pieces in match3 and transition to PiecesFalling state.
+	fn update_check_pieces(&mut self, p1: usize, p2: usize) {		
+		let match3s: Vec<Vec<(i32, i32)>> = [p1, p2]
+			.into_iter()
+			.map(|i| to_board_pos(i))
+			.filter_map(|(x, y)| self.match3_check_piece(x, y))
+			.collect();
 		
 		if match3s.is_empty() {
 			self.state = BoardState::swap(p1, p2, SwapDirection::Backward);
@@ -361,30 +386,51 @@ impl Board {
 		self.state = BoardState::PiecesFalling;
 	}
 	
+	// Removes all pieces in match3s.
 	fn remove_match3s(&mut self, mut match3s: Vec<Vec<(i32, i32)>>) {		
 		for match3 in match3s.iter_mut() {
-			// Must be sorted by y-pos 
-			match3.sort_unstable_by_key(|(_, y)| *y);
 			
-			for pos in match3 {
-				let (x, y_initial) = *pos;
+			// If a match3 is a match4/5+, remove a piece from the match3 and 
+			// convert it to the appropriate Bomb 
+			let count = match3.len();
+			if count > 3 {
+				let bomb = match count {
+					4 => {
+						Bomb::Vertical
+					},
+					5.. => Bomb::Horizontal,
+					_ => panic!(),
+				};
 				
-				// Set piece to be above the topmost piece and change to a random color.
-				let topmost = self.get_piece(x, 0).y;
-				let piece = self.get_piece_mut(x, y_initial);
-				piece.y = topmost - Piece::SIZE * 2.0;
-				piece.color = Some(rnd_color());
-				
-				// For each piece in the match3, 'bubble' it up by swapping  
-				// it with the piece above until it's in the top row.
-				for y in (1 ..= y_initial).rev() { 
-					self.pieces.swap(to_index(x, y), to_index(x, y - 1));
-				}
-				
-				// Set all affected pieces to Fall state 
-				for y in 0 ..= y_initial {
-					self.get_piece_mut(x, y).state = PieceState::Fall;
-				}
+				let (x, y) = match3.pop().unwrap();
+				self.get_piece_mut(x, y).piece_type = PieceType::Bomb(bomb);
+			}
+			
+			// Must be sorted by y-pos 
+			match3.sort_unstable_by_key(|(_, y)| *y);			
+			self.remove_pieces(match3);
+		}
+	}
+	
+	fn remove_pieces(&mut self, pieces: &Vec<(i32, i32)>) {
+		for pos in pieces {
+			let (x, y_initial) = *pos;
+			
+			// Set piece to be above the topmost piece and change to a random color.
+			let topmost = self.get_piece(x, 0).y;
+			let piece = self.get_piece_mut(x, y_initial);
+			piece.y = topmost - Piece::SIZE * 2.0;
+			piece.piece_type = PieceType::Color(Piece::rnd_color());
+			
+			// For each piece in the match3, 'bubble' it up by swapping  
+			// it with the piece above until it's in the top row.
+			for y in (1 ..= y_initial).rev() { 
+				self.pieces.swap(to_index(x, y), to_index(x, y - 1));
+			}
+			
+			// Set all affected pieces to Fall state 
+			for y in 0 ..= y_initial {
+				self.get_piece_mut(x, y).state = PieceState::Fall;
 			}
 		}
 	}
@@ -423,7 +469,7 @@ impl Board {
 	// Will not include any subgraphs of non-colored (bomb) pieces.
 	// subgraphs are returned as HashSets
 	fn get_subgraph(&self, x: i32, y: i32) -> Option<HashSet<(i32, i32)>> {
-		let cur_color = self.get_piece(x, y).color?;
+		let PieceType::Color(cur_color) = self.get_piece(x, y).piece_type else { return None };
 		
 		let mut subgraph = HashSet::from([(x, y)]);
 		let mut open = vec![(x, y)];
@@ -438,7 +484,7 @@ impl Board {
 			for pos in adj_pos {
 				if closed.insert(pos) {
 					let (x, y) = pos;
-					if let Some(adj_color) = self.get_piece(x, y).color {
+					if let PieceType::Color(adj_color) = self.get_piece(x, y).piece_type {
 						if cur_color == adj_color {
 							open.push(pos);
 							subgraph.insert(pos);
@@ -503,11 +549,6 @@ fn to_screen_pos(index: usize) -> (f32, f32) {
 fn index_to_y_pos(index: usize) -> f32 {
 	let (_, sy) = to_screen_pos(index);
 	return sy;
-}
-
-// Return a random color
-fn rnd_color() -> Color {
-	return COLORS[rand::gen_range(0, COLORS.len())];
 }
 	
 // Returns the indexes of the pieces adjacent to given piece's index as a HashSet

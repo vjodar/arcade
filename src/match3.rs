@@ -25,13 +25,9 @@ enum State {
 // 	- Color (breaks all elements of a randomly chosen color)
 //
 // Matching Rules:
-// 	- 4 in a line results in Vertical/Horizontal piece
-// 	- 5+ in a line results in a Color piece 
-// 	- 5+ in T or L results in a Bomb piece 
-//
-// Spawning Special Pieces:
-// 	- If user swap caused the match, spawn special piece at swap position
-// 	- If match was caused by pieces falling, spawn special piece in a center point
+// 	- 4 in a line results in Vertical/Horizontal Bomb
+// 	- 5+ in a line results in a Color Bomb 
+// 	- 5+ in T or L results in an Adjacent Bomb
 pub struct Match3 {
 	state: State,
 	board: Board,

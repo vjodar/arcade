@@ -5,13 +5,21 @@ use crate::{
 
 const PIECE_SPRITE_SIZE: f32 = 18.0;
 const PIECE_BORDER: f32 = 4.0; // Space between pieces 	
+const COLORS: [Color; 6] = [RED, LIME, BLUE, VIOLET, ORANGE, WHITE];
 
-// pub enum Bomb {
-	// Horizontal,
-	// Vertical,
-	// Adjacent,
-	// Color,
-// }
+#[derive(Copy, Clone)]
+pub enum Bomb {
+	Horizontal,
+	Vertical,
+	Cross,
+	Color,
+}
+
+#[derive(Copy, Clone)]
+pub enum PieceType {
+	Color(Color),
+	Bomb(Bomb),
+}
 
 #[derive(PartialEq)]
 pub enum PieceState {
@@ -24,8 +32,7 @@ pub struct Piece {
 	pub x: f32,
 	pub y: f32,
 	pub speed: f32,
-	pub color: Option<Color>,
-	// bomb: Option<Bomb>,
+	pub piece_type: PieceType,
 }
 
 impl Piece {
@@ -34,22 +41,48 @@ impl Piece {
 	pub const ACCEL: f32 = 8.0 * FRAMERATE;
 	pub const SWAP_SPEED: f32 = 5.0 * FRAMERATE;
 	
-	// Spawn new regular piece with given color
-	pub fn new(x: f32, y: f32, color: Color) -> Self {		
+	pub fn new(x: f32, y: f32, piece_type: PieceType) -> Self {		
 		return Self {
 			state: PieceState::Fall,
 			x, y,
 			speed: Self::MIN_SPEED,
-			color: Some(color),
-			// bomb: None,
+			piece_type,
 		}
 	}
 	
 	// Draw piece to screen at given scale. Scale is used to draw pieces that user selects larger.
 	pub fn draw(&self, scale: Option<f32>) {
-		if let Some(c) = self.color {
-			let scale = scale.unwrap_or(1.0);
-			draw_circle(self.x, self.y, PIECE_SPRITE_SIZE * scale, c);
+		let scale = scale.unwrap_or(1.0);
+		let size = PIECE_SPRITE_SIZE * scale;
+		let (x, y) = (self.x, self.y);
+		
+		match self.piece_type {
+			PieceType::Color(c) => draw_circle(x, y, size, c),
+			
+			PieceType::Bomb(Bomb::Horizontal) => {
+				draw_circle(x, y, size, DARKGRAY);
+				draw_rect(x, y, size, 0.0);
+			},
+			
+			PieceType::Bomb(Bomb::Vertical) => {
+				draw_circle(x, y, size, DARKGRAY);
+				draw_rect(x, y, size, f32::to_radians(90.0));
+			},
+			
+			PieceType::Bomb(Bomb::Cross) => {
+				draw_circle(x, y, size, DARKGRAY);
+				draw_rect(x, y, size, f32::to_radians(45.0));
+				draw_rect(x, y, size, f32::to_radians(-45.0));
+			},
+			
+			PieceType::Bomb(Bomb::Color) => {
+				for (i, c) in COLORS.into_iter().enumerate() {
+					let i = i as f32;
+					let size = size - i * 3.0;
+					let y = y + i * 3.0;
+					draw_circle(x, y, size, c);
+				}
+			},
 		}
 	}
 	
@@ -65,4 +98,23 @@ impl Piece {
 		
 		return !(x < x_min || y < y_min || x > x_max || y > y_max);
 	}
+	
+	// Returns a random piece color
+	pub fn rnd_color() -> Color {		
+		return COLORS[rand::gen_range(0, COLORS.len())];
+	}
+}
+
+// Helper function to draw the rectangles on Horizontal, Vertical, and Cross Bombs
+fn draw_rect(x: f32, y: f32, piece_size: f32, rotation: f32) {
+	draw_rectangle_ex(
+		x, y,		
+		piece_size * 2.0, 
+		piece_size * 0.5,
+		DrawRectangleParams {
+			rotation,
+			offset: vec2(0.5, 0.5),
+			color: YELLOW,
+		}
+	);
 }
