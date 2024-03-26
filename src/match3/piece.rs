@@ -15,7 +15,7 @@ pub enum Bomb {
 	Color,
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Copy, Clone)]
 pub enum PieceType {
 	Color(Color),
 	Bomb(Bomb),
@@ -102,6 +102,12 @@ impl Piece {
 	// Returns a random piece color
 	pub fn rnd_color() -> Color {		
 		return COLORS[rand::gen_range(0, COLORS.len())];
+	}
+	
+	// Returns a random piece color that isn't in given except set.
+	pub fn rnd_color_except(except: Vec<Color>) -> Color {
+		let colors: Vec<Color> = COLORS.into_iter().filter(|c| !except.contains(c)).collect();
+		return colors[rand::gen_range(0, colors.len())];
 	}
 }
 

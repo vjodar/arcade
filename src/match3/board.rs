@@ -89,32 +89,35 @@ impl Board {
 		let mut pieces = Vec::with_capacity(capacity);
 		
 		// Initial Layout for testing
-		let debug = true;		
-		let r = || PieceType::Color(RED);
-		let g = || PieceType::Color(LIME);
-		let b = || PieceType::Color(BLUE);
-		let p = || PieceType::Color(VIOLET);
-		let o = || PieceType::Color(ORANGE);
-		let w = || PieceType::Color(WHITE);
-		let h = || PieceType::Bomb(Bomb::Horizontal);
-		let v = || PieceType::Bomb(Bomb::Vertical);
-		let x = || PieceType::Bomb(Bomb::Cross);
-		let c = || PieceType::Bomb(Bomb::Color);
-		let layout = [
+		let debug = false;		
+		let r = PieceType::Color(RED);
+		let g = PieceType::Color(LIME);
+		let b = PieceType::Color(BLUE);
+		let p = PieceType::Color(VIOLET);
+		let o = PieceType::Color(ORANGE);
+		let w = PieceType::Color(WHITE);
+		let h = PieceType::Bomb(Bomb::Horizontal);
+		let v = PieceType::Bomb(Bomb::Vertical);
+		let x = PieceType::Bomb(Bomb::Cross);
+		let c = PieceType::Bomb(Bomb::Color);
+		let debug_layout = vec![
 			r, g, r, g, r, g, r, r,
 			g, r, g, r, g, r, g, r,
 			r, g, r, g, r, g, r, g,
 			g, r, v, r, g, r, g, r,
-			r, g, r, g, r, g, r, g,
-			b, p, h, o, w, r, x, c,
+			r, g, r, g, r, g, x, g,
+			b, p, h, o, w, r, g, c,
 		];
 		
+		let layout = match debug {
+			true => debug_layout,
+			false => starting_layout(),
+		};
 		for i in 0 .. capacity {
 			let (screen_x, mut screen_y) = to_screen_pos(i);
 			screen_y -= 50.0;
 			// screen_y -= Piece::SIZE * i as f32;
-			let p_type = if debug { layout[i]() } else { PieceType::Color(Piece::rnd_color()) };
-			pieces.push(Piece::new(screen_x, screen_y, p_type));
+			pieces.push(Piece::new(screen_x, screen_y, layout[i]));
 		}
 		
 		return Self {
@@ -278,7 +281,10 @@ impl Board {
 				for (off_x, off_y) in [(-1, -1), (-1, 1), (1, -1), (1, 1)] {
 					let (mut x, mut y) = (bx + off_x, by + off_y);
 					while within_bounds(x, y) {
-						res.push((x, y));
+						match self.get_piece(x, y).piece_type {
+							PieceType::Color(_) => res.push((x, y)),
+							PieceType::Bomb(_) => (),
+						}
 						x += off_x;
 						y += off_y;
 					}
@@ -634,4 +640,24 @@ fn get_match3(subgraph: &HashSet<(i32, i32)>) -> Option<HashSet<(i32, i32)>> {
 	if valid.len() < 3 { return None } 
 	
 	return Some(valid);
+}
+
+// Returns a starting board layout of PieceTypes which ensures no match3s so player can 
+// immediately start playing instead of waiting for any match3s to be removed.
+fn starting_layout() -> Vec<PieceType> {
+	let mut colors = [Piece::rnd_color(); (BOARD_W * BOARD_H) as usize];
+	
+	for i in 0..colors.len() {
+		let (x, y) = to_board_pos(i);
+		let left_color = colors.get(to_index(x - 1, y));
+		let top_color = colors.get(to_index(x, y - 1));
+		match (left_color, top_color) {
+			(Some(c1), Some(c2)) => colors[i] = Piece::rnd_color_except(vec![*c1, *c2]),
+			(Some(c), None) => colors[i] = Piece::rnd_color_except(vec![*c]),
+			(None, Some(c)) => colors[i] = Piece::rnd_color_except(vec![*c]),
+			(None, None) => (),
+		}
+	}
+	
+	return colors.into_iter().map(|c| PieceType::Color(c)).collect();
 }
