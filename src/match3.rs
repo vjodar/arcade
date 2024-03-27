@@ -43,42 +43,40 @@ impl Match3 {
 	
 	pub fn update(&mut self) -> Option<&str> {
 		match self.state {	
-			State::Title => self.update_title(),
-			State::Play => self.update_play(),
-			State::Gameover => self.update_gameover(),
+		
+			State::Title => {
+				if !is_key_pressed(KeyCode::Space) {
+					self.state = State::Play;
+				}
+				
+				text("Match 3", 200.0, 100.0, 50);
+				text("Start: SPACEBAR", 200.0, 220.0, 25);	
+			},
+			
+			State::Play => {		
+				if is_key_pressed(KeyCode::Space) {
+					self.state = State::Gameover;
+				}
+				
+				self.board.update();
+				self.board.draw();
+			},
+			
+			State::Gameover => {
+				if is_key_pressed(KeyCode::Space) {
+					*self = Self::new();
+					self.state = State::Play
+				}
+				
+				text("Game Over!", 200.0, 100.0, 50);
+				text("Play Again: SPACEBAR", 200.0, 200.0, 25);
+				text("Main Menu: BACKSPACE", 200.0, 230.0, 25);
+			},
 		}
 		
 		return match is_key_pressed(KeyCode::Backspace) {
 			true => Some("MainMenu"),
 			false => None,
 		}
-	}
-	
-	fn update_title(&mut self) {
-		if !is_key_pressed(KeyCode::Space) {
-			self.state = State::Play;
-		}
-		
-		text("Match 3", 200.0, 100.0, 50);
-		text("Start: SPACEBAR", 200.0, 220.0, 25);	
-	}
-	
-	fn update_play(&mut self) {		
-		if is_key_pressed(KeyCode::Space) {
-			self.state = State::Gameover;
-		}
-		
-		self.board.update();
-	}
-	
-	fn update_gameover(&mut self) {
-		if is_key_pressed(KeyCode::Space) {
-			*self = Self::new();
-			self.state = State::Play
-		}
-		
-		text("Game Over!", 200.0, 100.0, 50);
-		text("Play Again: SPACEBAR", 200.0, 200.0, 25);
-		text("Main Menu: BACKSPACE", 200.0, 230.0, 25);
 	}
 }

@@ -19,6 +19,21 @@ const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
 	[(0, -1), (0, 1)], 	// middle of two pieces vertically
 ];
 
+// These offsets are used to determine if a piece can be swapped into a match3
+// . . . o . . .
+// . . . o . . .
+// . . o 3 o . .
+// o o 1 p 2 o o
+// . . o 4 o . .
+// . . . o . . .
+// . . . o . . .
+const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 8] = [
+	[(-3, 0), (-2, 0)], [(-1, -1), (-1, 1)],
+	[(3, 0), (2, 0)], [(1, -1), (1, 1)],
+	[(0, -3), (0, -2)], [(-1, -1), (1, -1)],
+	[(0, 3), (0, 2)], [(-1, 1), (1, 1)]
+];
+
 enum SwapDirection {
 	Forward,	// After a Forward swap, board will check for Match3s.
 	Backward,	// After a Backward swap, board will return to Idle.
@@ -52,10 +67,10 @@ enum BoardState {
 	// Swapping two pieces 
 	Swap {
 		p1_index: usize,
-		p1_dest_pos: (f32, f32),
+		p1_dest: (f32, f32),
 		p2_index: usize,
-		p2_dest_pos: (f32, f32),
-		swap_direction: SwapDirection,
+		p2_dest: (f32, f32),
+		swap_dir: SwapDirection,
 	},
 }
 
@@ -70,10 +85,10 @@ impl BoardState {
 	fn swap(p1: usize, p2: usize, direction: SwapDirection) -> Self {
 		return Self::Swap {
 			p1_index: p1,
-			p1_dest_pos: to_screen_pos(p2),
+			p1_dest: to_screen_pos(p2),
 			p2_index: p2,
-			p2_dest_pos: to_screen_pos(p1),
-			swap_direction: direction,
+			p2_dest: to_screen_pos(p1),
+			swap_dir: direction,
 		}
 	}
 }
@@ -128,43 +143,204 @@ impl Board {
 	
 	pub fn update(&mut self) {
 		match self.state {
-			BoardState::PiecesFalling => {
-				self.update_pieces_falling();
-				self.draw_pieces(None);
+			// Move any falling piece down until all are in their resting position, then
+			// transition to Check state.
+			BoardState::PiecesFalling => {				
+				let query = self.pieces 
+					.iter_mut()
+					.enumerate()
+					.filter(|(_, p)| p.state == PieceState::Fall)
+					.map(|(i, p)| (&mut p.state, &mut p.speed, &mut p.y, to_screen_y(i)));
+					
+				let dt = get_frame_time();
+				for (state, speed, y_current, y_final) in query {
+					*speed += Piece::ACCEL * dt;
+					let dist = y_final - *y_current;
+					let vy = *speed * dt;
+					let dy = dist.clamp(-vy, vy);
+					*y_current += dy;
+					
+					if *y_current == y_final {
+						*speed = Piece::MIN_SPEED;
+						*state = PieceState::Idle;
+					}
+				}
+				
+				// Once all pieces are idle, switch to BoardState::Idle
+				if self.pieces.iter().all(|p| p.state == PieceState::Idle) {			
+					self.state = BoardState::CheckAll;
+				}
 			},
 			
-			BoardState::CheckAll => {
-				self.update_check_all();
-				self.draw_pieces(None);
+			// Check for match3's. If none, transition to Idle state. Otherwise, remove all 
+			// pieces in a match3, place them above the screen, transition to PiecesFalling state.
+			BoardState::CheckAll => {				
+				let match3s = self.match3_check_all();				
+				if match3s.is_empty() {
+					if self.has_remaining_moves() == false {
+						// TODO: game over!
+						println!("no more moves!");
+					}
+					self.state = BoardState::Idle;
+					return;
+				}
+				
+				self.remove_match3s(match3s);
+				self.state = BoardState::PiecesFalling;
 			},
 			
+			// Check for match3s after swapping two pieces. If none swap them back.
+			// Otherwise remove pieces in match3 and transition to PiecesFalling state.
 			BoardState::CheckPieces(p1, p2) => {
-				self.update_check_pieces(p1, p2);
-				self.draw_pieces(None);
+				let match3s: Vec<Vec<(i32, i32)>> = [p1, p2]
+					.into_iter()
+					.map(|i| to_board_pos(i))
+					.filter_map(|(x, y)| self.match3_check_piece(x, y))
+					.collect();
+				
+				if match3s.is_empty() {
+					self.state = BoardState::swap(p1, p2, SwapDirection::Backward);
+					return;
+				}
+				
+				self.remove_match3s(match3s);
+				self.state = BoardState::PiecesFalling;
 			}
 			
+			// Once mouse is hovering over a piece, transition to Hover state
 			BoardState::Idle => {
-				self.update_idle();
-				self.draw_pieces(None);
+				let (mx, my) = get_virtual_mouse();
+				let mouse_over = self.pieces.iter().position(|p| p.contains_point(mx, my));
+				if let Some(i) = mouse_over {
+					self.state = BoardState::Hover(i);
+				}
 			},
 			
-			BoardState::Hover(i) => {
-				self.update_hover(i);
-				self.draw_pieces(Some((i, 1.1)));
+			// If mouse moves away from hovering piece, transition to Idle state.
+			// Otherwise if mouse is clicked over hovering piece, transition to Selected state
+			// for regular colored pieces, or activate if piece is a bomb.
+			BoardState::Hover(i) => {				
+				let (mx, my) = get_virtual_mouse();	
+				let (x, y) = to_board_pos(i);
+				let piece = self.get_piece_mut(x, y);			
+				let mouse_moved_away = !piece.contains_point(mx, my);
+				let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
+				
+				if mouse_moved_away {
+					self.state = BoardState::Idle;
+					return;
+				} 
+				
+				if !mouse_pressed { return }
+				
+				// Clicked on piece, activate if bomb, select if regular colored piece
+				if let PieceType::Bomb(b) = self.pieces[i].piece_type {
+					self.activate_bomb(x, y, &b);
+					self.state = BoardState::PiecesFalling;
+					return;
+				}
+				
+				self.state = BoardState::selected(i);				
 			},
 			
-			BoardState::Selected { .. } => {
-				self.update_selected();
+			// Once user hovers over an adjacent piece, transition to SelectedHoverAdjacent
+			BoardState::Selected { index, ref adj } => {
+				let (mx, my) = get_virtual_mouse();
+				let cursor_piece = self.pieces.iter().position(|p| p.contains_point(mx, my));				
+				if let Some(i) = cursor_piece {
+					// Cursor has moved over an adjacent piece
+					if adj.contains(&i) {
+						self.state = BoardState::SelectedHoverAdjacent(index, i);
+						return;
+					}
+					
+					// Not click, return early
+					if !is_mouse_button_pressed(MouseButton::Left) { return }		
+					
+					// Clicked on already selected piece, return to Hover state.
+					if i == index {
+						self.state = BoardState::Hover(i);
+						return;
+					} 
+					
+					// Clicked on some other piece, select it instead.
+					self.state = BoardState::selected(i);
+				}
 			},
 			
+			// If cursor leaves adjacent, return to Selected state. 
+			// If player clicks on adjacent, switch to swap state 
+			BoardState::SelectedHoverAdjacent(target, adjacent) => {				
+				let (mx, my) = get_virtual_mouse();
+				if !self.pieces[adjacent].contains_point(mx, my) {
+					self.state = BoardState::Selected { 
+						index: target, 
+						adj: get_adjacent_indexes(target), 
+					};
+					return;
+				}
+				
+				if is_mouse_button_pressed(MouseButton::Left) {
+					self.state = BoardState::swap(target, adjacent, SwapDirection::Forward);
+				}
+			},
+			
+			// Swap two pieces' sprites. Once swap is completed, swap their positions in
+			// pieces vec and transition to check_points state 
+			BoardState::Swap { p1_index, p1_dest, p2_index, p2_dest, ref swap_dir } => {
+				let dt = get_frame_time();
+				let done = [(p1_index, p1_dest), (p2_index, p2_dest)]
+					.into_iter()
+					.map(|(i, (dest_x, dest_y))| {
+						let p = &mut self.pieces[i];
+						let (dist_x, dist_y) = (dest_x - p.x, dest_y - p.y);
+						let vel = Piece::SWAP_SPEED * dt;
+						let dx = dist_x.clamp(-vel, vel);
+						let dy = dist_y.clamp(-vel, vel);
+						p.x += dx;
+						p.y += dy;
+						
+						p.x == dest_x && p.y == dest_y
+					})
+					.filter(|e| *e)
+					.count() == 2;
+				
+				if done {
+					self.pieces.swap(p1_index, p2_index);
+					self.state = match swap_dir {
+						SwapDirection::Forward => BoardState::CheckPieces(p1_index, p2_index),
+						SwapDirection::Backward => BoardState::Idle,
+					};
+				}
+			},
+		}
+	}
+	
+	pub fn draw(&self) {
+		match self.state {
+			BoardState::PiecesFalling => self.draw_pieces(None),
+			BoardState::CheckAll => self.draw_pieces(None),
+			BoardState::CheckPieces(..) => self.draw_pieces(None),
+			BoardState::Idle => self.draw_pieces(None),
+			BoardState::Hover(i) => self.draw_pieces(Some((i, 1.1))),
+			BoardState::Selected { index, ref adj } => {
+				for (i, p) in self.pieces.iter().enumerate() {
+					match (i == index, adj.contains(&i)) {
+						(false, false) => p.draw(None),
+						(true, _) => p.draw(Some(1.2)),
+						(_, true) => p.draw(Some(1.1)),
+					}
+				}
+			},
 			BoardState::SelectedHoverAdjacent(target, adjacent) => {
-				self.update_selected_hover_adjacent(target, adjacent);
+				for (i, p) in self.pieces.iter().enumerate() {
+					match i == target || i == adjacent {
+						true => p.draw(Some(1.2)),
+						false => p.draw(None),
+					}
+				}
 			},
-			
-			BoardState::Swap { .. } => {
-				self.update_swap();
-				self.draw_pieces(None);
-			},
+			BoardState::Swap { .. } => self.draw_pieces(None),
 		}
 	}
 	
@@ -179,83 +355,11 @@ impl Board {
 		}
 	}
 	
-	// Swap two pieces' sprites. Once swap is completed, swap their positions in
-	// pieces vec and transition to check_points state 
-	fn update_swap(&mut self) {
-		let BoardState::Swap {
-			p1_index, p1_dest_pos, 
-			p2_index, p2_dest_pos, 
-			ref swap_direction
-		} = self.state else { panic!() };
-		
-		let dt = get_frame_time();
-		let done = [(p1_index, p1_dest_pos), (p2_index, p2_dest_pos)]
-			.into_iter()
-			.map(|(i, (dest_x, dest_y))| {
-				let p = &mut self.pieces[i];
-				let (dist_x, dist_y) = (dest_x - p.x, dest_y - p.y);
-				let vel = Piece::SWAP_SPEED * dt;
-				let dx = dist_x.clamp(-vel, vel);
-				let dy = dist_y.clamp(-vel, vel);
-				p.x += dx;
-				p.y += dy;
-				
-				p.x == dest_x && p.y == dest_y
-			})
-			.filter(|e| *e)
-			.count() == 2;
-		
-		if done {
-			self.pieces.swap(p1_index, p2_index);
-			self.state = match swap_direction {
-				SwapDirection::Forward => BoardState::CheckPieces(p1_index, p2_index),
-				SwapDirection::Backward => BoardState::Idle,
-			};
-		}
-	}
-	
-	// Once mouse is hovering over a piece, transition to Hover state
-	fn update_idle(&mut self) {		
-		let (mx, my) = get_virtual_mouse();
-		let mouse_over = self.pieces.iter().position(|p| p.contains_point(mx, my));
-		if let Some(i) = mouse_over {
-			self.state = BoardState::Hover(i);
-		}
-	}
-	
-	// If mouse moves away from hovering piece, transition to Idle state.
-	// Otherwise if mouse is clicked over hovering piece, transition to Selected state
-	// for regular colored pieces, or activate if piece is a bomb.
-	fn update_hover(&mut self, hover_piece_index: usize) {
-		let (mx, my) = get_virtual_mouse();	
-		let (x, y) = to_board_pos(hover_piece_index);
-		let piece = self.get_piece_mut(x, y);			
-		let mouse_moved_away = !piece.contains_point(mx, my);
-		let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
-		
-		if mouse_moved_away {
-			self.state = BoardState::Idle;
-			return;
-		} 
-		
-		if !mouse_pressed { return }
-		
-		// Clicked on piece, activate if bomb, select if regular colored piece
-		if let PieceType::Bomb(b) = self.pieces[hover_piece_index].piece_type {
-			self.activate_bomb(x, y, &b);
-			self.state = BoardState::PiecesFalling;
-			return;
-		}
-		
-		self.state = BoardState::selected(hover_piece_index);
-	}
-	
-	// Horizontal: Remove all colored pieces in row
-	// Vertical: Remove all colored pieces in column
-	// Cross: Remove all colored pieces in a diagonal cross intersecting at bomb
-	// Color: Remove all pieces of a randomly selected color
+	// Activates bomb at position, removing the affected colored pieces from board.
 	fn activate_bomb(&mut self, bx: i32, by: i32, bomb: &Bomb) {		
 		let affected_pieces: Vec<(i32, i32)> = match bomb {
+			
+			// Horizontal: Remove all colored pieces in row
 			Bomb::Horizontal => {
 				(0..BOARD_W)
 					.into_iter()
@@ -266,6 +370,8 @@ impl Board {
 					.chain([(bx, by)])
 					.collect()
 			},
+			
+			// Vertical: Remove all colored pieces in column
 			Bomb::Vertical => {
 				(0..BOARD_H)
 					.into_iter()
@@ -276,6 +382,8 @@ impl Board {
 					.chain([(bx, by)])
 					.collect()
 			},
+			
+			// Cross: Remove all colored pieces in a diagonal cross intersecting at bomb
 			Bomb::Cross => {
 				let mut res = vec![(bx, by)];
 				for (off_x, off_y) in [(-1, -1), (-1, 1), (1, -1), (1, 1)] {
@@ -291,6 +399,8 @@ impl Board {
 				}
 				res
 			},
+			
+			// Color: Remove all pieces of a randomly selected color
 			Bomb::Color => {
 				let c = Piece::rnd_color();
 				self.pieces
@@ -305,134 +415,7 @@ impl Board {
 		
 		self.remove_pieces(affected_pieces);
 	}
-	
-	// Once user hovers over an adjacent piece, transition to SelectedHoverAdjacent
-	fn update_selected(&mut self) {
-		let BoardState::Selected { index, ref adj } = self.state else { panic!() };
-		
-		// Draw Pieces, draw selected piece at 1.2x and adjacent pieces at 1.1x
-		for (i, p) in self.pieces.iter().enumerate() {
-			if i == index {
-				p.draw(Some(1.2));
-				
-			} else if adj.contains(&i) {
-				p.draw(Some(1.1));
-				
-			} else {
-				p.draw(None);
-			}
-		}
-		
-		// Get the index of piece the mouse is on, if any 
-		let (mx, my) = get_virtual_mouse();
-		let cursor_piece = self.pieces.iter().position(|p| p.contains_point(mx, my));
-		
-		if let Some(i) = cursor_piece {
-			// Cursor has moved over an adjacent piece
-			if adj.contains(&i) {
-				self.state = BoardState::SelectedHoverAdjacent(index, i);
-				return;
-			}
-			
-			// Not click, return early
-			if !is_mouse_button_pressed(MouseButton::Left) { return }		
-			
-			// Clicked on already selected piece, return to Hover state.
-			if i == index {
-				self.state = BoardState::Hover(i);
-				return;
-			} 
-			
-			// Clicked on some other piece, select it instead.
-			self.state = BoardState::selected(i);
-		}
-	}
-	
-	// If cursor leaves adjacent, return to Selected state. 
-	// If player clicks on adjacent, switch to swap state 
-	fn update_selected_hover_adjacent(&mut self, target: usize, adjacent: usize) {
-		for (i, p) in self.pieces.iter().enumerate() {
-			match i == target || i == adjacent {
-				true => p.draw(Some(1.2)),
-				false => p.draw(None),
-			}
-		}
-		
-		let (mx, my) = get_virtual_mouse();
-		if !self.pieces[adjacent].contains_point(mx, my) {
-			self.state = BoardState::Selected { 
-				index: target, 
-				adj: get_adjacent_indexes(target), 
-			};
-			return;
-		}
-		
-		if is_mouse_button_pressed(MouseButton::Left) {
-			self.state = BoardState::swap(target, adjacent, SwapDirection::Forward);
-		}
-	}
-	
-	// Move any falling piece down until all are in their resting position, then
-	// transition to Check state.
-	fn update_pieces_falling(&mut self) {
-		let query = self.pieces 
-			.iter_mut()
-			.enumerate()
-			.filter(|(_, p)| p.state == PieceState::Fall)
-			.map(|(i, p)| (&mut p.state, &mut p.speed, &mut p.y, index_to_y_pos(i)));
-			
-		let dt = get_frame_time();
-		for (state, speed, y_current, y_final) in query {
-			*speed += Piece::ACCEL * dt;
-			let dist = y_final - *y_current;
-			let vy = *speed * dt;
-			let dy = dist.clamp(-vy, vy);
-			*y_current += dy;
-			
-			if *y_current == y_final {
-				*speed = Piece::MIN_SPEED;
-				*state = PieceState::Idle;
-			}
-		}
-		
-		// Once all pieces are idle, switch to BoardState::Idle
-		if self.pieces.iter().all(|p| p.state == PieceState::Idle) {			
-			self.state = BoardState::CheckAll;
-		}
-	}
-	
-	// Check for match3's. If none, transition to Idle state. Otherwise, remove all 
-	// pieces in a match3, place them above the screen, transition to PiecesFalling state.
-	fn update_check_all(&mut self) {
-		let match3s = self.match3_check_all();
-		
-		if match3s.is_empty() {
-			self.state = BoardState::Idle;
-			return;
-		}
-		
-		self.remove_match3s(match3s);
-		self.state = BoardState::PiecesFalling;
-	}
-	
-	// Check for match3s after swapping two pieces. If none swap them back.
-	// Otherwise remove pieces in match3 and transition to PiecesFalling state.
-	fn update_check_pieces(&mut self, p1: usize, p2: usize) {		
-		let match3s: Vec<Vec<(i32, i32)>> = [p1, p2]
-			.into_iter()
-			.map(|i| to_board_pos(i))
-			.filter_map(|(x, y)| self.match3_check_piece(x, y))
-			.collect();
-		
-		if match3s.is_empty() {
-			self.state = BoardState::swap(p1, p2, SwapDirection::Backward);
-			return;
-		}
-		
-		self.remove_match3s(match3s);
-		self.state = BoardState::PiecesFalling;
-	}
-	
+
 	// Removes all pieces in match3s.
 	fn remove_match3s(&mut self, match3s: Vec<Vec<(i32, i32)>>) {		
 		for mut match3 in match3s {
@@ -441,14 +424,8 @@ impl Board {
 			// convert it to the appropriate Bomb 
 			let count = match3.len();
 			if count > 3 {
-				let (x_min, _) = match3.iter().min_by_key(|(x, _)| *x).unwrap();
-				let (x_max, _) = match3.iter().max_by_key(|(x, _)| *x).unwrap();
-				let (_, y_min) = match3.iter().min_by_key(|(_, y)| *y).unwrap();
-				let (_, y_max) = match3.iter().max_by_key(|(_, y)| *y).unwrap();
-				let horizontal_line = y_min == y_max;
-				let vertical_line = x_min == x_max;
-				// println!("x: ({x_min}, {x_max}), y: ({y_min}, {y_max})");
-				let bomb = match (count, horizontal_line, vertical_line) {
+				let (x_min, y_min, x_max, y_max) = get_bounds(&match3);
+				let bomb = match (count, y_min == y_max, x_min == x_max) {
 					(4, true, _) => Bomb::Horizontal,
 					(4, _, true) => Bomb::Vertical,
 					(5.., false, false) => Bomb::Cross,
@@ -490,10 +467,12 @@ impl Board {
 		}
 	}
 	
+	// Returns an immutable referece to the piece at given board position.
 	fn get_piece(&self, x: i32, y: i32) -> &Piece {
 		return self.pieces.get(to_index(x, y)).unwrap();
 	}
 	
+	// Returns a mutable referece to the piece at given board position.
 	fn get_piece_mut(&mut self, x: i32, y: i32) -> &mut Piece {
 		return self.pieces.get_mut(to_index(x, y)).unwrap();
 	}
@@ -556,23 +535,47 @@ impl Board {
 	
 	// Return the match3 connected to a piece at given position, if any.
 	fn match3_check_piece(&self, x: i32, y: i32) -> Option<Vec<(i32, i32)>> {
-		let subgraph = self.get_subgraph(x, y)?;
-		return get_match3(&subgraph).map(|m| m.into_iter().collect());
+		return get_match3(self.get_subgraph(x, y)?);
 	}
 	
 	// Return a list of all match3's on the board.
 	fn match3_check_all(&self) -> Vec<Vec<(i32, i32)>> {
-		let subgraphs = self.get_subgraphs_all();
-		let mut matchings = Vec::new();
+		return self.get_subgraphs_all()
+			.into_iter()
+			.filter_map(|s| get_match3(s))
+			.collect();
+	}
+	
+	// Returns true if board has any of the following remaining moves:
+	//   - Any bomb pieces
+	//   - Any valid swaps that can be made which result in a match3
+	fn has_remaining_moves(&self) -> bool {
+		use PieceType as PT;
 		
-		for subgraph in subgraphs.iter() {
-			if let Some(matching) = get_match3(subgraph) {
-				let v: Vec<(i32, i32)> = matching.into_iter().collect();
-				matchings.push(v);
-			}
+		let has_bombs = self.pieces
+			.iter()
+			.any(|p| if let PT::Bomb(_) = p.piece_type {true} else {false});
+		
+		if has_bombs { return true }
+		
+		for i in 0..self.pieces.len() {
+			let PieceType::Color(c1) = self.pieces[i].piece_type else { continue };
+			let (x1, y1) = to_board_pos(i);
+			let valid_swap = VALID_SWAP_CONFIGURATIONS
+				.into_iter()
+				.any(|[(off_x2, off_y2), (off_x3, off_y3)]| {
+					let (x2, y2) = (x1 + off_x2, y1 + off_y2);
+					let (x3, y3) = (x1 + off_x3, y1 + off_y3);
+					if !within_bounds(x2, y2) || !within_bounds(x3, y3) { return false }
+					let PT::Color(c2) = self.get_piece(x2, y2).piece_type else { return false };
+					let PT::Color(c3) = self.get_piece(x3, y3).piece_type else { return false };
+					c1 == c2 && c1 == c3
+				});
+				
+			if valid_swap { return true }
 		}
-
-		return matchings;
+		
+		return false;
 	}
 }
 
@@ -600,10 +603,10 @@ fn to_screen_pos(index: usize) -> (f32, f32) {
 	return (sx, sy);
 } 
 
-// Given an index in pieces vec, return that piece's resting y-position
-fn index_to_y_pos(index: usize) -> f32 {
+// Returns the y-position in screen coordinates of a piece given its index 
+fn to_screen_y(index: usize) -> f32 {
 	let (_, sy) = to_screen_pos(index);
-	return sy;
+	return sy;	
 }
 	
 // Returns the indexes of the pieces adjacent to given piece's index as a HashSet
@@ -619,7 +622,7 @@ fn get_adjacent_indexes(index: usize) -> HashSet<usize> {
 
 // Given a subgraph, return the match3 by removing any piece that isn't a part of any 
 // vertical or horizontal match3 configuration.
-fn get_match3(subgraph: &HashSet<(i32, i32)>) -> Option<HashSet<(i32, i32)>> {
+fn get_match3(subgraph: HashSet<(i32, i32)>) -> Option<Vec<(i32, i32)>> {
 	if subgraph.len() < 3 { return None }
 	
 	let mut valid = HashSet::new();
@@ -639,7 +642,16 @@ fn get_match3(subgraph: &HashSet<(i32, i32)>) -> Option<HashSet<(i32, i32)>> {
 	
 	if valid.len() < 3 { return None } 
 	
-	return Some(valid);
+	return Some(valid.into_iter().collect());
+}
+
+// Returns the bounding board positions of a given match3 
+fn get_bounds(match3: &Vec<(i32, i32)>) -> (i32, i32, i32, i32) {
+	let x_min = match3.iter().map(|(x, _)| *x).min().unwrap();
+	let x_max = match3.iter().map(|(x, _)| *x).max().unwrap();
+	let y_min = match3.iter().map(|(_, y)| *y).min().unwrap();
+	let y_max = match3.iter().map(|(_, y)| *y).max().unwrap();
+	return (x_min, y_min, x_max, y_max);
 }
 
 // Returns a starting board layout of PieceTypes which ensures no match3s so player can 
