@@ -21,17 +21,17 @@ const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
 
 // These offsets are used to determine if a piece can be swapped into a match3
 // . . . o . . .
-// . . . o . . .
-// . . o 3 o . .
+// . . o o o . .
+// . o o 3 o o .
 // o o 1 p 2 o o
-// . . o 4 o . .
+// . o o 4 o o .
+// . . o o o . .
 // . . . o . . .
-// . . . o . . .
-const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 8] = [
-	[(-3, 0), (-2, 0)], [(-1, -1), (-1, 1)],
-	[(3, 0), (2, 0)], [(1, -1), (1, 1)],
-	[(0, -3), (0, -2)], [(-1, -1), (1, -1)],
-	[(0, 3), (0, 2)], [(-1, 1), (1, 1)]
+const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 16] = [
+	[(-3, 0), (-2, 0)], [(-1, -1), (-1, 1)], [(-1, -1), (-1, -2)], [(-1, 1), (-1, 2)],
+	[(3, 0), (2, 0)], [(1, -1), (1, 1)], [(1, -1), (1, -2)], [(1, 1), (1, 2)],
+	[(0, -3), (0, -2)], [(-1, -1), (1, -1)], [(-1, -1), (-2, -1)], [(1, -1), (2, -1)],
+	[(0, 3), (0, 2)], [(-1, 1), (1, 1)], [(-1, 1), (-2, 1)], [(1, 1), (2, 1)],
 ];
 
 enum SwapDirection {
@@ -98,11 +98,8 @@ pub struct Board {
 	pieces: Vec<Piece>,
 }
 
-impl Board {
-	pub fn new() -> Self {
-		let capacity = (BOARD_W * BOARD_H) as usize;
-		let mut pieces = Vec::with_capacity(capacity);
-		
+impl Board {	
+	pub fn new() -> Self {		
 		// Initial Layout for testing
 		let debug = false;		
 		let r = PieceType::Color(RED);
@@ -128,6 +125,9 @@ impl Board {
 			true => debug_layout,
 			false => starting_layout(),
 		};
+		
+		let capacity = (BOARD_W * BOARD_H) as usize;
+		let mut pieces = Vec::with_capacity(capacity);
 		for i in 0 .. capacity {
 			let (screen_x, mut screen_y) = to_screen_pos(i);
 			screen_y -= 50.0;
@@ -135,10 +135,18 @@ impl Board {
 			pieces.push(Piece::new(screen_x, screen_y, layout[i]));
 		}
 		
-		return Self {
+		let mut board = Self {
 			state: BoardState::PiecesFalling,
 			pieces,
 		};
+		
+		// On the rare occasion that the starting layout has no available moves,
+		// convert a random piece to a color bomb!
+		if board.has_remaining_moves() == false {
+			board.pieces[rand::gen_range(0, capacity)].piece_type = PieceType::Bomb(Bomb::Color);
+		}
+		
+		return board;
 	}
 	
 	pub fn update(&mut self) {
@@ -552,16 +560,13 @@ impl Board {
 	fn has_remaining_moves(&self) -> bool {
 		use PieceType as PT;
 		
-		let has_bombs = self.pieces
-			.iter()
-			.any(|p| if let PT::Bomb(_) = p.piece_type {true} else {false});
-		
-		if has_bombs { return true }
+		let is_bomb = |p: &Piece| if let PT::Bomb(_) = p.piece_type { true } else { false };
+		if self.pieces.iter().any(is_bomb) { return true }
 		
 		for i in 0..self.pieces.len() {
 			let PieceType::Color(c1) = self.pieces[i].piece_type else { continue };
 			let (x1, y1) = to_board_pos(i);
-			let valid_swap = VALID_SWAP_CONFIGURATIONS
+			let has_valid_swap = VALID_SWAP_CONFIGURATIONS
 				.into_iter()
 				.any(|[(off_x2, off_y2), (off_x3, off_y3)]| {
 					let (x2, y2) = (x1 + off_x2, y1 + off_y2);
@@ -571,8 +576,8 @@ impl Board {
 					let PT::Color(c3) = self.get_piece(x3, y3).piece_type else { return false };
 					c1 == c2 && c1 == c3
 				});
-				
-			if valid_swap { return true }
+			
+			if has_valid_swap { return true }
 		}
 		
 		return false;
