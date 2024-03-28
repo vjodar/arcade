@@ -1,4 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{
+	HashSet,
+	HashMap,
+};
 use macroquad::prelude::*;
 use crate::{
 	get_virtual_mouse,
@@ -72,6 +75,14 @@ enum BoardState {
 		p2_dest: (f32, f32),
 		swap_dir: SwapDirection,
 	},
+	
+	// Pieces will complete a popping animation before being removed 
+	Pop {
+		pieces: Vec<usize>,
+		bombs: HashMap<usize, Bomb>,
+		scale: f32,
+		duration: f32,
+	}
 }
 
 impl BoardState {	
@@ -91,6 +102,50 @@ impl BoardState {
 			swap_dir: direction,
 		}
 	}
+	
+	fn pop(mut pieces: Vec<usize>, bombs: HashMap<usize, Bomb>) -> Self {
+		let scale = 1.0;
+		let duration = 0.3;
+		pieces.sort_unstable();
+		return Self::Pop { scale, duration, pieces, bombs };
+	}
+	
+	fn pop_pieces(piece_positions: Vec<(i32, i32)>) -> Self {
+		return Self::pop(
+			piece_positions.into_iter().map(|(x, y)| to_index(x, y)).collect(), 
+			HashMap::new()
+		);
+	}
+	
+	// Given a list of match3s, go through them to find which are 
+	fn pop_match3s(match3s: Vec<Vec<(i32, i32)>>) -> Self {
+		let mut pieces = Vec::new();
+		let mut bombs = HashMap::new();
+		
+		// If a match3 is a match4/5+, remove from match3 and set as appropriate bomb
+		for match3 in match3s {			
+			let count = match3.len();
+			if count > 3 {
+				let (x_min, y_min, x_max, y_max) = get_bounds(&match3);
+				let bomb = match (count, y_min == y_max, x_min == x_max) {
+					(4, true, _) => Bomb::Horizontal,
+					(4, _, true) => Bomb::Vertical,
+					(5.., false, false) => Bomb::Cross,
+					(5.., _, _) => Bomb::Color,
+					_ => panic!(),
+				};
+				
+				// Mark piece as a bomb
+				let (bx, by) = match3[0];
+				bombs.insert(to_index(bx, by), bomb);
+			}
+			
+			// Move everything from match3 into pieces
+			match3.into_iter().map(|(x, y)| to_index(x, y)).for_each(|i| pieces.push(i));
+		}	
+		
+		return Self::pop(pieces, bombs);
+	}
 }
 
 pub struct Board {
@@ -100,8 +155,10 @@ pub struct Board {
 
 impl Board {	
 	pub fn new() -> Self {		
+		let capacity = (BOARD_W * BOARD_H) as usize;
+		
 		// Initial Layout for testing
-		let debug = false;		
+		let debug = true;		
 		let r = PieceType::Color(RED);
 		let g = PieceType::Color(LIME);
 		let b = PieceType::Color(BLUE);
@@ -126,18 +183,13 @@ impl Board {
 			false => starting_layout(),
 		};
 		
-		let capacity = (BOARD_W * BOARD_H) as usize;
-		let mut pieces = Vec::with_capacity(capacity);
-		for i in 0 .. capacity {
-			let (screen_x, mut screen_y) = to_screen_pos(i);
-			screen_y -= 50.0;
-			// screen_y -= Piece::SIZE * i as f32;
-			pieces.push(Piece::new(screen_x, screen_y, layout[i]));
-		}
-		
 		let mut board = Self {
 			state: BoardState::PiecesFalling,
-			pieces,
+			pieces: (0..capacity)
+				.map(|i| (i, to_screen_pos(i)))
+				// .map(|(i, (x, y))| Piece::new(x, y - Piece::SIZE * i as f32, layout[i]))
+				.map(|(i, (x, y))| Piece::new(x, y - 50.0, layout[i]))
+				.collect(),
 		};
 		
 		// On the rare occasion that the starting layout has no available moves,
@@ -153,7 +205,7 @@ impl Board {
 		match self.state {
 			// Move any falling piece down until all are in their resting position, then
 			// transition to Check state.
-			BoardState::PiecesFalling => {				
+			BoardState::PiecesFalling => {
 				let query = self.pieces 
 					.iter_mut()
 					.enumerate()
@@ -193,8 +245,7 @@ impl Board {
 					return;
 				}
 				
-				self.remove_match3s(match3s);
-				self.state = BoardState::PiecesFalling;
+				self.state = BoardState::pop_match3s(match3s);
 			},
 			
 			// Check for match3s after swapping two pieces. If none swap them back.
@@ -211,9 +262,49 @@ impl Board {
 					return;
 				}
 				
-				self.remove_match3s(match3s);
-				self.state = BoardState::PiecesFalling;
+				self.state = BoardState::pop_match3s(match3s);
 			}
+			
+			// Once duration is elapsed, move all popped colored pieces to top of screen,
+			// and giving them a new random color. Convert any piece marked as a bomb.
+			// Update pieces Vec accordingly, transition to PiecesFalling state. 
+			BoardState::Pop { ref mut scale, ref mut duration, ref pieces, ref bombs } => {
+				let dt = get_frame_time();
+				*scale += dt * 3.0;
+				*duration -= dt;
+				
+				if *duration < 0.0 { 		
+					for i in pieces {
+						let index = *i;
+						let (x, y_initial) = to_board_pos(index);
+						let topmost = self.get_piece(x, 0).y;
+						let piece = &mut self.pieces[index];
+						
+						// Set piece to bomb instead of moving it above board
+						if let Some(b) = bombs.get(i) {
+							piece.piece_type = PieceType::Bomb(*b);
+							continue;
+						}						
+						
+						// Set piece to be above the topmost piece and change to a random color.
+						piece.y = topmost - Piece::SIZE * 2.0;
+						piece.piece_type = PieceType::Color(Piece::rnd_color());
+						
+						// For each piece in the match3, 'bubble' it up by swapping  
+						// it with the piece above until it's in the top row.
+						for y in (1 ..= y_initial).rev() { 
+							self.pieces.swap(to_index(x, y), to_index(x, y - 1));
+						}
+						
+						// Set all affected pieces to Fall state 
+						for y in 0 ..= y_initial {
+							self.pieces[to_index(x, y)].state = PieceState::Fall;
+						}
+					}
+					
+					self.state = BoardState::PiecesFalling;
+				}
+			},
 			
 			// Once mouse is hovering over a piece, transition to Hover state
 			BoardState::Idle => {
@@ -229,8 +320,8 @@ impl Board {
 			// for regular colored pieces, or activate if piece is a bomb.
 			BoardState::Hover(i) => {				
 				let (mx, my) = get_virtual_mouse();	
-				let (x, y) = to_board_pos(i);
-				let piece = self.get_piece_mut(x, y);			
+				let (x, y) = to_board_pos(i);			
+				let piece = &mut self.pieces[i];			
 				let mouse_moved_away = !piece.contains_point(mx, my);
 				let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
 				
@@ -243,8 +334,8 @@ impl Board {
 				
 				// Clicked on piece, activate if bomb, select if regular colored piece
 				if let PieceType::Bomb(b) = self.pieces[i].piece_type {
-					self.activate_bomb(x, y, &b);
-					self.state = BoardState::PiecesFalling;
+					let pieces = self.activate_bomb(x, y, &b);
+					self.state = BoardState::pop_pieces(pieces);
 					return;
 				}
 				
@@ -349,6 +440,10 @@ impl Board {
 				}
 			},
 			BoardState::Swap { .. } => self.draw_pieces(None),
+			BoardState::Pop { scale, ref pieces, .. } => {
+				self.draw_pieces(None);
+				pieces.iter().for_each(|i| self.pieces[*i].draw(Some(scale)));
+			}
 		}
 	}
 	
@@ -363,10 +458,9 @@ impl Board {
 		}
 	}
 	
-	// Activates bomb at position, removing the affected colored pieces from board.
-	fn activate_bomb(&mut self, bx: i32, by: i32, bomb: &Bomb) {		
-		let affected_pieces: Vec<(i32, i32)> = match bomb {
-			
+	// Activates bomb at position, returning a list of affected pieces.
+	fn activate_bomb(&mut self, bx: i32, by: i32, bomb: &Bomb) -> Vec<(i32, i32)> {		
+		return match bomb {			
 			// Horizontal: Remove all colored pieces in row
 			Bomb::Horizontal => {
 				(0..BOARD_W)
@@ -420,69 +514,11 @@ impl Board {
 					.collect()
 			},
 		};
-		
-		self.remove_pieces(affected_pieces);
-	}
-
-	// Removes all pieces in match3s.
-	fn remove_match3s(&mut self, match3s: Vec<Vec<(i32, i32)>>) {		
-		for mut match3 in match3s {
-			
-			// If a match3 is a match4/5+, remove a piece from the match3 and 
-			// convert it to the appropriate Bomb 
-			let count = match3.len();
-			if count > 3 {
-				let (x_min, y_min, x_max, y_max) = get_bounds(&match3);
-				let bomb = match (count, y_min == y_max, x_min == x_max) {
-					(4, true, _) => Bomb::Horizontal,
-					(4, _, true) => Bomb::Vertical,
-					(5.., false, false) => Bomb::Cross,
-					(5.., _, _) => Bomb::Color,
-					_ => panic!(),
-				};
-				
-				let (x, y) = match3.remove(0);
-				self.get_piece_mut(x, y).piece_type = PieceType::Bomb(bomb);
-			}
-			
-			self.remove_pieces(match3);
-		}
-	}
-	
-	fn remove_pieces(&mut self, mut pieces: Vec<(i32, i32)>) {		
-		// Must be sorted by y-pos 
-		pieces.sort_unstable_by_key(|(_, y)| *y);	
-		
-		for pos in pieces {
-			let (x, y_initial) = pos;
-			
-			// Set piece to be above the topmost piece and change to a random color.
-			let topmost = self.get_piece(x, 0).y;
-			let piece = self.get_piece_mut(x, y_initial);
-			piece.y = topmost - Piece::SIZE * 2.0;
-			piece.piece_type = PieceType::Color(Piece::rnd_color());
-			
-			// For each piece in the match3, 'bubble' it up by swapping  
-			// it with the piece above until it's in the top row.
-			for y in (1 ..= y_initial).rev() { 
-				self.pieces.swap(to_index(x, y), to_index(x, y - 1));
-			}
-			
-			// Set all affected pieces to Fall state 
-			for y in 0 ..= y_initial {
-				self.get_piece_mut(x, y).state = PieceState::Fall;
-			}
-		}
 	}
 	
 	// Returns an immutable referece to the piece at given board position.
 	fn get_piece(&self, x: i32, y: i32) -> &Piece {
 		return self.pieces.get(to_index(x, y)).unwrap();
-	}
-	
-	// Returns a mutable referece to the piece at given board position.
-	fn get_piece_mut(&mut self, x: i32, y: i32) -> &mut Piece {
-		return self.pieces.get_mut(to_index(x, y)).unwrap();
 	}
 	
 	// Breaks the grid up into its subgraphs, returns a list containing all subgraphs.

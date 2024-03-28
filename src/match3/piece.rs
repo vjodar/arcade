@@ -5,7 +5,7 @@ use crate::{
 
 const PIECE_SPRITE_SIZE: f32 = 18.0;
 const PIECE_BORDER: f32 = 4.0; // Space between pieces 	
-const COLORS: [Color; 6] = [RED, LIME, BLUE, VIOLET, ORANGE, WHITE];
+const COLORS: [Color; 6] = [RED, LIME, BLUE, VIOLET, ORANGE, LIGHTGRAY];
 
 #[derive(Copy, Clone, PartialEq)]
 pub enum Bomb {
@@ -39,7 +39,7 @@ impl Piece {
 	pub const SIZE: f32 = PIECE_SPRITE_SIZE + PIECE_BORDER;
 	pub const MIN_SPEED: f32 = 2.0 * FRAMERATE;
 	pub const ACCEL: f32 = 8.0 * FRAMERATE;
-	pub const SWAP_SPEED: f32 = 5.0 * FRAMERATE;
+	pub const SWAP_SPEED: f32 = 3.0 * FRAMERATE;
 	
 	pub fn new(x: f32, y: f32, piece_type: PieceType) -> Self {		
 		return Self {
@@ -57,7 +57,11 @@ impl Piece {
 		let (x, y) = (self.x, self.y);
 		
 		match self.piece_type {
-			PieceType::Color(c) => draw_circle(x, y, size, c),
+			PieceType::Color(c) => {
+				let s = size * 0.35;
+				draw_circle(x, y, size, c);
+				draw_circle(x - s, y - s, s, WHITE);
+			},
 			
 			PieceType::Bomb(Bomb::Horizontal) => {
 				draw_circle(x, y, size, DARKGRAY);
@@ -84,6 +88,9 @@ impl Piece {
 				}
 			},
 		}
+		
+		// Draw outline
+		draw_circle_lines(x, y, size + 1.0, 2.0, BLACK);
 	}
 	
 	// Returns true if a given point is within bounds of piece.
