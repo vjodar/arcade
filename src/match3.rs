@@ -1,5 +1,6 @@
 mod piece;
 mod board;
+mod bubble;
 
 use macroquad::prelude::*;
 use crate::{

@@ -5,7 +5,10 @@ use std::collections::{
 use macroquad::prelude::*;
 use crate::{
 	get_virtual_mouse,
-	match3::piece::*,
+	match3::{
+		piece::*,
+		bubble::*,
+	},
 };
 
 const BOARD_W: i32 = 8;
@@ -151,6 +154,7 @@ impl BoardState {
 pub struct Board {
 	state: BoardState,	
 	pieces: Vec<Piece>,
+	bubbles: Vec<Bubble>,
 }
 
 impl Board {	
@@ -164,7 +168,7 @@ impl Board {
 		let b = PieceType::Color(BLUE);
 		let p = PieceType::Color(VIOLET);
 		let o = PieceType::Color(ORANGE);
-		let w = PieceType::Color(WHITE);
+		let w = PieceType::Color(GRAY);
 		let h = PieceType::Bomb(Bomb::Horizontal);
 		let v = PieceType::Bomb(Bomb::Vertical);
 		let x = PieceType::Bomb(Bomb::Cross);
@@ -190,6 +194,7 @@ impl Board {
 				// .map(|(i, (x, y))| Piece::new(x, y - Piece::SIZE * i as f32, layout[i]))
 				.map(|(i, (x, y))| Piece::new(x, y - 50.0, layout[i]))
 				.collect(),
+			bubbles: Vec::new(),
 		};
 		
 		// On the rare occasion that the starting layout has no available moves,
@@ -202,6 +207,10 @@ impl Board {
 	}
 	
 	pub fn update(&mut self) {
+		
+		// Update bubble particles, remove any that return false 
+		self.bubbles.retain_mut(Bubble::update);
+		
 		match self.state {
 			// Move any falling piece down until all are in their resting position, then
 			// transition to Check state.
@@ -280,11 +289,16 @@ impl Board {
 						let topmost = self.get_piece(x, 0).y;
 						let piece = &mut self.pieces[index];
 						
-						// Set piece to bomb instead of moving it above board
+						// If bomb, convert piece and continue to next
+						// Spawn bubbles, matching the piece's previous color 
 						if let Some(b) = bombs.get(i) {
 							piece.piece_type = PieceType::Bomb(*b);
+							self.bubbles.append(&mut Bubble::burst(piece.x, piece.y, DARKGRAY));
 							continue;
-						}						
+							
+						} else if let PieceType::Color(c) = piece.piece_type {
+							self.bubbles.append(&mut Bubble::burst(piece.x, piece.y, c));
+						}			
 						
 						// Set piece to be above the topmost piece and change to a random color.
 						piece.y = topmost - Piece::SIZE * 2.0;
@@ -440,11 +454,14 @@ impl Board {
 				}
 			},
 			BoardState::Swap { .. } => self.draw_pieces(None),
-			BoardState::Pop { scale, ref pieces, .. } => {
-				self.draw_pieces(None);
-				pieces.iter().for_each(|i| self.pieces[*i].draw(Some(scale)));
+			BoardState::Pop { scale, ref pieces, .. } => {				
+				for (i, p) in self.pieces.iter().enumerate() {
+					p.draw(if pieces.contains(&i) { Some(scale) } else { None });
+				}
 			}
 		}
+		
+		self.bubbles.iter().for_each(Bubble::draw);
 	}
 	
 	fn draw_pieces(&self, focused_piece: Option<(usize, f32)>) {		

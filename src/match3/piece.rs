@@ -5,7 +5,7 @@ use crate::{
 
 const PIECE_SPRITE_SIZE: f32 = 18.0;
 const PIECE_BORDER: f32 = 4.0; // Space between pieces 	
-const COLORS: [Color; 6] = [RED, LIME, BLUE, VIOLET, ORANGE, LIGHTGRAY];
+const COLORS: [Color; 6] = [RED, LIME, BLUE, VIOLET, ORANGE, GRAY];
 
 #[derive(Copy, Clone, PartialEq)]
 pub enum Bomb {
