@@ -293,12 +293,12 @@ impl Board {
 						// Spawn bubbles, matching the piece's previous color 
 						if let Some(b) = bombs.get(i) {
 							piece.piece_type = PieceType::Bomb(*b);
-							self.bubbles.append(&mut Bubble::burst(piece.x, piece.y, DARKGRAY));
-							continue;
-							
-						} else if let PieceType::Color(c) = piece.piece_type {
-							self.bubbles.append(&mut Bubble::burst(piece.x, piece.y, c));
-						}			
+							continue;							
+						}
+						
+						// Spawn bubbles
+						let (px, py, ptype) = (piece.x, piece.y, piece.piece_type);
+						self.bubbles.append(&mut Bubble::burst(px, py, ptype));
 						
 						// Set piece to be above the topmost piece and change to a random color.
 						piece.y = topmost - Piece::SIZE * 2.0;

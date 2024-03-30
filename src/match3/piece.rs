@@ -58,7 +58,7 @@ impl Piece {
 		
 		match self.piece_type {
 			PieceType::Color(c) => {
-				let s = size * 0.35;
+				let s = size * 0.3;
 				draw_circle(x, y, size, c);
 				draw_circle(x - s, y - s, s, WHITE);
 			},
@@ -90,7 +90,7 @@ impl Piece {
 		}
 		
 		// Draw outline
-		draw_circle_lines(x, y, size + 1.0, 2.0, BLACK);
+		draw_circle_lines(x, y, size + 0.0, 2.0, WHITE);
 	}
 	
 	// Returns true if a given point is within bounds of piece.
