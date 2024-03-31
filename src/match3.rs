@@ -4,9 +4,7 @@ mod bubble;
 
 use macroquad::prelude::*;
 use crate::{
-	utils::{
-		text,
-	},
+	utils::*,
 	match3::{
 		board::*,
 	}
@@ -16,7 +14,10 @@ use crate::{
 enum State {
 	Title,
 	Play,
-	Gameover,
+	Gameover {
+		text: String,
+		score: usize,
+	},
 }
 
 // Special Pieces: 
@@ -46,32 +47,40 @@ impl Match3 {
 		match self.state {	
 		
 			State::Title => {
-				if !is_key_pressed(KeyCode::Space) {
+				if is_key_pressed(KeyCode::Space) {
 					self.state = State::Play;
 				}
 				
-				text("Match 3", 200.0, 100.0, 50);
-				text("Start: SPACEBAR", 200.0, 220.0, 25);	
+				let center = TextAlign::Center;
+				draw_text_aligned("Match 3", 200.0, 100.0, 50, center);
+				draw_text_aligned("*Swap pieces and match 3", 200.0, 140.0, 30, center);
+				draw_text_aligned(" in a row to score points", 200.0, 160.0, 30, center);
+				draw_text_aligned("*Match 4 or more for", 200.0, 185.0, 30, center);
+				draw_text_aligned(" special bomb pieces", 200.0, 205.0, 30, center);
+				draw_text_aligned("Start: SPACEBAR", 200.0, 230.0, 25, center);	
 			},
 			
-			State::Play => {		
-				if is_key_pressed(KeyCode::Space) {
-					self.state = State::Gameover;
-				}
-				
-				self.board.update();
+			State::Play => {				
+				let res = self.board.update();
 				self.board.draw();
+				
+				if let Some((text, score)) = res {
+					self.state = State::Gameover { text, score };
+				}
 			},
 			
-			State::Gameover => {
+			State::Gameover { ref text, ref score } => {				
+				let center = TextAlign::Center;
+				let score_text = &format!("{} bubbles popped", score);
+				draw_text_aligned(text, 200.0, 100.0, 50, center);
+				draw_text_aligned(score_text, 200.0, 150.0, 30, center);
+				draw_text_aligned("Play Again: SPACEBAR", 200.0, 200.0, 25, center);
+				draw_text_aligned("Main Menu: BACKSPACE", 200.0, 230.0, 25, center);
+				
 				if is_key_pressed(KeyCode::Space) {
 					*self = Self::new();
-					self.state = State::Play
+					self.state = State::Play;
 				}
-				
-				text("Game Over!", 200.0, 100.0, 50);
-				text("Play Again: SPACEBAR", 200.0, 200.0, 25);
-				text("Main Menu: BACKSPACE", 200.0, 230.0, 25);
 			},
 		}
 		

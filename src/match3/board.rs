@@ -4,6 +4,7 @@ use std::collections::{
 };
 use macroquad::prelude::*;
 use crate::{
+	utils::*,
 	get_virtual_mouse,
 	match3::{
 		piece::*,
@@ -13,6 +14,7 @@ use crate::{
 
 const BOARD_W: i32 = 8;
 const BOARD_H: i32 = 6;
+const TIME_LIMIT: f32 = 100.0;
 
 // While evaluating a piece in a subgraph, these offsets are used to get the 
 // other two pieces of a potential match3
@@ -85,7 +87,13 @@ enum BoardState {
 		bombs: HashMap<usize, Bomb>,
 		scale: f32,
 		duration: f32,
-	}
+	},
+	
+	Gameover {
+		pop_timer: Timer,
+		scale: f32,
+		text: String,
+	},
 }
 
 impl BoardState {	
@@ -149,12 +157,22 @@ impl BoardState {
 		
 		return Self::pop(pieces, bombs);
 	}
+	
+	fn gameover(text: String) -> Self {
+		return Self::Gameover {
+			pop_timer: Timer::new(0.3, true),
+			scale: 1.0,
+			text,
+		}
+	}
 }
 
 pub struct Board {
 	state: BoardState,	
 	pieces: Vec<Piece>,
 	bubbles: Vec<Bubble>,
+	score: usize,
+	timer: Timer,
 }
 
 impl Board {	
@@ -162,7 +180,7 @@ impl Board {
 		let capacity = (BOARD_W * BOARD_H) as usize;
 		
 		// Initial Layout for testing
-		let debug = true;		
+		let debug = false;		
 		let r = PieceType::Color(RED);
 		let g = PieceType::Color(LIME);
 		let b = PieceType::Color(BLUE);
@@ -191,10 +209,12 @@ impl Board {
 			state: BoardState::PiecesFalling,
 			pieces: (0..capacity)
 				.map(|i| (i, to_screen_pos(i)))
-				// .map(|(i, (x, y))| Piece::new(x, y - Piece::SIZE * i as f32, layout[i]))
-				.map(|(i, (x, y))| Piece::new(x, y - 50.0, layout[i]))
+				.map(|(i, (x, y))| Piece::new(x, y - Piece::SIZE * i as f32, layout[i]))
+				// .map(|(i, (x, y))| Piece::new(x, y - 50.0, layout[i]))
 				.collect(),
 			bubbles: Vec::new(),
+			score: 0,
+			timer: Timer::new(TIME_LIMIT, false),
 		};
 		
 		// On the rare occasion that the starting layout has no available moves,
@@ -206,7 +226,12 @@ impl Board {
 		return board;
 	}
 	
-	pub fn update(&mut self) {
+	// Update game, when game is over, return Gameover text and score
+	pub fn update(&mut self) -> Option<(String, usize)> {		
+		if let TimerResult::Elapsed = self.timer.update() {
+			self.timer.stop();
+			self.state = BoardState::gameover(String::from("Time's Up!"));
+		}
 		
 		// Update bubble particles, remove any that return false 
 		self.bubbles.retain_mut(Bubble::update);
@@ -245,13 +270,16 @@ impl Board {
 			// pieces in a match3, place them above the screen, transition to PiecesFalling state.
 			BoardState::CheckAll => {				
 				let match3s = self.match3_check_all();				
-				if match3s.is_empty() {
-					if self.has_remaining_moves() == false {
-						// TODO: game over!
-						println!("no more moves!");
+				if match3s.is_empty() {					
+					if self.has_remaining_moves() {
+						self.state = BoardState::Idle;
+						if !self.timer.is_running() { self.timer.start(); }
+						return None;
 					}
-					self.state = BoardState::Idle;
-					return;
+					
+					self.state = BoardState::gameover(String::from("No More Moves!"));
+					self.timer.stop();
+					return None;
 				}
 				
 				self.state = BoardState::pop_match3s(match3s);
@@ -265,13 +293,11 @@ impl Board {
 					.map(|i| to_board_pos(i))
 					.filter_map(|(x, y)| self.match3_check_piece(x, y))
 					.collect();
-				
-				if match3s.is_empty() {
-					self.state = BoardState::swap(p1, p2, SwapDirection::Backward);
-					return;
-				}
-				
-				self.state = BoardState::pop_match3s(match3s);
+					
+				self.state = match match3s.is_empty() {
+					true => BoardState::swap(p1, p2, SwapDirection::Backward),
+					false => BoardState::pop_match3s(match3s),
+				};			
 			}
 			
 			// Once duration is elapsed, move all popped colored pieces to top of screen,
@@ -316,6 +342,7 @@ impl Board {
 						}
 					}
 					
+					self.score += pieces.len();					
 					self.state = BoardState::PiecesFalling;
 				}
 			},
@@ -341,16 +368,16 @@ impl Board {
 				
 				if mouse_moved_away {
 					self.state = BoardState::Idle;
-					return;
+					return None;
 				} 
 				
-				if !mouse_pressed { return }
+				if !mouse_pressed { return None }
 				
 				// Clicked on piece, activate if bomb, select if regular colored piece
 				if let PieceType::Bomb(b) = self.pieces[i].piece_type {
 					let pieces = self.activate_bomb(x, y, &b);
 					self.state = BoardState::pop_pieces(pieces);
-					return;
+					return None;
 				}
 				
 				self.state = BoardState::selected(i);				
@@ -364,16 +391,16 @@ impl Board {
 					// Cursor has moved over an adjacent piece
 					if adj.contains(&i) {
 						self.state = BoardState::SelectedHoverAdjacent(index, i);
-						return;
+						return None;
 					}
 					
 					// Not click, return early
-					if !is_mouse_button_pressed(MouseButton::Left) { return }		
+					if !is_mouse_button_pressed(MouseButton::Left) { return None }		
 					
 					// Clicked on already selected piece, return to Hover state.
 					if i == index {
 						self.state = BoardState::Hover(i);
-						return;
+						return None;
 					} 
 					
 					// Clicked on some other piece, select it instead.
@@ -390,7 +417,7 @@ impl Board {
 						index: target, 
 						adj: get_adjacent_indexes(target), 
 					};
-					return;
+					return None;
 				}
 				
 				if is_mouse_button_pressed(MouseButton::Left) {
@@ -426,10 +453,39 @@ impl Board {
 					};
 				}
 			},
+		
+			// Pop all pieces into bubbles. Once all bubbles are offscreen, return game over 
+			// text and final score to switch to game over screen.
+			BoardState::Gameover { ref mut pop_timer, ref mut scale, ref text } => {				
+				match pop_timer.update() {					
+					TimerResult::Running => *scale += get_frame_time() * 3.0,
+					
+					TimerResult::Stopped => if self.bubbles.len() == 0 {
+						return Some((String::from(text), self.score));
+					},
+					
+					TimerResult::Elapsed => {
+						for Piece { x, y, piece_type, .. } in self.pieces.iter() {
+							self.bubbles.append(&mut Bubble::burst(*x, *y, *piece_type));
+						}
+						pop_timer.stop();
+					},
+				}
+			}
 		}
+		
+		return None;
 	}
 	
 	pub fn draw(&self) {
+		if self.timer.is_running() {
+			let time = (TIME_LIMIT - self.timer.current()) as i32 + 1;
+			let timer_text = &format!("Time: {}", time);
+			let score_text = &format!("Score: {}", self.score);
+			draw_text_aligned(timer_text, 399.0, 1.0, 30, TextAlign::TopRight);
+			draw_text_aligned(score_text, 1.0, 1.0, 30, TextAlign::TopLeft);
+		}
+		
 		match self.state {
 			BoardState::PiecesFalling => self.draw_pieces(None),
 			BoardState::CheckAll => self.draw_pieces(None),
@@ -457,6 +513,16 @@ impl Board {
 			BoardState::Pop { scale, ref pieces, .. } => {				
 				for (i, p) in self.pieces.iter().enumerate() {
 					p.draw(if pieces.contains(&i) { Some(scale) } else { None });
+				}
+			}
+			BoardState::Gameover { scale, ref pop_timer, ref text } => {				
+				match pop_timer.is_running() {
+					true => self.pieces.iter().for_each(|p| p.draw(Some(scale))),
+					false => {
+						let score_text = &format!("{} bubbles popped", self.score);
+						draw_text_aligned(text, 200.0, 100.0, 50, TextAlign::Center);
+						draw_text_aligned(score_text, 200.0, 150.0, 30, TextAlign::Center);
+					},
 				}
 			}
 		}
