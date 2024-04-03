@@ -223,9 +223,9 @@ fn clearance() {
 
 fn add_remove_items() {
 	struct Player(String);
-	struct Enemy(String);
-	struct Rock(String);
-	struct Projectile(String);
+	struct Enemy;
+	struct Rock;
+	struct Projectile;
 	
 	enum Entity {
 		Player(Player),
@@ -236,9 +236,9 @@ fn add_remove_items() {
 	
 	let mut world = Grid::new(9, 9);	
 	let player = Entity::Player(Player(String::from("Vic")));		
-	let enemy = Entity::Enemy(Enemy(String::from("Monster")));
-	let rock = Entity::Rock(Rock(String::from("Rock")));
-	let bullet = Entity::Projectile(Projectile(String::from("Bullet")));
+	let enemy = Entity::Enemy(Enemy);
+	let rock = Entity::Rock(Rock);
+	let bullet = Entity::Projectile(Projectile);
 	
 	let player_id = world.add_item(player, ItemType::Pather, 2, 2, 3, 3);
 	let enemy_id = world.add_item(enemy, ItemType::Pather, 0, 0, 4, 4);
