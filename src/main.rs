@@ -2,7 +2,8 @@ mod utils;
 mod collision;
 mod grid;
 mod generational_array;
-mod sprite_tool;
+// mod sprite_tool;
+mod sprite_editor;
 
 mod flappy_bird;
 mod breakout;
@@ -14,7 +15,8 @@ mod shmup;
 use macroquad::prelude::*;
 use crate::{
 	utils::text,
-	sprite_tool::SpriteTool,
+	// sprite_tool::SpriteTool,
+	sprite_editor::SpriteEditor,
 	
 	flappy_bird::FlappyBird,
 	pong_ecs::Pong,
@@ -32,7 +34,8 @@ struct MainMenu;
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
 		if !is_key_pressed(KeyCode::Key0) {
-			return Some("SpriteTool");
+			return Some("SpriteEditor");
+			// return Some("SpriteTool");
 		}
 		
 		if is_key_pressed(KeyCode::Key1) {
@@ -73,7 +76,8 @@ enum App {
 	RoguelikeApp(Roguelike),
 	Match3App(Match3),
 	ShmupApp(Shmup),
-	SpriteToolApp(SpriteTool),
+	// SpriteToolApp(SpriteTool),
+	SpriteEditorApp(SpriteEditor),
 }
 
 impl App {
@@ -88,7 +92,8 @@ impl App {
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new()),
 			"Shmup" => ShmupApp(Shmup::new()),
-			"SpriteTool" => SpriteToolApp(SpriteTool::new()),
+			// "SpriteTool" => SpriteToolApp(SpriteTool::new()),
+			"SpriteEditor" => SpriteEditorApp(SpriteEditor::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -105,7 +110,8 @@ impl App {
 			RoguelikeApp(app) => app.update(),
 			Match3App(app) => app.update(),
 			ShmupApp(app) => app.update(),
-			SpriteToolApp(app) => app.update(),
+			// SpriteToolApp(app) => app.update(),
+			SpriteEditorApp(app) => app.update(),
 		}
 	}
 }
