@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use std::collections::HashMap;
 use crate::{
 	utils::*,
 	get_virtual_mouse,
@@ -19,62 +20,93 @@ enum ShapeType {
 	TriangleOutline,
 }
 
-struct Shape {
-	shape: ShapeType,
-	x: f32,		// Offset x
-	y: f32,		// Offset y 
-	w: f32,		// Width
-	h: f32,		// Height
-	rad: f32, 	// Radius
-	rot: f32,	// Rotation
-	th: f32, 	// Line Thickness (line, outlined shapes)		
-	s: u8, 		// Sides (polygon)
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+enum Property {	
+	X,	// Offset X 
+	Y,	// Offset Y 
+	W,	// Width 
+	H,	// Height 
+	Rad,// Radius 
+	Rot,// Rotation 
+	Th,	// Line Thickness (line, outlined shapes)
+	S,	// Sides (polygon )
 	
 	// Additional points (triangle, line)
-	x2: f32,
-	y2: f32,
-	x3: f32,
-	y3: f32,
+	X2,	
+	Y2,		
+	X3,		
+	Y3,	
 	
-	// Color
-	r: f32,
-	g: f32,
-	b: f32,
-	a: f32,
+	// Color properties
+	R,
+	G,
+	B,
+	A,
+}
+
+struct Shape {
+	shape_type: ShapeType,
+	properties: HashMap<Property, f32>,
 }
 
 impl Shape {
-	fn new(shape: ShapeType) -> Self {
+	fn new(shape_type: ShapeType) -> Self {
+		let default_properties = HashMap::from([
+			(Property::X, 0.0),	
+			(Property::Y, 0.0),	
+			(Property::W, 20.0),	
+			(Property::H, 20.0),	
+			(Property::Rad, 10.0),
+			(Property::Rot, 0.0),
+			(Property::Th, 1.0),
+			(Property::S, 6.0),	
+			(Property::X2, -20.0),	
+			(Property::Y2, 20.0),		
+			(Property::X3, 20.0),		
+			(Property::Y3, 20.0),
+			(Property::R, 1.0),
+			(Property::G, 1.0),
+			(Property::B, 1.0),
+			(Property::A, 1.0),
+		]);
+		
 		Self {
-			shape,
-			x: 0.0,
-			y: 0.0,
-			w: 20.0,
-			h: 20.0,
-			rad: 10.0,
-			rot: 0.0,
-			th: 1.0,
-			s: 6,
-			x2: -20.0,
-			y2: 20.0,
-			x3: 20.0,
-			y3: 20.0,
-			r: 1.0,
-			g: 1.0,
-			b: 1.0,
-			a: 1.0,
+			shape_type,
+			properties: default_properties,
 		}
 	}
 	
+	fn get_properties(&self) -> [f32; 16] {
+		[
+			*self.properties.get(&Property::X).unwrap(),	
+			*self.properties.get(&Property::Y).unwrap(),	
+			*self.properties.get(&Property::W).unwrap(),	
+			*self.properties.get(&Property::H).unwrap(),	
+			*self.properties.get(&Property::Rad).unwrap(),
+			*self.properties.get(&Property::Rot).unwrap(),
+			*self.properties.get(&Property::Th).unwrap(),
+			*self.properties.get(&Property::S).unwrap(),	
+			*self.properties.get(&Property::X2).unwrap(),	
+			*self.properties.get(&Property::Y2).unwrap(),		
+			*self.properties.get(&Property::X3).unwrap(),		
+			*self.properties.get(&Property::Y3).unwrap(),
+			*self.properties.get(&Property::R).unwrap(),
+			*self.properties.get(&Property::G).unwrap(),
+			*self.properties.get(&Property::B).unwrap(),
+			*self.properties.get(&Property::A).unwrap(),
+		]
+	}
+	
 	fn draw(&self, origin: Vec2, alpha_modifier: Option<f32>) {
-		let Shape { x, y, w, h, rad, rot, th, s, x2, y2, x3, y3, r, g, b, a, .. } = *self;
+		let [x, y, w, h, rad, rot, th, s, x2, y2, x3, y3, r, g, b, a] = self.get_properties();
 		let Vec2 { x, y } = origin + vec2(x, y);
 		let (x2, y2) = (x + x2, y + y2);
 		let (x3, y3) = (x + x3, y + y3);
+		let s = s as u8;
 		let c = Color::new(r, g, b, a * alpha_modifier.unwrap_or(1.0));
 		use ShapeType as S;
 		use vec2 as v;
-		match self.shape {
+		match self.shape_type {
 			S::Circle => draw_circle(x, y, rad, c),
 			S::Ellipse => draw_ellipse(x, y, w, h, rot, c),
 			S::Rectangle => draw_rectangle(x, y, w, h, c),
@@ -90,29 +122,9 @@ impl Shape {
 	}
 }
 
-#[derive(Debug, Copy, Clone)]
-enum Property {
-	X,
-	Y,
-	W,
-	H,
-	Rad,
-	Rot,
-	Th,
-	S,
-	X2,
-	Y2,
-	X3,
-	Y3,
-	R,
-	G,
-	B,
-	A,
-}
-
 enum ButtonType {
 	Name(String),
-	Edit(Property)
+	Edit(Property, f32),
 }
 
 struct Button {
@@ -143,7 +155,10 @@ impl Button {
 		let (size, align) = (Self::TEXT_SIZE, TextAlign::TopLeft);
 		match &self.button_type {
 			ButtonType::Name(ref s) => draw_text_aligned(s, x, y, size, align),
-			ButtonType::Edit(p) => draw_text_aligned(&format!("{p:?}"), x, y, size, align),
+			ButtonType::Edit(p, val) => {
+				let txt = &format!("{p:?}: {val}");
+				draw_text_aligned(txt, x, y, size, align);
+			},
 		};
 	}
 }
@@ -177,7 +192,7 @@ impl SpriteEditor {
 		let name_buttons: Vec<Button> = shapes
 			.iter()
 			.take(10)
-			.map(|s| format!("{:?}", s.shape))
+			.map(|s| format!("{:?}", s.shape_type))
 			.enumerate()
 			.map(|(i, name)| Button::new(300.0, (12 * i) as f32, ButtonType::Name(name)))
 			.collect();
@@ -193,7 +208,7 @@ impl SpriteEditor {
 	pub fn update(&mut self) -> Option<&str> {		
 		clear_background(Color::new(0.15, 0.15, 0.15, 1.0));
 
-		match self.state {
+		match self.state {			
 			State::Idle => {
 				self.draw_shapes(None);
 				self.draw_buttons((None, None));
@@ -235,30 +250,16 @@ impl SpriteEditor {
 					self.state = State::EditProperty(name_i, btn_i);
 				}
 
-				let (_, wheel) = mouse_wheel();
+				let (_, wheel_y) = mouse_wheel();
+				let wheel = wheel_y.clamp(-1.0, 1.0);
 				if wheel == 0.0 { return None }
 				
-				let wheel = wheel.clamp(-1.0, 1.0);
-				if let ButtonType::Edit(prop) = self.edit_buttons[edit_i].button_type {
-					let shape = &mut self.shapes[name_i];
-					match prop {
-						Property::X => shape.x += wheel,
-						Property::Y => shape.y += wheel,
-						Property::W => shape.w += wheel,
-						Property::H => shape.h += wheel,
-						Property::Rad => shape.rad += wheel,
-						Property::Rot => shape.rot += wheel,
-						Property::Th => shape.th += wheel,
-						Property::S => shape.s += wheel as u8,
-						Property::X2 => shape.x2 += wheel,
-						Property::Y2 => shape.y2 += wheel,
-						Property::X3 => shape.x3 += wheel,
-						Property::Y3 => shape.y3 += wheel,
-						Property::R => shape.r += wheel,
-						Property::G => shape.g += wheel,
-						Property::B => shape.b += wheel,
-						Property::A => shape.a += wheel,
-					}
+				// Modify the appropriate property value of the shape with mouse wheel,
+				let mut button = &mut self.edit_buttons[edit_i];
+				let mut shape = &mut self.shapes[name_i];
+				if let ButtonType::Edit(btn_prop, ref mut val) = button.button_type {
+					shape.properties.entry(btn_prop).and_modify(|p| *p += wheel);
+					*val = *shape.properties.get(&btn_prop).unwrap();
 				}
 			},
 		}
@@ -270,7 +271,7 @@ impl SpriteEditor {
 		use ShapeType as S;
 		use Property::*;
 		let common_labels = vec![X, Y, R, G, B, A];
-		let specific_labels = match self.shapes[shape_i].shape {
+		let specific_labels = match self.shapes[shape_i].shape_type {
 			S::Circle => vec![Rad],
 			S::Ellipse => vec![W, H, Rot],
 			S::Rectangle => vec![W, H],
@@ -287,7 +288,8 @@ impl SpriteEditor {
 		self.edit_buttons.clear();
 		for (i, prop) in common_labels.into_iter().chain(specific_labels.into_iter()).enumerate() {
 			let y = (12 * (i+10)) as f32;
-			self.edit_buttons.push(Button::new(300.0, y, ButtonType::Edit(prop)));
+			let val = self.shapes[shape_i].properties.get(&prop).unwrap();
+			self.edit_buttons.push(Button::new(300.0, y, ButtonType::Edit(prop, *val)));
 		}
 	}
 	
