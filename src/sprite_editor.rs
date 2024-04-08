@@ -167,6 +167,7 @@ enum State {
 	Idle,
 	SelectShape(usize),
 	EditProperty(usize, usize),
+	DragToMove(usize),
 }
 
 pub struct SpriteEditor {
@@ -227,11 +228,38 @@ impl SpriteEditor {
 				if let Some(btn_i) = self.get_clicked_name_button() {
 					self.state = State::SelectShape(btn_i);
 					self.set_edit_buttons(btn_i);
+					return None;
 				}	
 				
 				// Selected a property to edit
 				if let Some(btn_i) = self.get_clicked_edit_button() {
 					self.state = State::EditProperty(i, btn_i);
+					return None;
+				}
+				
+				// Drag to move shape 
+				if is_mouse_button_pressed(MouseButton::Left) {
+					self.state = State::DragToMove(i);
+					return None;
+				}
+				
+				let (_, wheel_y) = mouse_wheel();
+				let wheel = wheel_y.clamp(-1.0, 1.0);
+				if wheel == 0.0 { return None }
+				
+				// Resize shape using wheel 
+				let shape = &mut self.shapes[i];
+				shape.properties.entry(Property::W).and_modify(|w| *w += wheel);
+				shape.properties.entry(Property::H).and_modify(|h| *h += wheel);
+				shape.properties.entry(Property::Rad).and_modify(|rad| *rad += wheel);
+				
+				for b in self.edit_buttons.iter_mut() {
+					match b.button_type {
+						ButtonType::Edit(Property::W, ref mut w) => *w += wheel,
+						ButtonType::Edit(Property::H, ref mut h) => *h += wheel,
+						ButtonType::Edit(Property::Rad, ref mut rad) => *rad += wheel,
+						_ => (),
+					}
 				}
 			},
 			
@@ -243,23 +271,62 @@ impl SpriteEditor {
 				if let Some(btn_i) = self.get_clicked_name_button() {
 					self.state = State::SelectShape(btn_i);
 					self.set_edit_buttons(btn_i);
+					return None;
 				}	
 
 				// Selected a different property to edit
 				if let Some(btn_i) = self.get_clicked_edit_button() {
 					self.state = State::EditProperty(name_i, btn_i);
+					return None;
+				}
+				
+				// Drag to move shape 
+				if is_mouse_button_pressed(MouseButton::Left) {
+					self.state = State::DragToMove(name_i);
+					return None;
 				}
 
 				let (_, wheel_y) = mouse_wheel();
-				let wheel = wheel_y.clamp(-1.0, 1.0);
-				if wheel == 0.0 { return None }
+				if wheel_y == 0.0 { return None }
+				let sign = wheel_y.signum();
 				
 				// Modify the appropriate property value of the shape with mouse wheel,
-				let mut button = &mut self.edit_buttons[edit_i];
-				let mut shape = &mut self.shapes[name_i];
+				let button = &mut self.edit_buttons[edit_i];
+				let shape = &mut self.shapes[name_i];
 				if let ButtonType::Edit(btn_prop, ref mut val) = button.button_type {
-					shape.properties.entry(btn_prop).and_modify(|p| *p += wheel);
+					let inc = match &btn_prop {
+						Property::R | Property::G | Property::B | Property::A => sign / 255.0,
+						Property::Rot => std::f32::consts::PI * 0.1 * sign,
+						_ => 1.0 * sign,
+					};
+					shape.properties.entry(btn_prop).and_modify(|p| *p += inc);
 					*val = *shape.properties.get(&btn_prop).unwrap();
+				}
+			},
+			
+			State::DragToMove(i) => {
+				self.draw_shapes(Some(i));
+				self.draw_buttons((Some(i), None));	
+				
+				if !is_mouse_button_down(MouseButton::Left) {
+					self.state = State::SelectShape(i);
+					return None;
+				}
+				
+				let (mx, my) = get_virtual_mouse();
+				let [origin_x, origin_y] = Self::CANVAS_ORIGIN.to_array();
+				let (mx, my) = (mx - origin_x, my - origin_y);
+				let shape = &mut self.shapes[i];
+				
+				shape.properties.entry(Property::X).and_modify(|x| *x = mx);
+				shape.properties.entry(Property::Y).and_modify(|y| *y = my);
+				
+				for b in self.edit_buttons.iter_mut() {
+					match b.button_type {
+						ButtonType::Edit(Property::X, ref mut x) => *x = mx,
+						ButtonType::Edit(Property::Y, ref mut y) => *y = my,
+						_ => (),
+					}
 				}
 			},
 		}
