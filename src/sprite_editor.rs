@@ -248,16 +248,24 @@ impl SpriteEditor {
 				if wheel == 0.0 { return None }
 				
 				// Resize shape using wheel 
-				let shape = &mut self.shapes[i];
-				shape.properties.entry(Property::W).and_modify(|w| *w += wheel);
-				shape.properties.entry(Property::H).and_modify(|h| *h += wheel);
-				shape.properties.entry(Property::Rad).and_modify(|rad| *rad += wheel);
-				
+				let properties = &mut self.shapes[i].properties;				
 				for b in self.edit_buttons.iter_mut() {
 					match b.button_type {
-						ButtonType::Edit(Property::W, ref mut w) => *w += wheel,
-						ButtonType::Edit(Property::H, ref mut h) => *h += wheel,
-						ButtonType::Edit(Property::Rad, ref mut rad) => *rad += wheel,
+						ButtonType::Edit(Property::W, ref mut val) => {
+							let prop = properties.get_mut(&Property::W).unwrap();
+							*prop += wheel;
+							*val = *prop;
+						},
+						ButtonType::Edit(Property::H, ref mut val) => {
+							let prop = properties.get_mut(&Property::H).unwrap();
+							*prop += wheel;
+							*val = *prop;
+						},
+						ButtonType::Edit(Property::Rad, ref mut val) => {
+							let prop = properties.get_mut(&Property::Rad).unwrap();
+							*prop += wheel;
+							*val = *prop;
+						},
 						_ => (),
 					}
 				}
@@ -293,14 +301,15 @@ impl SpriteEditor {
 				// Modify the appropriate property value of the shape with mouse wheel,
 				let button = &mut self.edit_buttons[edit_i];
 				let shape = &mut self.shapes[name_i];
-				if let ButtonType::Edit(btn_prop, ref mut val) = button.button_type {
-					let inc = match &btn_prop {
+				if let ButtonType::Edit(ref btn_prop, ref mut val) = button.button_type {
+					let inc = match btn_prop {
 						Property::R | Property::G | Property::B | Property::A => sign / 255.0,
 						Property::Rot => std::f32::consts::PI * 0.1 * sign,
 						_ => 1.0 * sign,
 					};
-					shape.properties.entry(btn_prop).and_modify(|p| *p += inc);
-					*val = *shape.properties.get(&btn_prop).unwrap();
+					let prop = shape.properties.get_mut(btn_prop).unwrap();
+					*prop += inc;
+					*val = *prop;
 				}
 			},
 			
@@ -316,15 +325,19 @@ impl SpriteEditor {
 				let (mx, my) = get_virtual_mouse();
 				let [origin_x, origin_y] = Self::CANVAS_ORIGIN.to_array();
 				let (mx, my) = (mx - origin_x, my - origin_y);
-				let shape = &mut self.shapes[i];
-				
-				shape.properties.entry(Property::X).and_modify(|x| *x = mx);
-				shape.properties.entry(Property::Y).and_modify(|y| *y = my);
-				
+				let properties = &mut self.shapes[i].properties;				
 				for b in self.edit_buttons.iter_mut() {
 					match b.button_type {
-						ButtonType::Edit(Property::X, ref mut x) => *x = mx,
-						ButtonType::Edit(Property::Y, ref mut y) => *y = my,
+						ButtonType::Edit(Property::X, ref mut x) => {
+							let prop = properties.get_mut(&Property::X).unwrap();
+							*prop = mx;
+							*x = *prop;
+						},
+						ButtonType::Edit(Property::Y, ref mut y) => {
+							let prop = properties.get_mut(&Property::Y).unwrap();
+							*prop = my;
+							*y = *prop;
+						},
 						_ => (),
 					}
 				}
