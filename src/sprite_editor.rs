@@ -168,6 +168,7 @@ enum State {
 	SelectShape(usize),
 	EditProperty(usize, usize),
 	DragToMove(usize),
+	Color(usize),
 }
 
 pub struct SpriteEditor {
@@ -175,6 +176,7 @@ pub struct SpriteEditor {
 	shapes: Vec<Shape>,
 	name_buttons: Vec<Button>,
 	edit_buttons: Vec<Button>,
+	colors: [Color; 24],
 }
 
 impl SpriteEditor {
@@ -209,6 +211,16 @@ impl SpriteEditor {
 			shapes,
 			name_buttons,
 			edit_buttons: Vec::new(),
+			colors: [
+				LIGHTGRAY, GRAY, DARKGRAY,
+				YELLOW,	GOLD, ORANGE,
+				PINK, RED, MAROON,
+				GREEN, LIME, DARKGREEN,
+				SKYBLUE, BLUE, DARKBLUE,
+				PURPLE, VIOLET, DARKPURPLE,
+				BEIGE, BROWN, DARKBROWN,
+				WHITE, BLACK, MAGENTA,
+			],
 		}
 	}
 	
@@ -236,6 +248,12 @@ impl SpriteEditor {
 			State::SelectShape(i) => {
 				self.draw_shapes(Some(i));
 				self.draw_buttons((Some(i), None));	
+				
+				// Choose a preset color 
+				if is_key_pressed(KeyCode::C) {
+					self.state = State::Color(i);
+					return None;
+				}
 				
 				// Switch to different selected shape
 				if let Some(btn_i) = self.get_clicked_name_button() {
@@ -299,24 +317,18 @@ impl SpriteEditor {
 				
 				// Resize shape using wheel 
 				let properties = &mut self.shapes[i].properties;
-				for b in self.edit_buttons.iter_mut() {
-					match b.button_type {
-						ButtonType::Edit(Property::W, ref mut val) => {
-							let prop = properties.get_mut(&Property::W).unwrap();
-							*prop += wheel;
-							*val = *prop;
-						},
-						ButtonType::Edit(Property::H, ref mut val) => {
-							let prop = properties.get_mut(&Property::H).unwrap();
-							*prop += wheel;
-							*val = *prop;
-						},
-						ButtonType::Edit(Property::Rad, ref mut val) => {
-							let prop = properties.get_mut(&Property::Rad).unwrap();
-							*prop += wheel;
-							*val = *prop;
-						},
-						_ => (),
+				for btn in self.edit_buttons.iter_mut() {
+					let prop_val = match btn.button_type {
+						ButtonType::Edit(Property::W, ref mut val) => Some((Property::W, val)),
+						ButtonType::Edit(Property::H, ref mut val) => Some((Property::H, val)),
+						ButtonType::Edit(Property::Rad, ref mut val) => Some((Property::Rad, val)),
+						_ => None,
+					};
+					
+					if let Some((prop_type, btn_val)) = prop_val {
+						let prop = properties.get_mut(&prop_type).unwrap();
+						*prop += wheel;
+						*btn_val = *prop;
 					}
 				}
 			},
@@ -324,6 +336,12 @@ impl SpriteEditor {
 			State::EditProperty(name_i, edit_i) => {
 				self.draw_shapes(Some(name_i));
 				self.draw_buttons((Some(name_i), Some(edit_i)));
+				
+				// Choose a preset color 
+				if is_key_pressed(KeyCode::C) {
+					self.state = State::Color(name_i);
+					return None;
+				}
 
 				// Switch to different selected shape
 				if let Some(btn_i) = self.get_clicked_name_button() {
@@ -378,20 +396,65 @@ impl SpriteEditor {
 				let [origin_x, origin_y] = Self::CANVAS_ORIGIN.to_array();
 				let (mx, my) = (mx - origin_x, my - origin_y);
 				let properties = &mut self.shapes[i].properties;				
-				for b in self.edit_buttons.iter_mut() {
-					match b.button_type {
-						ButtonType::Edit(Property::X, ref mut x) => {
-							let prop = properties.get_mut(&Property::X).unwrap();
-							*prop = mx;
-							*x = *prop;
-						},
-						ButtonType::Edit(Property::Y, ref mut y) => {
-							let prop = properties.get_mut(&Property::Y).unwrap();
-							*prop = my;
-							*y = *prop;
-						},
-						_ => (),
+				for btn in self.edit_buttons.iter_mut() {
+					let prop_val_mouse = match btn.button_type {
+						ButtonType::Edit(Property::X, ref mut x) => Some((Property::X, x, mx)),
+						ButtonType::Edit(Property::Y, ref mut y) => Some((Property::Y, y, my)),
+						_ => None,
+					};
+					
+					if let Some((prop_type, btn_val, mouse)) = prop_val_mouse {
+						let prop = properties.get_mut(&prop_type).unwrap();
+						*prop = mouse;
+						*btn_val = *prop;
 					}
+				}
+			},
+			
+			State::Color(i) => {
+				let size = 50.0;
+				let w = 400 / size as usize;
+				let to_pos = |i: usize| ((i % w) as f32 * size, (i / w) as f32 * size);
+				let pos: Vec<(f32, f32)> = (0..self.colors.len()).map(to_pos).collect();
+				
+				for (c, (x, y)) in self.colors.iter().zip(pos.iter()) {
+					draw_rectangle(*x, *y, size, size, *c);
+				}
+				
+				if is_mouse_button_pressed(MouseButton::Left) {
+					let (mx, my) = get_virtual_mouse();
+					let selected_color = pos
+						.into_iter()
+						.map(|(x, y)| Rect::new(x, y, size, size))
+						.position(|r| r.contains(vec2(mx, my)));
+						
+					// A color was selected, update shape and edit buttons 
+					if let Some(color_i) = selected_color {
+						let Color { r, g, b, a } = self.colors[color_i];
+						use Property as P;
+						for btn in self.edit_buttons.iter_mut() {
+							let type_val_color = match btn.button_type {
+								ButtonType::Edit(P::R, ref mut val) => Some((P::R, val, r)),
+								ButtonType::Edit(P::G, ref mut val) => Some((P::G, val, g)),
+								ButtonType::Edit(P::B, ref mut val) => Some((P::B, val, b)),
+								ButtonType::Edit(P::A, ref mut val) => Some((P::A, val, a)),
+								_ => None,
+							};
+							
+							if let Some((prop_type, btn_val, color)) = type_val_color {
+								let prop = self.shapes[i].properties.get_mut(&prop_type).unwrap();
+								*prop = color;
+								*btn_val = color;
+							}
+						}
+						self.state = State::SelectShape(i);
+						return None;
+					}
+				}
+				
+				if is_key_pressed(KeyCode::C) {
+					self.state = State::SelectShape(i);
+					return None;
 				}
 			},
 		}
