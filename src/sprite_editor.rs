@@ -5,7 +5,7 @@ use crate::{
 	get_virtual_mouse,
 };
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 enum ShapeType {
 	Circle,
 	Ellipse,
@@ -179,6 +179,7 @@ pub struct SpriteEditor {
 
 impl SpriteEditor {
 	const CANVAS_ORIGIN: Vec2 = vec2(150.0, 150.0);
+	const SHAPE_LIMIT: usize = 14;
 	
 	pub fn new() -> Self {
 		let shapes = vec![
@@ -187,12 +188,17 @@ impl SpriteEditor {
 			Shape::new(ShapeType::RectangleOutline),
 			Shape::new(ShapeType::PolygonOutline),
 			Shape::new(ShapeType::TriangleOutline),
+			Shape::new(ShapeType::Circle),
+			Shape::new(ShapeType::Ellipse),
+			Shape::new(ShapeType::Rectangle),
+			Shape::new(ShapeType::Polygon),
+			Shape::new(ShapeType::Triangle),
 			Shape::new(ShapeType::Line),
 		];
 		
 		let name_buttons: Vec<Button> = shapes
 			.iter()
-			.take(10)
+			.take(Self::SHAPE_LIMIT)
 			.map(|s| format!("{:?}", s.shape_type))
 			.enumerate()
 			.map(|(i, name)| Button::new(300.0, (12 * i) as f32, ButtonType::Name(name)))
@@ -217,7 +223,14 @@ impl SpriteEditor {
 				if let Some(i) = self.get_clicked_name_button() {
 					self.state = State::SelectShape(i);
 					self.set_edit_buttons(i);
-				}					
+				}
+
+				// Add a new shape
+				if let Some(new_i) = self.add_shape() {
+					self.state = State::SelectShape(new_i);
+					self.set_edit_buttons(new_i);
+					return None;
+				}				
 			},
 			
 			State::SelectShape(i) => {
@@ -243,12 +256,49 @@ impl SpriteEditor {
 					return None;
 				}
 				
+				// Move shape to foreground/background with arrow keys
+				// Swap name buttons accordingly
+				let swap_up = is_key_pressed(KeyCode::Up) && i > 0;
+				let swap_down = is_key_pressed(KeyCode::Down) && i + 1 < self.name_buttons.len();
+				let swap_data = match (swap_up, swap_down) {
+					(true, false) => Some((i-1, -12.0, 12.0)),
+					(false, true) => Some((i+1, 12.0, -12.0)),
+					(..) => None,
+				};
+				if let Some((i2, b1_inc, b2_inc)) = swap_data {
+					self.shapes.swap(i, i2);
+					self.name_buttons[i].bounds.y += b1_inc;
+					self.name_buttons[i2].bounds.y += b2_inc;
+					self.name_buttons.swap(i, i2);					
+					self.state = State::SelectShape(i2);
+					return None;
+				}
+				
+				// Add a new shape
+				if let Some(new_i) = self.add_shape() {
+					self.state = State::SelectShape(new_i);
+					self.set_edit_buttons(new_i);
+					return None;
+				}
+				
+				// Delete current shape
+				if is_key_pressed(KeyCode::Delete) {
+					self.shapes.remove(i);
+					self.name_buttons.remove(i);
+					for btn in self.name_buttons.iter_mut().skip(i) {
+						btn.bounds.y -= 12.0;
+					}
+					self.edit_buttons.clear();
+					self.state = State::Idle;					
+					return None;
+				}
+				
 				let (_, wheel_y) = mouse_wheel();
 				let wheel = wheel_y.clamp(-1.0, 1.0);
 				if wheel == 0.0 { return None }
 				
 				// Resize shape using wheel 
-				let properties = &mut self.shapes[i].properties;				
+				let properties = &mut self.shapes[i].properties;
 				for b in self.edit_buttons.iter_mut() {
 					match b.button_type {
 						ButtonType::Edit(Property::W, ref mut val) => {
@@ -298,16 +348,18 @@ impl SpriteEditor {
 				if wheel_y == 0.0 { return None }
 				let sign = wheel_y.signum();
 				
-				// Modify the appropriate property value of the shape with mouse wheel,
+				// Modify the appropriate property value of the shape with mouse wheel.
+				// Multiply by 10 if Shift is held down.
 				let button = &mut self.edit_buttons[edit_i];
 				let shape = &mut self.shapes[name_i];
 				if let ButtonType::Edit(ref btn_prop, ref mut val) = button.button_type {
-					let inc = match btn_prop {
+					let mut inc = match btn_prop {
 						Property::R | Property::G | Property::B | Property::A => sign / 255.0,
 						Property::Rot => std::f32::consts::PI * 0.1 * sign,
 						_ => 1.0 * sign,
 					};
 					let prop = shape.properties.get_mut(btn_prop).unwrap();
+					if is_key_down(KeyCode::LeftShift) { inc *= 10.0; }
 					*prop += inc;
 					*val = *prop;
 				}
@@ -347,6 +399,46 @@ impl SpriteEditor {
 		None
 	}
 	
+	fn add_shape(&mut self) -> Option<usize> {
+		if self.shapes.len() < Self::SHAPE_LIMIT {
+			let new_shape = if is_key_pressed(KeyCode::Key1) { 
+				Some(ShapeType::Circle)
+			} else if is_key_pressed(KeyCode::Key2) { 
+				Some(ShapeType::Ellipse)
+			} else if is_key_pressed(KeyCode::Key3) { 
+				Some(ShapeType::Rectangle)
+			} else if is_key_pressed(KeyCode::Key4) { 
+				Some(ShapeType::Polygon)
+			} else if is_key_pressed(KeyCode::Key5) { 
+				Some(ShapeType::Triangle)
+			} else if is_key_pressed(KeyCode::Key6) { 
+				Some(ShapeType::Line)
+			} else if is_key_pressed(KeyCode::Key7) { 
+				Some(ShapeType::CircleOutline )
+			} else if is_key_pressed(KeyCode::Key8) { 
+				Some(ShapeType::EllipseOutline)
+			} else if is_key_pressed(KeyCode::Key9) { 
+				Some(ShapeType::RectangleOutline)
+			} else if is_key_pressed(KeyCode::Key0) { 
+				Some(ShapeType::PolygonOutline)
+			} else if is_key_pressed(KeyCode::Minus) { 
+				Some(ShapeType::TriangleOutline)
+			} else { 
+				None 
+			};
+			
+			if let Some(shape_type) = new_shape {
+				let button_type = ButtonType::Name(format!("{:?}", shape_type));
+				let new_i = self.shapes.len();
+				self.name_buttons.push(Button::new(300.0, (12 * new_i) as f32, button_type));
+				self.shapes.push(Shape::new(shape_type));
+				return Some(new_i);
+			}
+		}
+		
+		None
+	}
+	
 	fn set_edit_buttons(&mut self, shape_i: usize) {
 		use ShapeType as S;
 		use Property::*;
@@ -367,7 +459,7 @@ impl SpriteEditor {
 		
 		self.edit_buttons.clear();
 		for (i, prop) in common_labels.into_iter().chain(specific_labels.into_iter()).enumerate() {
-			let y = (12 * (i+10)) as f32;
+			let y = (12 * (i + Self::SHAPE_LIMIT)) as f32;
 			let val = self.shapes[shape_i].properties.get(&prop).unwrap();
 			self.edit_buttons.push(Button::new(300.0, y, ButtonType::Edit(prop, *val)));
 		}
