@@ -1,5 +1,9 @@
 use macroquad::prelude::*;
-use std::collections::HashMap;
+use std::{
+	collections::HashMap,
+	io,
+	fs,
+};
 use crate::{
 	utils::*,
 	get_virtual_mouse,
@@ -228,6 +232,7 @@ enum State {
 }
 
 pub struct SpriteEditor {
+	sprite_to_edit: String,
 	state: State,
 	shapes: Vec<Shape>,
 	name_buttons: Vec<Button>,
@@ -240,7 +245,9 @@ impl SpriteEditor {
 	const SHAPE_LIMIT: usize = 14;
 	
 	pub fn new() -> Self {		
-		let sprite = Sprite { shapes: vec![sprite::Shape { offset: vec2(-24.0, -32.0), color: Color { r: 0.78, g: 0.48, b: 1.0, a: 1.0 }, params: Params::Rectangle(49.0, 49.0) }, sprite::Shape { offset: vec2(1.0, -8.0), color: Color { r: 0.4, g: 0.75, b: 1.0, a: 1.0 }, params: Params::Polygon(6, 34.0, 29.845129) }] };
+		let sprite_to_edit = String::from("shmup_player");
+		let sprites = Sprite::definitions();
+		let sprite = &sprites[&sprite_to_edit];
 		let shapes: Vec<Shape> = sprite.shapes.iter().map(|s| Shape::from(s)).collect();
 		
 		let name_buttons: Vec<Button> = shapes
@@ -252,6 +259,7 @@ impl SpriteEditor {
 			.collect();
 		
 		Self {
+			sprite_to_edit,
 			state: State::Idle,
 			shapes,
 			name_buttons,
@@ -270,11 +278,16 @@ impl SpriteEditor {
 	}
 	
 	pub fn update(&mut self) -> Option<&str> {		
+		let [cx, cy] = Self::CANVAS_ORIGIN.to_array();
 		clear_background(Color::new(0.15, 0.15, 0.15, 1.0));
+		draw_line(cx, 0.0, cx, 300.0, 1.0, Color::new(0.2, 0.2, 0.2, 0.5));
+		draw_line(0.0, cy, 400.0, cy, 1.0, Color::new(0.2, 0.2, 0.2, 0.5));
 		
 		// Print sprite to console
 		if is_key_pressed(KeyCode::P) {
-			print_sprite(&self.shapes);
+			if let Err(e) = export(&self.sprite_to_edit, &self.shapes) {
+				panic!("{e}");
+			}
 		}
 
 		match self.state {			
@@ -627,8 +640,8 @@ impl SpriteEditor {
 	}
 }
 
-// Export the raw definiton of the Sprite to the console
-fn print_sprite(shapes: &Vec<Shape>) {
+// Re-writes the code in sprite.rs with the updated definition of given sprite
+fn export(name: &str, shapes: &Vec<Shape>) -> io::Result<()> {
 	let sprite = Sprite { shapes: shapes.iter().map(|s| s.into()).collect() };
 	let mut s = format!("{:?}", sprite);
 	
@@ -638,12 +651,23 @@ fn print_sprite(shapes: &Vec<Shape>) {
 		
 		// Vec2 debug prints as Vec2(x, y) instead of Vec2 { x, y }, convert to vec2(x, y)
 		("Vec2", "vec2"),
-		
-		// Resolve naming conflicts between sprite_editor and sprite modules
-		("Shape", "sprite::Shape"),
-		("params: ", "params: Params::"),
 	];	
 	replacements.iter().for_each(|(before, after)| s = s.replace(before, after));
 	
-	println!("let sprite = {s};");
+	let to_replace = format!("(String::from(\"{name}\")");
+	let sprite_str = format!("			(String::from(\"{name}\"), {s}),");
+	
+	let path = "src/sprite.rs";
+	let contents = fs::read_to_string(path)?;
+	
+	match contents.lines().find(|l| l.contains(&to_replace)) {
+		None => println!("can't find \"{name}\" key in Sprite::Definitions"),
+		Some(s) => {
+			let new_contents = contents.replace(s, &sprite_str);
+			fs::write(path, new_contents)?;
+			println!("Successfully updated Sprite::Definitions");
+		},
+	}
+	
+	Ok(())
 }
