@@ -3,6 +3,7 @@ mod collision;
 mod grid;
 mod generational_array;
 mod sprite_editor;
+mod sprite;
 
 mod flappy_bird;
 mod breakout;

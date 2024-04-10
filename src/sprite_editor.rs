@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use crate::{
 	utils::*,
 	get_virtual_mouse,
+	sprite::{self, *},
 };
 
 #[derive(Debug, Copy, Clone)]
@@ -120,6 +121,61 @@ impl Shape {
 			S::TriangleOutline => draw_triangle_lines(v(x, y), v(x2, y2), v(x3, y3), th, c),
 		}
 	}
+
+	fn from(shape: &sprite::Shape) -> Self {
+		use Property::*;
+		use Params as P;
+		use ShapeType as ST;
+		
+		let Color { r, g, b, a } = shape.color;
+		let Vec2 { x, y } = shape.offset;
+		let common_properties = vec![(X, x), (Y, y), (R, r), (G, g), (B, b), (A, a)];
+		
+		let (shape_type, properties) = match shape.params {
+			P::Circle(rad) => (ST::Circle, vec![(Rad, rad)]),
+			P::Ellipse(w, h, rot) => (ST::Ellipse, vec![(W, w), (H, h), (Rot, rot)]),
+			P::Rectangle(w, h) => (ST::Rectangle, vec![(W, w), (H, h)]),
+			P::Polygon(s, rad, rot) => (ST::Polygon, vec![(S, s as f32), (Rad, rad), (Rot, rot)]),
+			P::Triangle(v2, v3) => (ST::Triangle, vec![(X2, v2.x), (Y2, v2.y), (X3, v3.x), (Y3, v3.y)]),
+			P::Line(x2, y2, th) => (ST::Line, vec![(X2, x2), (Y2, y2), (Th, th)]),
+			P::CircleOutline(rad, th) => (ST::CircleOutline, vec![(Rad, rad), (Th, th)]),
+			P::EllipseOutline(w, h, rot, th) => (ST::EllipseOutline, vec![(W, w), (H, h), (Rot, rot), (Th, th)]),
+			P::RectangleOutline(w, h, th) => (ST::RectangleOutline, vec![(W, w), (H, h), (Th, th)]),
+			P::PolygonOutline(s, rad, rot, th) => (ST::PolygonOutline, vec![(S, s as f32), (Rad, rad), (Rot, rot), (Th, th)]),
+			P::TriangleOutline(v2, v3, th) => (ST::TriangleOutline, vec![(X2, v2.x), (Y2, v2.y), (X3, v3.x), (Y3, v3.y), (Th, th)]),
+		};
+		
+		let mut converted = Self::new(shape_type);
+		for (prop, val) in common_properties.into_iter().chain(properties.into_iter()) {
+			converted.properties.insert(prop, val);
+		}
+		
+		converted 
+	}
+	
+	fn into(&self) -> sprite::Shape {
+		let [x, y, w, h, rad, rot, th, s, x2, y2, x3, y3, r, g, b, a] = self.get_properties();
+		
+		let params = match self.shape_type {
+			ShapeType::Circle => Params::Circle(rad),
+			ShapeType::Ellipse => Params::Ellipse(w, h, rot),
+			ShapeType::Rectangle => Params::Rectangle(w, h),
+			ShapeType::Polygon => Params::Polygon(s as u8, rad, rot),
+			ShapeType::Triangle => Params::Triangle(vec2(x2, y2), vec2(x3, y3)),
+			ShapeType::Line => Params::Line(x2, y2, th),
+			ShapeType::CircleOutline => Params::CircleOutline(rad, th),
+			ShapeType::EllipseOutline => Params::EllipseOutline(w, h, rot, th),
+			ShapeType::RectangleOutline => Params::RectangleOutline(w, h, th),
+			ShapeType::PolygonOutline => Params::PolygonOutline(s as u8, rad, rot, th),
+			ShapeType::TriangleOutline => Params::TriangleOutline(vec2(x2, y2), vec2(x3, y3), th),
+		};
+		
+		sprite::Shape {
+			offset: vec2(x, y),
+			color: Color::new(r, g, b, a),
+			params,
+		}
+	}
 }
 
 enum ButtonType {
@@ -183,20 +239,9 @@ impl SpriteEditor {
 	const CANVAS_ORIGIN: Vec2 = vec2(150.0, 150.0);
 	const SHAPE_LIMIT: usize = 14;
 	
-	pub fn new() -> Self {
-		let shapes = vec![
-			Shape::new(ShapeType::CircleOutline),
-			Shape::new(ShapeType::EllipseOutline),
-			Shape::new(ShapeType::RectangleOutline),
-			Shape::new(ShapeType::PolygonOutline),
-			Shape::new(ShapeType::TriangleOutline),
-			Shape::new(ShapeType::Circle),
-			Shape::new(ShapeType::Ellipse),
-			Shape::new(ShapeType::Rectangle),
-			Shape::new(ShapeType::Polygon),
-			Shape::new(ShapeType::Triangle),
-			Shape::new(ShapeType::Line),
-		];
+	pub fn new() -> Self {		
+		let sprite = Sprite { shapes: vec![sprite::Shape { offset: vec2(-24.0, -32.0), color: Color { r: 0.78, g: 0.48, b: 1.0, a: 1.0 }, params: Params::Rectangle(49.0, 49.0) }, sprite::Shape { offset: vec2(1.0, -8.0), color: Color { r: 0.4, g: 0.75, b: 1.0, a: 1.0 }, params: Params::Polygon(6, 34.0, 29.845129) }] };
+		let shapes: Vec<Shape> = sprite.shapes.iter().map(|s| Shape::from(s)).collect();
 		
 		let name_buttons: Vec<Button> = shapes
 			.iter()
@@ -226,6 +271,11 @@ impl SpriteEditor {
 	
 	pub fn update(&mut self) -> Option<&str> {		
 		clear_background(Color::new(0.15, 0.15, 0.15, 1.0));
+		
+		// Print sprite to console
+		if is_key_pressed(KeyCode::P) {
+			print_sprite(&self.shapes);
+		}
 
 		match self.state {			
 			State::Idle => {
@@ -575,4 +625,25 @@ impl SpriteEditor {
 			}
 		}
 	}
+}
+
+// Export the raw definiton of the Sprite to the console
+fn print_sprite(shapes: &Vec<Shape>) {
+	let sprite = Sprite { shapes: shapes.iter().map(|s| s.into()).collect() };
+	let mut s = format!("{:?}", sprite);
+	
+	let replacements = [
+		// Vec debug prints as arrays, convert back to Vec 
+		("shapes: [", "shapes: vec!["), 
+		
+		// Vec2 debug prints as Vec2(x, y) instead of Vec2 { x, y }, convert to vec2(x, y)
+		("Vec2", "vec2"),
+		
+		// Resolve naming conflicts between sprite_editor and sprite modules
+		("Shape", "sprite::Shape"),
+		("params: ", "params: Params::"),
+	];	
+	replacements.iter().for_each(|(before, after)| s = s.replace(before, after));
+	
+	println!("let sprite = {s};");
 }
