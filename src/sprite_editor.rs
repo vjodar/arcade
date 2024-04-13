@@ -246,8 +246,7 @@ impl SpriteEditor {
 	
 	pub fn new() -> Self {		
 		let sprite_to_edit = String::from("shmup_player");
-		let sprites = Sprite::definitions();
-		let sprite = &sprites[&sprite_to_edit];
+		let sprite = Sprite::definitions().remove(&sprite_to_edit).unwrap();
 		let shapes: Vec<Shape> = sprite.shapes.iter().map(|s| Shape::from(s)).collect();
 		
 		let name_buttons: Vec<Button> = shapes
@@ -468,7 +467,7 @@ impl SpriteEditor {
 					
 					if let Some((prop_type, btn_val, mouse)) = prop_val_mouse {
 						let prop = properties.get_mut(&prop_type).unwrap();
-						*prop = mouse;
+						*prop = mouse.floor();
 						*btn_val = *prop;
 					}
 				}

@@ -46,7 +46,7 @@ pub struct ResolutionResult {
 ///		player.collider.move_to(dest.into());
 /// }
 /// ```
-pub fn resolve(rect: &Rect, dest: (f32, f32), others: &Vec<&Rect>) -> Option<ResolutionResult> {	
+pub fn resolve(rect: &Rect, dest: Vec2, others: &[&Rect]) -> Option<ResolutionResult> {	
 	if let Some(result) = check(rect, dest, others) {
 		let CheckResult { position, minkowsky, index } = result;
 		let Vec2 { x, y } = position;
@@ -73,9 +73,9 @@ pub fn resolve(rect: &Rect, dest: (f32, f32), others: &Vec<&Rect>) -> Option<Res
 }
 
 pub struct CheckResult {
-	pub position: Vec2,		// Point where the collision occured
-	pub minkowsky: Rect,	// Minkowsky sum of 'rect' and the 'other' that collision occured in
-	pub index: usize,		// Index of the 'other' that collision occured in 
+	pub position: Vec2,	// Point where the collision occured
+	pub index: usize,	// Index of the 'other' that collision occured in 
+	minkowsky: Rect,	// Minkowsky sum of 'rect' and the 'other' that collision occured in
 }
 
 /// Projects a 'rect' toward a destination point. Checks if it collides with any other rect in 
@@ -102,8 +102,8 @@ pub struct CheckResult {
 ///		collided_entity.take_damage(); // Example mutating method 
 /// } 
 /// ```
-pub fn check(rect: &Rect, dest: (f32, f32), others: &Vec<&Rect>) -> Option<CheckResult> {
-	let (x, y) = dest;
+pub fn check(rect: &Rect, dest: Vec2, others: &[&Rect]) -> Option<CheckResult> {
+	let Vec2 { x, y } = dest;
 	let broadphase_area = rect.combine_with(Rect::new(x, y, rect.w, rect.h));
 	let broadphase: Vec<(usize, &&Rect)> = {
 		others.iter()
@@ -135,44 +135,33 @@ pub fn check(rect: &Rect, dest: (f32, f32), others: &Vec<&Rect>) -> Option<Check
 
 // Bresenham's line rasterization algorithm. Returns a Vec of points that make up the line
 // segment from (x1, y1) to (x2, y2), inclusive.
-fn bresenham(x1: f32, y1: f32, x2: f32, y2: f32) -> Vec<Vec2> {
-	let (sx, dx) = if x1 < x2 { 
-		(1.0, x2 - x1) 
-	} else { 
-		(-1.0, x1 - x2) 
-	};
+fn bresenham(x1: f32, y1: f32, x2: f32, y2: f32) -> Vec<Vec2> {	
+	let ((sx, dx), (sy, dy)) = match ((x1 < x2), (y1 < y2)) {
+		(true, true) => ((1.0, x2 - x1), (1.0, y2 - y1)),
+		(true, false) => ((1.0, x2 - x1), (-1.0, y1 - y2)),
+		(false, true) => ((-1.0, x1 - x2), (1.0, y2 - y1)),
+		(false, false) => ((-1.0, x1 - x2), (-1.0, y1 - y2)),
+	};	
 	
-	let (sy, dy) = if y1 < y2 { 
-		(1.0, y2 - y1) 
-	} else { 
-		(-1.0, y1 - y2) 
+	let count = match dx > dy {
+		true => (dx / sx).abs() as usize,
+		false => (dy / sy).abs() as usize,
 	};
 	
 	let mut err = dx - dy;
-	let (mut x, mut y) = (x1, y1);	
-	let count = if dx > dy {
-		(dx / sx).abs()
-	} else {
-		(dy / sy).abs()
-	} as usize;
-	
-	let mut res = Vec::with_capacity(count);
-	
-	for _ in 0 .. count {
-		let e2 = err + err;
-		
+	let (mut x, mut y) = (x1, y1);
+	let b = |_| {
+		let e2 = err + err;		
 		if e2 > -dy {
 			err -= dy;
 			x += sx;
-		}
-		
+		}			
 		if e2 < dx {
 			err += dx;
 			y += sy;
 		}
-		
-		res.push(vec2(x, y));
-	}
+		vec2(x, y)
+	};
 	
-	return res;
+	return (0..count).map(b).collect();
 }

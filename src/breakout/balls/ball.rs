@@ -120,14 +120,12 @@ impl Ball {
 	}
 	
 	fn update_position(&mut self, paddle: &Paddle, bricks: &mut Bricks) {		
-		let dt = get_frame_time();
-		let x = self.collider.x + self.velocity.x * dt;
-		let y = self.collider.y + self.velocity.y * dt;
-		let paddle_colliders = vec![paddle.collider()];
-		let brick_colliders: Vec<&Rect> = bricks.grid.iter().map(|b| b.collider()).collect();
+		let dt = Vec2::splat(get_frame_time());
+		let dest = self.collider.point() + self.velocity * dt;
+		// let paddle_colliders = vec![paddle.collider()];
 		
 		// Resolve collision with paddle 
-		if let Some(result) = collision::resolve(&self.collider, (x, y), &paddle_colliders) {
+		if let Some(result) = collision::resolve(&self.collider, dest, &[paddle.collider()]) {
 			self.collider.move_to(result.position);
 			self.bounce(result.direction);
 			
@@ -146,8 +144,12 @@ impl Ball {
 				self.velocity.y = mid_angle.sin() * self.speed;				
 			}
 			
+			return;
+		}
+		
 		// No collision with paddle, resolve collisions with bricks 
-		} else if let Some(result) = collision::resolve(&self.collider, (x, y), &brick_colliders) {
+		let brick_colliders: Vec<&Rect> = bricks.grid.iter().map(|b| b.collider()).collect();
+		if let Some(result) = collision::resolve(&self.collider, dest, &brick_colliders) {
 			self.collider.move_to(result.position);
 			
 			let size = self.collider.w;			
@@ -158,10 +160,11 @@ impl Ball {
 			let damage = if size >= MAX_SIZE - SIZE_INCREMENT { 2 } else { 1 };
 			bricks.grid.get_mut(result.index).unwrap().take_damage(damage);
 			
+			return;
+		} 
+		
 		// No collision, move freely to destination
-		} else {
-			self.collider.move_to(vec2(x, y));
-		}
+		self.collider.move_to(dest);
 	}
 	
 	fn bounce(&mut self, dir: Direction) {

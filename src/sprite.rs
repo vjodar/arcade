@@ -69,7 +69,7 @@ impl Sprite {
 		use Params::*;
 		
 		HashMap::from([
-			(String::from("shmup_player"), Sprite { shapes: vec![Shape { offset: vec2(0.0, 0.0), color: Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, params: Triangle(vec2(-20.0, 20.0), vec2(20.0, 20.0)) }, Shape { offset: vec2(40.0, 0.0), color: Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, params: Triangle(vec2(-20.0, 20.0), vec2(20.0, 20.0)) }, Shape { offset: vec2(-40.0, 0.0), color: Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, params: Triangle(vec2(-20.0, 20.0), vec2(20.0, 20.0)) }] }),
+			(String::from("shmup_player"), Sprite { shapes: vec![Shape { offset: vec2(-8.0, -20.0), color: Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, params: Triangle(vec2(-8.0, 20.0), vec2(0.0, 30.0)) }, Shape { offset: vec2(8.0, -20.0), color: Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, params: Triangle(vec2(0.0, 30.0), vec2(8.0, 20.0)) }, Shape { offset: vec2(0.0, -20.0), color: Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, params: Triangle(vec2(-8.0, 20.0), vec2(8.0, 20.0)) }, Shape { offset: vec2(0.0, 10.0), color: Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, params: Triangle(vec2(-8.0, -10.0), vec2(8.0, -10.0)) }, Shape { offset: vec2(0.0, 0.0), color: Color { r: 0.0, g: 0.47, b: 0.95, a: 1.0 }, params: Circle(4.0) }] }),
 			(String::from("shmup_enemy1"), Sprite { shapes: vec![Shape { offset: vec2(-24.0, -32.0), color: Color { r: 0.78, g: 0.48, b: 1.0, a: 1.0 }, params: Rectangle(49.0, 49.0) }, Shape { offset: vec2(0.0, -80.0), color: Color { r: 0.4, g: 0.75, b: 1.0, a: 1.0 }, params: Polygon(6, 53.0, 60.004425) }] }),
 		])
 	}

@@ -32,7 +32,7 @@ const WINDOW_HEIGHT: f32 = 300.0;
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if !is_key_pressed(KeyCode::Key0) {
+		if is_key_pressed(KeyCode::Key0) {
 			return Some("SpriteEditor");
 		}
 		
