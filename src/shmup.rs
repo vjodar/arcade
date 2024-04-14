@@ -1,120 +1,22 @@
 mod player;
+mod enemy;
+mod projectile;
+mod star;
 
-mod enemy {
-	use macroquad::prelude::*;
-	
-	pub struct Enemy {
-		pub hitbox: Rect,
-		velocity: Vec2,
-	}
-	
-	impl Enemy {
-		pub fn new(x: f32, y: f32) -> Self {
-			Self {
-				hitbox: Rect::new(x, y, 20.0, 20.0),
-				velocity: vec2(0.0, 0.0),
-			}
-		}
-		
-		pub fn update_position(&mut self) {
-			let dt = Vec2::splat(get_frame_time());
-			self.hitbox.move_to(self.hitbox.point() + self.velocity * dt);
-		}
-		
-		pub fn draw(&self) {
-			let Rect { x, y, w, h } = self.hitbox;
-			draw_rectangle_lines(x, y, w, h, 2.0, GREEN);
-		}
-	}
-}
-
-mod projectile {
-	use macroquad::prelude::*;
-	use crate::{
-		collision,
-		shmup::{
-			player::*,
-			enemy::*,
-		},
-	};
-	
-	pub enum ProjectileTarget {
-		Player,
-		Enemy,
-	}
-	
-	pub struct Projectile {
-		pub hitbox: Rect,
-		velocity: Vec2,	
-		target: ProjectileTarget,
-		is_dead: bool,
-	}
-	
-	impl Projectile {
-		pub fn new(position: Vec2, speed: f32, angle: f32, size: f32, target: ProjectileTarget) -> Self {
-			let velocity = Vec2::from_angle(angle) * vec2(speed, speed);
-			let Vec2 { x, y } = position - vec2(size, size);
-			
-			Self {
-				hitbox: Rect::new(x, y, size, size),
-				velocity,
-				target,
-				is_dead: false,
-			}
-		}
-		
-		pub fn update_position(&mut self, player: &Player, enemies: &[Enemy]) {
-			let dt = Vec2::splat(get_frame_time());
-			let dest = self.hitbox.point() + self.velocity * dt;
-			
-			match self.target {
-				ProjectileTarget::Player => {
-					self.hitbox.move_to(dest);
-					if self.hitbox.overlaps(&player.hitbox) {
-						self.is_dead = true;
-					}
-				},
-				
-				ProjectileTarget::Enemy => {
-					let enemy_hitboxes: Vec<&Rect> = enemies.iter().map(|e| &e.hitbox).collect();
-					match collision::check(&self.hitbox, dest, &enemy_hitboxes) {
-						Some(result) => {
-							self.is_dead = true;
-							println!("hit enemy #{}", result.index);
-						},
-						None => self.hitbox.move_to(dest),
-					}
-				},
-			}
-		}
-		
-		pub fn draw(&self) {
-			if self.is_dead { return }
-			
-			let (Vec2 { x, y }, size) = (self.hitbox.center(), self.hitbox.w * 0.5);
-			draw_circle(x, y, size, RED);
-			
-			// Testing 
-			let Rect { x, y, w, h } = self.hitbox;
-			draw_rectangle_lines(x, y, w, h, 2.0, PINK);
-		}
-		
-		pub fn is_alive(&self) -> bool {
-			self.is_dead == false 
-		}
-	}
-}
-
+use std::iter::once;
 use macroquad::prelude::*;
 use crate::{
 	// utils::*,
+	collision,
 	shmup::{
 		player::*,
 		enemy::*,
 		projectile::*,
+		star::*,
 	},
 };
 
+const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 };
 const STAR_COUNT: usize = 300;
 
 enum GameState {
@@ -136,7 +38,7 @@ impl Shmup {
 		Self {
 			state: GameState::Play,
 			player: Player::new(),
-			enemies: vec![Enemy::new(50.0, 50.0), Enemy::new(250.0, 100.0)],
+			enemies: vec![Enemy::new(vec2(50.0, 50.0)), Enemy::new(vec2(250.0, 100.0))],
 			projectiles: Vec::new(),
 			stars: (0..STAR_COUNT).map(|_| Star::new(None)).collect(),
 		}
@@ -150,22 +52,19 @@ impl Shmup {
 			// }
 			
 			GameState::Play => {
-				// Update 
-				self.stars.iter_mut().for_each(Star::update);
-				self.player.update_position();
-				self.enemies.iter_mut().for_each(Enemy::update_position);
+				// Updates			
+				self.control_player();
+				self.update_positions();
+				self.clamp_player_to_screen();
+				self.projectile_player_collisions();
+				self.update_player_projectiles();
+				self.remove_dead_and_offscreen_projectiles();
+				self.reset_offscreen_stars();
 				
-				for p in self.projectiles.iter_mut() {
-					p.update_position(&self.player, &self.enemies);
-				}
-				
-				self.projectiles.retain(Projectile::is_alive);
-				
-				// Draw
-				self.stars.iter().for_each(Star::draw);
-				self.player.draw();
-				self.enemies.iter().for_each(Enemy::draw);
-				self.projectiles.iter().for_each(Projectile::draw);
+				// Draws
+				self.draw_stars();
+				self.player.sprite.draw(self.player.body.center());
+				self.draw_debug_bodies();
 				
 				// Testing 
 				if is_key_down(KeyCode::Z) {
@@ -173,16 +72,15 @@ impl Shmup {
 					let speed = rand::gen_range(60.0, 120.0);
 					let angle = rand::gen_range(0.0, std::f32::consts::PI);
 					self.projectiles.push(
-						Projectile::new(vec2(x, 0.0), speed, angle, 10.0, ProjectileTarget::Player)
+						Projectile::new(vec2(x, 0.0), speed, angle, Class::Enemy)
 					);
 				}
 				
 				if is_key_pressed(KeyCode::X) {
-					let pos = self.player.hitbox.point();
+					let pos = self.player.body.center();
 					let speed = 5000.0;
 					let angle = -0.5 * std::f32::consts::PI;
-					let target = ProjectileTarget::Enemy;
-					self.projectiles.push(Projectile::new(pos, speed, angle, 10.0, target));
+					self.projectiles.push(Projectile::new(pos, speed, angle, Class::Player));
 				}
 			}
 			
@@ -196,35 +94,110 @@ impl Shmup {
 			false => None,
 		}
 	}
-}
-
-struct Star {
-	sprite: Rect,
-	speed: f32,
-	color: Color,
-}
-
-impl Star {
-	const COLORS: [Color; 3] = [WHITE, GRAY, DARKGRAY];
 	
-	fn new(start_y: Option<f32>) -> Self {
-		let x = rand::gen_range(0.0, 400.0);
-		let y = start_y.unwrap_or_else(|| rand::gen_range(0.0, 300.0));
-		let size = rand::gen_range(1, 3) as f32;
-		let sprite = Rect::new(x, y, size, size);
-		let speed = rand::gen_range(50.0, 150.0);
-		let color = Self::COLORS[rand::gen_range(0, Self::COLORS.len())];
-		Self { sprite, speed, color }
+	// Applies velocity player projectiles and handles collisions with any enemies.
+	// Uses Collision module to prevent tunneling.
+	fn update_player_projectiles(&mut self) {
+		let dt = Vec2::splat(get_frame_time());
+		let enemy_bodies: Vec<_> = self.enemies.iter().map(|e| &e.body).collect();
+		let query = self.projectiles
+			.iter_mut()
+			.filter(|e| e.class == Class::Player)
+			.map(|e| (&mut e.body, &e.velocity, &mut e.is_dead));
+			
+		for (p_body, p_vel, p_is_dead) in query {
+			let dest = p_body.point() + *p_vel * dt;
+			match collision::check(p_body, dest, &enemy_bodies) {
+				None => p_body.move_to(dest),
+				Some(result) => {
+					println!("Hit enemy #{}", result.index); // TODO
+					*p_is_dead = true;
+				},
+			}
+		}
 	}
-
-	fn update(&mut self) {
-		self.sprite.y += self.speed * get_frame_time();
-		if self.sprite.y < 300.0 { return }
-		*self = Self::new(Some(0.0));
+	
+	fn remove_dead_and_offscreen_projectiles(&mut self) {
+		self.projectiles.retain(|e| !e.is_dead && e.body.overlaps(&SCREEN_RECT));
 	}
-
-	fn draw(&self) {
-		let Rect { x, y, w, h } = self.sprite;
-		draw_rectangle(x, y, w, h, self.color);
-	}	
+	
+	fn projectile_player_collisions(&mut self) {
+		let player_body = &self.player.body;
+		let query = self.projectiles
+			.iter_mut()
+			.filter(|e| e.class == Class::Enemy)
+			.map(|e| (&mut e.body, &mut e.is_dead));
+		
+		for (proj_body, proj_is_dead) in query {
+			if player_body.overlaps(proj_body) {
+				println!("Hit player!"); // TODO 
+				*proj_is_dead = true;
+			}
+		}
+	}
+	
+	fn control_player(&mut self) {
+		let (mut vx, mut vy) = (0.0, 0.0);
+		let speed = self.player.speed;
+		if is_key_down(KeyCode::Left) { vx -= 1.0; }
+		if is_key_down(KeyCode::Right) { vx += 1.0; }
+		if is_key_down(KeyCode::Up) { vy -= 1.0; }
+		if is_key_down(KeyCode::Down) { vy += 1.0; }
+		self.player.velocity = vec2(vx, vy).normalize_or_zero() * vec2(speed, speed);
+	}
+	
+	fn clamp_player_to_screen(&mut self) {
+		let body = &mut self.player.body;
+		body.x = body.x.clamp(0.0, 400.0 - body.w);
+		body.y = body.y.clamp(0.0, 300.0 - body.h);
+	}
+	
+	// Apply entity's velocity to it's body. Filters out player projectiles as they
+	// are moved by a seperate system to handle tunneling with Collision module.
+	fn update_positions(&mut self) {
+		let player = once((&mut self.player.body, &self.player.velocity));
+		let enemies = self.enemies.iter_mut().map(|e| (&mut e.body, &e.velocity));
+		let stars = self.stars.iter_mut().map(|e| (&mut e.body, &e.velocity));
+		let enemy_projectiles = self.projectiles
+			.iter_mut()
+			.filter(|e| e.class == Class::Enemy)
+			.map(|e| (&mut e.body, &e.velocity));
+		let query = player.chain(enemies).chain(stars).chain(enemy_projectiles);
+		
+		for (body, velocity) in query {
+			let dt = Vec2::splat(get_frame_time());
+			body.move_to(body.point() + *velocity * dt);
+		}
+	}
+	
+	fn reset_offscreen_stars(&mut self) {
+		let query = self.stars
+			.iter_mut()
+			.filter(|e| !e.body.overlaps(&SCREEN_RECT));
+			
+		for offscreen_star in query {
+			*offscreen_star = Star::new(Some(0.0));
+		}
+	}
+	
+	fn draw_stars(&self) {
+		let query = self.stars.iter().map(|e| (&e.body, &e.color));
+		
+		for (body, color) in query {
+			let (Rect { x, y, w, h }, c) = (*body, *color);
+			draw_rectangle(x, y, w, h, c);
+		}
+	}
+	
+	fn draw_debug_bodies(&self) {
+		let player = once(&self.player.body);
+		let enemies = self.enemies.iter().map(|e| &e.body);
+		let projectiles = self.projectiles.iter().map(|e| &e.body);
+		let query = player.chain(enemies).chain(projectiles);
+		
+		for body in query {
+			let Rect { x, y, w, h } = *body;
+			draw_rectangle_lines(x, y, w, h, 2.0, GREEN);
+		}
+	}
 }
