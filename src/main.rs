@@ -2,8 +2,8 @@ mod utils;
 mod collision;
 mod grid;
 mod generational_array;
-mod sprite_editor;
-mod sprite;
+// mod sprite_editor;
+// mod sprite;
 
 mod flappy_bird;
 mod breakout;
@@ -15,7 +15,7 @@ mod shmup;
 use macroquad::prelude::*;
 use crate::{
 	utils::text,
-	sprite_editor::SpriteEditor,
+	// sprite_editor::SpriteEditor,
 	
 	flappy_bird::FlappyBird,
 	pong_ecs::Pong,
@@ -32,9 +32,9 @@ const WINDOW_HEIGHT: f32 = 300.0;
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if is_key_pressed(KeyCode::Key0) {
-			return Some("SpriteEditor");
-		}
+		// if is_key_pressed(KeyCode::Key0) {
+			// return Some("SpriteEditor");
+		// }
 		
 		if is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
@@ -74,11 +74,11 @@ enum App {
 	RoguelikeApp(Roguelike),
 	Match3App(Match3),
 	ShmupApp(Shmup),
-	SpriteEditorApp(SpriteEditor),
+	// SpriteEditorApp(SpriteEditor),
 }
 
 impl App {
-	fn new(name: &str) -> Self {		
+	async fn new(name: &str) -> Self {		
 		use App::*;
 		
 		match name {
@@ -88,8 +88,8 @@ impl App {
 			"Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new()),
-			"Shmup" => ShmupApp(Shmup::new()),
-			"SpriteEditor" => SpriteEditorApp(SpriteEditor::new()),
+			"Shmup" => ShmupApp(Shmup::new().await),
+			// "SpriteEditor" => SpriteEditorApp(SpriteEditor::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -106,7 +106,7 @@ impl App {
 			RoguelikeApp(app) => app.update(),
 			Match3App(app) => app.update(),
 			ShmupApp(app) => app.update(),
-			SpriteEditorApp(app) => app.update(),
+			// SpriteEditorApp(app) => app.update(),
 		}
 	}
 }
@@ -151,7 +151,7 @@ async fn main() {
 	);
     render_target_cam.render_target = Some(render_target.clone());
 	
-	let mut app = App::new("MainMenu");
+	let mut app = App::new("MainMenu").await;
 	
 	loop {
 		// Close program
@@ -169,7 +169,7 @@ async fn main() {
 		
 		// Run app. If update returns Some(app_name), switch to that app 
 		if let Some(app_name) = app.update() {
-			app = App::new(app_name);
+			app = App::new(app_name).await;
 		}
 
         // ------------------------------------------------------------------------

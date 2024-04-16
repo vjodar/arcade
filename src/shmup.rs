@@ -3,8 +3,10 @@ mod enemy;
 mod projectile;
 mod star;
 
-use std::iter::once;
 use macroquad::prelude::*;
+use std::{
+	iter::once,
+};
 use crate::{
 	// utils::*,
 	collision,
@@ -19,14 +21,58 @@ use crate::{
 const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 };
 const STAR_COUNT: usize = 300;
 
+#[derive(Copy, Clone)]
+pub enum TextureName {
+	Player = 0,
+	Enemy = 1,
+	Projectile = 2,
+	Star1 = 3,
+	Star2 = 4,
+}
+
+struct Assets {
+	textures: Vec<Texture2D>,
+}
+
+impl Assets {
+	async fn new() -> Self {
+		let texture_paths = [
+			"assets/shmup/player.png",
+			"assets/shmup/enemy.png",
+			"assets/shmup/projectile.png",
+			"assets/shmup/star_1.png",
+			"assets/shmup/star_2.png",
+		];
+		
+		let mut textures = Vec::with_capacity(texture_paths.len());
+		for path in texture_paths.into_iter() {
+			let texture = load_texture(path).await.unwrap();
+			texture.set_filter(FilterMode::Nearest);
+			textures.push(texture);
+		}
+		
+		Self { textures }
+	}
+	
+	fn get_texture(&self, name: TextureName) -> Texture2D {
+		self.textures[name as usize].weak_clone()
+	}
+	
+	fn get_rnd_star(&self) -> Texture2D {
+		use TextureName as T;
+		let star_texture_names = [T::Star1, T::Star2];
+		let selected = star_texture_names[rand::gen_range(0, star_texture_names.len())];
+		self.get_texture(selected)
+	}
+}
+
 enum GameState {
-	// Title,
 	Play,
-	// Gameover,
 }
 
 pub struct Shmup {
 	state: GameState,
+	assets: Assets,
 	player: Player,
 	projectiles: Vec<Projectile>,
 	enemies: Vec<Enemy>,
@@ -34,23 +80,25 @@ pub struct Shmup {
 }
 
 impl Shmup {
-	pub fn new() -> Self {		
+	pub async fn new() -> Self {
+		let assets = Assets::new().await;
+		let player_texture = assets.get_texture(TextureName::Player);
+		let et1 = assets.get_texture(TextureName::Enemy);
+		let et2 = et1.weak_clone();
+		let stars = (0..STAR_COUNT).map(|_| Star::new(assets.get_rnd_star(), None)).collect();
+		
 		Self {
 			state: GameState::Play,
-			player: Player::new(),
-			enemies: vec![Enemy::new(vec2(50.0, 50.0)), Enemy::new(vec2(250.0, 100.0))],
+			assets,
+			player: Player::new(player_texture),
+			enemies: vec![Enemy::new(et1, vec2(50.0, 50.0)), Enemy::new(et2, vec2(250.0, 100.0))],
 			projectiles: Vec::new(),
-			stars: (0..STAR_COUNT).map(|_| Star::new(None)).collect(),
+			stars,
 		}
 	}
 	
 	pub fn update(&mut self) -> Option<&str> {
-		match self.state {
-			// GameState::Title => {
-				// draw_text_aligned("Shoot 'Em Up!", 200.0, 100.0, 50, TextAlign::Center);
-				// draw_text_aligned("Start: SPACEBAR", 200.0, 230.0, 25, TextAlign::Center);	
-			// }
-			
+		match self.state { 
 			GameState::Play => {
 				// Updates			
 				self.control_player();
@@ -62,8 +110,7 @@ impl Shmup {
 				self.reset_offscreen_stars();
 				
 				// Draws
-				self.draw_stars();
-				self.player.sprite.draw(self.player.body.center());
+				self.draw_sprites();
 				self.draw_debug_bodies();
 				
 				// Testing 
@@ -71,8 +118,9 @@ impl Shmup {
 					let x = rand::gen_range(0.0, 400.0);
 					let speed = rand::gen_range(60.0, 120.0);
 					let angle = rand::gen_range(0.0, std::f32::consts::PI);
+					let sprite = self.assets.get_texture(TextureName::Projectile);
 					self.projectiles.push(
-						Projectile::new(vec2(x, 0.0), speed, angle, Class::Enemy)
+						Projectile::new(sprite, vec2(x, 0.0), speed, angle, Class::Enemy)
 					);
 				}
 				
@@ -80,13 +128,10 @@ impl Shmup {
 					let pos = self.player.body.center();
 					let speed = 5000.0;
 					let angle = -0.5 * std::f32::consts::PI;
-					self.projectiles.push(Projectile::new(pos, speed, angle, Class::Player));
+					let sprite = self.assets.get_texture(TextureName::Projectile);
+					self.projectiles.push(Projectile::new(sprite, pos, speed, angle, Class::Player));
 				}
 			}
-			
-			// GameState::Gameover => {
-				
-			// }
 		}
 		
 		match is_key_pressed(KeyCode::Backspace) {
@@ -176,16 +221,20 @@ impl Shmup {
 			.filter(|e| !e.body.overlaps(&SCREEN_RECT));
 			
 		for offscreen_star in query {
-			*offscreen_star = Star::new(Some(0.0));
+			*offscreen_star = Star::new(self.assets.get_rnd_star(), Some(0.0));
 		}
 	}
 	
-	fn draw_stars(&self) {
-		let query = self.stars.iter().map(|e| (&e.body, &e.color));
+	fn draw_sprites(&self) {
+		let player = once((self.player.body.center(), &self.player.sprite));
+		let enemies = self.enemies.iter().map(|e| (e.body.center(), &e.sprite));
+		let projectiles = self.projectiles.iter().map(|e| (e.body.center(), &e.sprite));
+		let stars = self.stars.iter().map(|e| (e.body.center(), &e.sprite));
+		let query = stars.chain(player).chain(enemies).chain(projectiles);
 		
-		for (body, color) in query {
-			let (Rect { x, y, w, h }, c) = (*body, *color);
-			draw_rectangle(x, y, w, h, c);
+		for (center, sprite) in query {
+			let offset = center - sprite.size() * vec2(0.5, 0.5);
+			draw_texture(&sprite, offset.x, offset.y, WHITE);
 		}
 	}
 	

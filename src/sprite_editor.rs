@@ -245,7 +245,7 @@ impl SpriteEditor {
 	const SHAPE_LIMIT: usize = 14;
 	
 	pub fn new() -> Self {		
-		let sprite_to_edit = String::from("shmup_player");
+		let sprite_to_edit = String::from("shmup_star");
 		let sprite = Sprite::definitions().remove(&sprite_to_edit).unwrap();
 		let shapes: Vec<Shape> = sprite.shapes.iter().map(|s| Shape::from(s)).collect();
 		
@@ -664,7 +664,7 @@ fn export(name: &str, shapes: &Vec<Shape>) -> io::Result<()> {
 		Some(s) => {
 			let new_contents = contents.replace(s, &sprite_str);
 			fs::write(path, new_contents)?;
-			println!("Successfully updated Sprite::Definitions");
+			println!("Saved \"{name}\" in Sprite::Definitions");
 		},
 	}
 	
