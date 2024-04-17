@@ -103,7 +103,7 @@ impl Shmup {
 			GameState::Play => {
 				// Updates			
 				self.control_player();
-				self.update_player_shot();
+				self.update_player_attack();
 				self.update_positions();
 				self.clamp_player_to_screen();
 				self.projectile_player_collisions();
@@ -113,7 +113,8 @@ impl Shmup {
 				
 				// Draws
 				self.draw_sprites();
-				self.draw_debug_bodies();
+				self.draw_player_beam();
+				// self._draw_debug_bodies();
 				
 				// Testing 
 				if is_key_down(KeyCode::Z) {
@@ -182,17 +183,26 @@ impl Shmup {
 		
 		for (proj_body, proj_is_dead) in query {
 			if player_body.overlaps(proj_body) {
-				println!("Hit player!"); // TODO 
+				println!("Hit player!"); // TODO: kill player
 				*proj_is_dead = true;
 			}
 		}
 	}
 	
 	fn control_player(&mut self) {
-		let speed = match is_key_down(FOCUS_FIRE_BUTTON) {
-			true => Player::FOCUS_MOVESPEED,
-			false => Player::FULL_MOVESPEED,
+		let speed = match (&self.player.firing_mode, is_key_down(FOCUS_FIRE_BUTTON)) {
+			(FiringMode::Spreadshot, false) => Player::FULL_MOVESPEED,
+			(FiringMode::Spreadshot, true) => {
+				self.player.firing_mode = FiringMode::Beam(Default::default());
+				Player::FOCUS_MOVESPEED
+			},
+			(FiringMode::Beam(..), true) => Player::FOCUS_MOVESPEED,
+			(FiringMode::Beam(..), false) => {
+				self.player.firing_mode = FiringMode::Spreadshot;
+				Player::FULL_MOVESPEED
+			},
 		};
+		
 		let (mut vx, mut vy) = (0.0, 0.0);
 		if is_key_down(KeyCode::Left) { vx -= 1.0; }
 		if is_key_down(KeyCode::Right) { vx += 1.0; }
@@ -201,40 +211,11 @@ impl Shmup {
 		self.player.velocity = vec2(vx, vy).normalize_or_zero() * vec2(speed, speed);	
 	}
 	
-	// Updates shot timer, fires shots based on timer 
-	fn update_player_shot(&mut self) {		
-		let is_beam_shot = is_key_down(FOCUS_FIRE_BUTTON);
-		
-		let mut beamed_enemy = None;
-		if is_beam_shot {
-			let beam_w = Player::BEAM_WIDTH;
-			let x = self.player.body.center().x - beam_w * 0.5;
-			let bottom = self.player.body.y;
-			
-			let enemy_bodies: Vec<_> = self.enemies.iter().map(|e| &e.body).collect();
-			let beam_scanner = Rect::new(x, bottom, beam_w, 1.0);
-			if let Some(result) = collision::check(&beam_scanner, vec2(x, 0.0), &enemy_bodies) {
-				beamed_enemy = Some(result.index);
-			}
-			
-			let top = match beamed_enemy {
-				None => 0.0,
-				Some(enemy_i) => self.enemies[enemy_i].body.bottom(),
-			};
-			
-			draw_rectangle(x, top, beam_w, bottom - top, WHITE);
-		}
-		
-		if let TimerResult::Elapsed = self.player.shot_timer.update() { 
-			match is_beam_shot {
-				// Beam Shot. 
-				true => if let Some(enemy_i) = beamed_enemy {
-					let enemy_hp = &mut self.enemies[enemy_i].health;
-					*enemy_hp -= Player::BEAM_DAMAGE;
-				},
-				
-				// Spread Shot. Fire 5 projectiles 
-				false => {
+	fn update_player_attack(&mut self) {
+		match self.player.firing_mode {	
+			// Fires a volley of projectiles on player's fire rate.
+			FiringMode::Spreadshot => {
+				if let TimerResult::Elapsed = self.player.shot_timer.update() {
 					let pos = self.player.body.center();
 					let sprite = self.assets.get_texture(TextureName::Projectile);
 					for (angle, speed) in Player::SHOT_DATA {
@@ -243,8 +224,40 @@ impl Shmup {
 							Projectile::new(sprite, pos, speed, angle, Class::Player)
 						);
 					}
-				},
-			}			
+				}
+			},
+			
+			// Calculates the beam's rectangle by finding the enemy contacting it, if any.
+			// Attacks the enemy on player's fire rate.
+			FiringMode::Beam(ref mut beam_rect) => {
+				let beam_w = Player::BEAM_WIDTH;
+				let x = self.player.body.center().x - beam_w * 0.5;
+				let bottom = self.player.body.y;
+				
+				// Use collision::check() to get the first enemy contacting beam, if any 
+				let mut beamed_enemy = None;
+				let enemy_bodies: Vec<_> = self.enemies.iter().map(|e| &e.body).collect();
+				let beam = Rect::new(x, bottom, beam_w, 1.0);
+				if let Some(result) = collision::check(&beam, vec2(x, 0.0), &enemy_bodies) {
+					beamed_enemy = Some(result.index);
+				}
+				
+				let top = match beamed_enemy {
+					None => 0.0,
+					Some(enemy_i) => self.enemies[enemy_i].body.bottom(),
+				};				
+				
+				// Hit the beamed_enemy when shot timer is elapsed 
+				if let TimerResult::Elapsed = self.player.shot_timer.update() {
+					if let Some(enemy_i) = beamed_enemy {
+						let enemy_hp = &mut self.enemies[enemy_i].health;
+						*enemy_hp -= Player::BEAM_DAMAGE;
+					}
+				}
+				
+				// Update beam_rect for drawing 
+				*beam_rect = Rect::new(x, top, beam_w, bottom - top);
+			},
 		}
 	}
 	
@@ -295,7 +308,14 @@ impl Shmup {
 		}
 	}
 	
-	fn draw_debug_bodies(&self) {
+	fn draw_player_beam(&mut self) {
+		if let FiringMode::Beam(ref beam_rect) = self.player.firing_mode {
+			let Rect { x, y, w, h } = *beam_rect;
+			draw_rectangle(x, y, w, h, WHITE);
+		}
+	}
+	
+	fn _draw_debug_bodies(&self) {
 		let player = once(&self.player.body);
 		let enemies = self.enemies.iter().map(|e| &e.body);
 		let projectiles = self.projectiles.iter().map(|e| &e.body);
