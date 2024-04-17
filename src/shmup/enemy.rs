@@ -1,9 +1,10 @@
 use macroquad::prelude::*;
 
 pub struct Enemy {
-	pub sprite: Texture2D,
+	pub sprite: Texture2D,	
 	pub body: Rect,
-	pub velocity: Vec2,
+	pub velocity: Vec2,	
+	pub health: i32,
 }
 
 impl Enemy {
@@ -12,8 +13,11 @@ impl Enemy {
 		
 		Self {
 			sprite,
+			
 			body: Rect::new(x, y, 20.0, 20.0),
 			velocity: vec2(0.0, 0.0),
+			
+			health: 5,
 		}
 	}
 }

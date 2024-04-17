@@ -8,7 +8,7 @@ use std::{
 	iter::once,
 };
 use crate::{
-	// utils::*,
+	utils::*,
 	collision,
 	shmup::{
 		player::*,
@@ -19,7 +19,8 @@ use crate::{
 };
 
 const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 };
-const STAR_COUNT: usize = 300;
+const STAR_COUNT: usize = 200;
+const FOCUS_FIRE_BUTTON: KeyCode = KeyCode::X;
 
 #[derive(Copy, Clone)]
 pub enum TextureName {
@@ -79,7 +80,7 @@ pub struct Shmup {
 	stars: Vec<Star>,
 }
 
-impl Shmup {
+impl Shmup {	
 	pub async fn new() -> Self {
 		let assets = Assets::new().await;
 		let player_texture = assets.get_texture(TextureName::Player);
@@ -102,11 +103,12 @@ impl Shmup {
 			GameState::Play => {
 				// Updates			
 				self.control_player();
+				self.update_player_shot();
 				self.update_positions();
 				self.clamp_player_to_screen();
 				self.projectile_player_collisions();
 				self.update_player_projectiles();
-				self.remove_dead_and_offscreen_projectiles();
+				self.remove_dead_entities();
 				self.reset_offscreen_stars();
 				
 				// Draws
@@ -122,14 +124,6 @@ impl Shmup {
 					self.projectiles.push(
 						Projectile::new(sprite, vec2(x, 0.0), speed, angle, Class::Enemy)
 					);
-				}
-				
-				if is_key_pressed(KeyCode::X) {
-					let pos = self.player.body.center();
-					let speed = 5000.0;
-					let angle = -0.5 * std::f32::consts::PI;
-					let sprite = self.assets.get_texture(TextureName::Projectile);
-					self.projectiles.push(Projectile::new(sprite, pos, speed, angle, Class::Player));
 				}
 			}
 		}
@@ -149,21 +143,34 @@ impl Shmup {
 			.iter_mut()
 			.filter(|e| e.class == Class::Player)
 			.map(|e| (&mut e.body, &e.velocity, &mut e.is_dead));
-			
+		
+		let mut damaged_enemies = Vec::new();
 		for (p_body, p_vel, p_is_dead) in query {
 			let dest = p_body.point() + *p_vel * dt;
 			match collision::check(p_body, dest, &enemy_bodies) {
 				None => p_body.move_to(dest),
 				Some(result) => {
-					println!("Hit enemy #{}", result.index); // TODO
 					*p_is_dead = true;
+					
+					println!("Hit enemy #{}", result.index); // TODO
+					damaged_enemies.push(result.index);
 				},
 			}
 		}
+		
+		for enemy_i in damaged_enemies {
+			let enemy_hp = &mut self.enemies[enemy_i].health;
+			*enemy_hp -= Player::SHOT_DAMAGE;
+		}
 	}
 	
-	fn remove_dead_and_offscreen_projectiles(&mut self) {
+	fn remove_dead_entities(&mut self) {
+		// Remove any projectiles marked as dead or offscreen 
 		self.projectiles.retain(|e| !e.is_dead && e.body.overlaps(&SCREEN_RECT));
+		
+		// Remove any enemies with no remaining health
+		self.enemies.iter().filter(|e| e.health <= 0).for_each(|_| println!("explosion here!"));
+		self.enemies.retain(|e| e.health > 0);
 	}
 	
 	fn projectile_player_collisions(&mut self) {
@@ -182,13 +189,63 @@ impl Shmup {
 	}
 	
 	fn control_player(&mut self) {
+		let speed = match is_key_down(FOCUS_FIRE_BUTTON) {
+			true => Player::FOCUS_MOVESPEED,
+			false => Player::FULL_MOVESPEED,
+		};
 		let (mut vx, mut vy) = (0.0, 0.0);
-		let speed = self.player.speed;
 		if is_key_down(KeyCode::Left) { vx -= 1.0; }
 		if is_key_down(KeyCode::Right) { vx += 1.0; }
 		if is_key_down(KeyCode::Up) { vy -= 1.0; }
 		if is_key_down(KeyCode::Down) { vy += 1.0; }
-		self.player.velocity = vec2(vx, vy).normalize_or_zero() * vec2(speed, speed);
+		self.player.velocity = vec2(vx, vy).normalize_or_zero() * vec2(speed, speed);	
+	}
+	
+	// Updates shot timer, fires shots based on timer 
+	fn update_player_shot(&mut self) {		
+		let is_beam_shot = is_key_down(FOCUS_FIRE_BUTTON);
+		
+		let mut beamed_enemy = None;
+		if is_beam_shot {
+			let beam_w = Player::BEAM_WIDTH;
+			let x = self.player.body.center().x - beam_w * 0.5;
+			let bottom = self.player.body.y;
+			
+			let enemy_bodies: Vec<_> = self.enemies.iter().map(|e| &e.body).collect();
+			let beam_scanner = Rect::new(x, bottom, beam_w, 1.0);
+			if let Some(result) = collision::check(&beam_scanner, vec2(x, 0.0), &enemy_bodies) {
+				beamed_enemy = Some(result.index);
+			}
+			
+			let top = match beamed_enemy {
+				None => 0.0,
+				Some(enemy_i) => self.enemies[enemy_i].body.bottom(),
+			};
+			
+			draw_rectangle(x, top, beam_w, bottom - top, WHITE);
+		}
+		
+		if let TimerResult::Elapsed = self.player.shot_timer.update() { 
+			match is_beam_shot {
+				// Beam Shot. 
+				true => if let Some(enemy_i) = beamed_enemy {
+					let enemy_hp = &mut self.enemies[enemy_i].health;
+					*enemy_hp -= Player::BEAM_DAMAGE;
+				},
+				
+				// Spread Shot. Fire 5 projectiles 
+				false => {
+					let pos = self.player.body.center();
+					let sprite = self.assets.get_texture(TextureName::Projectile);
+					for (angle, speed) in Player::SHOT_DATA {
+						let sprite = sprite.weak_clone();
+						self.projectiles.push(
+							Projectile::new(sprite, pos, speed, angle, Class::Player)
+						);
+					}
+				},
+			}			
+		}
 	}
 	
 	fn clamp_player_to_screen(&mut self) {
