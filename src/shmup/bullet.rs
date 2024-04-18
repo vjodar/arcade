@@ -6,7 +6,7 @@ pub enum Class {
 	Enemy,
 }
 
-pub struct Projectile {
+pub struct Bullet {
 	pub sprite: Texture2D,
 	pub body: Rect,
 	pub velocity: Vec2,	
@@ -14,7 +14,7 @@ pub struct Projectile {
 	pub is_dead: bool,
 }
 
-impl Projectile {		
+impl Bullet {		
 	pub fn new(sprite: Texture2D, position: Vec2, speed: f32, angle: f32, class: Class) -> Self {
 		let velocity = Vec2::from_angle(angle) * vec2(speed, speed);
 		let Vec2 { x, y } = position;

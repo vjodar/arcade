@@ -1,6 +1,6 @@
 mod player;
 mod enemy;
-mod projectile;
+mod bullet;
 mod star;
 
 use macroquad::prelude::*;
@@ -13,7 +13,7 @@ use crate::{
 	shmup::{
 		player::*,
 		enemy::*,
-		projectile::*,
+		bullet::*,
 		star::*,
 	},
 };
@@ -26,7 +26,7 @@ const FOCUS_FIRE_BUTTON: KeyCode = KeyCode::X;
 pub enum TextureName {
 	Player = 0,
 	Enemy = 1,
-	Projectile = 2,
+	Bullet = 2,
 	Star1 = 3,
 	Star2 = 4,
 }
@@ -40,7 +40,7 @@ impl Assets {
 		let texture_paths = [
 			"assets/shmup/player.png",
 			"assets/shmup/enemy.png",
-			"assets/shmup/projectile.png",
+			"assets/shmup/bullet.png",
 			"assets/shmup/star_1.png",
 			"assets/shmup/star_2.png",
 		];
@@ -75,11 +75,25 @@ pub struct Shmup {
 	state: GameState,
 	assets: Assets,
 	player: Player,
-	projectiles: Vec<Projectile>,
+	bullets: Vec<Bullet>,
 	enemies: Vec<Enemy>,
 	stars: Vec<Star>,
 }
 
+/*
+	External tools to build for designing game:
+	1. Enemy Spawn Schedule
+		- Scheduler have a clock which it will use to spawn enemies 
+		- Enemies can spawn in 1 of 5 positions (lanes) right above the screen 
+		- Implement safe zone at the top of the screen 
+			- Enemies cannot shoot or take damage while in this zone
+		- Sample schedule: [
+			SpawnData { id: 1, time: 1.5, lane: 0 },
+			SpawnData { id: 2, time: 2.0, lane: 3 },
+		]
+	2. Enemy Movement Patterns
+	3. Bullet Patterns 
+*/
 impl Shmup {	
 	pub async fn new() -> Self {
 		let assets = Assets::new().await;
@@ -93,7 +107,7 @@ impl Shmup {
 			assets,
 			player: Player::new(player_texture),
 			enemies: vec![Enemy::new(et1, vec2(50.0, 50.0)), Enemy::new(et2, vec2(250.0, 100.0))],
-			projectiles: Vec::new(),
+			bullets: Vec::new(),
 			stars,
 		}
 	}
@@ -106,8 +120,8 @@ impl Shmup {
 				self.update_player_attack();
 				self.update_positions();
 				self.clamp_player_to_screen();
-				self.projectile_player_collisions();
-				self.update_player_projectiles();
+				self.bullet_player_collisions();
+				self.update_player_bullets();
 				self.remove_dead_entities();
 				self.reset_offscreen_stars();
 				
@@ -121,9 +135,9 @@ impl Shmup {
 					let x = rand::gen_range(0.0, 400.0);
 					let speed = rand::gen_range(60.0, 120.0);
 					let angle = rand::gen_range(0.0, std::f32::consts::PI);
-					let sprite = self.assets.get_texture(TextureName::Projectile);
-					self.projectiles.push(
-						Projectile::new(sprite, vec2(x, 0.0), speed, angle, Class::Enemy)
+					let sprite = self.assets.get_texture(TextureName::Bullet);
+					self.bullets.push(
+						Bullet::new(sprite, vec2(x, 0.0), speed, angle, Class::Enemy)
 					);
 				}
 			}
@@ -135,12 +149,12 @@ impl Shmup {
 		}
 	}
 	
-	// Applies velocity player projectiles and handles collisions with any enemies.
+	// Applies velocity player bullets and handles collisions with any enemies.
 	// Uses Collision module to prevent tunneling.
-	fn update_player_projectiles(&mut self) {
+	fn update_player_bullets(&mut self) {
 		let dt = Vec2::splat(get_frame_time());
 		let enemy_bodies: Vec<_> = self.enemies.iter().map(|e| &e.body).collect();
-		let query = self.projectiles
+		let query = self.bullets
 			.iter_mut()
 			.filter(|e| e.class == Class::Player)
 			.map(|e| (&mut e.body, &e.velocity, &mut e.is_dead));
@@ -166,17 +180,17 @@ impl Shmup {
 	}
 	
 	fn remove_dead_entities(&mut self) {
-		// Remove any projectiles marked as dead or offscreen 
-		self.projectiles.retain(|e| !e.is_dead && e.body.overlaps(&SCREEN_RECT));
+		// Remove any bullets marked as dead or offscreen 
+		self.bullets.retain(|e| !e.is_dead && e.body.overlaps(&SCREEN_RECT));
 		
 		// Remove any enemies with no remaining health
 		self.enemies.iter().filter(|e| e.health <= 0).for_each(|_| println!("explosion here!"));
 		self.enemies.retain(|e| e.health > 0);
 	}
 	
-	fn projectile_player_collisions(&mut self) {
+	fn bullet_player_collisions(&mut self) {
 		let player_body = &self.player.body;
-		let query = self.projectiles
+		let query = self.bullets
 			.iter_mut()
 			.filter(|e| e.class == Class::Enemy)
 			.map(|e| (&mut e.body, &mut e.is_dead));
@@ -213,15 +227,15 @@ impl Shmup {
 	
 	fn update_player_attack(&mut self) {
 		match self.player.firing_mode {	
-			// Fires a volley of projectiles on player's fire rate.
+			// Fires a volley of bullets on player's fire rate.
 			FiringMode::Spreadshot => {
 				if let TimerResult::Elapsed = self.player.shot_timer.update() {
 					let pos = self.player.body.center();
-					let sprite = self.assets.get_texture(TextureName::Projectile);
+					let sprite = self.assets.get_texture(TextureName::Bullet);
 					for (angle, speed) in Player::SHOT_DATA {
 						let sprite = sprite.weak_clone();
-						self.projectiles.push(
-							Projectile::new(sprite, pos, speed, angle, Class::Player)
+						self.bullets.push(
+							Bullet::new(sprite, pos, speed, angle, Class::Player)
 						);
 					}
 				}
@@ -233,26 +247,18 @@ impl Shmup {
 				let beam_w = Player::BEAM_WIDTH;
 				let x = self.player.body.center().x - beam_w * 0.5;
 				let bottom = self.player.body.y;
+				let mut top = 0.0;
 				
 				// Use collision::check() to get the first enemy contacting beam, if any 
-				let mut beamed_enemy = None;
 				let enemy_bodies: Vec<_> = self.enemies.iter().map(|e| &e.body).collect();
 				let beam = Rect::new(x, bottom, beam_w, 1.0);
 				if let Some(result) = collision::check(&beam, vec2(x, 0.0), &enemy_bodies) {
-					beamed_enemy = Some(result.index);
-				}
-				
-				let top = match beamed_enemy {
-					None => 0.0,
-					Some(enemy_i) => self.enemies[enemy_i].body.bottom(),
-				};				
-				
-				// Hit the beamed_enemy when shot timer is elapsed 
-				if let TimerResult::Elapsed = self.player.shot_timer.update() {
-					if let Some(enemy_i) = beamed_enemy {
-						let enemy_hp = &mut self.enemies[enemy_i].health;
-						*enemy_hp -= Player::BEAM_DAMAGE;
-					}
+					let beamed_enemy = &mut self.enemies[result.index];
+					top = beamed_enemy.body.bottom();
+					
+					if let TimerResult::Elapsed = self.player.shot_timer.update() {
+						beamed_enemy.health -= Player::BEAM_DAMAGE;
+					}					
 				}
 				
 				// Update beam_rect for drawing 
@@ -267,17 +273,17 @@ impl Shmup {
 		body.y = body.y.clamp(0.0, 300.0 - body.h);
 	}
 	
-	// Apply entity's velocity to it's body. Filters out player projectiles as they
+	// Apply entity's velocity to it's body. Filters out player bullets as they
 	// are moved by a seperate system to handle tunneling with Collision module.
 	fn update_positions(&mut self) {
 		let player = once((&mut self.player.body, &self.player.velocity));
 		let enemies = self.enemies.iter_mut().map(|e| (&mut e.body, &e.velocity));
 		let stars = self.stars.iter_mut().map(|e| (&mut e.body, &e.velocity));
-		let enemy_projectiles = self.projectiles
+		let enemy_bullets = self.bullets
 			.iter_mut()
 			.filter(|e| e.class == Class::Enemy)
 			.map(|e| (&mut e.body, &e.velocity));
-		let query = player.chain(enemies).chain(stars).chain(enemy_projectiles);
+		let query = player.chain(enemies).chain(stars).chain(enemy_bullets);
 		
 		for (body, velocity) in query {
 			let dt = Vec2::splat(get_frame_time());
@@ -298,9 +304,9 @@ impl Shmup {
 	fn draw_sprites(&self) {
 		let player = once((self.player.body.center(), &self.player.sprite));
 		let enemies = self.enemies.iter().map(|e| (e.body.center(), &e.sprite));
-		let projectiles = self.projectiles.iter().map(|e| (e.body.center(), &e.sprite));
+		let bullets = self.bullets.iter().map(|e| (e.body.center(), &e.sprite));
 		let stars = self.stars.iter().map(|e| (e.body.center(), &e.sprite));
-		let query = stars.chain(player).chain(enemies).chain(projectiles);
+		let query = stars.chain(player).chain(enemies).chain(bullets);
 		
 		for (center, sprite) in query {
 			let offset = center - sprite.size() * vec2(0.5, 0.5);
@@ -318,8 +324,8 @@ impl Shmup {
 	fn _draw_debug_bodies(&self) {
 		let player = once(&self.player.body);
 		let enemies = self.enemies.iter().map(|e| &e.body);
-		let projectiles = self.projectiles.iter().map(|e| &e.body);
-		let query = player.chain(enemies).chain(projectiles);
+		let bullets = self.bullets.iter().map(|e| &e.body);
+		let query = player.chain(enemies).chain(bullets);
 		
 		for body in query {
 			let Rect { x, y, w, h } = *body;

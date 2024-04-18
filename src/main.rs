@@ -4,6 +4,7 @@ mod grid;
 mod generational_array;
 // mod sprite_editor;
 // mod sprite;
+mod bullet_pattern_editor;
 
 mod flappy_bird;
 mod breakout;
@@ -16,6 +17,7 @@ use macroquad::prelude::*;
 use crate::{
 	utils::text,
 	// sprite_editor::SpriteEditor,
+	bullet_pattern_editor::BulletPatternEditor,
 	
 	flappy_bird::FlappyBird,
 	pong_ecs::Pong,
@@ -32,9 +34,9 @@ const WINDOW_HEIGHT: f32 = 300.0;
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		// if is_key_pressed(KeyCode::Key0) {
-			// return Some("SpriteEditor");
-		// }
+		if !is_key_pressed(KeyCode::Key0) {
+			return Some("BulletPatternEditor");
+		}
 		
 		if is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
@@ -75,6 +77,7 @@ enum App {
 	Match3App(Match3),
 	ShmupApp(Shmup),
 	// SpriteEditorApp(SpriteEditor),
+	BulletPatternEditorApp(BulletPatternEditor),
 }
 
 impl App {
@@ -90,6 +93,7 @@ impl App {
 			"Match3" => Match3App(Match3::new()),
 			"Shmup" => ShmupApp(Shmup::new().await),
 			// "SpriteEditor" => SpriteEditorApp(SpriteEditor::new()),
+			"BulletPatternEditor" => BulletPatternEditorApp(BulletPatternEditor::new().await),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -107,6 +111,7 @@ impl App {
 			Match3App(app) => app.update(),
 			ShmupApp(app) => app.update(),
 			// SpriteEditorApp(app) => app.update(),
+			BulletPatternEditorApp(app) => app.update(),
 		}
 	}
 }
