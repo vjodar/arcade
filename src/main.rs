@@ -30,6 +30,7 @@ use crate::{
 const FRAMERATE: f32 = 60.0;
 const WINDOW_WIDTH: f32 = 400.0;
 const WINDOW_HEIGHT: f32 = 300.0;
+const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 };
 
 struct MainMenu; 
 impl MainMenu {	
