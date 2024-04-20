@@ -86,4 +86,8 @@ impl Timer {
 	pub fn current(&self) -> f32 {
 		return self.current;
 	}
+	
+	pub fn elapse(&mut self) {
+		self.current = self.limit;
+	}
 }
