@@ -79,11 +79,11 @@ impl BulletPatternEditor {
 	}
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 enum Aim {
 	Angle(f32),
 	Target,
-	Random,
+	// Random,
 }
 
 impl Aim {
@@ -91,9 +91,24 @@ impl Aim {
 		match self {
 			Aim::Angle(a) => *a,
 			Aim::Target => (target.y - position.y).atan2(target.x - position.x),
-			Aim::Random => rand::gen_range(0.0, 2.0 * PI),
+			// Aim::Random => rand::gen_range(0.0, 2.0 * PI),
 		}
 	}
+}
+
+enum BulletSplit {
+	// Splits each bullet into a Spreadshot of bullets evenly distributed along a given angle 
+	Spread { count: i32, angle: f32 },
+	
+	// Splits each bullet into a Circle of bullets of given radius.
+	// Circle will have a center bullet when count is odd, and no center bullet when even.
+	Circle { count: i32, radius: f32 },
+	
+	// Splits each bullet into a Buckshot, randomly distributed within given radius.
+	Burst { count: i32, radius: f32 },
+	
+	// Easier than Option<BulletSplit>
+	None,
 }
 
 struct EmitterData {
@@ -104,6 +119,7 @@ struct EmitterData {
 	loop_interval: f32,	// Time (sec) between pattern repeats 
 	sweep_angle: f32,	// Angle which the shots will sweep across
 	bullet_speed: Vec2,	// Bullet's movespeed (as Vec2 for convenience)
+	bullet_split: BulletSplit,
 }
 
 fn create_test_emitters() -> Vec<EmitterData> {
@@ -111,11 +127,42 @@ fn create_test_emitters() -> Vec<EmitterData> {
 		EmitterData {
 			position: Vec2::ZERO,
 			aim: Aim::Target,
-			shot_count: 10,
-			shot_interval: 0.01,
-			loop_interval: 0.1,
+			shot_count: 15,
+			shot_interval: 0.0,
+			loop_interval: 1.0,
+			sweep_angle: 2.0 * PI,
+			bullet_speed: Vec2::splat(60.0),
+			bullet_split: BulletSplit::Circle { count: 9, radius: 30.0},
+		},
+		EmitterData {
+			position: Vec2::ZERO,
+			aim: Aim::Target,
+			shot_count: 3,
+			shot_interval: 0.1,
+			loop_interval: 1.0,
 			sweep_angle: PI,
 			bullet_speed: Vec2::splat(120.0),
+			bullet_split: BulletSplit::Burst { count: 20, radius: 30.0},
+		},
+		EmitterData {
+			position: Vec2::ZERO,
+			aim: Aim::Target,
+			shot_count: 10,
+			shot_interval: 0.1,
+			loop_interval: 0.5,
+			sweep_angle: 0.0,
+			bullet_speed: Vec2::splat(120.0),
+			bullet_split: BulletSplit::Spread { count: 6, angle: PI},
+		},
+		EmitterData {
+			position: Vec2::ZERO,
+			aim: Aim::Target,
+			shot_count: 10,
+			shot_interval: 0.0,
+			loop_interval: 0.5,
+			sweep_angle: PI,
+			bullet_speed: Vec2::splat(120.0),
+			bullet_split: BulletSplit::None,
 		},
 		EmitterData::new(),
 	]
@@ -131,26 +178,82 @@ impl EmitterData {
 			loop_interval: 1.0,
 			sweep_angle: 0.0,			
 			bullet_speed: Vec2::splat(60.0),
+			bullet_split: BulletSplit::None,
 		}
 	}
 
 	fn generate_bullet_data(&self) -> Vec<(Timer, Vec2, f32)> {
 		let mut data = Vec::new();
+		
+		let spread_evenly = |count: i32, angle: f32| {
+			if count == 1 { return (0.0, 0.0) }
+			let count = (count - 1) as f32;
+			let angle_increment = angle / count;
+			let initial_angle = -angle_increment * count * 0.5;
+			(initial_angle, angle_increment)
+		};
 	
-		let shot_count = (self.shot_count - 1) as f32;
-		let angle_inc = self.sweep_angle / shot_count;
-		let initial_angle = -angle_inc * shot_count * 0.5;
+		let (initial_angle, angle_increment) = spread_evenly(self.shot_count, self.sweep_angle);
 		
 		for i in 0..self.shot_count {
 			let i = i as f32;
 			data.push((
 				Timer::new(i * self.shot_interval, true),
 				self.position,
-				initial_angle + angle_inc * i,
+				initial_angle + angle_increment * i,
 			))
 		}
 		
-		data 
+		match self.bullet_split {
+			BulletSplit::Spread { count, angle } => {
+				let (initial_angle, angle_increment) = spread_evenly(count, angle);
+				let mut new_data = Vec::with_capacity(data.len() * count as usize);					
+				for (timer, pos, b_angle) in data.iter() {
+					for i in 0..count {
+						let new_angle = *b_angle + initial_angle + angle_increment * i as f32; 
+						new_data.push((*timer,	*pos, new_angle));
+					}
+				}				
+				new_data 
+			},
+			
+			BulletSplit::Circle { count, radius } => {
+				if count < 1 { return data }
+				
+				let is_odd = count % 2 != 0;
+				let count = if is_odd { count - 1 } else { count };
+				let (initial_angle, angle_increment) = spread_evenly(count + 1, 2.0 * PI);
+				let mut new_data = Vec::with_capacity(data.len() * count as usize);				
+				for (timer, pos, b_angle) in data.iter() {
+					for i in 0..count {
+						let a = *b_angle + initial_angle + angle_increment * i as f32;
+						let offset = Vec2::from_angle(a) * Vec2::splat(radius);
+						new_data.push((*timer, *pos + offset, *b_angle));
+					}
+				}
+				
+				// If count is odd, add back original bullet as circle's center
+				if is_odd {
+					new_data.append(&mut data);
+				}
+				new_data
+			},
+			
+			BulletSplit::Burst { count, radius } => {
+				let mut new_data = Vec::with_capacity(data.len() * count as usize);				
+				for (timer, pos, b_angle) in data.iter() {
+					for _ in 0..count {
+						let dist = rand::gen_range(-radius, radius);
+						let angle = rand::gen_range(0.0, 2.0 * PI);
+						let offset = Vec2::from_angle(angle) * Vec2::splat(dist);
+						new_data.push((*timer, *pos + offset, *b_angle));
+					}
+				}				
+				new_data
+			},
+			
+			BulletSplit::None => data,
+		}
 	}
 }
 

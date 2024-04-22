@@ -43,6 +43,7 @@ pub enum TimerResult {
 	Elapsed,
 }
 
+#[derive(Copy, Clone)]
 pub struct Timer {
 	is_running: bool,
 	current: f32,
