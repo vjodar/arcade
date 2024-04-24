@@ -1,10 +1,16 @@
 use macroquad::prelude::*;
-use std::f32::consts::PI;
+use std::{
+	f32::consts::PI,
+	io,
+	fs,
+};
 use crate::{
 	SCREEN_RECT,
 	get_virtual_mouse,
 	utils::*,
-	// shmup::*,
+	shmup::{
+		emitter_definitions,
+	},	
 };
 
 struct TestBullet {
@@ -28,51 +34,82 @@ impl TestBullet {
 }
 
 enum State {
-	ChooseEmitter,
-	PreviewEmitter(usize),
+	EditEmitter(usize),
 }
 
 pub struct BulletPatternEditor {
-	state: State,	
+	state: State,
+	emitter_data: Vec<EmitterData>,
 	emitters: Vec<Emitter>,	
 	bullets: Vec<TestBullet>,
 }
 
 impl BulletPatternEditor {
 	pub async fn new() -> Self {
-		let emitter_data = create_test_emitters();
+		let emitter_data = match emitter_definitions::DATA.len() {
+			0 => vec![EmitterData::new()],
+			_ => emitter_definitions::DATA.to_vec(),
+		};
+		let emitters = emitter_data.iter().map(|d| Emitter::new(d)).collect(); 
 		
 		Self {
-			state: State::ChooseEmitter,
-			emitters: emitter_data.iter().map(|d| Emitter::new(d)).collect(),
+			state: State::EditEmitter(0),
+			emitter_data,
+			emitters,
 			bullets: Vec::new(),
 		}
 	}
 	
 	pub fn update(&mut self) -> Option<&str> {
-		match self.state {
-			State::ChooseEmitter => {
-				draw_text_aligned("Select Pattern", 200.0, 150.0, 32, TextAlign::Center);
-				
-				if is_key_pressed(KeyCode::Space) {
-					self.state = State::PreviewEmitter(0);
-				}
-			}
-			
-			State::PreviewEmitter(current_i) => {
+		match self.state {			
+			State::EditEmitter(ref mut current_i) => {
 				let (mx, my) = get_virtual_mouse();
 				let position = vec2(200.0, 150.0);
 				let target = vec2(mx, my);
 				
-				let emitter = &mut self.emitters[current_i];
+				let emitter = &mut self.emitters[*current_i];
 				self.bullets.append(&mut emitter.update(&position, &target));
 				
 				self.bullets.iter_mut().for_each(TestBullet::update);
 				self.bullets.retain(|b| SCREEN_RECT.contains(b.position));
 				self.bullets.iter().for_each(TestBullet::draw);
 				
-				draw_text_aligned(&self.bullets.len().to_string(), 0.0, 0.0, 32, TextAlign::TopLeft);
-			}
+				let align = TextAlign::TopLeft;
+				let t1 = format!("Emitter #{}", *current_i);
+				let t2 = format!("Bullet count: {}", self.bullets.len().to_string());
+				let t3 = format!("FPS: {}", get_fps());
+				draw_text_aligned(&t1, 0.0, 0.0, 16, align);
+				draw_text_aligned(&t2, 0.0, 16.0, 16, align);
+				draw_text_aligned(&t3, 0.0, 32.0, 16, align);
+				
+				if is_key_pressed(KeyCode::Right) {
+					*current_i = match *current_i == self.emitters.len() - 1 {
+						true => 0,
+						false => *current_i + 1,
+					};
+					self.bullets.clear();
+				} 
+				
+				if is_key_pressed(KeyCode::Left) {
+					*current_i = match *current_i == 0 {
+						true => self.emitters.len() - 1,
+						false => *current_i - 1,
+					};
+					self.bullets.clear();
+				}
+				
+				if is_key_pressed(KeyCode::N) {
+					let new_data = EmitterData::new();
+					self.emitters.push(Emitter::new(&new_data));
+					self.emitter_data.push(new_data);
+					self.bullets.clear();
+					*current_i = self.emitters.len() - 1;
+				}
+			}			
+		}
+		
+		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
+			if let Err(e) = export(&self.emitter_data) { panic!("{e}") }
 		}
 		
 		None
@@ -80,10 +117,9 @@ impl BulletPatternEditor {
 }
 
 #[derive(Copy, Clone, Debug)]
-enum Aim {
+pub enum Aim {
 	Angle(f32),
 	Target,
-	// Random,
 }
 
 impl Aim {
@@ -91,12 +127,12 @@ impl Aim {
 		match self {
 			Aim::Angle(a) => *a,
 			Aim::Target => (target.y - position.y).atan2(target.x - position.x),
-			// Aim::Random => rand::gen_range(0.0, 2.0 * PI),
 		}
 	}
 }
 
-enum BulletSplit {
+#[derive(Debug, Clone)]
+pub enum BulletSplit {
 	// Splits each bullet into a Spreadshot of bullets evenly distributed along a given angle 
 	Spread { count: i32, angle: f32 },
 	
@@ -111,61 +147,16 @@ enum BulletSplit {
 	None,
 }
 
-struct EmitterData {
-	position: Vec2,		// Position relative to center of enemy
-	aim: Aim,			// Aim shot at given angle / angle to player / random angle
-	shot_count: i32,	// Number of shots (not bullets) per pattern 
-	shot_interval: f32, // Time (sec) between shots
-	loop_interval: f32,	// Time (sec) between pattern repeats 
-	sweep_angle: f32,	// Angle which the shots will sweep across
-	bullet_speed: Vec2,	// Bullet's movespeed (as Vec2 for convenience)
-	bullet_split: BulletSplit,
-}
-
-fn create_test_emitters() -> Vec<EmitterData> {
-	vec![
-		EmitterData {
-			position: Vec2::ZERO,
-			aim: Aim::Target,
-			shot_count: 15,
-			shot_interval: 0.0,
-			loop_interval: 1.0,
-			sweep_angle: 2.0 * PI,
-			bullet_speed: Vec2::splat(60.0),
-			bullet_split: BulletSplit::Circle { count: 9, radius: 30.0},
-		},
-		EmitterData {
-			position: Vec2::ZERO,
-			aim: Aim::Target,
-			shot_count: 3,
-			shot_interval: 0.1,
-			loop_interval: 1.0,
-			sweep_angle: PI,
-			bullet_speed: Vec2::splat(120.0),
-			bullet_split: BulletSplit::Burst { count: 20, radius: 30.0},
-		},
-		EmitterData {
-			position: Vec2::ZERO,
-			aim: Aim::Target,
-			shot_count: 10,
-			shot_interval: 0.1,
-			loop_interval: 0.5,
-			sweep_angle: 0.0,
-			bullet_speed: Vec2::splat(120.0),
-			bullet_split: BulletSplit::Spread { count: 6, angle: PI},
-		},
-		EmitterData {
-			position: Vec2::ZERO,
-			aim: Aim::Target,
-			shot_count: 10,
-			shot_interval: 0.0,
-			loop_interval: 0.5,
-			sweep_angle: PI,
-			bullet_speed: Vec2::splat(120.0),
-			bullet_split: BulletSplit::None,
-		},
-		EmitterData::new(),
-	]
+#[derive(Debug, Clone)]
+pub struct EmitterData {
+	pub position: Vec2,				// Position relative to center of enemy
+	pub aim: Aim,					// Aim shot at given angle / angle to player
+	pub shot_count: i32,			// Number of shots (not bullets) per pattern 
+	pub shot_interval: f32, 		// Time (sec) between shots
+	pub loop_interval: f32,			// Time (sec) between pattern repeats 
+	pub sweep_angle: f32,			// Angle which the shots will sweep across
+	pub bullet_speed: Vec2,			// Bullet's movespeed (as Vec2 for convenience)
+	pub bullet_split: BulletSplit,	// Bullet modifiers
 }
 
 impl EmitterData {
@@ -315,4 +306,22 @@ impl Emitter {
 
 		bullets 
 	}
+}
+
+fn export(emitter_data: &Vec<EmitterData>) -> io::Result<()> {
+	let contents = format!(
+"use macroquad::math::vec2;
+use crate::bullet_pattern_editor::{{
+	EmitterData,
+	Aim::*,
+	BulletSplit::*,
+}};
+
+pub const DATA: [EmitterData; {}] = {:#?};", emitter_data.len(), emitter_data
+	);
+	
+	let contents = contents.replace("Vec2", "vec2");
+	fs::write("src/shmup/emitter_definitions.rs", contents)?;
+	println!("emitter_definitions.rs saved successfully!");
+	Ok(())
 }
