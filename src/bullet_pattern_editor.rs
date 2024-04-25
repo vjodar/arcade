@@ -83,26 +83,33 @@ impl BulletPatternEditor {
 				draw_text_aligned(&t3, 0.0, 32.0, 16, align);
 				
 				if is_key_pressed(KeyCode::Right) {
+					self.bullets.clear();		
+					self.emitters[*current_i].reset();
+					
 					*current_i = match *current_i == self.emitters.len() - 1 {
 						true => 0,
 						false => *current_i + 1,
 					};
-					self.bullets.clear();
 				} 
 				
 				if is_key_pressed(KeyCode::Left) {
+					self.bullets.clear();		
+					self.emitters[*current_i].reset();
+					
 					*current_i = match *current_i == 0 {
 						true => self.emitters.len() - 1,
 						false => *current_i - 1,
 					};
-					self.bullets.clear();
 				}
 				
 				if is_key_pressed(KeyCode::N) {
+					self.bullets.clear();		
+					self.emitters[*current_i].reset();
+					
 					let new_data = EmitterData::new();
 					self.emitters.push(Emitter::new(&new_data));
 					self.emitter_data.push(new_data);
-					self.bullets.clear();
+					
 					*current_i = self.emitters.len() - 1;
 				}
 			}			
@@ -145,6 +152,20 @@ pub enum BulletSplit {
 	
 	// Easier than Option<BulletSplit>
 	None,
+}
+
+impl BulletSplit {
+	fn new_spread() -> Self {
+		Self::Spread { count: 3, angle: PI * 0.25 }
+	}
+	
+	fn new_circle() -> Self {
+		Self::Circle { count: 5, radius: 30.0 }
+	}
+	
+	fn new_burst() -> Self {
+		Self::Burst { count: 5, radius: 30.0 }
+	}
 }
 
 #[derive(Debug, Clone)]
@@ -293,7 +314,7 @@ impl Emitter {
 				}
 				
 				if self.bullet_data.iter().all(|(timer, ..)| !timer.is_running()) {
-					self.cooldown_timer.start();
+					self.cooldown_timer.reset();
 					self.state = EmitterState::Cooldown;
 				}
 			},
@@ -305,6 +326,12 @@ impl Emitter {
 		}
 
 		bullets 
+	}
+	
+	fn reset(&mut self) {
+		self.cooldown_timer.elapse();
+		self.bullet_data.iter_mut().for_each(|(timer, ..)| timer.reset());
+		self.state = EmitterState::Cooldown;
 	}
 }
 

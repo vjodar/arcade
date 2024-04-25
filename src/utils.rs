@@ -91,4 +91,8 @@ impl Timer {
 	pub fn elapse(&mut self) {
 		self.current = self.limit;
 	}
+	
+	pub fn reset(&mut self) {
+		self.current = 0.0;
+	}
 }
