@@ -34,7 +34,7 @@ impl TestBullet {
 }
 
 enum State {
-	EditEmitter(usize),
+	Idle,
 }
 
 pub struct BulletPatternEditor {
@@ -42,6 +42,7 @@ pub struct BulletPatternEditor {
 	emitter_data: Vec<EmitterData>,
 	emitters: Vec<Emitter>,	
 	bullets: Vec<TestBullet>,
+	current_i: usize,
 }
 
 impl BulletPatternEditor {
@@ -53,67 +54,70 @@ impl BulletPatternEditor {
 		let emitters = emitter_data.iter().map(|d| Emitter::new(d)).collect(); 
 		
 		Self {
-			state: State::EditEmitter(0),
+			state: State::Idle,
 			emitter_data,
 			emitters,
 			bullets: Vec::new(),
+			current_i: 0,
 		}
 	}
 	
 	pub fn update(&mut self) -> Option<&str> {
 		match self.state {			
-			State::EditEmitter(ref mut current_i) => {
-				let (mx, my) = get_virtual_mouse();
-				let position = vec2(200.0, 150.0);
-				let target = vec2(mx, my);
-				
-				let emitter = &mut self.emitters[*current_i];
-				self.bullets.append(&mut emitter.update(&position, &target));
-				
-				self.bullets.iter_mut().for_each(TestBullet::update);
-				self.bullets.retain(|b| SCREEN_RECT.contains(b.position));
-				self.bullets.iter().for_each(TestBullet::draw);
-				
-				let align = TextAlign::TopLeft;
-				let t1 = format!("Emitter #{}", *current_i);
-				let t2 = format!("Bullet count: {}", self.bullets.len().to_string());
-				let t3 = format!("FPS: {}", get_fps());
-				draw_text_aligned(&t1, 0.0, 0.0, 16, align);
-				draw_text_aligned(&t2, 0.0, 16.0, 16, align);
-				draw_text_aligned(&t3, 0.0, 32.0, 16, align);
-				
+			State::Idle => {
 				if is_key_pressed(KeyCode::Right) {
 					self.bullets.clear();		
-					self.emitters[*current_i].reset();
+					self.emitters[self.current_i].reset();
 					
-					*current_i = match *current_i == self.emitters.len() - 1 {
+					self.current_i = match self.current_i == self.emitters.len() - 1 {
 						true => 0,
-						false => *current_i + 1,
+						false => self.current_i + 1,
 					};
 				} 
 				
 				if is_key_pressed(KeyCode::Left) {
 					self.bullets.clear();		
-					self.emitters[*current_i].reset();
+					self.emitters[self.current_i].reset();
 					
-					*current_i = match *current_i == 0 {
+					self.current_i = match self.current_i == 0 {
 						true => self.emitters.len() - 1,
-						false => *current_i - 1,
+						false => self.current_i - 1,
 					};
 				}
 				
 				if is_key_pressed(KeyCode::N) {
 					self.bullets.clear();		
-					self.emitters[*current_i].reset();
+					self.emitters[self.current_i].reset();
 					
 					let new_data = EmitterData::new();
 					self.emitters.push(Emitter::new(&new_data));
 					self.emitter_data.push(new_data);
 					
-					*current_i = self.emitters.len() - 1;
+					self.current_i = self.emitters.len() - 1;
 				}
 			}			
 		}
+		
+		// Update and draw the emitter and bullets to preview bullet pattern.
+		// Mouse will be the target for Aim::Target variants.
+		let (mx, my) = get_virtual_mouse();
+		let position = vec2(200.0, 150.0);
+		let target = vec2(mx, my);
+		
+		let emitter = &mut self.emitters[self.current_i];
+		self.bullets.append(&mut emitter.update(&position, &target));
+		
+		self.bullets.iter_mut().for_each(TestBullet::update);
+		self.bullets.retain(|b| SCREEN_RECT.contains(b.position));
+		self.bullets.iter().for_each(TestBullet::draw);
+		
+		let align = TextAlign::TopLeft;
+		let t1 = format!("Emitter #{}", self.current_i);
+		let t2 = format!("Bullet count: {}", self.bullets.len().to_string());
+		let t3 = format!("FPS: {}", get_fps());
+		draw_text_aligned(&t1, 0.0, 0.0, 16, align);
+		draw_text_aligned(&t2, 0.0, 16.0, 16, align);
+		draw_text_aligned(&t3, 0.0, 32.0, 16, align);
 		
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export(&self.emitter_data) { panic!("{e}") }
