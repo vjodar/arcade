@@ -8,6 +8,7 @@ use crate::{
 	SCREEN_RECT,
 	get_virtual_mouse,
 	utils::*,
+	utils::TextParams,
 	shmup::{
 		emitter_definitions,
 	},	
@@ -29,7 +30,8 @@ impl TestBullet {
 	
 	fn draw(&self) {
 		let Vec2 { x, y } = self.position;
-		draw_circle(x, y, 6.0, WHITE);
+		draw_circle(x, y, 6.0, BLACK);
+		draw_circle(x, y, 5.0, WHITE);
 	}
 }
 
@@ -43,6 +45,7 @@ pub struct BulletPatternEditor {
 	emitters: Vec<Emitter>,	
 	bullets: Vec<TestBullet>,
 	current_i: usize,
+	menu_hidden: bool,
 }
 
 impl BulletPatternEditor {
@@ -59,12 +62,34 @@ impl BulletPatternEditor {
 			emitters,
 			bullets: Vec::new(),
 			current_i: 0,
+			menu_hidden: false,
 		}
 	}
 	
 	pub fn update(&mut self) -> Option<&str> {
+		// Update and draw the emitter and bullets to preview bullet pattern.
+		// Mouse will be the target for Aim::Target variants.
+		let (mx, my) = get_virtual_mouse();
+		let position = vec2(200.0, 150.0);
+		let target = vec2(mx, my);
+		
+		let emitter = &mut self.emitters[self.current_i];
+		self.bullets.append(&mut emitter.update(&position, &target));
+		
+		self.bullets.iter_mut().for_each(TestBullet::update);
+		self.bullets.retain(|b| SCREEN_RECT.contains(b.position));		
+		self.bullets.iter().for_each(TestBullet::draw);
+		
+		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
+			if let Err(e) = export(&self.emitter_data) { panic!("{e}") }
+		}
+		
+		if is_key_pressed(KeyCode::H) {
+			self.menu_hidden = !self.menu_hidden;
+		}
+		
 		match self.state {			
-			State::Idle => {
+			State::Idle => {				
 				if is_key_pressed(KeyCode::Right) {
 					self.bullets.clear();		
 					self.emitters[self.current_i].reset();
@@ -98,29 +123,50 @@ impl BulletPatternEditor {
 			}			
 		}
 		
-		// Update and draw the emitter and bullets to preview bullet pattern.
-		// Mouse will be the target for Aim::Target variants.
-		let (mx, my) = get_virtual_mouse();
-		let position = vec2(200.0, 150.0);
-		let target = vec2(mx, my);
-		
-		let emitter = &mut self.emitters[self.current_i];
-		self.bullets.append(&mut emitter.update(&position, &target));
-		
-		self.bullets.iter_mut().for_each(TestBullet::update);
-		self.bullets.retain(|b| SCREEN_RECT.contains(b.position));
-		self.bullets.iter().for_each(TestBullet::draw);
-		
-		let align = TextAlign::TopLeft;
-		let t1 = format!("Emitter #{}", self.current_i);
-		let t2 = format!("Bullet count: {}", self.bullets.len().to_string());
-		let t3 = format!("FPS: {}", get_fps());
-		draw_text_aligned(&t1, 0.0, 0.0, 16, align);
-		draw_text_aligned(&t2, 0.0, 16.0, 16, align);
-		draw_text_aligned(&t3, 0.0, 32.0, 16, align);
-		
-		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
-			if let Err(e) = export(&self.emitter_data) { panic!("{e}") }
+		if !self.menu_hidden {
+			let y = |i: u16| (i * 12) as f32 + 4.0;
+			let bg_color = Some(BLACK);
+			let bullet_count = self.bullets.len().to_string();
+			
+			match self.state {
+				State::Idle => {
+					let x = 200.0;
+					let t1 = format!("(1) pos, (2) aim, (3) s.count (4) s.interval");
+					let t2 = format!("(5) l.interval, (6) s.angle, (7) b.speed 8) b.split");
+					let t3 = format!("(<-/->) next (n) new emitter (h) hide menu (p) play");
+					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
+					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
+					text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });
+				}
+			}		
+			
+			let align = TextAlign::TopLeft;
+			let t1 = format!("Bullets: {bullet_count}");
+			let t2 = format!("FPS: {}", get_fps());
+			let t3 = format!("Emitter #{}", self.current_i);
+			text_ex(&t1, TextParams { y: y(3), align, bg_color, ..Default::default()});
+			text_ex(&t2, TextParams { y: y(4), align, bg_color, ..Default::default()});
+			text_ex(&t3, TextParams { y: y(5), align, bg_color, ..Default::default()});
+			
+			let emitter = &self.emitter_data[self.current_i];
+			let align = TextAlign::TopRight;
+			let x = 400.0;
+			let t1 = format!("position: {:?}", emitter.position);
+			let t2 = format!("aim: {:?}", emitter.aim);
+			let t3 = format!("shot_count: {:?}", emitter.shot_count);
+			let t4 = format!("shot_interval: {:?}", emitter.shot_interval);
+			let t5 = format!("loop_interval: {:?}", emitter.loop_interval);
+			let t6 = format!("sweep_angle: {:?}", emitter.sweep_angle);
+			let t7 = format!("bullet_speed: {:?}", emitter.bullet_speed);
+			let t8 = format!("bullet_split: {:?}", emitter.bullet_split);
+			text_ex(&t1, TextParams { x, y: y(3), align, bg_color, ..Default::default()});
+			text_ex(&t2, TextParams { x, y: y(4), align, bg_color, ..Default::default()});
+			text_ex(&t3, TextParams { x, y: y(5), align, bg_color, ..Default::default()});
+			text_ex(&t4, TextParams { x, y: y(6), align, bg_color, ..Default::default()});
+			text_ex(&t5, TextParams { x, y: y(7), align, bg_color, ..Default::default()});
+			text_ex(&t6, TextParams { x, y: y(8), align, bg_color, ..Default::default()});
+			text_ex(&t7, TextParams { x, y: y(9), align, bg_color, ..Default::default()});
+			text_ex(&t8, TextParams { x, y: y(10), align, bg_color, ..Default::default()});
 		}
 		
 		None

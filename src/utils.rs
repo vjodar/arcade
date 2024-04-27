@@ -9,6 +9,29 @@ pub enum TextAlign {
 	// BottomRight,
 }
 
+#[derive(Copy, Clone)]
+pub struct TextParams {
+	pub x: f32, 
+	pub y: f32, 
+	pub size: u16,
+	pub align: TextAlign,
+	pub text_color: Color,
+	pub bg_color: Option<Color>,
+}
+
+impl Default for TextParams {
+	fn default() -> Self {
+		Self {
+			x: 0.0, 
+			y: 0.0, 
+			size: 16,
+			align: TextAlign::Center,
+			text_color: WHITE,
+			bg_color: None,
+		}
+	}
+}
+
 pub fn draw_text_aligned(text: &str, x: f32, y: f32, size: u16, align: TextAlign) {
 	let TextDimensions { width, height, offset_y } = measure_text(text, None, size, 1.0);
 	let (x, y) = match align {
@@ -19,6 +42,20 @@ pub fn draw_text_aligned(text: &str, x: f32, y: f32, size: u16, align: TextAlign
 		TextAlign::Center => (x - width * 0.5, y + offset_y - height * 0.5),
 	};	
 	draw_text(text, x, y, size.into(), WHITE);
+}
+
+pub fn text_ex(text: &str, params: TextParams) {
+	let TextParams { x, y, size, align, text_color, bg_color } = params;
+	let TextDimensions { width, height, offset_y } = measure_text(text, None, size, 1.0);
+	let (x, y) = match align {
+		TextAlign::TopLeft => (x, y + offset_y),
+		TextAlign::TopRight => (x - width, y + offset_y),
+		TextAlign::Center => (x - width * 0.5, y + offset_y - height * 0.5),
+	};	
+	if let Some(c) = bg_color {
+		draw_rectangle(x, y - offset_y, width, height, c);
+	}
+	draw_text(text, x, y, size.into(), text_color);
 }
 	
 pub fn text(text: &str, center_x: f32, center_y: f32, font_size: i32) {
