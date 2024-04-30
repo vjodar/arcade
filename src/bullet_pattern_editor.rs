@@ -39,7 +39,7 @@ impl TestBullet {
 }
 
 enum State {
-	SelectProperty,
+	SelectEmitter,
 	EditPosition,
 	EditAim,
 	EditShotCount,
@@ -68,7 +68,7 @@ impl BulletPatternEditor {
 		let emitters = emitter_data.iter().map(|d| Emitter::new(d)).collect(); 
 		
 		Self {
-			state: State::SelectProperty,
+			state: State::SelectEmitter,
 			emitter_data,
 			emitters,
 			bullets: Vec::new(),
@@ -93,14 +93,25 @@ impl BulletPatternEditor {
 		
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export(&self.emitter_data) { panic!("{e}") }
+			self.state = State::SelectEmitter;
 		}
 		
 		if is_key_pressed(KeyCode::H) {
 			self.menu_hidden = !self.menu_hidden;
 		}
 		
-		match self.state {			
-			State::SelectProperty => {				
+		if is_key_pressed(KeyCode::Q) { self.state = State::SelectEmitter; }
+		if is_key_pressed(KeyCode::Key1) { self.state = State::EditPosition; }
+		if is_key_pressed(KeyCode::Key2) { self.state = State::EditAim; }
+		if is_key_pressed(KeyCode::Key3) { self.state = State::EditShotCount; }
+		if is_key_pressed(KeyCode::Key4) { self.state = State::EditShotInterval; }
+		if is_key_pressed(KeyCode::Key5) { self.state = State::EditLoopInterval; }
+		if is_key_pressed(KeyCode::Key6) { self.state = State::EditSweepAngle; }
+		if is_key_pressed(KeyCode::Key7) { self.state = State::EditBulletSpeed; }
+		if is_key_pressed(KeyCode::Key8) { self.state = State::EditBulletSplit; }
+		
+		match self.state {
+			State::SelectEmitter => {				
 				if is_key_pressed(KeyCode::Right) {
 					self.bullets.clear();		
 					self.emitters[self.current_i].reset();
@@ -131,15 +142,6 @@ impl BulletPatternEditor {
 					
 					self.current_i = self.emitters.len() - 1;
 				}
-				
-				if is_key_pressed(KeyCode::Key1) { self.state = State::EditPosition; }
-				if is_key_pressed(KeyCode::Key2) { self.state = State::EditAim; }
-				if is_key_pressed(KeyCode::Key3) { self.state = State::EditShotCount; }
-				if is_key_pressed(KeyCode::Key4) { self.state = State::EditShotInterval; }
-				if is_key_pressed(KeyCode::Key5) { self.state = State::EditLoopInterval; }
-				if is_key_pressed(KeyCode::Key6) { self.state = State::EditSweepAngle; }
-				if is_key_pressed(KeyCode::Key7) { self.state = State::EditBulletSpeed; }
-				if is_key_pressed(KeyCode::Key8) { self.state = State::EditBulletSplit; }
 			},
 			
 			State::EditPosition => {
@@ -203,6 +205,7 @@ impl BulletPatternEditor {
 			},
 			
 			State::EditShotCount => {
+				
 			},
 			
 			State::EditShotInterval => {
@@ -221,11 +224,6 @@ impl BulletPatternEditor {
 			},			
 		}
 		
-		// Return to SelectProperty state at any time with Q
-		if is_key_pressed(KeyCode::Q) { 
-			self.state = State::SelectProperty; 
-		}
-		
 		if !self.menu_hidden {
 			let y = |i: u16| (i * 12) as f32 + 4.0;
 			let x = 200.0;
@@ -233,7 +231,7 @@ impl BulletPatternEditor {
 			let data = &self.emitter_data[self.current_i];
 			
 			match self.state {
-				State::SelectProperty => {
+				State::SelectEmitter => {
 					let t1 = format!("(1) pos, (2) aim, (3) s.count (4) s.interval");
 					let t2 = format!("(5) l.interval, (6) s.angle, (7) b.speed 8) b.split");
 					let t3 = format!("(<-/->) next (n) new emitter (h) hide menu (p) play");
@@ -243,7 +241,7 @@ impl BulletPatternEditor {
 				},
 				
 				State::EditPosition => {
-					let t1 = format!("Click to position emitter");
+					let t1 = format!("Click to position emitter, (<-/->) Adjust ");
 					let t2 = format!("(q) back");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
 					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
@@ -254,18 +252,18 @@ impl BulletPatternEditor {
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
 					if let Aim::Angle(_) = data.aim {
 						let t2 = format!("Click to set Aim Angle");
-						let t3 = format!("(<-/->) Adjust Aim Angle (q) back");
 						text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });						
-						text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });						
 					}
+					let t3 = format!("(q) back");
+					text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });						
 				},
 				
 				State::EditShotCount => {
-					let t1 = format!("(1) pos, (2) aim, (3) s.count (4) s.interval");
-					let t2 = format!("(5) l.interval, (6) s.angle, (7) b.speed 8) b.split");
-					let t3 = format!("(<-/->) next (n) new emitter (h) hide menu (p) play");
+					let t1 = format!("(up/down) increase/decrease shot count");
+					let t2 = format!("Hold (shift) for x10 adjustment");
+					let t3 = format!("(q) back");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
-					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
+					text_ex(&t2, TextParams { x, y: y(1) + 0.5, bg_color, ..Default::default() });
 					text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });
 				},
 				
@@ -501,6 +499,7 @@ enum EmitterState {
 
 struct Emitter {
 	state: EmitterState,
+	position: Vec2,
 	aim: Aim,
 	cooldown_timer: Timer,
 	bullet_speed: Vec2,
@@ -514,6 +513,7 @@ impl Emitter {
 		
 		Self {
 			state: EmitterState::Cooldown,
+			position: data.position,
 			aim: data.aim,
 			cooldown_timer,
 			bullet_speed: data.bullet_speed,
@@ -542,7 +542,8 @@ impl Emitter {
 			
 			EmitterState::Cooldown => if let TimerResult::Elapsed = self.cooldown_timer.update() {
 				self.bullet_data.iter_mut().for_each(|(timer, ..)| timer.start());
-				self.state = EmitterState::Emit(self.aim.get_angle(position, target));
+				let position = *position + self.position;
+				self.state = EmitterState::Emit(self.aim.get_angle(&position, target));
 			},
 		}
 
