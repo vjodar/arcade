@@ -14,6 +14,9 @@ use crate::{
 	},	
 };
 
+// For visual guides when editing 
+const COLOR: Color = Color::new(0.00, 0.62, 0.18, 0.5);
+
 struct TestBullet {
 	position: Vec2,
 	velocity: Vec2,	
@@ -140,9 +143,8 @@ impl BulletPatternEditor {
 			},
 			
 			State::EditPosition => {
-				if is_key_pressed(KeyCode::Q) { self.state = State::SelectProperty; }
+				let data = &mut self.emitter_data[self.current_i];
 				
-				let data = &mut self.emitter_data[self.current_i];				
 				let new_pos = if is_mouse_button_pressed(MouseButton::Left) {
 					Some(target - enemy_position)
 				} else if is_key_pressed(KeyCode::Left) {
@@ -164,47 +166,71 @@ impl BulletPatternEditor {
 				}
 				
 				// Draw some visual aides
-				let mut c = GREEN;
 				let pos = data.position + enemy_position;
-				c.a = 0.5;
-				draw_line(enemy_position.x, enemy_position.y, target.x, target.y, 1.0, c);
-				draw_line(pos.x, 0.0, pos.x, 300.0, 1.0, c);
-				draw_line(0.0, pos.y, 400.0, pos.y, 1.0, c);
+				draw_line(enemy_position.x, enemy_position.y, target.x, target.y, 1.0, COLOR);
+				draw_line(pos.x, 0.0, pos.x, 300.0, 1.0, COLOR);
+				draw_line(0.0, pos.y, 400.0, pos.y, 1.0, COLOR);
 			},
 			
-			State::EditAim => {
-				if is_key_pressed(KeyCode::Q) { self.state = State::SelectProperty; }
+			State::EditAim => {	
+				let data = &mut self.emitter_data[self.current_i];
+				let mut rebuild_emitter = false;
+				
+				if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::Down) {
+					data.aim = match data.aim {
+						Aim::Target => Aim::Angle(0.0),
+						Aim::Angle(..) => Aim::Target,
+					};
+					
+					rebuild_emitter = true;
+				}
+				
+				if let Aim::Angle(ref mut angle) = data.aim {
+					let (mx, my) = get_virtual_mouse();
+					let Vec2 { x, y } = enemy_position + data.position;
+					draw_line(mx, my, x, y, 1.0, COLOR);
+					
+					if is_mouse_button_pressed(MouseButton::Left) {
+						*angle = f32::atan2(my - y, mx - x);
+						rebuild_emitter = true;
+					}
+				}	
+				
+				if rebuild_emitter {
+					self.emitters[self.current_i] = Emitter::new(data);
+					self.bullets.clear();					
+				}
 			},
 			
 			State::EditShotCount => {
-				if is_key_pressed(KeyCode::Q) { self.state = State::SelectProperty; }
 			},
 			
 			State::EditShotInterval => {
-				if is_key_pressed(KeyCode::Q) { self.state = State::SelectProperty; }
 			},
 			
 			State::EditLoopInterval => {
-				if is_key_pressed(KeyCode::Q) { self.state = State::SelectProperty; }
 			},
 			
 			State::EditSweepAngle => {
-				if is_key_pressed(KeyCode::Q) { self.state = State::SelectProperty; }
 			},
 			
 			State::EditBulletSpeed => {
-				if is_key_pressed(KeyCode::Q) { self.state = State::SelectProperty; }
 			},
 			
 			State::EditBulletSplit => {
-				if is_key_pressed(KeyCode::Q) { self.state = State::SelectProperty; }
 			},			
+		}
+		
+		// Return to SelectProperty state at any time with Q
+		if is_key_pressed(KeyCode::Q) { 
+			self.state = State::SelectProperty; 
 		}
 		
 		if !self.menu_hidden {
 			let y = |i: u16| (i * 12) as f32 + 4.0;
 			let x = 200.0;
 			let bg_color = Some(BLACK);
+			let data = &self.emitter_data[self.current_i];
 			
 			match self.state {
 				State::SelectProperty => {
@@ -218,16 +244,20 @@ impl BulletPatternEditor {
 				
 				State::EditPosition => {
 					let t1 = format!("Click to position emitter");
-					let t2 = format!("(<-/->) adjust position (q) confirm");
+					let t2 = format!("(q) back");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
 					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
 				},
 				
 				State::EditAim => {
-					let t1 = format!("Click to set ");
-					let t2 = format!("(q) confirm");
+					let t1 = format!("(up/down) Change Aim type");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
-					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
+					if let Aim::Angle(_) = data.aim {
+						let t2 = format!("Click to set Aim Angle");
+						let t3 = format!("(<-/->) Adjust Aim Angle (q) back");
+						text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });						
+						text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });						
+					}
 				},
 				
 				State::EditShotCount => {
@@ -294,7 +324,6 @@ impl BulletPatternEditor {
 			text_ex(&t2, TextParams { y: y(4), align, bg_color, ..Default::default()});
 			text_ex(&t3, TextParams { y: y(5), align, bg_color, ..Default::default()});
 			
-			let data = &self.emitter_data[self.current_i];
 			let align = TextAlign::TopRight;
 			let x = 400.0;
 			let t1 = format!("position: {:?}", data.position);
