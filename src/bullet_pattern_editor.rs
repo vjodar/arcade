@@ -110,9 +110,9 @@ impl BulletPatternEditor {
 		if is_key_pressed(KeyCode::Key7) { self.state = State::EditBulletSpeed; }
 		if is_key_pressed(KeyCode::Key8) { self.state = State::EditBulletSplit; }
 		
-		match self.state {
+		let rebuild_current_emitter = match self.state {
 			State::SelectEmitter => {				
-				if is_key_pressed(KeyCode::Right) {
+				if is_key_pressed(KeyCode::A) {
 					self.bullets.clear();		
 					self.emitters[self.current_i].reset();
 					
@@ -122,7 +122,7 @@ impl BulletPatternEditor {
 					};
 				} 
 				
-				if is_key_pressed(KeyCode::Left) {
+				if is_key_pressed(KeyCode::D) {
 					self.bullets.clear();		
 					self.emitters[self.current_i].reset();
 					
@@ -142,43 +142,45 @@ impl BulletPatternEditor {
 					
 					self.current_i = self.emitters.len() - 1;
 				}
+				
+				false
 			},
 			
 			State::EditPosition => {
-				let data = &mut self.emitter_data[self.current_i];
-				
+				let data = &mut self.emitter_data[self.current_i];				
 				let new_pos = if is_mouse_button_pressed(MouseButton::Left) {
 					Some(target - enemy_position)
-				} else if is_key_pressed(KeyCode::Left) {
+				} else if is_key_pressed(KeyCode::A) {
 					Some(data.position + vec2(-1.0, 0.0))
-				}  else if is_key_pressed(KeyCode::Right) {
+				}  else if is_key_pressed(KeyCode::D) {
 					Some(data.position + vec2(1.0, 0.0))
-				}  else if is_key_pressed(KeyCode::Up) {
+				}  else if is_key_pressed(KeyCode::W) {
 					Some(data.position + vec2(0.0, -1.0))
-				}  else if is_key_pressed(KeyCode::Down) {
+				}  else if is_key_pressed(KeyCode::S) {
 					Some(data.position + vec2(0.0, 1.0))
 				} else {
 					None
 				};
-				
-				if let Some(pos) = new_pos {					
-					data.position = pos;
-					self.emitters[self.current_i] = Emitter::new(data);
-					self.bullets.clear();					
-				}
 				
 				// Draw some visual aides
 				let pos = data.position + enemy_position;
 				draw_line(enemy_position.x, enemy_position.y, target.x, target.y, 1.0, COLOR);
 				draw_line(pos.x, 0.0, pos.x, 300.0, 1.0, COLOR);
 				draw_line(0.0, pos.y, 400.0, pos.y, 1.0, COLOR);
+				
+				if let Some(pos) = new_pos {					
+					data.position = pos;
+					true 
+				} else {
+					false 
+				}
 			},
 			
 			State::EditAim => {	
 				let data = &mut self.emitter_data[self.current_i];
 				let mut rebuild_emitter = false;
 				
-				if is_key_pressed(KeyCode::Up) || is_key_pressed(KeyCode::Down) {
+				if is_key_pressed(KeyCode::W) {
 					data.aim = match data.aim {
 						Aim::Target => Aim::Angle(0.0),
 						Aim::Angle(..) => Aim::Target,
@@ -198,30 +200,75 @@ impl BulletPatternEditor {
 					}
 				}	
 				
-				if rebuild_emitter {
-					self.emitters[self.current_i] = Emitter::new(data);
-					self.bullets.clear();					
-				}
+				rebuild_emitter 
 			},
 			
-			State::EditShotCount => {
-				
+			State::EditShotCount => match get_scroll() {
+				Some(inc) => {
+					let shot_count = &mut self.emitter_data[self.current_i].shot_count;
+					*shot_count = (*shot_count + inc as i32).max(1);
+					true 
+				},
+				None => false,
 			},
 			
-			State::EditShotInterval => {
+			State::EditShotInterval => match get_scroll() {
+				Some(inc) => {
+					let shot_interval = &mut self.emitter_data[self.current_i].shot_interval;
+					*shot_interval = (*shot_interval + inc * 0.01).max(0.0);
+					true 
+				},
+				None => false,
 			},
 			
-			State::EditLoopInterval => {
+			State::EditLoopInterval => match get_scroll() {
+				Some(inc) => {
+					let loop_interval = &mut self.emitter_data[self.current_i].loop_interval;
+					*loop_interval = (*loop_interval + inc * 0.01).max(0.0);
+					true 
+				},
+				None => false,
 			},
 			
 			State::EditSweepAngle => {
+				let data = &mut self.emitter_data[self.current_i];
+				
+				// Draw trajectories of each bullet 				
+				let dist = SCREEN_RECT.w;
+				let emitter_pos = enemy_position + data.position;
+				let Vec2 { x: target_x, y: target_y } = target - emitter_pos;
+				let aim_angle = match data.aim {
+					Aim::Angle(a) => a,
+					Aim::Target => f32::atan2(target_y, target_x),
+				};	
+				for (_, b_pos, b_angle) in self.emitters[self.current_i].bullet_data.iter() {
+					let Vec2 { x, y } = enemy_position + *b_pos;
+					let x2 = x + (aim_angle + b_angle).cos() * dist;
+					let y2 = y + (aim_angle + b_angle).sin() * dist;
+					draw_line(x, y, x2, y2, 1.0, COLOR);
+				}
+				
+				match get_scroll() {
+					Some(inc) => {
+						data.sweep_angle += inc * 0.01 * PI;
+						true 
+					},
+					None => false,
+				}
 			},
 			
 			State::EditBulletSpeed => {
+				false 
 			},
 			
 			State::EditBulletSplit => {
+				false 
 			},			
+		};
+		
+		if rebuild_current_emitter {
+			self.emitters[self.current_i] = Emitter::new(&self.emitter_data[self.current_i]);
+			self.bullets.clear();
 		}
 		
 		if !self.menu_hidden {
@@ -232,23 +279,21 @@ impl BulletPatternEditor {
 			
 			match self.state {
 				State::SelectEmitter => {
-					let t1 = format!("(1) pos, (2) aim, (3) s.count (4) s.interval");
-					let t2 = format!("(5) l.interval, (6) s.angle, (7) b.speed 8) b.split");
-					let t3 = format!("(<-/->) next (n) new emitter (h) hide menu (p) play");
+					let t1 = format!("(1 - 8) Select Property To Edit");
+					let t2 = format!("(A/D) next emitter (n) new emitter (h) hide menu (p) play");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
 					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
-					text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });
 				},
 				
 				State::EditPosition => {
-					let t1 = format!("Click to position emitter, (<-/->) Adjust ");
+					let t1 = format!("Click to position emitter, (WASD) Adjust ");
 					let t2 = format!("(q) back");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
 					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
 				},
 				
 				State::EditAim => {
-					let t1 = format!("(up/down) Change Aim type");
+					let t1 = format!("(W) Change Aim type");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
 					if let Aim::Angle(_) = data.aim {
 						let t2 = format!("Click to set Aim Angle");
@@ -259,57 +304,51 @@ impl BulletPatternEditor {
 				},
 				
 				State::EditShotCount => {
-					let t1 = format!("(up/down) increase/decrease shot count");
+					let t1 = format!("(Scroll Wheel) increase/decrease shot count by 1");
 					let t2 = format!("Hold (shift) for x10 adjustment");
 					let t3 = format!("(q) back");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
-					text_ex(&t2, TextParams { x, y: y(1) + 0.5, bg_color, ..Default::default() });
+					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
 					text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });
 				},
 				
 				State::EditShotInterval => {
-					let t1 = format!("(1) pos, (2) aim, (3) s.count (4) s.interval");
-					let t2 = format!("(5) l.interval, (6) s.angle, (7) b.speed 8) b.split");
-					let t3 = format!("(<-/->) next (n) new emitter (h) hide menu (p) play");
+					let t1 = format!("(Scroll Wheel) increase/decrease shot interval by 0.01");
+					let t2 = format!("Hold (shift) for x10 adjustment");
+					let t3 = format!("(q) back");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
 					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
 					text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });
 				},
 				
 				State::EditLoopInterval => {
-					let t1 = format!("(1) pos, (2) aim, (3) s.count (4) s.interval");
-					let t2 = format!("(5) l.interval, (6) s.angle, (7) b.speed 8) b.split");
-					let t3 = format!("(<-/->) next (n) new emitter (h) hide menu (p) play");
+					let t1 = format!("(Scroll Wheel) increase/decrease loop interval by 0.01");
+					let t2 = format!("Hold (shift) for x10 adjustment");
+					let t3 = format!("(q) back");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
 					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
 					text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });
 				},
 				
 				State::EditSweepAngle => {
-					let t1 = format!("(1) pos, (2) aim, (3) s.count (4) s.interval");
-					let t2 = format!("(5) l.interval, (6) s.angle, (7) b.speed 8) b.split");
-					let t3 = format!("(<-/->) next (n) new emitter (h) hide menu (p) play");
+					let t1 = format!("(Scroll Wheel) increase/decrease sweep angle by PI/100");
+					let t2 = format!("Hold (shift) for x10 adjustment");
+					let t3 = format!("(q) back");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
 					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
 					text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });
 				},
 				
 				State::EditBulletSpeed => {
-					let t1 = format!("(1) pos, (2) aim, (3) s.count (4) s.interval");
-					let t2 = format!("(5) l.interval, (6) s.angle, (7) b.speed 8) b.split");
-					let t3 = format!("(<-/->) next (n) new emitter (h) hide menu (p) play");
+					let t1 = format!("(Scroll Wheel) increase/decrease bullet speed by 0.1");
+					let t2 = format!("Hold (shift) for x10 adjustment");
+					let t3 = format!("(q) back");
 					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
 					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
 					text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });
 				},
 				
 				State::EditBulletSplit => {
-					let t1 = format!("(1) pos, (2) aim, (3) s.count (4) s.interval");
-					let t2 = format!("(5) l.interval, (6) s.angle, (7) b.speed 8) b.split");
-					let t3 = format!("(<-/->) next (n) new emitter (h) hide menu (p) play");
-					text_ex(&t1, TextParams { x, y: y(0), bg_color, ..Default::default() });
-					text_ex(&t2, TextParams { x, y: y(1), bg_color, ..Default::default() });
-					text_ex(&t3, TextParams { x, y: y(2), bg_color, ..Default::default() });
 				},				
 			}		
 			
@@ -322,28 +361,39 @@ impl BulletPatternEditor {
 			text_ex(&t2, TextParams { y: y(4), align, bg_color, ..Default::default()});
 			text_ex(&t3, TextParams { y: y(5), align, bg_color, ..Default::default()});
 			
-			let align = TextAlign::TopRight;
 			let x = 400.0;
-			let t1 = format!("position: {:?}", data.position);
-			let t2 = format!("aim: {:?}", data.aim);
-			let t3 = format!("shot_count: {:?}", data.shot_count);
-			let t4 = format!("shot_interval: {:?}", data.shot_interval);
-			let t5 = format!("loop_interval: {:?}", data.loop_interval);
-			let t6 = format!("sweep_angle: {:?}", data.sweep_angle);
-			let t7 = format!("bullet_speed: {:?}", data.bullet_speed);
-			let t8 = format!("bullet_split: {:?}", data.bullet_split);
-			text_ex(&t1, TextParams { x, y: y(3), align, bg_color, ..Default::default()});
-			text_ex(&t2, TextParams { x, y: y(4), align, bg_color, ..Default::default()});
-			text_ex(&t3, TextParams { x, y: y(5), align, bg_color, ..Default::default()});
-			text_ex(&t4, TextParams { x, y: y(6), align, bg_color, ..Default::default()});
-			text_ex(&t5, TextParams { x, y: y(7), align, bg_color, ..Default::default()});
-			text_ex(&t6, TextParams { x, y: y(8), align, bg_color, ..Default::default()});
-			text_ex(&t7, TextParams { x, y: y(9), align, bg_color, ..Default::default()});
-			text_ex(&t8, TextParams { x, y: y(10), align, bg_color, ..Default::default()});
+			let align = TextAlign::TopRight;
+			let text = [
+				format!("position: {:?}", data.position),
+				format!("aim: {:?}", data.aim),
+				format!("shot_count: {:?}", data.shot_count),
+				format!("shot_interval: {:?}", data.shot_interval),
+				format!("loop_interval: {:?}", data.loop_interval),
+				format!("sweep_angle: {:?}", data.sweep_angle),
+				format!("bullet_speed: {:?}", data.bullet_speed),
+				format!("bullet_split: {:?}", data.bullet_split),			
+			];
+			for (i, t) in text.iter().enumerate() {
+				let y = y(3 + i as u16);
+				text_ex(t, TextParams { x, y, align, bg_color, ..Default::default()});
+			}
 		}
 		
 		None
 	}
+}
+
+// Used to increment the values for various edit states
+fn get_scroll() -> Option<f32> {
+	let (_, scroll_y) = mouse_wheel();
+	if scroll_y == 0.0 { return None }
+	
+	let increment = match is_key_down(KeyCode::LeftShift) {
+		true => scroll_y.clamp(-10.0, 10.0),
+		false => scroll_y.clamp(-1.0, 1.0),
+	};
+
+	Some(increment)
 }
 
 #[derive(Copy, Clone, Debug)]

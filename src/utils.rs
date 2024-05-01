@@ -55,7 +55,7 @@ pub fn text_ex(text: &str, params: TextParams) {
 	if let Some(c) = bg_color {
 		draw_rectangle(x, y - offset_y, width, height, c);
 	}
-	draw_text(text, x, y, size.into(), text_color);
+	draw_text(text, x, y.floor(), size.into(), text_color);
 }
 	
 pub fn text(text: &str, center_x: f32, center_y: f32, font_size: i32) {

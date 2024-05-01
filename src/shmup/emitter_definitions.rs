@@ -8,12 +8,10 @@ use crate::bullet_pattern_editor::{
 pub const DATA: [EmitterData; 5] = [
     EmitterData {
         position: vec2(
-            -75.0,
-            -111.0,
+            30.0,
+            24.0,
         ),
-        aim: Angle(
-            1.2088376,
-        ),
+        aim: Target,
         shot_count: 3,
         shot_interval: 0.25,
         loop_interval: 1.0,
@@ -26,14 +24,14 @@ pub const DATA: [EmitterData; 5] = [
     },
     EmitterData {
         position: vec2(
-            0.0,
-            0.0,
+            155.0,
+            108.0,
         ),
         aim: Target,
         shot_count: 15,
         shot_interval: 0.0,
         loop_interval: 1.0,
-        sweep_angle: 6.2831855,
+        sweep_angle: 1.5707964,
         bullet_speed: vec2(
             60.0,
             60.0,
