@@ -9,9 +9,7 @@ use crate::{
 	get_virtual_mouse,
 	utils::*,
 	utils::TextParams,
-	shmup::{
-		emitter_definitions,
-	},	
+	shmup_construction_kit::emitter_definitions,
 };
 
 // For visual guides when editing 
@@ -45,9 +43,8 @@ enum EditBulletSplitState {
 	EditRadius,
 }
 
-enum State {
+enum EmitterEditorState {
 	SelectEmitter,
-	EditPosition,
 	EditAim,
 	EditShotCount,
 	EditShotInterval,
@@ -57,17 +54,18 @@ enum State {
 	EditBulletSplit(EditBulletSplitState),
 }
 
-pub struct BulletPatternEditor {
-	state: State,
+pub struct EmitterEditor {
+	state: EmitterEditorState,
 	emitter_data: Vec<EmitterData>,
 	emitters: Vec<Emitter>,	
 	bullets: Vec<TestBullet>,
 	current_i: usize,
 	menu_hidden: bool,
+	enemy_position: Vec2,
 }
 
-impl BulletPatternEditor {
-	pub async fn new() -> Self {
+impl EmitterEditor {
+	pub fn new() -> Self {
 		let emitter_data = match emitter_definitions::DATA.len() {
 			0 => vec![EmitterData::new()],
 			_ => emitter_definitions::DATA.to_vec(),
@@ -75,20 +73,23 @@ impl BulletPatternEditor {
 		let emitters = emitter_data.iter().map(|d| Emitter::new(d)).collect(); 
 		
 		Self {
-			state: State::SelectEmitter,
+			state: EmitterEditorState::SelectEmitter,
 			emitter_data,
 			emitters,
 			bullets: Vec::new(),
 			current_i: 0,
 			menu_hidden: false,
+			enemy_position: SCREEN_RECT.center(),
 		}
 	}
 	
-	pub fn update(&mut self) -> Option<&str> {
+	pub fn update(&mut self) {
+		use EmitterEditorState as State;
+		
 		// Update and draw the emitter and bullets to preview bullet pattern.
 		// Mouse will be the target for Aim::Target variants.
 		let (mx, my) = get_virtual_mouse();
-		let enemy_position = SCREEN_RECT.center();
+		let enemy_position = self.enemy_position;
 		let target = vec2(mx, my);
 		
 		let emitter = &mut self.emitters[self.current_i];
@@ -108,14 +109,13 @@ impl BulletPatternEditor {
 		}
 		
 		if is_key_pressed(KeyCode::Q) { self.state = State::SelectEmitter; }
-		if is_key_pressed(KeyCode::Key1) { self.state = State::EditPosition; }
-		if is_key_pressed(KeyCode::Key2) { self.state = State::EditAim; }
-		if is_key_pressed(KeyCode::Key3) { self.state = State::EditShotCount; }
-		if is_key_pressed(KeyCode::Key4) { self.state = State::EditShotInterval; }
-		if is_key_pressed(KeyCode::Key5) { self.state = State::EditLoopInterval; }
-		if is_key_pressed(KeyCode::Key6) { self.state = State::EditSweepAngle; }
-		if is_key_pressed(KeyCode::Key7) { self.state = State::EditBulletSpeed; }
-		if is_key_pressed(KeyCode::Key8) { 
+		if is_key_pressed(KeyCode::Key1) { self.state = State::EditAim; }
+		if is_key_pressed(KeyCode::Key2) { self.state = State::EditShotCount; }
+		if is_key_pressed(KeyCode::Key3) { self.state = State::EditShotInterval; }
+		if is_key_pressed(KeyCode::Key4) { self.state = State::EditLoopInterval; }
+		if is_key_pressed(KeyCode::Key5) { self.state = State::EditSweepAngle; }
+		if is_key_pressed(KeyCode::Key6) { self.state = State::EditBulletSpeed; }
+		if is_key_pressed(KeyCode::Key7) { 
 			self.state = State::EditBulletSplit(EditBulletSplitState::ChooseSplit); 
 		}
 		
@@ -155,36 +155,6 @@ impl BulletPatternEditor {
 				false
 			},
 			
-			State::EditPosition => {
-				let data = &mut self.emitter_data[self.current_i];				
-				let new_pos = if is_mouse_button_pressed(MouseButton::Left) {
-					Some(target - enemy_position)
-				} else if is_key_pressed(KeyCode::A) {
-					Some(data.position + vec2(-1.0, 0.0))
-				}  else if is_key_pressed(KeyCode::D) {
-					Some(data.position + vec2(1.0, 0.0))
-				}  else if is_key_pressed(KeyCode::W) {
-					Some(data.position + vec2(0.0, -1.0))
-				}  else if is_key_pressed(KeyCode::S) {
-					Some(data.position + vec2(0.0, 1.0))
-				} else {
-					None
-				};
-				
-				// Draw some visual aides
-				let pos = data.position + enemy_position;
-				draw_line(enemy_position.x, enemy_position.y, target.x, target.y, 1.0, COLOR);
-				draw_line(pos.x, 0.0, pos.x, 300.0, 1.0, COLOR);
-				draw_line(0.0, pos.y, 400.0, pos.y, 1.0, COLOR);
-				
-				if let Some(pos) = new_pos {					
-					data.position = pos;
-					true 
-				} else {
-					false 
-				}
-			},
-			
 			State::EditAim => {
 				self.draw_bullet_trajectory(enemy_position, target);
 				
@@ -201,8 +171,8 @@ impl BulletPatternEditor {
 				}
 				
 				if let Aim::Angle(ref mut angle) = data.aim {
-					let (mx, my) = get_virtual_mouse();
-					let Vec2 { x, y } = enemy_position + data.position;					
+					let (mx, my) = get_virtual_mouse();				
+					let Vec2 { x, y } = enemy_position;					
 					if is_mouse_button_pressed(MouseButton::Left) {
 						*angle = f32::atan2(my - y, mx - x);
 						rebuild_emitter = true;
@@ -255,8 +225,7 @@ impl BulletPatternEditor {
 			State::EditBulletSpeed => match get_scroll() {
 				Some(inc) => {
 					let bullet_speed = &mut self.emitter_data[self.current_i].bullet_speed;
-					let speed = (bullet_speed.x + inc * 0.1).max(0.01);
-					*bullet_speed = Vec2::splat(speed);
+					*bullet_speed = (*bullet_speed + inc * 0.1).max(0.01);
 					true 
 				},
 				None => false,
@@ -321,7 +290,13 @@ impl BulletPatternEditor {
 			},
 		};
 		
-		if rebuild_current_emitter {
+		let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
+		if mouse_pressed {
+			let (mx, my) = get_virtual_mouse();
+			self.enemy_position = vec2(mx, my);
+		}
+		
+		if rebuild_current_emitter || mouse_pressed {
 			self.emitters[self.current_i] = Emitter::new(&self.emitter_data[self.current_i]);
 			self.bullets.clear();
 		}
@@ -330,17 +305,12 @@ impl BulletPatternEditor {
 			let y = |i: usize| (i * 12) as f32 + 4.0;
 			let x = 200.0;
 			let bg_color = Some(BLACK);
-			let data = &self.emitter_data[self.current_i];			
+			let data = &self.emitter_data[self.current_i];
 			let texts = match self.state {
 				State::SelectEmitter => [
 					"(1 - 8) Select Property To Edit",
 					"(A/D) next emitter (N) new emitter (H) hide menu", 
-					"",			
-				],				
-				State::EditPosition => [
-					"Click to position emitter",			
-					"(WASD) Adjust",
-					"(Q) back", 
+					"Click to reposition emitter",			
 				],
 				State::EditAim => [
 					"(W) Change Aim type",
@@ -423,25 +393,23 @@ impl BulletPatternEditor {
 			let x = 400.0;
 			let align = TextAlign::TopRight;
 			let text = [
-				format!("position: {:?}", data.position),
 				format!("aim: {:?}", data.aim),
 				format!("shot_count: {:?}", data.shot_count),
 				format!("shot_interval: {:?}", data.shot_interval),
 				format!("loop_interval: {:?}", data.loop_interval),
 				format!("sweep_angle: {:?}", data.sweep_angle),
-				format!("bullet_speed: {:?}", data.bullet_speed.x),
+				format!("bullet_speed: {:?}", data.bullet_speed),
 				format!("bullet_split: {:?}", data.bullet_split),			
 			];
 			let highlight_i = match self.state {
 				State::SelectEmitter => usize::MAX,
-				State::EditPosition => 0,
-				State::EditAim => 1,
-				State::EditShotCount => 2,
-				State::EditShotInterval => 3,
-				State::EditLoopInterval => 4,
-				State::EditSweepAngle => 5,
-				State::EditBulletSpeed => 6,
-				State::EditBulletSplit(_) => 7,
+				State::EditAim => 0,
+				State::EditShotCount => 1,
+				State::EditShotInterval => 2,
+				State::EditLoopInterval => 3,
+				State::EditSweepAngle => 4,
+				State::EditBulletSpeed => 5,
+				State::EditBulletSplit(_) => 6,
 			};
 			for (i, t) in text.iter().enumerate() {
 				let y = y(3 + i);
@@ -449,15 +417,12 @@ impl BulletPatternEditor {
 				text_ex(t, TextParams { x, y, align, bg_color, ..Default::default()});
 			}
 		}
-		
-		None
 	}
 	
 	fn draw_bullet_trajectory(&self, enemy_pos: Vec2, target_pos: Vec2) {
 		let dist = SCREEN_RECT.w;
 		let data = &self.emitter_data[self.current_i];
-		let emitter_pos = enemy_pos + data.position;
-		let Vec2 { x: target_x, y: target_y } = target_pos - emitter_pos;
+		let Vec2 { x: target_x, y: target_y } = target_pos - enemy_pos;
 		let aim_angle = match data.aim {
 			Aim::Angle(a) => a,
 			Aim::Target => f32::atan2(target_y, target_x),
@@ -531,26 +496,24 @@ impl BulletSplit {
 
 #[derive(Debug, Clone)]
 pub struct EmitterData {
-	pub position: Vec2,				// Position relative to center of enemy
 	pub aim: Aim,					// Aim shot at given angle / angle to player
 	pub shot_count: i32,			// Number of shots (not bullets) per pattern 
 	pub shot_interval: f32, 		// Time (sec) between shots
 	pub loop_interval: f32,			// Time (sec) between pattern repeats 
 	pub sweep_angle: f32,			// Angle which the shots will sweep across
-	pub bullet_speed: Vec2,			// Bullet's movespeed (as Vec2 for convenience)
+	pub bullet_speed: f32,			// Bullet's movespeed 
 	pub bullet_split: BulletSplit,	// Bullet modifiers
 }
 
 impl EmitterData {
 	fn new() -> Self {
 		Self {
-			position: Vec2::ZERO,
 			aim: Aim::Angle(0.0),
 			shot_count: 3,
 			shot_interval: 0.25,
 			loop_interval: 1.0,
 			sweep_angle: 0.0,			
-			bullet_speed: Vec2::splat(60.0),
+			bullet_speed: 60.0,
 			bullet_split: BulletSplit::None,
 		}
 	}
@@ -572,7 +535,7 @@ impl EmitterData {
 			let i = i as f32;
 			data.push((
 				Timer::new(i * self.shot_interval, true),
-				self.position,
+				Vec2::ZERO,
 				initial_angle + angle_increment * i,
 			))
 		}
@@ -637,7 +600,6 @@ enum EmitterState {
 
 struct Emitter {
 	state: EmitterState,
-	position: Vec2,
 	aim: Aim,
 	cooldown_timer: Timer,
 	bullet_speed: Vec2,
@@ -651,10 +613,9 @@ impl Emitter {
 		
 		Self {
 			state: EmitterState::Cooldown,
-			position: data.position,
 			aim: data.aim,
 			cooldown_timer,
-			bullet_speed: data.bullet_speed,
+			bullet_speed: Vec2::splat(data.bullet_speed),
 			bullet_data: data.generate_bullet_data(),
 		}
 	}
@@ -680,8 +641,7 @@ impl Emitter {
 			
 			EmitterState::Cooldown => if let TimerResult::Elapsed = self.cooldown_timer.update() {
 				self.bullet_data.iter_mut().for_each(|(timer, ..)| timer.start());
-				let position = *position + self.position;
-				self.state = EmitterState::Emit(self.aim.get_angle(&position, target));
+				self.state = EmitterState::Emit(self.aim.get_angle(position, target));
 			},
 		}
 
@@ -697,8 +657,7 @@ impl Emitter {
 
 fn export(emitter_data: &Vec<EmitterData>) -> io::Result<()> {
 	let contents = format!(
-"use macroquad::math::vec2;
-use crate::bullet_pattern_editor::{{
+"use crate::shmup_construction_kit::emitter_editor::{{
 	EmitterData,
 	Aim::*,
 	BulletSplit::*,
@@ -707,8 +666,7 @@ use crate::bullet_pattern_editor::{{
 pub const DATA: [EmitterData; {}] = {:#?};", emitter_data.len(), emitter_data
 	);
 	
-	let contents = contents.replace("Vec2", "vec2");
-	fs::write("src/shmup/emitter_definitions.rs", contents)?;
+	fs::write("src/shmup_construction_kit/emitter_definitions.rs", contents)?;
 	println!("emitter_definitions.rs saved successfully!");
 	Ok(())
 }

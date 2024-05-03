@@ -2,7 +2,6 @@ mod player;
 mod enemy;
 mod bullet;
 mod star;
-pub mod emitter_definitions;
 
 use macroquad::prelude::*;
 use std::{
