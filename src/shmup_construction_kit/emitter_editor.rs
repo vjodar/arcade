@@ -9,32 +9,11 @@ use crate::{
 	get_virtual_mouse,
 	utils::*,
 	utils::TextParams,
-	shmup_construction_kit::emitter_definitions,
+	shmup_construction_kit::*,
 };
 
 // For visual guides when editing 
 const COLOR: Color = Color::new(0.00, 0.62, 0.18, 0.5);
-
-struct TestBullet {
-	position: Vec2,
-	velocity: Vec2,	
-}
-
-impl TestBullet {
-	fn new(position: Vec2, velocity: Vec2) -> Self {
-		Self { position, velocity }
-	}
-	
-	fn update(&mut self) {
-		self.position += self.velocity * Vec2::splat(get_frame_time());
-	}
-	
-	fn draw(&self) {
-		let Vec2 { x, y } = self.position;
-		draw_circle(x, y, 6.0, BLACK);
-		draw_circle(x, y, 5.0, WHITE);
-	}
-}
 
 enum EditBulletSplitState {
 	ChooseSplit,
@@ -598,7 +577,7 @@ enum EmitterState {
 	Cooldown,
 }
 
-struct Emitter {
+pub struct Emitter {
 	state: EmitterState,
 	aim: Aim,
 	cooldown_timer: Timer,
@@ -607,7 +586,7 @@ struct Emitter {
 }
 
 impl Emitter {	
-	fn new(data: &EmitterData) -> Self {
+	pub fn new(data: &EmitterData) -> Self {
 		let mut cooldown_timer = Timer::new(data.loop_interval, true);
 		cooldown_timer.elapse(); // Immediately elapse timer upon start
 		
@@ -620,7 +599,7 @@ impl Emitter {
 		}
 	}
 
-	fn update(&mut self, position: &Vec2, target: &Vec2) -> Vec<TestBullet> {
+	pub fn update(&mut self, position: &Vec2, target: &Vec2) -> Vec<TestBullet> {
 		let mut bullets = Vec::new();
 		
 		match self.state {
@@ -648,7 +627,7 @@ impl Emitter {
 		bullets 
 	}
 	
-	fn reset(&mut self) {
+	pub fn reset(&mut self) {
 		self.cooldown_timer.elapse();
 		self.bullet_data.iter_mut().for_each(|(timer, ..)| timer.reset());
 		self.state = EmitterState::Cooldown;
