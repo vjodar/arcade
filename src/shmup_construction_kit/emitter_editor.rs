@@ -645,7 +645,8 @@ fn export(emitter_data: &Vec<EmitterData>) -> io::Result<()> {
 pub const DATA: [EmitterData; {}] = {:#?};", emitter_data.len(), emitter_data
 	);
 	
-	fs::write("src/shmup_construction_kit/emitter_definitions.rs", contents)?;
-	println!("emitter_definitions.rs saved successfully!");
+	let path = "src/shmup_construction_kit/emitter_definitions.rs";
+	fs::write(path, contents)?;
+	println!("{path} saved successfully!");
 	Ok(())
 }
