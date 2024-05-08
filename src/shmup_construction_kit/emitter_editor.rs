@@ -96,17 +96,17 @@ impl EmitterEditor {
 			let data = &mut self.emitter_data[current_i];
 			
 			ui.tree_node(hash!(), "Aim", |ui| {
-				let aim_num = match data.aim {
+				let aim = match data.aim {
 					Aim::Angle(_) => 0,
 					Aim::Target => 1,
 				};
 				
-				let mut combo_num = aim_num;				
-				ui.combo_box(hash!(), "Aim Type", &["Angle", "Target"], &mut combo_num);
+				let mut new_val = aim;				
+				ui.combo_box(hash!(), "Aim Type", &["Angle", "Target"], &mut new_val);
 				
-				if combo_num != aim_num {
+				if new_val != aim {
 					rebuild_emitter = true;
-					data.aim = match combo_num {
+					data.aim = match new_val {
 						0 => Aim::Angle(0.0),
 						1 => Aim::Target,
 						_ => panic!(),
@@ -116,8 +116,10 @@ impl EmitterEditor {
 				if let Aim::Angle(ref mut a) = data.aim {
 					ui.label(None, "Click to set:");
 					ui.same_line(0.);
-					ui.label(None, &a.to_string());
-					if is_mouse_button_pressed(MouseButton::Left) {
+					ui.label(None, &format!("{}°", a.to_degrees()));
+					let (mx, my) = mouse_position();
+					let m_pos = vec2(mx, my);
+					if is_mouse_button_pressed(MouseButton::Left) && !ui.is_mouse_over(m_pos) {
 						rebuild_emitter = true;
 						let (mx, my) = get_virtual_mouse();
 						let Vec2 { x, y } = enemy_position;
@@ -127,7 +129,140 @@ impl EmitterEditor {
 			});
 			
 			ui.tree_node(hash!(), "Shot Count", |ui| {
-				ui.label(None, "Hello");
+				let shot_count = data.shot_count;
+				let mut new_val = shot_count;
+				
+				ui.label(None, &shot_count.to_string());
+				ui.same_line(50.);
+				if ui.button(None, "-10") { new_val -= 10 }
+				ui.same_line(0.);
+				if ui.button(None, "-1") { new_val -= 1 }
+				ui.same_line(0.);
+				if ui.button(None, "+1") { new_val += 1 }
+				ui.same_line(0.);
+				if ui.button(None, "+10") { new_val += 10 }
+				
+				if new_val != shot_count {
+					data.shot_count = new_val.max(1);
+					rebuild_emitter = true;
+				}
+			});
+			
+			ui.tree_node(hash!(), "Shot Interval", |ui| {
+				let shot_interval = data.shot_interval;
+				let mut new_val = shot_interval;
+				
+				ui.label(None, &format!("{:.2}", shot_interval));
+				ui.same_line(50.);
+				if ui.button(None, "-.1") { new_val += -0.1 }
+				ui.same_line(0.);
+				if ui.button(None, "-.01") { new_val += -0.01 }
+				ui.same_line(0.);
+				if ui.button(None, "+.01") { new_val += 0.01 }
+				ui.same_line(0.);
+				if ui.button(None, "+.1") { new_val += 0.1 }
+				
+				if new_val != shot_interval {
+					data.shot_interval = new_val.max(0.0);
+					rebuild_emitter = true;
+				}
+			});
+			
+			ui.tree_node(hash!(), "Loop Interval", |ui| {
+				let loop_interval = data.loop_interval;
+				let mut new_val = loop_interval;
+				
+				ui.label(None, &format!("{:.2}", loop_interval));
+				ui.same_line(50.);
+				if ui.button(None, "-.1") { new_val += -0.1 }
+				ui.same_line(0.);
+				if ui.button(None, "-.01") { new_val += -0.01 }
+				ui.same_line(0.);
+				if ui.button(None, "+.01") { new_val += 0.01 }
+				ui.same_line(0.);
+				if ui.button(None, "+.1") { new_val += 0.1 }
+				
+				if new_val != loop_interval {
+					data.loop_interval = new_val.max(0.0);
+					rebuild_emitter = true;
+				}
+			});
+			
+			ui.tree_node(hash!(), "Sweep Angle", |ui| {
+				let sweep_angle = data.sweep_angle;
+				let mut new_val = sweep_angle;
+				
+				ui.label(None, &format!("Angle: {}°", sweep_angle.to_degrees()));
+				ui.drag(hash!(), "Drag", None, &mut new_val);
+				
+				if new_val != sweep_angle {
+					data.sweep_angle = new_val;
+					rebuild_emitter = true;
+				}
+			});
+			
+			ui.tree_node(hash!(), "Bullet Speed", |ui| {
+				let bullet_speed = data.bullet_speed;
+				let mut new_val = bullet_speed;
+				
+				ui.slider(hash!(), "[10 .. 150]", 10.0..150.0, &mut new_val);	
+				
+				if new_val != bullet_speed {
+					data.bullet_speed = new_val;
+					rebuild_emitter = true;
+				}
+			});
+			
+			ui.tree_node(hash!(), "Bullet Split", |ui| {
+				let bullet_split = match data.bullet_split {
+					BulletSplit::None => 0,
+					BulletSplit::Spread {..} => 1,
+					BulletSplit::Circle {..} => 2,
+					BulletSplit::Burst {..} => 3,
+				};
+				
+				let mut new_val = bullet_split;		
+				let variants = ["None", "Spread", "Circle", "Burst"];
+				ui.combo_box(hash!(), "Split Type", &variants, &mut new_val);
+				
+				if new_val != bullet_split {
+					rebuild_emitter = true;
+					data.bullet_split = match new_val {
+						0 => BulletSplit::None,
+						1 => BulletSplit::new_spread(),
+						2 => BulletSplit::new_circle(),
+						3 => BulletSplit::new_burst(),
+						_ => panic!(),
+					};					
+				}
+				
+				match data.bullet_split {
+					BulletSplit::None => (),
+					BulletSplit::Spread { ref mut count, ref mut angle } => {
+						let mut new_val = *count;
+				
+						ui.label(None, &format!("Count: {}", count));
+						if ui.button(None, "-10") { new_val -= 10 }
+						ui.same_line(0.);
+						if ui.button(None, "-1") { new_val -= 1 }
+						ui.same_line(0.);
+						if ui.button(None, "+1") { new_val += 1 }
+						ui.same_line(0.);
+						if ui.button(None, "+10") { new_val += 10 }
+						
+						if new_val != *count {
+							*count = new_val.max(1);
+							rebuild_emitter = true;
+						}
+						
+					},
+					BulletSplit::Circle { ref mut count, ref mut radius } => {
+						ui.label(None, "Circle")
+					},
+					BulletSplit::Burst { ref mut count, ref mut radius } => {
+						ui.label(None, "Burst")
+					},
+				}
 			});
 		});
 		
