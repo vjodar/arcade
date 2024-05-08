@@ -6,7 +6,9 @@ use crate::shmup_construction_kit::emitter_editor::{
 
 pub const DATA: [EmitterData; 5] = [
     EmitterData {
-        aim: Target,
+        aim: Angle(
+            1.5707964,
+        ),
         shot_count: 3,
         shot_interval: 0.25,
         loop_interval: 1.0,

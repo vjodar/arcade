@@ -49,6 +49,9 @@ pub struct ShmupConstructionKit {
 
 impl ShmupConstructionKit {
 	pub async fn new() -> Self {
+		// Increase screen size to allow space for GUI
+		request_new_screen_size(800.0, 300.0);
+		
 		Self {
 			state: State::ChooseEditor,
 			emitter_editor: EmitterEditor::new(),
@@ -75,7 +78,7 @@ impl ShmupConstructionKit {
 					text_ex(&t, TextParams { x, y, size, ..Default::default() });
 				}
 				
-				if is_key_pressed(KeyCode::Key1) { self.state = State::EditEmitters };
+				if !is_key_pressed(KeyCode::Key1) { self.state = State::EditEmitters };
 				if is_key_pressed(KeyCode::Key2) { self.state = State::EditBulletPatterns };
 			},
 		}

@@ -183,7 +183,7 @@ async fn main() {
         // ------------------------------------------------------------------------
         set_default_camera();
 
-        clear_background(BLACK); // Will be the letterbox color
+        clear_background(DARKGRAY); // Will be the letterbox color
 
         // Draw 'render_target' to window screen, properly scaled and letterboxed
         draw_texture_ex(

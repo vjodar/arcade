@@ -1,4 +1,9 @@
 use macroquad::prelude::*;
+use macroquad::ui::{
+	hash,
+	root_ui,
+	widgets,
+};
 use std::{
 	f32::consts::PI,
 	io,
@@ -13,33 +18,13 @@ use crate::{
 };
 
 // For visual guides when editing 
-const COLOR: Color = Color::new(0.00, 0.62, 0.18, 0.5);
-
-enum EditBulletSplitState {
-	ChooseSplit,
-	EditCount,
-	EditSpread,
-	EditRadius,
-}
-
-enum EmitterEditorState {
-	SelectEmitter,
-	EditAim,
-	EditShotCount,
-	EditShotInterval,
-	EditLoopInterval,
-	EditSweepAngle,
-	EditBulletSpeed,
-	EditBulletSplit(EditBulletSplitState),
-}
+const COLOR: Color = Color::new(0.00, 0.62, 0.18, 0.3);
 
 pub struct EmitterEditor {
-	state: EmitterEditorState,
 	emitter_data: Vec<EmitterData>,
 	emitters: Vec<Emitter>,	
-	bullets: Vec<TestBullet>,
 	current_i: usize,
-	menu_hidden: bool,
+	bullets: Vec<TestBullet>,
 	enemy_position: Vec2,
 }
 
@@ -52,380 +37,121 @@ impl EmitterEditor {
 		let emitters = emitter_data.iter().map(|d| Emitter::new(d)).collect(); 
 		
 		Self {
-			state: EmitterEditorState::SelectEmitter,
 			emitter_data,
 			emitters,
-			bullets: Vec::new(),
 			current_i: 0,
-			menu_hidden: false,
+			bullets: Vec::new(),
 			enemy_position: SCREEN_RECT.center(),
 		}
 	}
 	
-	pub fn update(&mut self) {
-		use EmitterEditorState as State;
-		
+	pub fn update(&mut self) {		
 		// Update and draw the emitter and bullets to preview bullet pattern.
 		// Mouse will be the target for Aim::Target variants.
 		let (mx, my) = get_virtual_mouse();
 		let enemy_position = self.enemy_position;
 		let target = vec2(mx, my);
+		let mut current_i = self.current_i;
 		
-		let emitter = &mut self.emitters[self.current_i];
-		self.bullets.append(&mut emitter.update(&enemy_position, &target));
-		
+		let emitter = &mut self.emitters[current_i];
+		self.bullets.append(&mut emitter.update(&enemy_position, &target));		
 		self.bullets.iter_mut().for_each(TestBullet::update);
 		self.bullets.retain(|b| SCREEN_RECT.contains(b.position));		
 		self.bullets.iter().for_each(TestBullet::draw);
+		self.draw_bullet_trajectory(enemy_position, target);
 		
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export(&self.emitter_data) { panic!("{e}") }
-			self.state = State::SelectEmitter;
 		}
 		
-		if is_key_pressed(KeyCode::H) {
-			self.menu_hidden = !self.menu_hidden;
-		}
-		
-		if is_key_pressed(KeyCode::Q) { self.state = State::SelectEmitter; }
-		if is_key_pressed(KeyCode::Key1) { self.state = State::EditAim; }
-		if is_key_pressed(KeyCode::Key2) { self.state = State::EditShotCount; }
-		if is_key_pressed(KeyCode::Key3) { self.state = State::EditShotInterval; }
-		if is_key_pressed(KeyCode::Key4) { self.state = State::EditLoopInterval; }
-		if is_key_pressed(KeyCode::Key5) { self.state = State::EditSweepAngle; }
-		if is_key_pressed(KeyCode::Key6) { self.state = State::EditBulletSpeed; }
-		if is_key_pressed(KeyCode::Key7) { 
-			self.state = State::EditBulletSplit(EditBulletSplitState::ChooseSplit); 
-		}
-		
-		let rebuild_current_emitter = match self.state {
-			State::SelectEmitter => {				
-				if is_key_pressed(KeyCode::A) {
-					self.bullets.clear();		
-					self.emitters[self.current_i].reset();
-					
-					self.current_i = match self.current_i == self.emitters.len() - 1 {
-						true => 0,
-						false => self.current_i + 1,
-					};
-				} 
-				
-				if is_key_pressed(KeyCode::D) {
-					self.bullets.clear();		
-					self.emitters[self.current_i].reset();
-					
-					self.current_i = match self.current_i == 0 {
-						true => self.emitters.len() - 1,
-						false => self.current_i - 1,
-					};
-				}
-				
-				if is_key_pressed(KeyCode::N) {
-					self.bullets.clear();		
-					self.emitters[self.current_i].reset();
-					
-					let new_data = EmitterData::new();
-					self.emitters.push(Emitter::new(&new_data));
-					self.emitter_data.push(new_data);
-					
-					self.current_i = self.emitters.len() - 1;
-				}
-				
-				false
-			},
+		// Left side pane: General info, select emitter to edit 
+		root_ui().window(hash!(), vec2(0., 0.), vec2(200., 300.), |ui| {
+			ui.label(None, &format!("Emitter ID: {}", current_i));
+			ui.label(None, &format!("FPS: {}", get_fps()));
+			ui.label(None, &format!("Bullets: {}", self.bullets.len().to_string()));
 			
-			State::EditAim => {
-				self.draw_bullet_trajectory(enemy_position, target);
+			let s1: Vec<String> = (0..self.emitters.len()).map(|n| n.to_string()).collect();
+			let s2: Vec<&str> = s1.iter().map(AsRef::as_ref).collect();
+			ui.combo_box(hash!(), "Select Emitter", &s2, &mut current_i);
+			
+			if ui.button(None, "New Emitter") {
+				let new_data = EmitterData::new();				
+				self.emitters.push(Emitter::new(&new_data));
+				self.emitter_data.push(new_data);
+				current_i = self.emitters.len() - 1;
+			}			
+		});
+		
+		// Clear bullets and reset previous emitter when switching to different emitter 
+		if self.current_i != current_i {
+			self.bullets.clear();		
+			self.emitters[current_i].reset();
+			self.current_i = current_i;
+		}
+		
+		let mut rebuild_emitter = false;
+		
+		// Right side pane: Editable Properties of currently selected emitter
+		root_ui().window(hash!(), vec2(600., 0.), vec2(200., 300.), |ui| {
+			let data = &mut self.emitter_data[current_i];
+			
+			ui.tree_node(hash!(), "Aim", |ui| {
+				let aim_num = match data.aim {
+					Aim::Angle(_) => 0,
+					Aim::Target => 1,
+				};
 				
-				let data = &mut self.emitter_data[self.current_i];
-				let mut rebuild_emitter = false;
+				let mut combo_num = aim_num;				
+				ui.combo_box(hash!(), "Aim Type", &["Angle", "Target"], &mut combo_num);
 				
-				if is_key_pressed(KeyCode::W) {
-					data.aim = match data.aim {
-						Aim::Target => Aim::Angle(0.0),
-						Aim::Angle(..) => Aim::Target,
-					};
-					
+				if combo_num != aim_num {
 					rebuild_emitter = true;
+					data.aim = match combo_num {
+						0 => Aim::Angle(0.0),
+						1 => Aim::Target,
+						_ => panic!(),
+					};					
 				}
 				
-				if let Aim::Angle(ref mut angle) = data.aim {
-					let (mx, my) = get_virtual_mouse();				
-					let Vec2 { x, y } = enemy_position;					
+				if let Aim::Angle(ref mut a) = data.aim {
+					ui.label(None, "Click to set:");
+					ui.same_line(0.);
+					ui.label(None, &a.to_string());
 					if is_mouse_button_pressed(MouseButton::Left) {
-						*angle = f32::atan2(my - y, mx - x);
 						rebuild_emitter = true;
-					}
-				}	
-				
-				rebuild_emitter 
-			},
-			
-			State::EditShotCount => match get_scroll() {
-				Some(inc) => {
-					let shot_count = &mut self.emitter_data[self.current_i].shot_count;
-					*shot_count = (*shot_count + inc as i32).max(1);
-					true 
-				},
-				None => false,
-			},
-			
-			State::EditShotInterval => match get_scroll() {
-				Some(inc) => {
-					let shot_interval = &mut self.emitter_data[self.current_i].shot_interval;
-					*shot_interval = (*shot_interval + inc * 0.01).max(0.0);
-					true 
-				},
-				None => false,
-			},
-			
-			State::EditLoopInterval => match get_scroll() {
-				Some(inc) => {
-					let loop_interval = &mut self.emitter_data[self.current_i].loop_interval;
-					*loop_interval = (*loop_interval + inc * 0.01).max(0.0);
-					true 
-				},
-				None => false,
-			},
-			
-			State::EditSweepAngle => {
-				self.draw_bullet_trajectory(enemy_position, target);
-				
-				let sweep_angle = &mut self.emitter_data[self.current_i].sweep_angle;				
-				match get_scroll() {
-					None => false,
-					Some(inc) => {
-						*sweep_angle += inc * 0.01 * PI;
-						true 
-					},
-				}
-			},
-			
-			State::EditBulletSpeed => match get_scroll() {
-				Some(inc) => {
-					let bullet_speed = &mut self.emitter_data[self.current_i].bullet_speed;
-					*bullet_speed = (*bullet_speed + inc * 0.1).max(0.01);
-					true 
-				},
-				None => false,
-			},
-			
-			State::EditBulletSplit(ref mut substate) => {				
-				let bullet_split = &mut self.emitter_data[self.current_i].bullet_split;
-				let btn_pressed = is_key_pressed(KeyCode::W);
-				let scroll = get_scroll();				
-				use EditBulletSplitState as S;
-				use BulletSplit as B;
-				
-				if btn_pressed {
-					match (&substate, &bullet_split) {
-						(S::ChooseSplit, B::None)  => (),
-						(S::ChooseSplit, _) => *substate = S::EditCount,
-						(S::EditCount, B::Spread {..}) => *substate = S::EditSpread,
-						(S::EditSpread, B::Spread {..}) => *substate = S::ChooseSplit,
-						(S::EditCount, _) => *substate = S::EditRadius,
-						(S::EditRadius, _) => *substate = S::ChooseSplit,
-						_ => panic!(),
+						let (mx, my) = get_virtual_mouse();
+						let Vec2 { x, y } = enemy_position;
+						*a = f32::atan2(my - y, mx - x);
 					}
 				}
-				
-				if let Some(inc) = scroll {
-					let inc_int = inc as i32;
-					
-					match *substate {
-						S::ChooseSplit => *bullet_split = match (&bullet_split, inc > 0.0) {
-							(B::None, true) => B::new_burst(),
-							(B::None, false) => B::new_spread(),
-							(B::Spread {..}, true) => B::None,
-							(B::Spread {..}, false) => B::new_circle(),
-							(B::Circle {..}, true) => B::new_spread(),
-							(B::Circle {..}, false) => B::new_burst(),
-							(B::Burst {..}, true) => B::new_circle(),
-							(B::Burst {..}, false) => B::None,
-						},
-						
-						S::EditCount => match *bullet_split {
-							B::None => (),
-							B::Spread { ref mut count, .. } => *count = (*count + inc_int).max(1),
-							B::Circle { ref mut count, .. } => *count = (*count + inc_int).max(1),
-							B::Burst { ref mut count, .. } => *count = (*count + inc_int).max(1),
-						},
-						
-						S::EditSpread => if let B::Spread { ref mut angle, .. } = *bullet_split {
-							*angle += inc * 0.01 * PI;
-						},
-						
-						S::EditRadius => match *bullet_split {
-							B::Circle { ref mut radius, .. } => *radius = (*radius + inc).max(0.1),
-							B::Burst { ref mut radius, .. } => *radius = (*radius + inc).max(0.1),
-							_ => (),
-						},
-					}
-				}
-				
-				self.draw_bullet_trajectory(enemy_position, target);
-				
-				btn_pressed || scroll.is_some()				
-			},
-		};
+			});
+			
+			ui.tree_node(hash!(), "Shot Count", |ui| {
+				ui.label(None, "Hello");
+			});
+		});
 		
-		let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
-		if mouse_pressed {
-			let (mx, my) = get_virtual_mouse();
-			self.enemy_position = vec2(mx, my);
-		}
-		
-		if rebuild_current_emitter || mouse_pressed {
-			self.emitters[self.current_i] = Emitter::new(&self.emitter_data[self.current_i]);
+		if rebuild_emitter {
+			self.emitters[current_i] = Emitter::new(&self.emitter_data[current_i]);
 			self.bullets.clear();
-		}
-		
-		if !self.menu_hidden {
-			let y = |i: usize| (i * 12) as f32 + 4.0;
-			let x = 200.0;
-			let bg_color = Some(BLACK);
-			let data = &self.emitter_data[self.current_i];
-			let texts = match self.state {
-				State::SelectEmitter => [
-					"(1 - 8) Select Property To Edit",
-					"(A/D) next emitter (N) new emitter (H) hide menu", 
-					"Click to reposition emitter",			
-				],
-				State::EditAim => [
-					"(W) Change Aim type",
-					if let Aim::Angle(_) = data.aim { "Click to set Aim Angle" } else { "" },
-					"(Q) back",
-				],
-				State::EditShotCount => [
-					"(Scroll Wheel) increase/decrease shot count by 1",
-					"Hold (shift) for x10 adjustment",
-					"(Q) back",
-				],				
-				State::EditShotInterval => [
-					"(Scroll Wheel) increase/decrease shot interval by 0.01",
-					"Hold (shift) for x10 adjustment",
-					"(Q) back",
-				],				
-				State::EditLoopInterval => [
-					"(Scroll Wheel) increase/decrease loop interval by 0.01",
-					"Hold (shift) for x10 adjustment",
-					"(Q) back",
-				],					
-				State::EditSweepAngle => [
-					"(Scroll Wheel) increase/decrease sweep angle by PI/100",
-					"Hold (shift) for x10 adjustment",
-					"(Q) back",
-				],				
-				State::EditBulletSpeed => [
-					"(Scroll Wheel) increase/decrease bullet speed by 0.1",
-					"Hold (shift) for x10 adjustment",
-					"(Q) back",
-				],				
-				State::EditBulletSplit(ref substate) => {
-					let bullet_split = &self.emitter_data[self.current_i].bullet_split;
-					use EditBulletSplitState as S;
-					use BulletSplit as B;
-					match (&substate, &bullet_split) {
-						(S::ChooseSplit, b) => [
-							"(Scroll Wheel) to choose Bullet Split type",
-							if let B::None = b { "" } else { "(W) edit bullet count" },
-							"(Q) back",
-						],						
-						(S::EditCount, B::Spread {..}) => [
-							"(Scroll Wheel) increase/decrease bullet count",
-							"(W) edit spread angle", 
-							"(Q) back",
-						],
-						(S::EditCount, B::Circle {..} | B::Burst {..}) => [
-							"(Scroll Wheel) increase/decrease bullet count",
-							"(W) edit radius", 
-							"(Q) back",
-						],
-						(S::EditSpread, B::Spread {..}) => [
-							"(Scroll Wheel) increase/decrease spread angle",
-							"(W) edit Bullet Split type", 
-							"(Q) back",
-						],
-						(S::EditRadius, B::Circle {..} | B::Burst {..}) => [
-							"(Scroll Wheel) increase/decrease radius",
-							"(W) choose Bullet Split type", 
-							"(Q) back",
-						],
-						_ => panic!(),
-					}
-				},				
-			};
-			
-			for (i, t) in texts.iter().enumerate() {
-				text_ex(t, TextParams { x, y: y(i), bg_color, ..Default::default() });
-			}
-			
-			let bullet_count = self.bullets.len().to_string();
-			let align = TextAlign::TopLeft;
-			let t1 = format!("Bullets: {bullet_count}");
-			let t2 = format!("FPS: {}", get_fps());
-			let t3 = format!("Emitter #{}", self.current_i);
-			text_ex(&t1, TextParams { y: y(3), align, bg_color, ..Default::default()});
-			text_ex(&t2, TextParams { y: y(4), align, bg_color, ..Default::default()});
-			text_ex(&t3, TextParams { y: y(5), align, bg_color, ..Default::default()});
-			
-			let x = 400.0;
-			let align = TextAlign::TopRight;
-			let text = [
-				format!("aim: {:?}", data.aim),
-				format!("shot_count: {:?}", data.shot_count),
-				format!("shot_interval: {:?}", data.shot_interval),
-				format!("loop_interval: {:?}", data.loop_interval),
-				format!("sweep_angle: {:?}", data.sweep_angle),
-				format!("bullet_speed: {:?}", data.bullet_speed),
-				format!("bullet_split: {:?}", data.bullet_split),			
-			];
-			let highlight_i = match self.state {
-				State::SelectEmitter => usize::MAX,
-				State::EditAim => 0,
-				State::EditShotCount => 1,
-				State::EditShotInterval => 2,
-				State::EditLoopInterval => 3,
-				State::EditSweepAngle => 4,
-				State::EditBulletSpeed => 5,
-				State::EditBulletSplit(_) => 6,
-			};
-			for (i, t) in text.iter().enumerate() {
-				let y = y(3 + i);
-				let bg_color = if i == highlight_i { Some(DARKGRAY) } else { bg_color };
-				text_ex(t, TextParams { x, y, align, bg_color, ..Default::default()});
-			}
 		}
 	}
 	
-	fn draw_bullet_trajectory(&self, enemy_pos: Vec2, target_pos: Vec2) {
+	fn draw_bullet_trajectory(&self, enemy_position: Vec2, target_position: Vec2) {
 		let dist = SCREEN_RECT.w;
 		let data = &self.emitter_data[self.current_i];
-		let Vec2 { x: target_x, y: target_y } = target_pos - enemy_pos;
+		let Vec2 { x: target_x, y: target_y } = target_position - enemy_position;
 		let aim_angle = match data.aim {
 			Aim::Angle(a) => a,
 			Aim::Target => f32::atan2(target_y, target_x),
 		};	
 		for (_, b_pos, b_angle) in self.emitters[self.current_i].bullet_data.iter() {
-			let Vec2 { x, y } = enemy_pos + *b_pos;
+			let Vec2 { x, y } = enemy_position + *b_pos;
 			let x2 = x + (aim_angle + b_angle).cos() * dist;
 			let y2 = y + (aim_angle + b_angle).sin() * dist;
 			draw_line(x, y, x2, y2, 1.0, COLOR);
 		}
 	}
-}
-
-// Used to increment the values for various edit states
-fn get_scroll() -> Option<f32> {
-	let (_, scroll_y) = mouse_wheel();
-	if scroll_y == 0.0 { return None }
-	
-	let increment = match is_key_down(KeyCode::LeftShift) {
-		true => scroll_y.clamp(-10.0, 10.0),
-		false => scroll_y.clamp(-1.0, 1.0),
-	};
-
-	Some(increment)
 }
 
 #[derive(Copy, Clone, Debug)]
