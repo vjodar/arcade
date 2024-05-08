@@ -2,7 +2,7 @@ use macroquad::prelude::*;
 use macroquad::ui::{
 	hash,
 	root_ui,
-	widgets,
+	Ui,
 };
 use std::{
 	f32::consts::PI,
@@ -13,7 +13,6 @@ use crate::{
 	SCREEN_RECT,
 	get_virtual_mouse,
 	utils::*,
-	utils::TextParams,
 	shmup_construction_kit::*,
 };
 
@@ -129,21 +128,8 @@ impl EmitterEditor {
 			});
 			
 			ui.tree_node(hash!(), "Shot Count", |ui| {
-				let shot_count = data.shot_count;
-				let mut new_val = shot_count;
-				
-				ui.label(None, &shot_count.to_string());
-				ui.same_line(50.);
-				if ui.button(None, "-10") { new_val -= 10 }
-				ui.same_line(0.);
-				if ui.button(None, "-1") { new_val -= 1 }
-				ui.same_line(0.);
-				if ui.button(None, "+1") { new_val += 1 }
-				ui.same_line(0.);
-				if ui.button(None, "+10") { new_val += 10 }
-				
-				if new_val != shot_count {
-					data.shot_count = new_val.max(1);
+				if let Some(new_val) = adjust_count(ui, data.shot_count) {
+					data.shot_count = new_val;
 					rebuild_emitter = true;
 				}
 			});
@@ -189,13 +175,7 @@ impl EmitterEditor {
 			});
 			
 			ui.tree_node(hash!(), "Sweep Angle", |ui| {
-				let sweep_angle = data.sweep_angle;
-				let mut new_val = sweep_angle;
-				
-				ui.label(None, &format!("Angle: {}°", sweep_angle.to_degrees()));
-				ui.drag(hash!(), "Drag", None, &mut new_val);
-				
-				if new_val != sweep_angle {
+				if let Some(new_val) = adjust_angle(ui, data.sweep_angle) {
 					data.sweep_angle = new_val;
 					rebuild_emitter = true;
 				}
@@ -239,28 +219,37 @@ impl EmitterEditor {
 				match data.bullet_split {
 					BulletSplit::None => (),
 					BulletSplit::Spread { ref mut count, ref mut angle } => {
-						let mut new_val = *count;
-				
-						ui.label(None, &format!("Count: {}", count));
-						if ui.button(None, "-10") { new_val -= 10 }
-						ui.same_line(0.);
-						if ui.button(None, "-1") { new_val -= 1 }
-						ui.same_line(0.);
-						if ui.button(None, "+1") { new_val += 1 }
-						ui.same_line(0.);
-						if ui.button(None, "+10") { new_val += 10 }
+						if let Some(new_val) = adjust_count(ui, *count) {
+							*count = new_val;
+							rebuild_emitter = true;
+						} 
 						
-						if new_val != *count {
-							*count = new_val.max(1);
+						if let Some(new_val) = adjust_angle(ui, *angle) {
+							*angle = new_val;
+							rebuild_emitter = true;
+						}
+					},
+					BulletSplit::Circle { ref mut count, ref mut radius } => {
+						if let Some(new_val) = adjust_count(ui, *count) {
+							*count = new_val;
 							rebuild_emitter = true;
 						}
 						
-					},
-					BulletSplit::Circle { ref mut count, ref mut radius } => {
-						ui.label(None, "Circle")
+						if let Some(new_val) = adjust_radius(ui, *radius) {
+							*radius = new_val;
+							rebuild_emitter =  true;
+						}
 					},
 					BulletSplit::Burst { ref mut count, ref mut radius } => {
-						ui.label(None, "Burst")
+						if let Some(new_val) = adjust_count(ui, *count) {
+							*count = new_val;
+							rebuild_emitter = true;
+						}
+						
+						if let Some(new_val) = adjust_radius(ui, *radius) {
+							*radius = new_val;
+							rebuild_emitter =  true;
+						}
 					},
 				}
 			});
@@ -286,6 +275,50 @@ impl EmitterEditor {
 			let y2 = y + (aim_angle + b_angle).sin() * dist;
 			draw_line(x, y, x2, y2, 1.0, COLOR);
 		}
+	}
+}
+
+// Helper function to increase the count for shot_count and BulletSplit variants
+fn adjust_count(ui: &mut Ui, count: i32) -> Option<i32> {
+	let mut new_val = count;
+	
+	ui.label(None, &format!("Count: {}", count));	
+	ui.same_line(90.);
+	if ui.button(None, "-10") { new_val -= 10 }
+	ui.same_line(0.);
+	if ui.button(None, "-1") { new_val -= 1 }
+	ui.same_line(0.);
+	if ui.button(None, "+1") { new_val += 1 }
+	ui.same_line(0.);
+	if ui.button(None, "+10") { new_val += 10 }
+	
+	match new_val != count {
+		true => Some(new_val.max(1)),
+		false => None,
+	}
+}
+
+// Helper function to adjust the angle for sweep_angle and BulletSplit::Spread
+fn adjust_angle(ui: &mut Ui, angle: f32) -> Option<f32> {
+	let mut new_val = angle;	
+	ui.label(None, &format!("Angle: {}°", angle.to_degrees()));
+	ui.drag(hash!(), "Drag", None, &mut new_val);
+	
+	match new_val != angle {
+		true => Some(new_val),
+		false => None,
+	}
+}
+
+// Helper funciton to adjust the radius for BulletSplit::Circle, BulletSplit::Burst
+fn adjust_radius(ui: &mut Ui, radius: f32) -> Option<f32> {
+	let mut new_val = radius;
+	ui.label(None, &format!("Radius: {}", radius));
+	ui.slider(hash!(), "[1 .. 50]", 1.0..50.0, &mut new_val);
+	
+	match new_val != radius {
+		true => Some(new_val),
+		false => None,
 	}
 }
 
