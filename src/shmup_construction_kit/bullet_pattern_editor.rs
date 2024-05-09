@@ -43,7 +43,8 @@ impl BulletPatternEditor {
 		let (mx, my) = mouse_position();
 		let enemy_position = self.enemy_position;
 		let target = vec2(mx, my);
-		let mut current_i = self.current_i;		
+		let mut current_i = self.current_i;
+		let mut rebuild = false;
 		
 		// Update currently selected bullet pattern and all bullets 
 		let mut new_bullets = self.patterns[current_i].update(&enemy_position, &target);
@@ -75,26 +76,50 @@ impl BulletPatternEditor {
 			}			
 		});
 		
-		root_ui().window(hash!(), vec2(600., 0.), vec2(200., 300.), |ui| {
-			ui.label(None, "Hello there!");
-		});
-		
-		// Clear bullets and reset previous emitter when switching to different emitter 
+		// Clear bullets and reset emitters when switching to different emitter 
 		if self.current_i != current_i {
-			self.rebuild_patterns();
 			self.current_i = current_i;
-		}
-	}
-	
-	fn rebuild_patterns(&mut self) {
-		for BulletPattern(ref mut emitter_entries) in self.patterns.iter_mut() {
-			for (emitter, _, timer) in emitter_entries.iter_mut() {
-				emitter.reset();
-				timer.reset();
-				timer.start();
+			self.bullets.clear();
+			for BulletPattern(ref mut emitter_entries) in self.patterns.iter_mut() {
+				for (emitter, _, timer) in emitter_entries.iter_mut() {
+					emitter.reset();
+					timer.reset();
+					timer.start();
+				}
 			}
 		}
-		self.bullets.clear();
+		
+		// Right panel: Edit Emitter Entries in current bullet pattern 
+		root_ui().window(hash!(), vec2(600., 0.), vec2(200., 300.), |ui| {
+			let pattern_data = &mut self.pattern_data[current_i];
+			let query = pattern_data.iter_mut().enumerate();
+			
+			for (i, entry) in query {
+				if let Some(emitter) = entry {
+					ui.tree_node(hash!(), &format!("Emitter Entry #{i}"), |ui| {
+						ui.label(None, "Emitter ID:");
+						ui.separator();
+						ui.label(None, "Hello There!");
+						// ui.group(hash!(), vec2(100., 100.), |ui| {
+							// ui.label(None, "Hello");
+						// });
+					});					
+				}
+			}
+			
+			// Add a new emitter if there's space
+			if self.patterns[current_i].0.len() < 5 && ui.button(None, "Add Emitter") {
+				if let Some(i) = pattern_data.iter().position(|e| e.is_none()) {
+					pattern_data[i] = Some(EmitterEntry::default());
+					rebuild = true;
+				}	
+			}
+		});
+		
+		// Recreate current bullet pattern with updated pattern data 
+		if rebuild {
+			self.patterns[current_i] = BulletPattern::new(&self.pattern_data[current_i]);
+		}
 	}
 }
 
