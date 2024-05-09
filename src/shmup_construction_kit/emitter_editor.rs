@@ -10,8 +10,6 @@ use std::{
 	fs,
 };
 use crate::{
-	SCREEN_RECT,
-	get_virtual_mouse,
 	utils::*,
 	shmup_construction_kit::*,
 };
@@ -40,14 +38,14 @@ impl EmitterEditor {
 			emitters,
 			current_i: 0,
 			bullets: Vec::new(),
-			enemy_position: SCREEN_RECT.center(),
+			enemy_position: CANVAS_RECT.center(),
 		}
 	}
 	
 	pub fn update(&mut self) {		
 		// Update and draw the emitter and bullets to preview bullet pattern.
 		// Mouse will be the target for Aim::Target variants.
-		let (mx, my) = get_virtual_mouse();
+		let (mx, my) = mouse_position();
 		let enemy_position = self.enemy_position;
 		let target = vec2(mx, my);
 		let mut current_i = self.current_i;
@@ -55,9 +53,9 @@ impl EmitterEditor {
 		let emitter = &mut self.emitters[current_i];
 		self.bullets.append(&mut emitter.update(&enemy_position, &target));		
 		self.bullets.iter_mut().for_each(TestBullet::update);
-		self.bullets.retain(|b| SCREEN_RECT.contains(b.position));		
+		self.bullets.retain(|b| CANVAS_RECT.overlaps(&b.border));	
 		self.bullets.iter().for_each(TestBullet::draw);
-		self.draw_bullet_trajectory(enemy_position, target);
+		self.draw_bullet_trajectory(enemy_position, target);	
 		
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export(&self.emitter_data) { panic!("{e}") }
@@ -69,9 +67,14 @@ impl EmitterEditor {
 			ui.label(None, &format!("FPS: {}", get_fps()));
 			ui.label(None, &format!("Bullets: {}", self.bullets.len().to_string()));
 			
-			let s1: Vec<String> = (0..self.emitters.len()).map(|n| n.to_string()).collect();
-			let s2: Vec<&str> = s1.iter().map(AsRef::as_ref).collect();
-			ui.combo_box(hash!(), "Select Emitter", &s2, &mut current_i);
+			ui.label(None, "Select Emitter");
+			ui.group(hash!(), vec2(50., 100.), |ui| {
+				for i in 0..self.emitter_data.len() {
+					if ui.button(None, i.to_string()) {
+						current_i = i;
+					}
+				}
+			});
 			
 			if ui.button(None, "New Emitter") {
 				let new_data = EmitterData::new();				
@@ -120,7 +123,6 @@ impl EmitterEditor {
 					let m_pos = vec2(mx, my);
 					if is_mouse_button_pressed(MouseButton::Left) && !ui.is_mouse_over(m_pos) {
 						rebuild_emitter = true;
-						let (mx, my) = get_virtual_mouse();
 						let Vec2 { x, y } = enemy_position;
 						*a = f32::atan2(my - y, mx - x);
 					}
@@ -262,7 +264,7 @@ impl EmitterEditor {
 	}
 	
 	fn draw_bullet_trajectory(&self, enemy_position: Vec2, target_position: Vec2) {
-		let dist = SCREEN_RECT.w;
+		let dist = CANVAS_RECT.w;
 		let data = &self.emitter_data[self.current_i];
 		let Vec2 { x: target_x, y: target_y } = target_position - enemy_position;
 		let aim_angle = match data.aim {
@@ -273,7 +275,7 @@ impl EmitterEditor {
 			let Vec2 { x, y } = enemy_position + *b_pos;
 			let x2 = x + (aim_angle + b_angle).cos() * dist;
 			let y2 = y + (aim_angle + b_angle).sin() * dist;
-			draw_line(x, y, x2, y2, 1.0, COLOR);
+			root_ui().canvas().line(vec2(x, y), vec2(x2, y2), COLOR);
 		}
 	}
 }
