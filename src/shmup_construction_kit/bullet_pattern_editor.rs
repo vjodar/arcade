@@ -9,7 +9,15 @@ use crate::{
 // Maximum amount of emitters per bullet pattern 
 const MAX_EMITTER_COUNT: usize = 5;
 
+enum State {
+	EditEntries,
+	EditId(usize),
+	EditPosition(usize),
+	EditStartTime(usize),
+}
+
 pub struct BulletPatternEditor {
+	state: State,
 	pattern_data: Vec<[Option<EmitterEntry>; MAX_EMITTER_COUNT]>,
 	patterns: Vec<BulletPattern>,
 	current_i: usize,
@@ -27,6 +35,7 @@ impl BulletPatternEditor {
 		let patterns = pattern_data.iter().map(BulletPattern::new).collect();
 		
 		Self {
+			state: State::EditEntries,
 			pattern_data,
 			patterns,
 			current_i: 0,
@@ -47,11 +56,15 @@ impl BulletPatternEditor {
 		let mut rebuild = false;
 		
 		// Update currently selected bullet pattern and all bullets 
-		let mut new_bullets = self.patterns[current_i].update(&enemy_position, &target);
+		let pattern = &mut self.patterns[self.current_i];
+		let mut new_bullets = pattern.update(&enemy_position, &target);
 		self.bullets.append(&mut new_bullets);
 		self.bullets.iter_mut().for_each(TestBullet::update);
 		self.bullets.retain(|b| CANVAS_RECT.overlaps(&b.border));
 		self.bullets.iter().for_each(TestBullet::draw);
+		for (ref emitter, pos, _) in pattern.0.iter() {
+			draw_bullet_trajectory(emitter, *pos, enemy_position, target);
+		}
 		
 		// Left panel: General info, Select or Add Bullet Pattern
 		root_ui().window(hash!(), vec2(0., 0.), vec2(200., 300.), |ui| {
@@ -60,9 +73,9 @@ impl BulletPatternEditor {
 			ui.label(None, &format!("Bullets: {}", self.bullets.len()));
 			
 			ui.label(None, "Select Pattern");
-			ui.group(hash!(), vec2(50., 100.), |ui| {
+			ui.group(hash!(), vec2(85., 100.), |ui| {
 				for i in 0..self.pattern_data.len() {
-					if ui.button(None, i.to_string()) {
+					if ui.button(None, format!("Pattern {i}")) {
 						current_i = i;
 					}
 				}
@@ -73,7 +86,7 @@ impl BulletPatternEditor {
 				self.patterns.push(BulletPattern::new(&new_data));
 				self.pattern_data.push(new_data);
 				current_i = self.patterns.len() - 1;
-			}			
+			}
 		});
 		
 		// Clear bullets and reset emitters when switching to different emitter 
@@ -87,38 +100,101 @@ impl BulletPatternEditor {
 					timer.start();
 				}
 			}
+			self.state = State::EditEntries;
 		}
 		
 		// Right panel: Edit Emitter Entries in current bullet pattern 
 		root_ui().window(hash!(), vec2(600., 0.), vec2(200., 300.), |ui| {
 			let pattern_data = &mut self.pattern_data[current_i];
-			let query = pattern_data.iter_mut().enumerate();
 			
-			for (i, entry) in query {
-				if let Some(emitter) = entry {
-					ui.tree_node(hash!(), &format!("Emitter Entry #{i}"), |ui| {
-						ui.label(None, "Emitter ID:");
-						ui.separator();
-						ui.label(None, "Hello There!");
-						// ui.group(hash!(), vec2(100., 100.), |ui| {
-							// ui.label(None, "Hello");
-						// });
-					});					
-				}
-			}
-			
-			// Add a new emitter if there's space
-			if self.patterns[current_i].0.len() < 5 && ui.button(None, "Add Emitter") {
-				if let Some(i) = pattern_data.iter().position(|e| e.is_none()) {
-					pattern_data[i] = Some(EmitterEntry::default());
-					rebuild = true;
-				}	
-			}
+			match self.state {
+				State::EditEntries => {
+					for (i, entry) in pattern_data.iter_mut().enumerate() {
+						if let Some(emitter) = entry {
+							ui.label(None, &format!("Emitter Entry #{i}"));
+							
+							let EmitterEntry { id, x, y, start_time } = emitter;
+							let next_state = if ui.button(None, format!("Emitter ID: {id}")) {
+								Some(State::EditId(i))
+							} else if ui.button(None, format!("Position: ({x}, {y})")) {
+								Some(State::EditPosition(i))
+							} else if ui.button(None, format!("Start Time: {start_time:.2}")) {
+								Some(State::EditStartTime(i))
+							} else {
+								None
+							};
+							
+							if let Some(s) = next_state {
+								self.state = s;
+							}
+						}
+					}
+					
+					// Add a new emitter if there's space
+					if self.patterns[current_i].0.len() < 5 && ui.button(None, "Add Emitter") {
+						if let Some(i) = pattern_data.iter().position(|e| e.is_none()) {
+							pattern_data[i] = Some(EmitterEntry::default());
+							rebuild = true;
+						}	
+					}
+				},
+				
+				State::EditId( entry_i) => {
+					ui.label(None, "Select Emitter ID");
+					ui.label(None, "SPACE to confirm selection");
+					
+					for i in 0..emitter_definitions::DATA.len() {
+						if ui.button(None, format!("Emitter ID: {i}")) {
+							if let Some(ref mut emitter) = pattern_data[entry_i] {
+								emitter.id = i;
+								rebuild = true;
+							}
+						}
+					}	
+
+					if is_key_pressed(KeyCode::Space) {
+						self.state = State::EditEntries;
+					}
+				},
+				
+				State::EditPosition(entry_i) => {
+					ui.label(None, "Click to position emitter");
+					ui.label(None, "SPACE to confirm position");
+					
+					if is_mouse_button_pressed(MouseButton::Left) {
+						if let Some(ref mut emitter) = pattern_data[entry_i] {
+							[emitter.x, emitter.y] = (target - enemy_position).to_array();
+							rebuild = true;
+						}
+					}
+
+					if is_key_pressed(KeyCode::Space) {
+						self.state = State::EditEntries;
+					}
+				},
+				
+				State::EditStartTime(entry_i) => {
+					ui.label(None, "Adjust start delay");
+					ui.label(None, "SPACE to confirm");
+					if let Some(ref mut emitter) = pattern_data[entry_i] {
+						let prev = emitter.start_time;
+						ui.slider(hash!(), "[1 .. 10]", 1.0..10.0, &mut emitter.start_time);
+						if prev != emitter.start_time {
+							rebuild = true;
+						}
+					}
+					
+					if is_key_pressed(KeyCode::Space) {
+						self.state = State::EditEntries;
+					}
+				},
+			}			
 		});
 		
 		// Recreate current bullet pattern with updated pattern data 
 		if rebuild {
 			self.patterns[current_i] = BulletPattern::new(&self.pattern_data[current_i]);
+			self.bullets.clear();
 		}
 	}
 }

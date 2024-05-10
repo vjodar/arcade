@@ -99,3 +99,23 @@ impl ShmupConstructionKit {
 		}
 	}
 }
+
+fn draw_bullet_trajectory(
+	emitter: &Emitter, 
+	emitter_position: Vec2, 
+	enemy_position: Vec2, 
+	target_position: Vec2
+) {
+	let dist = CANVAS_RECT.w;
+	let Vec2 { x: target_x, y: target_y } = target_position - (enemy_position + emitter_position);
+	let aim_angle = match emitter.aim {
+		Aim::Angle(a) => a,
+		Aim::Target => f32::atan2(target_y, target_x),
+	};	
+	for (_, b_pos, b_angle) in emitter.bullet_data.iter() {
+		let Vec2 { x, y } = enemy_position + emitter_position + *b_pos;
+		let x2 = x + (aim_angle + b_angle).cos() * dist;
+		let y2 = y + (aim_angle + b_angle).sin() * dist;
+		root_ui().canvas().line(vec2(x, y), vec2(x2, y2), Color::new(0.00, 0.62, 0.18, 0.3));
+	}
+}

@@ -14,9 +14,6 @@ use crate::{
 	shmup_construction_kit::*,
 };
 
-// For visual guides when editing 
-const COLOR: Color = Color::new(0.00, 0.62, 0.18, 0.3);
-
 pub struct EmitterEditor {
 	emitter_data: Vec<EmitterData>,
 	emitters: Vec<Emitter>,	
@@ -55,7 +52,7 @@ impl EmitterEditor {
 		self.bullets.iter_mut().for_each(TestBullet::update);
 		self.bullets.retain(|b| CANVAS_RECT.overlaps(&b.border));	
 		self.bullets.iter().for_each(TestBullet::draw);
-		self.draw_bullet_trajectory(enemy_position, target);	
+		draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);	
 		
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export(&self.emitter_data) { panic!("{e}") }
@@ -68,9 +65,9 @@ impl EmitterEditor {
 			ui.label(None, &format!("Bullets: {}", self.bullets.len().to_string()));
 			
 			ui.label(None, "Select Emitter");
-			ui.group(hash!(), vec2(50., 100.), |ui| {
+			ui.group(hash!(), vec2(87., 100.), |ui| {
 				for i in 0..self.emitter_data.len() {
-					if ui.button(None, i.to_string()) {
+					if ui.button(None, format!("Emitter {i}")) {
 						current_i = i;
 					}
 				}
@@ -260,22 +257,6 @@ impl EmitterEditor {
 		if rebuild_emitter {
 			self.emitters[current_i] = Emitter::new(&self.emitter_data[current_i]);
 			self.bullets.clear();
-		}
-	}
-	
-	fn draw_bullet_trajectory(&self, enemy_position: Vec2, target_position: Vec2) {
-		let dist = CANVAS_RECT.w;
-		let data = &self.emitter_data[self.current_i];
-		let Vec2 { x: target_x, y: target_y } = target_position - enemy_position;
-		let aim_angle = match data.aim {
-			Aim::Angle(a) => a,
-			Aim::Target => f32::atan2(target_y, target_x),
-		};	
-		for (_, b_pos, b_angle) in self.emitters[self.current_i].bullet_data.iter() {
-			let Vec2 { x, y } = enemy_position + *b_pos;
-			let x2 = x + (aim_angle + b_angle).cos() * dist;
-			let y2 = y + (aim_angle + b_angle).sin() * dist;
-			root_ui().canvas().line(vec2(x, y), vec2(x2, y2), COLOR);
 		}
 	}
 }
@@ -468,17 +449,17 @@ impl EmitterData {
 	}
 }
 
-enum EmitterState {
+pub enum EmitterState {
 	Emit(f32),
 	Cooldown,
 }
 
 pub struct Emitter {
-	state: EmitterState,
-	aim: Aim,
-	cooldown_timer: Timer,
-	bullet_speed: Vec2,
-	bullet_data: Vec<(Timer, Vec2, f32)>,
+	pub state: EmitterState,
+	pub aim: Aim,
+	pub cooldown_timer: Timer,
+	pub bullet_speed: Vec2,
+	pub bullet_data: Vec<(Timer, Vec2, f32)>,
 }
 
 impl Emitter {	
