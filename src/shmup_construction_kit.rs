@@ -24,7 +24,7 @@ struct TestBullet {
 	velocity: Vec2,	
 }
 
-impl TestBullet {
+impl TestBullet {	
 	fn new(position: Vec2, velocity: Vec2) -> Self {
 		let [bx, by] = (position - vec2(3., 3.)).to_array();
 		let [fx, fy] = (position - vec2(2.5, 2.5)).to_array();
@@ -58,7 +58,7 @@ pub struct ShmupConstructionKit {
 }
 
 impl ShmupConstructionKit {
-	pub async fn new() -> Self {
+	pub fn new(assets: &crate::Assets) -> Self {
 		// Increase screen size to allow space for GUI
 		request_new_screen_size(800.0, 300.0);
 		

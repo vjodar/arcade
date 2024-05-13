@@ -13,6 +13,7 @@ mod roguelike;
 mod match3;
 mod shmup;
 
+use std::collections::HashMap;
 use macroquad::prelude::*;
 use crate::{
 	utils::text,
@@ -31,6 +32,37 @@ const FRAMERATE: f32 = 60.0;
 const WINDOW_WIDTH: f32 = 400.0;
 const WINDOW_HEIGHT: f32 = 300.0;
 const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 };
+
+struct Assets {
+	textures: HashMap<&'static str, Texture2D>,
+}
+
+impl Assets {
+	fn new() -> Self {
+		let paths = [
+			"shmup_bullet",
+			"shmup_player",
+			"shmup_enemy_0",
+		];
+		
+		let mut textures = HashMap::with_capacity(paths.len());
+		for path in paths.into_iter() {
+			// let t = load_texture(&format!("assets/{path}.png")).await.unwrap();
+			let t = Texture2D::from_file_with_format(
+				include_bytes!("../assets/shmup_bullet.png"),
+				None,
+			);
+			t.set_filter(FilterMode::Nearest);
+			textures.insert(path, t);
+		}
+		
+		Self { textures }
+	}
+	
+	pub fn get_texture(&self, name: &str) -> Texture2D {
+		self.textures[name].weak_clone()
+	}
+}
 
 struct MainMenu; 
 impl MainMenu {	
@@ -82,7 +114,7 @@ enum App {
 }
 
 impl App {
-	async fn new(name: &str) -> Self {		
+	fn new(name: &str, assets: &Assets) -> Self {		
 		use App::*;
 		
 		match name {
@@ -92,9 +124,9 @@ impl App {
 			"Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new()),
-			"Shmup" => ShmupApp(Shmup::new().await),
+			"Shmup" => ShmupApp(Shmup::new(assets)),
 			// "SpriteEditor" => SpriteEditorApp(SpriteEditor::new()),
-			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new().await),
+			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(assets)),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -144,7 +176,7 @@ fn get_virtual_mouse() -> (f32, f32) {
 
 #[macroquad::main(window_conf)]
 async fn main() {
-	// Seet RNG
+	// Seed RNG
 	rand::srand(miniquad::date::now() as u64);
 	
 	// Setup 'render_target', used to hold the rendering result so we can resize it
@@ -157,7 +189,8 @@ async fn main() {
 	);
     render_target_cam.render_target = Some(render_target.clone());
 	
-	let mut app = App::new("MainMenu").await;
+	let assets = Assets::new();
+	let mut app = App::new("MainMenu", &assets);
 	
 	loop {
 		// Close program
@@ -175,7 +208,7 @@ async fn main() {
 		
 		// Run app. If update returns Some(app_name), switch to that app 
 		if let Some(app_name) = app.update() {
-			app = App::new(app_name).await;
+			app = App::new(app_name, &assets);
 		}
 
         // ------------------------------------------------------------------------

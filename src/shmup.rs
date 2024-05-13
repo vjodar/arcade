@@ -8,6 +8,7 @@ use std::{
 	iter::once,
 };
 use crate::{
+	Assets,
 	utils::*,
 	collision,
 	shmup::{
@@ -22,58 +23,12 @@ const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 };
 const STAR_COUNT: usize = 200;
 const FOCUS_FIRE_BUTTON: KeyCode = KeyCode::X;
 
-#[derive(Copy, Clone)]
-pub enum TextureName {
-	Player = 0,
-	Enemy = 1,
-	Bullet = 2,
-	Star1 = 3,
-	Star2 = 4,
-}
-
-struct Assets {
-	textures: Vec<Texture2D>,
-}
-
-impl Assets {
-	async fn new() -> Self {
-		let texture_paths = [
-			"assets/shmup/player.png",
-			"assets/shmup/enemy.png",
-			"assets/shmup/bullet.png",
-			"assets/shmup/star_1.png",
-			"assets/shmup/star_2.png",
-		];
-		
-		let mut textures = Vec::with_capacity(texture_paths.len());
-		for path in texture_paths.into_iter() {
-			let texture = load_texture(path).await.unwrap();
-			texture.set_filter(FilterMode::Nearest);
-			textures.push(texture);
-		}
-		
-		Self { textures }
-	}
-	
-	fn get_texture(&self, name: TextureName) -> Texture2D {
-		self.textures[name as usize].weak_clone()
-	}
-	
-	fn get_rnd_star(&self) -> Texture2D {
-		use TextureName as T;
-		let star_texture_names = [T::Star1, T::Star2];
-		let selected = star_texture_names[rand::gen_range(0, star_texture_names.len())];
-		self.get_texture(selected)
-	}
-}
-
 enum GameState {
 	Play,
 }
 
 pub struct Shmup {
 	state: GameState,
-	assets: Assets,
 	player: Player,
 	bullets: Vec<Bullet>,
 	enemies: Vec<Enemy>,
@@ -95,18 +50,15 @@ pub struct Shmup {
 	3. Bullet Patterns 
 */
 impl Shmup {	
-	pub async fn new() -> Self {
-		let assets = Assets::new().await;
-		let player_texture = assets.get_texture(TextureName::Player);
-		let et1 = assets.get_texture(TextureName::Enemy);
-		let et2 = et1.weak_clone();
-		let stars = (0..STAR_COUNT).map(|_| Star::new(assets.get_rnd_star(), None)).collect();
+	pub fn new(assets: &Assets) -> Self {
+		let player_texture = assets.get_texture("shmup_player");
+		let star_texture = assets.get_texture("shmup_bullet");
+		let stars = (0..STAR_COUNT).map(|_| Star::new(star_texture.weak_clone(), None)).collect();
 		
 		Self {
 			state: GameState::Play,
-			assets,
 			player: Player::new(player_texture),
-			enemies: vec![Enemy::new(et1, vec2(50.0, 50.0)), Enemy::new(et2, vec2(250.0, 100.0))],
+			enemies: vec![Enemy::new(assets.get_texture("shmup_enemy_0"), vec2(50.0, 50.0))],
 			bullets: Vec::new(),
 			stars,
 		}
@@ -131,15 +83,15 @@ impl Shmup {
 				// self._draw_debug_bodies();
 				
 				// Testing 
-				if is_key_down(KeyCode::Z) {
-					let x = rand::gen_range(0.0, 400.0);
-					let speed = rand::gen_range(60.0, 120.0);
-					let angle = rand::gen_range(0.0, std::f32::consts::PI);
-					let sprite = self.assets.get_texture(TextureName::Bullet);
-					self.bullets.push(
-						Bullet::new(sprite, vec2(x, 0.0), speed, angle, Class::Enemy)
-					);
-				}
+				// if is_key_down(KeyCode::Z) {
+					// let x = rand::gen_range(0.0, 400.0);
+					// let speed = rand::gen_range(60.0, 120.0);
+					// let angle = rand::gen_range(0.0, std::f32::consts::PI);
+					// let sprite = self.assets.get_texture(TextureName::Bullet);
+					// self.bullets.push(
+						// Bullet::new(sprite, vec2(x, 0.0), speed, angle, Class::Enemy)
+					// );
+				// }
 			}
 		}
 		
@@ -230,14 +182,14 @@ impl Shmup {
 			// Fires a volley of bullets on player's fire rate.
 			FiringMode::Spreadshot => {
 				if let TimerResult::Elapsed = self.player.shot_timer.update() {
-					let pos = self.player.body.center();
-					let sprite = self.assets.get_texture(TextureName::Bullet);
-					for (angle, speed) in Player::SHOT_DATA {
-						let sprite = sprite.weak_clone();
-						self.bullets.push(
-							Bullet::new(sprite, pos, speed, angle, Class::Player)
-						);
-					}
+					// let pos = self.player.body.center();
+					// let sprite = self.assets.get_texture(TextureName::Bullet);
+					// for (angle, speed) in Player::SHOT_DATA {
+						// let sprite = sprite.weak_clone();
+						// self.bullets.push(
+							// Bullet::new(sprite, pos, speed, angle, Class::Player)
+						// );
+					// }
 				}
 			},
 			
@@ -297,7 +249,7 @@ impl Shmup {
 			.filter(|e| !e.body.overlaps(&SCREEN_RECT));
 			
 		for offscreen_star in query {
-			*offscreen_star = Star::new(self.assets.get_rnd_star(), Some(0.0));
+			offscreen_star.body.y = 0.0;
 		}
 	}
 	
