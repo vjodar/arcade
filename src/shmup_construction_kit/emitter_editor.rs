@@ -20,11 +20,10 @@ pub struct EmitterEditor {
 	current_i: usize,
 	bullets: Vec<TestBullet>,
 	enemy_position: Vec2,
-	bullet_texture: Texture2D,
 }
 
 impl EmitterEditor {
-	pub fn new(assets: &Assets) -> Self {
+	pub fn new() -> Self {
 		let emitter_data = match emitter_definitions::DATA.len() {
 			0 => vec![EmitterData::new()],
 			_ => emitter_definitions::DATA.to_vec(),
@@ -37,7 +36,6 @@ impl EmitterEditor {
 			current_i: 0,
 			bullets: Vec::new(),
 			enemy_position: CANVAS_RECT.center(),
-			bullet_texture: assets.get_texture("shmup_bullet"),
 		}
 	}
 	
@@ -52,7 +50,7 @@ impl EmitterEditor {
 		let emitter = &mut self.emitters[current_i];
 		let mut new_bullets = emitter.update(&enemy_position, &target)
 			.into_iter()
-			.map(|(p, v)| TestBullet::new(p, v, self.bullet_texture.weak_clone()))
+			.map(|(p, v)| TestBullet::new(p, v))
 			.collect();
 		self.bullets.append(&mut new_bullets);		
 		self.bullets.iter_mut().for_each(TestBullet::update);

@@ -1,3 +1,4 @@
+mod assets;
 mod utils;
 mod collision;
 mod grid;
@@ -13,9 +14,9 @@ mod roguelike;
 mod match3;
 mod shmup;
 
-use std::collections::HashMap;
 use macroquad::prelude::*;
 use crate::{
+	assets::*,
 	utils::text,
 	// sprite_editor::SpriteEditor,
 	shmup_construction_kit::ShmupConstructionKit,
@@ -33,37 +34,10 @@ const WINDOW_WIDTH: f32 = 400.0;
 const WINDOW_HEIGHT: f32 = 300.0;
 const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIGHT };
 
-struct Assets {
-	textures: HashMap<&'static str, Texture2D>,
-}
-
-impl Assets {	
-	async fn new() -> Self {
-		let names = [
-			"shmup_bullet",
-			"shmup_player",
-			"shmup_enemy_0",
-		];
-		
-		let mut textures = HashMap::with_capacity(names.len());
-		for name in names.into_iter() {
-			let t = load_texture(&format!("assets/{name}.png")).await.unwrap();
-			t.set_filter(FilterMode::Nearest);
-			textures.insert(name, t);
-		}
-		
-		Self { textures }
-	}
-	
-	pub fn get_texture(&self, name: &str) -> Texture2D {
-		self.textures[name].weak_clone()
-	}
-}
-
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if is_key_pressed(KeyCode::Key0) {
+		if !is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
 		}
 		
@@ -79,7 +53,7 @@ impl MainMenu {
 			return Some("Breakout");
 		}
 		
-		if !is_key_pressed(KeyCode::Key4) {
+		if is_key_pressed(KeyCode::Key4) {
 			return Some("Match3");
 		}
 		
@@ -110,7 +84,7 @@ enum App {
 }
 
 impl App {
-	fn new(name: &str, assets: &Assets) -> Self {		
+	fn new(name: &str) -> Self {		
 		use App::*;
 		
 		match name {
@@ -120,9 +94,9 @@ impl App {
 			"Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new()),
-			"Shmup" => ShmupApp(Shmup::new(assets)),
+			"Shmup" => ShmupApp(Shmup::new()),
 			// "SpriteEditor" => SpriteEditorApp(SpriteEditor::new()),
-			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(assets)),
+			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -172,6 +146,8 @@ fn get_virtual_mouse() -> (f32, f32) {
 
 #[macroquad::main(window_conf)]
 async fn main() {
+	init_assets().await;
+	
 	// Seed RNG
 	rand::srand(miniquad::date::now() as u64);
 	
@@ -184,9 +160,7 @@ async fn main() {
 		Rect::new(0., 0., WINDOW_WIDTH, WINDOW_HEIGHT)
 	);
     render_target_cam.render_target = Some(render_target.clone());
-	
-	let assets = Assets::new().await;
-	let mut app = App::new("MainMenu", &assets);
+	let mut app = App::new("MainMenu");
 	
 	loop {
 		// Close program
@@ -204,7 +178,7 @@ async fn main() {
 		
 		// Run app. If update returns Some(app_name), switch to that app 
 		if let Some(app_name) = app.update() {
-			app = App::new(app_name, &assets);
+			app = App::new(app_name);
 		}
 
         // ------------------------------------------------------------------------

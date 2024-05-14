@@ -8,7 +8,7 @@ use std::{
 	iter::once,
 };
 use crate::{
-	Assets,
+	get_texture,
 	utils::*,
 	collision,
 	shmup::{
@@ -53,20 +53,20 @@ pub struct Shmup {
 	3. Bullet Patterns 
 */
 impl Shmup {	
-	pub fn new(assets: &Assets) -> Self {
-		let player_texture = assets.get_texture("shmup_enemy_0");
-		let star_texture = assets.get_texture("shmup_bullet");
+	pub fn new() -> Self {
+		let player_texture = get_texture("shmup_enemy_0");
+		let star_texture = get_texture("shmup_bullet");
 		let stars = (0..STAR_COUNT).map(|_| Star::new(star_texture.weak_clone(), None)).collect();
 		
 		Self {
 			state: GameState::Play,
 			player: Player::new(player_texture),
-			enemies: vec![Enemy::new(assets.get_texture("shmup_enemy_0"), vec2(50.0, 50.0))],
+			enemies: vec![Enemy::new(get_texture("shmup_enemy_0"), vec2(50.0, 50.0))],
 			bullets: Vec::new(),
 			stars,
 			
 			// testing 
-			bullet_texture: assets.get_texture("shmup_bullet"),
+			bullet_texture: get_texture("shmup_bullet"),
 		}
 	}
 	

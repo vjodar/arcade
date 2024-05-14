@@ -7,7 +7,7 @@ use macroquad::prelude::*;
 use macroquad::ui::root_ui;
 use crate::{
 	SCREEN_RECT,
-	Assets,
+	get_texture,
 	utils::*,
 	utils::TextParams,
 	shmup_construction_kit::{
@@ -26,9 +26,10 @@ struct TestBullet {
 }
 
 impl TestBullet {	
-	fn new(position: Vec2, velocity: Vec2, texture: Texture2D) -> Self {
+	fn new(position: Vec2, velocity: Vec2) -> Self {
 		let [bx, by] = (position - vec2(6., 6.)).to_array();
 		let border = Rect::new(bx, by, 12., 12.);
+		let texture = get_texture("shmup_bullet");
 		Self { border, velocity, texture }
 	}
 	
@@ -55,14 +56,14 @@ pub struct ShmupConstructionKit {
 }
 
 impl ShmupConstructionKit {
-	pub fn new(assets: &Assets) -> Self {
+	pub fn new() -> Self {
 		// Increase screen size to allow space for GUI
 		request_new_screen_size(800.0, 300.0);
 		
 		Self {
 			state: State::ChooseEditor,
-			emitter_editor: EmitterEditor::new(assets),
-			bullet_pattern_editor: BulletPatternEditor::new(assets),
+			emitter_editor: EmitterEditor::new(),
+			bullet_pattern_editor: BulletPatternEditor::new(),
 		}
 	}
 	
