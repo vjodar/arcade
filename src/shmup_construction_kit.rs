@@ -7,6 +7,7 @@ use macroquad::prelude::*;
 use macroquad::ui::root_ui;
 use crate::{
 	SCREEN_RECT,
+	Assets,
 	utils::*,
 	utils::TextParams,
 	shmup_construction_kit::{
@@ -20,28 +21,24 @@ const CANVAS_RECT: Rect = Rect { x: 200., y: 0., w: 400., h: 300. };
 
 struct TestBullet {
 	border: Rect,
-	fill: Rect,
 	velocity: Vec2,	
+	texture: Texture2D,
 }
 
 impl TestBullet {	
-	fn new(position: Vec2, velocity: Vec2) -> Self {
-		let [bx, by] = (position - vec2(3., 3.)).to_array();
-		let [fx, fy] = (position - vec2(2.5, 2.5)).to_array();
-		let border = Rect::new(bx, by, 6., 6.);
-		let fill = Rect::new(fx, fy, 5., 5.);
-		Self { border, fill, velocity }
+	fn new(position: Vec2, velocity: Vec2, texture: Texture2D) -> Self {
+		let [bx, by] = (position - vec2(6., 6.)).to_array();
+		let border = Rect::new(bx, by, 12., 12.);
+		Self { border, velocity, texture }
 	}
 	
 	fn update(&mut self) {
 		let dt = Vec2::splat(get_frame_time());
 		self.border.move_to(self.border.point() + self.velocity * dt);
-		self.fill.move_to(self.fill.point() + self.velocity * dt);
 	}
 	
-	fn draw(&self) {		
-		root_ui().canvas().rect(self.border, None, BLACK);
-		root_ui().canvas().rect(self.fill, None, WHITE);
+	fn draw(&self) {
+		root_ui().canvas().image(self.border, &self.texture);
 	}
 }
 
@@ -58,14 +55,14 @@ pub struct ShmupConstructionKit {
 }
 
 impl ShmupConstructionKit {
-	pub fn new(assets: &crate::Assets) -> Self {
+	pub fn new(assets: &Assets) -> Self {
 		// Increase screen size to allow space for GUI
 		request_new_screen_size(800.0, 300.0);
 		
 		Self {
 			state: State::ChooseEditor,
-			emitter_editor: EmitterEditor::new(),
-			bullet_pattern_editor: BulletPatternEditor::new(),
+			emitter_editor: EmitterEditor::new(assets),
+			bullet_pattern_editor: BulletPatternEditor::new(assets),
 		}
 	}
 	
@@ -88,8 +85,8 @@ impl ShmupConstructionKit {
 					text_ex(&t, TextParams { x, y, size, ..Default::default() });
 				}
 				
-				if is_key_pressed(KeyCode::Key1) { self.state = State::EditEmitters };
-				if !is_key_pressed(KeyCode::Key2) { self.state = State::EditBulletPatterns };
+				if !is_key_pressed(KeyCode::Key1) { self.state = State::EditEmitters };
+				if is_key_pressed(KeyCode::Key2) { self.state = State::EditBulletPatterns };
 			},
 		}
 		

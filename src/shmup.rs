@@ -33,6 +33,9 @@ pub struct Shmup {
 	bullets: Vec<Bullet>,
 	enemies: Vec<Enemy>,
 	stars: Vec<Star>,
+	
+	// testing 
+	bullet_texture: Texture2D,
 }
 
 /*
@@ -51,7 +54,7 @@ pub struct Shmup {
 */
 impl Shmup {	
 	pub fn new(assets: &Assets) -> Self {
-		let player_texture = assets.get_texture("shmup_player");
+		let player_texture = assets.get_texture("shmup_enemy_0");
 		let star_texture = assets.get_texture("shmup_bullet");
 		let stars = (0..STAR_COUNT).map(|_| Star::new(star_texture.weak_clone(), None)).collect();
 		
@@ -61,6 +64,9 @@ impl Shmup {
 			enemies: vec![Enemy::new(assets.get_texture("shmup_enemy_0"), vec2(50.0, 50.0))],
 			bullets: Vec::new(),
 			stars,
+			
+			// testing 
+			bullet_texture: assets.get_texture("shmup_bullet"),
 		}
 	}
 	
@@ -83,15 +89,15 @@ impl Shmup {
 				// self._draw_debug_bodies();
 				
 				// Testing 
-				// if is_key_down(KeyCode::Z) {
-					// let x = rand::gen_range(0.0, 400.0);
-					// let speed = rand::gen_range(60.0, 120.0);
-					// let angle = rand::gen_range(0.0, std::f32::consts::PI);
-					// let sprite = self.assets.get_texture(TextureName::Bullet);
-					// self.bullets.push(
-						// Bullet::new(sprite, vec2(x, 0.0), speed, angle, Class::Enemy)
-					// );
-				// }
+				if is_key_down(KeyCode::Z) {
+					let x = rand::gen_range(0.0, 400.0);
+					let speed = rand::gen_range(60.0, 120.0);
+					let angle = rand::gen_range(0.0, std::f32::consts::PI);
+					let sprite = self.bullet_texture.weak_clone();
+					self.bullets.push(
+						Bullet::new(sprite, vec2(x, 0.0), speed, angle, Class::Enemy)
+					);
+				}
 			}
 		}
 		
@@ -182,14 +188,13 @@ impl Shmup {
 			// Fires a volley of bullets on player's fire rate.
 			FiringMode::Spreadshot => {
 				if let TimerResult::Elapsed = self.player.shot_timer.update() {
-					// let pos = self.player.body.center();
-					// let sprite = self.assets.get_texture(TextureName::Bullet);
-					// for (angle, speed) in Player::SHOT_DATA {
-						// let sprite = sprite.weak_clone();
-						// self.bullets.push(
-							// Bullet::new(sprite, pos, speed, angle, Class::Player)
-						// );
-					// }
+					let pos = self.player.body.center();
+					for (angle, speed) in Player::SHOT_DATA {
+						let sprite = self.bullet_texture.weak_clone();
+						self.bullets.push(
+							Bullet::new(sprite, pos, speed, angle, Class::Player)
+						);
+					}
 				}
 			},
 			

@@ -23,10 +23,11 @@ pub struct BulletPatternEditor {
 	current_i: usize,
 	bullets: Vec<TestBullet>,
 	enemy_position: Vec2,
+	bullet_texture: Texture2D,
 }
 
 impl BulletPatternEditor {
-	pub fn new() -> Self {
+	pub fn new(assets: &Assets) -> Self {
 		let defs = bullet_pattern_definitions::DATA;
 		let pattern_data = match defs.len() > 0 {
 			true => defs.to_vec(),
@@ -41,6 +42,7 @@ impl BulletPatternEditor {
 			current_i: 0,
 			bullets: Vec::new(),
 			enemy_position: CANVAS_RECT.center(),
+			bullet_texture: assets.get_texture("shmup_bullet"),
 		}
 	}
 	
@@ -57,7 +59,10 @@ impl BulletPatternEditor {
 		
 		// Update currently selected bullet pattern and all bullets 
 		let pattern = &mut self.patterns[self.current_i];
-		let mut new_bullets = pattern.update(&enemy_position, &target);
+		let mut new_bullets = pattern.update(&enemy_position, &target)
+			.into_iter()
+			.map(|(p, v)| TestBullet::new(p, v, self.bullet_texture.weak_clone()))
+			.collect();
 		self.bullets.append(&mut new_bullets);
 		self.bullets.iter_mut().for_each(TestBullet::update);
 		self.bullets.retain(|b| CANVAS_RECT.overlaps(&b.border));
@@ -221,7 +226,7 @@ impl BulletPattern {
 		)
 	}
 	
-	fn update(&mut self, enemy_position: &Vec2, target: &Vec2) -> Vec<TestBullet> {
+	fn update(&mut self, enemy_position: &Vec2, target: &Vec2) -> Vec<(Vec2, Vec2)> {
 		let BulletPattern(ref mut pattern) = self;
 		let mut new_bullets = Vec::new();
 		

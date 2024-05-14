@@ -31,29 +31,25 @@ use crate::{
 const FRAMERATE: f32 = 60.0;
 const WINDOW_WIDTH: f32 = 400.0;
 const WINDOW_HEIGHT: f32 = 300.0;
-const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 };
+const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIGHT };
 
 struct Assets {
 	textures: HashMap<&'static str, Texture2D>,
 }
 
-impl Assets {
-	fn new() -> Self {
-		let paths = [
+impl Assets {	
+	async fn new() -> Self {
+		let names = [
 			"shmup_bullet",
 			"shmup_player",
 			"shmup_enemy_0",
 		];
 		
-		let mut textures = HashMap::with_capacity(paths.len());
-		for path in paths.into_iter() {
-			// let t = load_texture(&format!("assets/{path}.png")).await.unwrap();
-			let t = Texture2D::from_file_with_format(
-				include_bytes!("../assets/shmup_bullet.png"),
-				None,
-			);
+		let mut textures = HashMap::with_capacity(names.len());
+		for name in names.into_iter() {
+			let t = load_texture(&format!("assets/{name}.png")).await.unwrap();
 			t.set_filter(FilterMode::Nearest);
-			textures.insert(path, t);
+			textures.insert(name, t);
 		}
 		
 		Self { textures }
@@ -67,7 +63,7 @@ impl Assets {
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if !is_key_pressed(KeyCode::Key0) {
+		if is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
 		}
 		
@@ -83,7 +79,7 @@ impl MainMenu {
 			return Some("Breakout");
 		}
 		
-		if is_key_pressed(KeyCode::Key4) {
+		if !is_key_pressed(KeyCode::Key4) {
 			return Some("Match3");
 		}
 		
@@ -189,7 +185,7 @@ async fn main() {
 	);
     render_target_cam.render_target = Some(render_target.clone());
 	
-	let assets = Assets::new();
+	let assets = Assets::new().await;
 	let mut app = App::new("MainMenu", &assets);
 	
 	loop {

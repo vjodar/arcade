@@ -20,10 +20,11 @@ pub struct EmitterEditor {
 	current_i: usize,
 	bullets: Vec<TestBullet>,
 	enemy_position: Vec2,
+	bullet_texture: Texture2D,
 }
 
 impl EmitterEditor {
-	pub fn new() -> Self {
+	pub fn new(assets: &Assets) -> Self {
 		let emitter_data = match emitter_definitions::DATA.len() {
 			0 => vec![EmitterData::new()],
 			_ => emitter_definitions::DATA.to_vec(),
@@ -36,6 +37,7 @@ impl EmitterEditor {
 			current_i: 0,
 			bullets: Vec::new(),
 			enemy_position: CANVAS_RECT.center(),
+			bullet_texture: assets.get_texture("shmup_bullet"),
 		}
 	}
 	
@@ -48,7 +50,11 @@ impl EmitterEditor {
 		let mut current_i = self.current_i;
 		
 		let emitter = &mut self.emitters[current_i];
-		self.bullets.append(&mut emitter.update(&enemy_position, &target));		
+		let mut new_bullets = emitter.update(&enemy_position, &target)
+			.into_iter()
+			.map(|(p, v)| TestBullet::new(p, v, self.bullet_texture.weak_clone()))
+			.collect();
+		self.bullets.append(&mut new_bullets);		
 		self.bullets.iter_mut().for_each(TestBullet::update);
 		self.bullets.retain(|b| CANVAS_RECT.overlaps(&b.border));	
 		self.bullets.iter().for_each(TestBullet::draw);
@@ -476,8 +482,8 @@ impl Emitter {
 		}
 	}
 
-	pub fn update(&mut self, position: &Vec2, target: &Vec2) -> Vec<TestBullet> {
-		let mut bullets = Vec::new();
+	pub fn update(&mut self, position: &Vec2, target: &Vec2) -> Vec<(Vec2, Vec2)> {
+		let mut new_bullets = Vec::new();
 		
 		match self.state {
 			EmitterState::Emit(emit_angle) => {				
@@ -485,7 +491,7 @@ impl Emitter {
 					if let TimerResult::Elapsed = timer.update() {
 						timer.stop();
 						let vel = Vec2::from_angle(emit_angle + *angle) * self.bullet_speed;
-						bullets.push(TestBullet::new(*position + *pos, vel));
+						new_bullets.push((*position + *pos, vel));
 					}
 				}
 				
@@ -501,7 +507,7 @@ impl Emitter {
 			},
 		}
 
-		bullets 
+		new_bullets 
 	}
 	
 	pub fn reset(&mut self) {
