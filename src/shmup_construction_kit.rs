@@ -10,6 +10,7 @@ use crate::{
 	get_texture,
 	utils::*,
 	utils::TextParams,
+	shmup::bullet::*,
 	shmup_construction_kit::{
 		emitter_editor::*,
 		bullet_pattern_editor::*,
@@ -18,30 +19,6 @@ use crate::{
 
 // (400x300) offset by 200px to leave space for left hand menu
 const CANVAS_RECT: Rect = Rect { x: 200., y: 0., w: 400., h: 300. };
-
-struct TestBullet {
-	border: Rect,
-	velocity: Vec2,	
-	texture: Texture2D,
-}
-
-impl TestBullet {	
-	fn new(position: Vec2, velocity: Vec2) -> Self {
-		let [bx, by] = (position - vec2(6., 6.)).to_array();
-		let border = Rect::new(bx, by, 12., 12.);
-		let texture = get_texture("shmup_bullet");
-		Self { border, velocity, texture }
-	}
-	
-	fn update(&mut self) {
-		let dt = Vec2::splat(get_frame_time());
-		self.border.move_to(self.border.point() + self.velocity * dt);
-	}
-	
-	fn draw(&self) {
-		root_ui().canvas().image(self.border, &self.texture);
-	}
-}
 
 enum State {
 	ChooseEditor,
@@ -86,7 +63,7 @@ impl ShmupConstructionKit {
 					text_ex(&t, TextParams { x, y, size, ..Default::default() });
 				}
 				
-				if !is_key_pressed(KeyCode::Key1) { self.state = State::EditEmitters };
+				if is_key_pressed(KeyCode::Key1) { self.state = State::EditEmitters };
 				if is_key_pressed(KeyCode::Key2) { self.state = State::EditBulletPatterns };
 			},
 		}
@@ -96,6 +73,15 @@ impl ShmupConstructionKit {
 			false => None,
 		}
 	}
+}
+
+fn update_bullet(bullet: &mut Bullet) {
+	let pos = bullet.body.point() + bullet.velocity * Vec2::splat(get_frame_time());
+	bullet.body.move_to(pos);
+}
+
+fn draw_bullet(bullet: &Bullet) {
+	texture(&bullet.sprite, bullet.body.center(), None);
 }
 
 fn draw_bullet_trajectory(
@@ -112,6 +98,7 @@ fn draw_bullet_trajectory(
 	};	
 	for (_, b_pos, b_angle) in emitter.bullet_data.iter() {
 		let Vec2 { x, y } = enemy_position + emitter_position + *b_pos;
+		let x = x + CANVAS_RECT.w * 0.5;
 		let x2 = x + (aim_angle + b_angle).cos() * dist;
 		let y2 = y + (aim_angle + b_angle).sin() * dist;
 		root_ui().canvas().line(vec2(x, y), vec2(x2, y2), Color::new(0.00, 0.62, 0.18, 0.3));

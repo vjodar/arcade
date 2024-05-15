@@ -1,6 +1,12 @@
 use std::collections::HashMap;
 use macroquad::prelude::*;
 
+pub const SHMUP_BULLET_TEXTURES: [&'static str; 3] = [
+	"shmup_bullet_small",
+	"shmup_bullet_medium",
+	"shmup_bullet_large",
+];
+
 static mut ASSETS: Option<Assets> = None;
 
 struct Assets {
@@ -10,13 +16,15 @@ struct Assets {
 
 pub async fn init_assets() {
 	let names = [
-		"shmup_bullet",
 		"shmup_player",
 		"shmup_enemy_0",
 	];
 	
-	let mut textures = HashMap::with_capacity(names.len());
-	for name in names.into_iter() {
+	let iter = names.into_iter()
+		.chain(SHMUP_BULLET_TEXTURES);
+	
+	let mut textures = HashMap::new();
+	for name in iter {
 		let t = load_texture(&format!("assets/{name}.png")).await.unwrap();
 		t.set_filter(FilterMode::Nearest);
 		textures.insert(name, t);

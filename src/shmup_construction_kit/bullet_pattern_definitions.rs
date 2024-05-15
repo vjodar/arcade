@@ -1,6 +1,6 @@
 use crate::shmup_construction_kit::bullet_pattern_editor::*;
 
-pub const DATA: [[Option<EmitterEntry>; 5]; 3] = [
+pub const DEFINITIONS: [[Option<EmitterEntry>; 5]; 3] = [
     [
         Some(
             EmitterEntry {

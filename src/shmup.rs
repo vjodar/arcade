@@ -1,6 +1,6 @@
 mod player;
 mod enemy;
-mod bullet;
+pub mod bullet;
 mod star;
 
 use macroquad::prelude::*;
@@ -55,7 +55,7 @@ pub struct Shmup {
 impl Shmup {	
 	pub fn new() -> Self {
 		let player_texture = get_texture("shmup_enemy_0");
-		let star_texture = get_texture("shmup_bullet");
+		let star_texture = get_texture("shmup_bullet_small");
 		let stars = (0..STAR_COUNT).map(|_| Star::new(star_texture.weak_clone(), None)).collect();
 		
 		Self {
@@ -66,7 +66,7 @@ impl Shmup {
 			stars,
 			
 			// testing 
-			bullet_texture: get_texture("shmup_bullet"),
+			bullet_texture: get_texture("shmup_bullet_small"),
 		}
 	}
 	
@@ -91,11 +91,12 @@ impl Shmup {
 				// Testing 
 				if is_key_down(KeyCode::Z) {
 					let x = rand::gen_range(0.0, 400.0);
+					let sprite = self.bullet_texture.weak_clone();
 					let speed = rand::gen_range(60.0, 120.0);
 					let angle = rand::gen_range(0.0, std::f32::consts::PI);
-					let sprite = self.bullet_texture.weak_clone();
+					let vel = Vec2::from_angle(angle) * speed;
 					self.bullets.push(
-						Bullet::new(sprite, vec2(x, 0.0), speed, angle, Class::Enemy)
+						Bullet::new(sprite, vec2(x, 0.0), vel, Class::Enemy)
 					);
 				}
 			}
@@ -191,8 +192,9 @@ impl Shmup {
 					let pos = self.player.body.center();
 					for (angle, speed) in Player::SHOT_DATA {
 						let sprite = self.bullet_texture.weak_clone();
+						let vel = Vec2::from_angle(angle) * speed;
 						self.bullets.push(
-							Bullet::new(sprite, pos, speed, angle, Class::Player)
+							Bullet::new(sprite, pos, vel, Class::Player)
 						);
 					}
 				}
@@ -266,8 +268,7 @@ impl Shmup {
 		let query = stars.chain(player).chain(enemies).chain(bullets);
 		
 		for (center, sprite) in query {
-			let offset = center - sprite.size() * vec2(0.5, 0.5);
-			draw_texture(&sprite, offset.x, offset.y, WHITE);
+			texture(&sprite, center, None);
 		}
 	}
 	

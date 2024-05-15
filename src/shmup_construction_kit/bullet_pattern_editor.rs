@@ -2,7 +2,9 @@ use macroquad::prelude::*;
 use macroquad::ui::{ hash, root_ui };
 use std::{ io, fs };
 use crate::{
+	get_virtual_mouse,
 	utils::*,
+	shmup::bullet::*,
 	shmup_construction_kit::*,
 };
 
@@ -21,13 +23,13 @@ pub struct BulletPatternEditor {
 	pattern_data: Vec<[Option<EmitterEntry>; MAX_EMITTER_COUNT]>,
 	patterns: Vec<BulletPattern>,
 	current_i: usize,
-	bullets: Vec<TestBullet>,
+	bullets: Vec<Bullet>,
 	enemy_position: Vec2,
 }
 
 impl BulletPatternEditor {
 	pub fn new() -> Self {
-		let defs = bullet_pattern_definitions::DATA;
+		let defs = bullet_pattern_definitions::DEFINITIONS;
 		let pattern_data = match defs.len() > 0 {
 			true => defs.to_vec(),
 			false => vec![new_pattern_data()],
@@ -40,7 +42,7 @@ impl BulletPatternEditor {
 			patterns,
 			current_i: 0,
 			bullets: Vec::new(),
-			enemy_position: CANVAS_RECT.center(),
+			enemy_position: SCREEN_RECT.center(),
 		}
 	}
 	
@@ -49,7 +51,7 @@ impl BulletPatternEditor {
 			if let Err(e) = export(&self.pattern_data) { panic!("{e}") }
 		}
 		
-		let (mx, my) = mouse_position();
+		let (mx, my) = get_virtual_mouse();
 		let enemy_position = self.enemy_position;
 		let target = vec2(mx, my);
 		let mut current_i = self.current_i;
@@ -57,14 +59,10 @@ impl BulletPatternEditor {
 		
 		// Update currently selected bullet pattern and all bullets 
 		let pattern = &mut self.patterns[self.current_i];
-		let mut new_bullets = pattern.update(&enemy_position, &target)
-			.into_iter()
-			.map(|(p, v)| TestBullet::new(p, v))
-			.collect();
-		self.bullets.append(&mut new_bullets);
-		self.bullets.iter_mut().for_each(TestBullet::update);
-		self.bullets.retain(|b| CANVAS_RECT.overlaps(&b.border));
-		self.bullets.iter().for_each(TestBullet::draw);
+		self.bullets.append(&mut pattern.update(&enemy_position, &target));
+		self.bullets.iter_mut().for_each(update_bullet);
+		self.bullets.retain(|b| SCREEN_RECT.overlaps(&b.body));
+		self.bullets.iter().for_each(draw_bullet);
 		for (ref emitter, pos, _) in pattern.0.iter() {
 			draw_bullet_trajectory(emitter, *pos, enemy_position, target);
 		}
@@ -146,7 +144,7 @@ impl BulletPatternEditor {
 					ui.label(None, "Select Emitter ID");
 					ui.label(None, "SPACE to confirm selection");
 					
-					for i in 0..emitter_definitions::DATA.len() {
+					for i in 0..emitter_definitions::DEFINITIONS.len() {
 						if ui.button(None, format!("Emitter ID: {i}")) {
 							if let Some(ref mut emitter) = pattern_data[entry_i] {
 								emitter.id = i;
@@ -216,7 +214,7 @@ impl BulletPattern {
 			.iter()
 			.filter_map(|e| e.as_ref())
 			.map(|EmitterEntry { id, x, y, start_time }| (
-				Emitter::new(&emitter_definitions::DATA[*id]),
+				Emitter::new(&emitter_definitions::DEFINITIONS[*id]),
 				vec2(*x, *y),
 				Timer::new(*start_time, true),
 			))
@@ -224,7 +222,7 @@ impl BulletPattern {
 		)
 	}
 	
-	fn update(&mut self, enemy_position: &Vec2, target: &Vec2) -> Vec<(Vec2, Vec2)> {
+	fn update(&mut self, enemy_position: &Vec2, target: &Vec2) -> Vec<Bullet> {
 		let BulletPattern(ref mut pattern) = self;
 		let mut new_bullets = Vec::new();
 		
@@ -255,7 +253,7 @@ fn export(pattern_data: &[[Option<EmitterEntry>; MAX_EMITTER_COUNT]]) -> io::Res
 	let contents = format!(
 "use crate::shmup_construction_kit::bullet_pattern_editor::*;
 
-pub const DATA: [[Option<EmitterEntry>; {}]; {}] = {:#?};", 
+pub const DEFINITIONS: [[Option<EmitterEntry>; {}]; {}] = {:#?};", 
 	MAX_EMITTER_COUNT, pattern_data.len(), pattern_data);
 	
 	let path = "src/shmup_construction_kit/bullet_pattern_definitions.rs";
