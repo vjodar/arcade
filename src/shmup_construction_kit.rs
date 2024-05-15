@@ -1,17 +1,20 @@
-mod emitter_definitions;
-mod emitter_editor;
+mod bullet;
 mod bullet_pattern_definitions;
 mod bullet_pattern_editor;
+mod emitter_definitions;
+mod emitter_editor;
 
-use macroquad::prelude::*;
-use macroquad::ui::root_ui;
+use macroquad::{
+	prelude::*,
+	ui::root_ui,
+};
 use crate::{
 	SCREEN_RECT,
-	get_texture,
+	TEXTURE_SCALE,
 	utils::*,
 	utils::TextParams,
-	shmup::bullet::*,
 	shmup_construction_kit::{
+		bullet::Bullet,
 		emitter_editor::*,
 		bullet_pattern_editor::*,
 	},
@@ -80,8 +83,22 @@ fn update_bullet(bullet: &mut Bullet) {
 	bullet.body.move_to(pos);
 }
 
-fn draw_bullet(bullet: &Bullet) {
-	texture(&bullet.sprite, bullet.body.center(), None);
+fn canvas_image(texture: &Texture2D, pos: Vec2, flip_y: bool) {
+	let size = texture.size() * TEXTURE_SCALE;
+	let [w, mut h] = size.to_array();
+	let Vec2 { x, mut y } = pos - size * vec2(0.5, 0.5);
+	if flip_y { 
+		(y, h) = (y + h, -h);
+	}
+	root_ui().canvas().image(Rect::new(x, y, w, h), texture);
+}
+
+fn draw_bullet(bullet: &Bullet) {	
+	canvas_image(&bullet.texture, bullet.body.center(), false);
+}
+
+fn draw_enemy(texture: &Texture2D, position: Vec2) {
+	canvas_image(texture, position, true);
 }
 
 fn draw_bullet_trajectory(
@@ -98,7 +115,6 @@ fn draw_bullet_trajectory(
 	};	
 	for (_, b_pos, b_angle) in emitter.bullet_data.iter() {
 		let Vec2 { x, y } = enemy_position + emitter_position + *b_pos;
-		let x = x + CANVAS_RECT.w * 0.5;
 		let x2 = x + (aim_angle + b_angle).cos() * dist;
 		let y2 = y + (aim_angle + b_angle).sin() * dist;
 		root_ui().canvas().line(vec2(x, y), vec2(x2, y2), Color::new(0.00, 0.62, 0.18, 0.3));

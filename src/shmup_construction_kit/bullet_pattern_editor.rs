@@ -4,7 +4,6 @@ use std::{ io, fs };
 use crate::{
 	get_virtual_mouse,
 	utils::*,
-	shmup::bullet::*,
 	shmup_construction_kit::*,
 };
 

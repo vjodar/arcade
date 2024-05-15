@@ -1,6 +1,5 @@
-use crate::{
-	shmup::bullet::Class::*,
-	shmup_construction_kit::emitter_editor::{
+use crate::shmup_construction_kit::{
+	emitter_editor::{
 		EmitterData,
 		Aim::*,
 		BulletSplit::*,
@@ -10,7 +9,7 @@ use crate::{
 pub const DEFINITIONS: [EmitterData; 5] = [
     EmitterData {
         aim: Angle(
-            -1.5707964,
+            1.5707964,
         ),
         shot_count: 3,
         shot_interval: 0.25,
@@ -19,7 +18,7 @@ pub const DEFINITIONS: [EmitterData; 5] = [
         bullet_texture: "shmup_bullet_small",
         bullet_speed: 60.0,
         bullet_split: None,
-        bullet_class: Player,
+        is_enemy: false,
     },
     EmitterData {
         aim: Target,
@@ -33,7 +32,7 @@ pub const DEFINITIONS: [EmitterData; 5] = [
             count: 9,
             radius: 30.0,
         },
-        bullet_class: Enemy,
+        is_enemy: true,
     },
     EmitterData {
         aim: Target,
@@ -47,7 +46,7 @@ pub const DEFINITIONS: [EmitterData; 5] = [
             count: 20,
             radius: 30.0,
         },
-        bullet_class: Enemy,
+        is_enemy: true,
     },
     EmitterData {
         aim: Target,
@@ -61,7 +60,7 @@ pub const DEFINITIONS: [EmitterData; 5] = [
             count: 6,
             angle: 3.1415927,
         },
-        bullet_class: Enemy,
+        is_enemy: true,
     },
     EmitterData {
         aim: Target,
@@ -72,6 +71,6 @@ pub const DEFINITIONS: [EmitterData; 5] = [
         bullet_texture: "shmup_bullet_small",
         bullet_speed: 120.0,
         bullet_split: None,
-        bullet_class: Enemy,
+        is_enemy: true,
     },
 ];

@@ -1,5 +1,4 @@
-use macroquad::prelude::*;	
-use crate::TEXTURE_SCALE;
+use macroquad::prelude::*;
 
 #[derive(Copy, Clone)]
 pub enum TextAlign {
@@ -73,15 +72,6 @@ pub fn rng_check(percent: u8) -> bool {
 // Returns 1.0 or -1.0 randomly
 pub fn rnd_sign() -> f32 {
 	return if rng_check(50) { 1.0 } else { -1.0 };
-}
-
-// Draws a texture centered at given position
-pub fn texture(texture: &Texture2D, position: Vec2, source: Option<Rect>) {
-	let size = texture.size() * TEXTURE_SCALE;
-	let Vec2 { x, y } = position - size * vec2(0.5, 0.5);
-	let dest_size = Some(size);
-	let params = DrawTextureParams { source, dest_size, ..Default::default() };
-	draw_texture_ex(texture, x, y, WHITE, params);
 }
 
 pub enum TimerResult {

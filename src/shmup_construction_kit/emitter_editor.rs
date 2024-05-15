@@ -1,20 +1,15 @@
-use macroquad::prelude::*;
-use macroquad::ui::{
-	hash,
-	root_ui,
-	Ui,
-};
-use std::{
-	f32::consts::PI,
-	io,
-	fs,
+use std::{ f32::consts::PI,	io,	fs };
+use macroquad::{
+	prelude::*,
+	ui::{ root_ui, hash, Ui },
 };
 use crate::{
-	assets::SHMUP_BULLET_TEXTURES,
-	get_virtual_mouse,
+	assets::*,
 	utils::*,
-	shmup::bullet::*,
-	shmup_construction_kit::*,
+	shmup_construction_kit::{
+		*,
+		bullet::*,
+	},
 };
 
 pub struct EmitterEditor {
@@ -23,6 +18,7 @@ pub struct EmitterEditor {
 	current_i: usize,
 	bullets: Vec<Bullet>,
 	enemy_position: Vec2,
+	enemy_texture: Option<Texture2D>,
 }
 
 impl EmitterEditor {
@@ -38,14 +34,15 @@ impl EmitterEditor {
 			emitters,
 			current_i: 0,
 			bullets: Vec::new(),
-			enemy_position: SCREEN_RECT.center(),
+			enemy_position: CANVAS_RECT.center(),
+			enemy_texture: None,
 		}
 	}
 	
 	pub fn update(&mut self) {		
 		// Update and draw the emitter and bullets to preview bullet pattern.
 		// Mouse will be the target for Aim::Target variants.
-		let (mx, my) = get_virtual_mouse();
+		let (mx, my) = mouse_position();
 		let enemy_position = self.enemy_position;
 		let target = vec2(mx, my);
 		let mut current_i = self.current_i;
@@ -53,7 +50,11 @@ impl EmitterEditor {
 		let emitter = &mut self.emitters[current_i];
 		self.bullets.append(&mut emitter.update(&enemy_position, &target));		
 		self.bullets.iter_mut().for_each(update_bullet);
-		self.bullets.retain(|b| SCREEN_RECT.overlaps(&b.body));	
+		self.bullets.retain(|b| CANVAS_RECT.overlaps(&b.body));	
+		
+		if let Some(ref texture) = self.enemy_texture {
+			draw_enemy(texture, enemy_position);
+		}
 		self.bullets.iter().for_each(draw_bullet);
 		draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);	
 		
@@ -81,7 +82,22 @@ impl EmitterEditor {
 				self.emitters.push(Emitter::new(&new_data));
 				self.emitter_data.push(new_data);
 				current_i = self.emitters.len() - 1;
-			}			
+			}
+			
+			ui.separator();
+			ui.label(None, "Select Enemy Texture");
+			ui.separator();
+			ui.group(hash!(), vec2(150., 80.), |ui| {
+				let options = ["None"].into_iter().chain(SHMUP_ENEMY_TEXTURES.into_iter());
+				for (i, name) in options.enumerate() {
+					if ui.button(None, name) {
+						self.enemy_texture = match i {
+							0 => None,
+							_ => Some(get_texture(SHMUP_ENEMY_TEXTURES[i - 1])),
+						};
+					}
+				}
+			});			
 		});
 		
 		// Clear bullets and reset previous emitter when switching to different emitter 
@@ -119,8 +135,7 @@ impl EmitterEditor {
 					ui.label(None, "Click to set:");
 					ui.same_line(0.);
 					ui.label(None, &format!("{}°", a.to_degrees()));
-					let (abs_mx, abs_my) = mouse_position();
-					let m_pos = vec2(abs_mx, abs_my);
+					let m_pos = vec2(mx, my);
 					if is_mouse_button_pressed(MouseButton::Left) && !ui.is_mouse_over(m_pos) {
 						rebuild_emitter = true;
 						let Vec2 { x, y } = enemy_position;
@@ -270,14 +285,16 @@ impl EmitterEditor {
 			});
 		
 			ui.tree_node(hash!(), "Bullet Class", |ui| {
-				ui.label(None, &format!("Class: {:?}", data.bullet_class));
-				if ui.button(None, "Enemy") {
-					data.bullet_class = Class::Enemy;
+				let is_enemy = data.is_enemy;
+				let mut new_val = is_enemy;
+				
+				let label = if is_enemy { "Enemy Bullet" } else { "Player Bullet" };
+				ui.checkbox(hash!(), label, &mut new_val);
+				
+				if new_val != is_enemy {
+					data.is_enemy = new_val;
 					rebuild_emitter = true;
-				} else if ui.button(None, "Player") {
-					data.bullet_class = Class::Player;
-					rebuild_emitter = true;
-				};
+				}
 			});
 		});
 		
@@ -387,7 +404,7 @@ pub struct EmitterData {
 	pub bullet_texture: &'static str, 	// Name of bullet's texture 
 	pub bullet_speed: f32,				// Bullet's movespeed 
 	pub bullet_split: BulletSplit,		// Bullet modifiers
-	pub bullet_class: Class,			// Bullet belongs to either Player or Enemy 
+	pub is_enemy: bool,					// Bullet fired from enemy (false if from player)
 }
 
 impl EmitterData {
@@ -401,7 +418,7 @@ impl EmitterData {
 			bullet_texture: "shmup_bullet_small",
 			bullet_speed: 60.0,
 			bullet_split: BulletSplit::None,
-			bullet_class: Class::Enemy,
+			is_enemy: true,
 		}
 	}
 
@@ -491,7 +508,7 @@ pub struct Emitter {
 	pub cooldown_timer: Timer,
 	pub bullet_texture: Texture2D,
 	pub bullet_speed: Vec2,
-	pub bullet_class: Class,
+	pub is_enemy: bool,
 	pub bullet_data: Vec<(Timer, Vec2, f32)>,
 }
 
@@ -507,7 +524,7 @@ impl Emitter {
 			bullet_texture: get_texture(data.bullet_texture),  
 			bullet_speed: Vec2::splat(data.bullet_speed),
 			bullet_data: data.generate_bullet_data(),
-			bullet_class: data.bullet_class,  
+			is_enemy: data.is_enemy,  
 		}
 	}
 
@@ -523,7 +540,7 @@ impl Emitter {
 							self.bullet_texture.weak_clone(),
 							*position + *pos,
 							Vec2::from_angle(emit_angle + *angle) * self.bullet_speed,
-							self.bullet_class,
+							self.is_enemy,
 						));
 					}
 				}
@@ -552,9 +569,8 @@ impl Emitter {
 
 fn export(emitter_data: &Vec<EmitterData>) -> io::Result<()> {
 	let contents = format!(
-"use crate::{{
-	shmup::bullet::Class::*,
-	shmup_construction_kit::emitter_editor::{{
+"use crate::shmup_construction_kit::{{
+	emitter_editor::{{
 		EmitterData,
 		Aim::*,
 		BulletSplit::*,
