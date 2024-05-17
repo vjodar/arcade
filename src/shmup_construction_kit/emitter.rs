@@ -1,0 +1,224 @@
+use std::f32::consts::PI;
+use macroquad::prelude::*;
+use crate::{
+	utils::{ Timer, TimerResult },
+	get_texture,
+	shmup_construction_kit::{
+		bullet::Bullet,
+	}
+};
+
+#[derive(Copy, Clone, Debug)]
+pub enum Aim {
+	Angle(f32),
+	Target,
+}
+
+impl Aim {
+	fn get_angle(&self, position: &Vec2, target: &Vec2) -> f32 {
+		match self {
+			Aim::Angle(a) => *a,
+			Aim::Target => (target.y - position.y).atan2(target.x - position.x),
+		}
+	}
+}
+
+#[derive(Debug, Clone)]
+pub enum BulletSplit {
+	// Splits each bullet into a Spreadshot of bullets evenly distributed along a given angle 
+	Spread { count: i32, angle: f32 },
+	
+	// Splits each bullet into a Circle of bullets of given radius.
+	// Circle will have a center bullet when count is odd, and no center bullet when even.
+	Circle { count: i32, radius: f32 },
+	
+	// Splits each bullet into a Buckshot, randomly distributed within given radius.
+	Burst { count: i32, radius: f32 },
+}
+
+impl BulletSplit {
+	fn new_spread() -> Self {
+		Self::Spread { count: 3, angle: PI * 0.25 }
+	}
+	
+	fn new_circle() -> Self {
+		Self::Circle { count: 5, radius: 30.0 }
+	}
+	
+	fn new_burst() -> Self {
+		Self::Burst { count: 5, radius: 30.0 }
+	}
+}
+
+#[derive(Debug, Clone)]
+pub struct EmitterData {
+	pub aim: Aim,							// Aim shot at given angle / angle to player
+	pub shot_count: i32,					// Number of shots (not bullets) per pattern 
+	pub shot_interval: f32, 				// Time (sec) between shots
+	pub loop_interval: f32,					// Time (sec) between pattern repeats 
+	pub sweep_angle: f32,					// Angle which the shots will sweep across
+	pub bullet_texture: &'static str, 		// Name of bullet's texture 
+	pub bullet_speed: f32,					// Bullet's movespeed 
+	pub bullet_split: Option<BulletSplit>,	// Bullet modifiers
+	pub is_enemy: bool,						// Bullet fired from enemy (false if from player)
+}
+
+impl EmitterData {
+	pub fn new() -> Self {
+		Self {
+			aim: Aim::Angle(0.0),
+			shot_count: 3,
+			shot_interval: 0.25,
+			loop_interval: 1.0,
+			sweep_angle: 0.0,
+			bullet_texture: "shmup_bullet_small",
+			bullet_speed: 60.0,
+			bullet_split: None,
+			is_enemy: true,
+		}
+	}
+
+	fn generate_bullet_data(&self) -> Vec<(Timer, Vec2, f32)> {
+		let mut data = Vec::new();
+		
+		let spread_evenly = |count: i32, angle: f32| {
+			if count == 1 { return (0.0, 0.0) }
+			let count = (count - 1) as f32;
+			let angle_increment = angle / count;
+			let initial_angle = -angle_increment * count * 0.5;
+			(initial_angle, angle_increment)
+		};
+	
+		let (initial_angle, angle_increment) = spread_evenly(self.shot_count, self.sweep_angle);
+		
+		for i in 0..self.shot_count {
+			let i = i as f32;
+			data.push((
+				Timer::new(i * self.shot_interval, true),
+				Vec2::ZERO,
+				initial_angle + angle_increment * i,
+			))
+		}		
+		
+		match self.bullet_split {
+			None => data,
+			
+			Some(BulletSplit::Spread { count, angle }) => {
+				let (initial_angle, angle_increment) = spread_evenly(count, angle);
+				let mut new_data = Vec::with_capacity(data.len() * count as usize);					
+				for (timer, pos, b_angle) in data.iter() {
+					for i in 0..count {
+						let new_angle = *b_angle + initial_angle + angle_increment * i as f32; 
+						new_data.push((*timer,	*pos, new_angle));
+					}
+				}				
+				new_data 
+			},
+			
+			Some(BulletSplit::Circle { count, radius }) => {
+				if count < 1 { return data }
+				
+				let is_odd = count % 2 != 0;
+				let count = if is_odd { count - 1 } else { count };
+				let (initial_angle, angle_increment) = spread_evenly(count + 1, 2.0 * PI);
+				let mut new_data = Vec::with_capacity(data.len() * count as usize);				
+				for (timer, pos, b_angle) in data.iter() {
+					for i in 0..count {
+						let a = *b_angle + initial_angle + angle_increment * i as f32;
+						let offset = Vec2::from_angle(a) * Vec2::splat(radius);
+						new_data.push((*timer, *pos + offset, *b_angle));
+					}
+				}
+				
+				// If count is odd, add back original bullet as circle's center
+				if is_odd {
+					new_data.append(&mut data);
+				}
+				new_data
+			},
+			
+			Some(BulletSplit::Burst { count, radius }) => {
+				let mut new_data = Vec::with_capacity(data.len() * count as usize);				
+				for (timer, pos, b_angle) in data.iter() {
+					for _ in 0..count {
+						let dist = rand::gen_range(-radius, radius);
+						let angle = rand::gen_range(0.0, 2.0 * PI);
+						let offset = Vec2::from_angle(angle) * Vec2::splat(dist);
+						new_data.push((*timer, *pos + offset, *b_angle));
+					}
+				}				
+				new_data
+			},
+		}
+	}
+}
+
+pub enum EmitterState {
+	Emit(f32),
+	Cooldown,
+}
+
+pub struct Emitter {
+	pub state: EmitterState,
+	pub aim: Aim,
+	pub cooldown_timer: Timer,
+	pub bullet_texture: Texture2D,
+	pub bullet_speed: Vec2,
+	pub is_enemy: bool,
+	pub bullet_data: Vec<(Timer, Vec2, f32)>,
+}
+
+impl Emitter {	
+	pub fn new(data: &EmitterData) -> Self {
+		let mut cooldown_timer = Timer::new(data.loop_interval, true);
+		cooldown_timer.elapse(); // Immediately elapse timer upon start
+		
+		Self {
+			state: EmitterState::Cooldown,
+			aim: data.aim,
+			cooldown_timer,
+			bullet_texture: get_texture(data.bullet_texture),  
+			bullet_speed: Vec2::splat(data.bullet_speed),
+			bullet_data: data.generate_bullet_data(),
+			is_enemy: data.is_enemy,  
+		}
+	}
+
+	pub fn update(&mut self, position: &Vec2, target: &Vec2) -> Vec<Bullet> {
+		let mut new_bullets = Vec::new();
+		
+		match self.state {
+			EmitterState::Emit(emit_angle) => {
+				for (timer, pos, angle) in self.bullet_data.iter_mut() {			
+					if let TimerResult::Elapsed = timer.update() {
+						timer.stop();
+						new_bullets.push(Bullet::new(
+							self.bullet_texture.weak_clone(),
+							*position + *pos,
+							Vec2::from_angle(emit_angle + *angle) * self.bullet_speed,
+							self.is_enemy,
+						));
+					}
+				}
+				
+				if self.bullet_data.iter().all(|(timer, ..)| !timer.is_running()) {
+					self.cooldown_timer.reset();
+					self.state = EmitterState::Cooldown;
+				}
+			},
+			
+			EmitterState::Cooldown => if let TimerResult::Elapsed = self.cooldown_timer.update() {
+				self.bullet_data.iter_mut().for_each(|(timer, ..)| timer.start());
+				self.state = EmitterState::Emit(self.aim.get_angle(position, target));
+			},
+		}
+
+		new_bullets 
+	}
+	
+	pub fn reset(&mut self) {
+		self.cooldown_timer.elapse();
+		self.bullet_data.iter_mut().for_each(|(timer, ..)| timer.reset());
+		self.state = EmitterState::Cooldown;
+	}
+}

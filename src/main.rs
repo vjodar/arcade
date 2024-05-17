@@ -1,5 +1,6 @@
 mod assets;
 mod utils;
+
 mod collision;
 mod grid;
 mod generational_array;
@@ -160,7 +161,7 @@ async fn main() {
     let mut render_target_cam = Camera2D::from_display_rect(
 		Rect::new(0., 0., WINDOW_WIDTH, WINDOW_HEIGHT)
 	);
-    render_target_cam.render_target = Some(render_target.clone());
+    render_target_cam.render_target = Some(render_target);
 	let mut app = App::new("MainMenu");
 	
 	loop {
@@ -191,7 +192,7 @@ async fn main() {
 
         // Draw 'render_target' to window screen, properly scaled and letterboxed
         draw_texture_ex(
-            &render_target.texture,
+            &render_target_cam.render_target.as_ref().unwrap().texture,
             (screen_width() - (WINDOW_WIDTH * scale)) * 0.5,
             (screen_height() - (WINDOW_HEIGHT * scale)) * 0.5,
             WHITE,
