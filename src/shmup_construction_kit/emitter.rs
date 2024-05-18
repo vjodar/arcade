@@ -37,15 +37,15 @@ pub enum BulletSplit {
 }
 
 impl BulletSplit {
-	fn new_spread() -> Self {
+	pub fn new_spread() -> Self {
 		Self::Spread { count: 3, angle: PI * 0.25 }
 	}
 	
-	fn new_circle() -> Self {
+	pub fn new_circle() -> Self {
 		Self::Circle { count: 5, radius: 30.0 }
 	}
 	
-	fn new_burst() -> Self {
+	pub fn new_burst() -> Self {
 		Self::Burst { count: 5, radius: 30.0 }
 	}
 }

@@ -6,13 +6,13 @@ use crate::shmup_construction_kit::{
 pub const EMITTERS: [EmitterData; 2] = [
     EmitterData {
         aim: Angle(
-            1.5707964,
+            0.0,
         ),
-        shot_count: 3,
-        shot_interval: 0.25,
-        loop_interval: 1.0,
-        sweep_angle: 0.0,
-        bullet_texture: "shmup_bullet_small",
+        shot_count: 13,
+        shot_interval: 0.050000004,
+        loop_interval: 0.4999999,
+        sweep_angle: 1.8000001,
+        bullet_texture: "shmup_bullet_large",
         bullet_speed: 60.0,
         bullet_split: None,
         is_enemy: false,
