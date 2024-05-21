@@ -1,0 +1,53 @@
+use macroquad::prelude::*;
+use crate::{
+    assets::SHMUP_ENEMY_TEXTURES,
+    TEXTURE_SCALE,
+    get_texture,
+    shmup_construction_kit::{
+        definitions::BULLET_PATTERNS,
+        bullet_pattern::BulletPattern,
+    },
+};
+
+#[derive(Debug, Clone)]
+pub struct EnemyData {
+    pub texture_id: &'static str,
+    pub bullet_pattern_id: usize,
+    pub health: i32,
+}
+
+impl EnemyData {
+    pub fn new() -> Self {
+        Self {
+            texture_id: SHMUP_ENEMY_TEXTURES[0],
+            bullet_pattern_id: 0,
+            health: 10,
+        }
+    }
+}
+
+pub struct Enemy {
+	pub texture: Texture2D,	
+	pub body: Rect,
+	pub velocity: Vec2,	
+	pub health: i32,
+    pub bullet_pattern: BulletPattern,
+}
+
+impl Enemy {
+	pub fn new(data: &EnemyData, position: Vec2) -> Self {
+        let texture = get_texture(data.texture_id);
+		let Vec2 { x, y } = position;
+		let Vec2 { x: w, y: h } = texture.size() * TEXTURE_SCALE;
+		let body = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
+        let bullet_pattern = BulletPattern::new(&BULLET_PATTERNS[data.bullet_pattern_id]);
+		
+		Self {
+			texture,			
+			body,
+			velocity: vec2(0.0, 0.0),			
+			health: data.health,
+            bullet_pattern,
+		}
+	}
+}

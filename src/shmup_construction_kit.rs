@@ -1,6 +1,7 @@
 mod bullet;
 mod emitter;
 mod bullet_pattern;
+mod enemy;
 mod definitions;
 
 use std::{ io, fs };
@@ -9,12 +10,12 @@ use macroquad::{
 	ui::{ root_ui, hash, Ui },
 };
 use crate::{
-	TEXTURE_SCALE,
     assets::*,
 	shmup_construction_kit::{
 		bullet::Bullet,
 		emitter::*,
 		bullet_pattern::*,
+        enemy::*,
 	},
 };
 
@@ -31,16 +32,19 @@ enum PatternEditorState {
 }
 
 enum State {
-    EditEmitters(usize, Option<Texture2D>), 
+    SelectEditor,
+    EditEmitters(usize), 
 	EditBulletPatterns(usize, PatternEditorState),
 }
 
 pub struct ShmupConstructionKit {
 	state: State,
 	emitter_data: Vec<EmitterData>,
-	emitters: Vec<Emitter>,
 	pattern_data: Vec<PatternData>,
+    enemy_data: Vec<EnemyData>,
+	emitters: Vec<Emitter>,
 	patterns: Vec<BulletPattern>,
+    enemies: Vec<Enemy>,
 	bullets: Vec<Bullet>,
 }
 
@@ -49,27 +53,14 @@ impl ShmupConstructionKit {
 		// Increase screen size to allow space for GUI
 		request_new_screen_size(800.0, 300.0);
 		
-		let emitter_definitions = definitions::EMITTERS;
-		let emitter_data = match emitter_definitions.len() {
-			0 => vec![EmitterData::new()],
-			_ => emitter_definitions.to_vec(),
-		};
-		let emitters = emitter_data.iter().map(Emitter::new).collect();
-		
-		let pattern_definitions = definitions::BULLET_PATTERNS;
-		let pattern_data = match pattern_definitions.len() > 0 {
-			true => pattern_definitions.to_vec(),
-			false => vec![PatternData::new()],
-		};
-		let patterns = pattern_data.iter().map(BulletPattern::new).collect();
-		
 		Self {
-			// state: State::EditBulletPatterns(0, PatternEditorState::EditEntries),
-			state: State::EditEmitters(0, None),
-			emitter_data,
-			emitters,
-			pattern_data,
-			patterns,
+			state: State::SelectEditor,
+			emitter_data: definitions::EMITTERS.to_vec(),
+			pattern_data: definitions::BULLET_PATTERNS.to_vec(),
+            enemy_data: definitions::ENEMIES.to_vec(),
+			emitters: Vec::new(),
+			patterns: Vec::new(),
+            enemies: Vec::new(),
 			bullets: Vec::new(),
 		}
 	}
@@ -80,18 +71,28 @@ impl ShmupConstructionKit {
         let target = vec2(mx, my);
         let mut draw_counter = 0; // issue #724 
         
-		self.bullets.iter_mut().for_each(update_bullet);
-		self.bullets.retain(|b| CANVAS_RECT.overlaps(&b.body));         
+        // Update systems
+        self.move_entities(); 
+        self.clear_offscreen_bullets();
 		
 		match self.state {	
-            State::EditEmitters(ref mut current_emitter_i, ref mut enemy_texture) => {
+            State::SelectEditor => {
+                if is_key_pressed(KeyCode::Key1) {
+                    self.emitters = self.emitter_data.iter().map(Emitter::new).collect();
+                    self.state = State::EditEmitters(0);
+                }
+                
+                if is_key_pressed(KeyCode::Key2) {
+                    self.patterns = self.pattern_data.iter().map(BulletPattern::new).collect();
+                    self.state = State::EditBulletPatterns(0, PatternEditorState::EditEntries);
+                }
+            }
+        
+            State::EditEmitters(ref mut current_emitter_i) => {
                 let mut current_i = *current_emitter_i;
                 let emitter = &mut self.emitters[current_i];
                 self.bullets.append(&mut emitter.update(&enemy_position, &target));	
                 
-                if let Some(ref texture) = enemy_texture {
-                    canvas_image(texture, enemy_position, true, &mut draw_counter);
-                }
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
                 // Left side pane: General info, select emitter to edit 
@@ -123,10 +124,11 @@ impl ShmupConstructionKit {
                         let options = ["None"].into_iter().chain(SHMUP_ENEMY_TEXTURES.into_iter());
                         for (i, name) in options.enumerate() {
                             if ui.button(None, name) {
-                                *enemy_texture = match i {
-                                    0 => None,
-                                    _ => Some(get_texture(SHMUP_ENEMY_TEXTURES[i - 1])),
-                                };
+                                self.enemies.clear();
+                                if i > 0 {
+                                    let texture_id = SHMUP_ENEMY_TEXTURES[i - 1];
+                                    self.enemies.push(test_enemy(texture_id, enemy_position));
+                                }
                             }
                         }
                     });
@@ -365,6 +367,22 @@ impl ShmupConstructionKit {
 						self.pattern_data.push(new_data);
 						current_i = self.patterns.len() - 1;
 					}
+                    
+                    ui.separator();
+                    ui.label(None, "Select Enemy Texture");
+                    ui.separator();
+                    ui.group(hash!(), vec2(150., 80.), |ui| {
+                        let options = ["None"].into_iter().chain(SHMUP_ENEMY_TEXTURES.into_iter());
+                        for (i, name) in options.enumerate() {
+                            if ui.button(None, name) {
+                                self.enemies.clear();
+                                if i > 0 {
+                                    let texture_id = SHMUP_ENEMY_TEXTURES[i - 1];
+                                    self.enemies.push(test_enemy(texture_id, enemy_position));
+                                }
+                            }
+                        }
+                    });
 				});
 				
 				// Clear bullets and reset emitters when switching to different emitter 
@@ -475,9 +493,8 @@ impl ShmupConstructionKit {
 			},
 		}
  
-        for b in self.bullets.iter() {
-            canvas_image(&b.texture, b.body.center(), false, &mut draw_counter);
-        }
+        // Draw systems
+        self.draw_textures(&mut draw_counter);
         
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export_definitions(self) { panic!("{e}") }
@@ -488,21 +505,48 @@ impl ShmupConstructionKit {
 			false => None,
 		}
 	}
-}
-
-fn update_bullet(bullet: &mut Bullet) {
-	let pos = bullet.body.point() + bullet.velocity * Vec2::splat(get_frame_time());
-	bullet.body.move_to(pos);
-}
-
-fn canvas_image(texture: &Texture2D, position: Vec2, flip_y: bool, draw_counter: &mut u16) {
-    let size = texture.size() * TEXTURE_SCALE;
-    let [w, mut h] = size.to_array();
-    let Vec2 { x, mut y } = position - size * vec2(0.5, 0.5);
-    if flip_y { 
-        (y, h) = (y + h, -h);
+    
+    fn move_entities(&mut self) {
+        let dt = Vec2::splat(get_frame_time());
+        let enemies = self.enemies.iter_mut().map(|e| (&mut e.body, &e.velocity));
+        let bullets = self.bullets.iter_mut().map(|e| (&mut e.body, &e.velocity));
+        let query = enemies.chain(bullets);
+        
+        for (body, velocity) in query {
+            let pos = body.point() + *velocity * dt;
+            body.move_to(pos);
+        }
     }
-    root_ui().canvas().image(Rect::new(x, y, w, h), texture);
+    
+    fn clear_offscreen_bullets(&mut self) {
+		self.bullets.retain(|b| CANVAS_RECT.overlaps(&b.body)); 
+    }
+    
+    fn draw_textures(&self, draw_counter: &mut u16) {
+        let enemies = self.enemies.iter().map(|e| (&e.texture, &e.body, true));
+        let bullets = self.bullets.iter().map(|e| (&e.texture, &e.body, false));
+        let query = enemies.chain(bullets);
+        
+        for (texture, body, flip_y) in query {
+            canvas_image(texture, body, flip_y, draw_counter);
+        }
+    }
+}
+
+fn test_enemy(texture_id: &'static str, position: Vec2) -> Enemy {
+    let mut test_data = EnemyData::new();
+    test_data.texture_id = texture_id;
+    
+    Enemy::new(&test_data, position)
+}
+
+fn canvas_image(texture: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {
+    let mut rect = *bounds;
+    if flip_y {
+        rect.y += rect.h;
+        rect.h *= -1.0;
+    }
+    root_ui().canvas().image(rect, texture);
     
     // issue #724 workaround 
     *draw_counter += 1;
@@ -581,16 +625,21 @@ fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
 	let emitter_count = emitters.len();
 	let patterns = &app.pattern_data;
 	let pattern_count = patterns.len();
+    let enemies = &app.enemy_data;
+    let enemy_count = enemies.len();
 	
 	let contents = format!(
 "use crate::shmup_construction_kit::{{
 	emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
 	bullet_pattern::{{ EmitterEntry, PatternData }},
+    enemy::EnemyData,
 }};
 
 pub const EMITTERS: [EmitterData; {emitter_count}] = {emitters:#?};
 
-pub const BULLET_PATTERNS: [PatternData; {pattern_count}] = {patterns:#?};"
+pub const BULLET_PATTERNS: [PatternData; {pattern_count}] = {patterns:#?};
+
+pub const ENEMIES: [EnemyData; {enemy_count}] = {enemies:#?};"
 	);
 	
 	let path = "src/shmup_construction_kit/definitions.rs";

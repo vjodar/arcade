@@ -1,12 +1,13 @@
 use crate::shmup_construction_kit::{
 	emitter::{ EmitterData, Aim::*, BulletSplit::* },
 	bullet_pattern::{ EmitterEntry, PatternData },
+    enemy::EnemyData,
 };
 
 pub const EMITTERS: [EmitterData; 2] = [
     EmitterData {
         aim: Angle(
-            0.0,
+            1.5707964,
         ),
         shot_count: 13,
         shot_interval: 0.050000004,
@@ -79,5 +80,18 @@ pub const BULLET_PATTERNS: [PatternData; 1] = [
                 },
             ),
         ],
+    },
+];
+
+pub const ENEMIES: [EnemyData; 2] = [
+    EnemyData {
+        texture_id: "shmup_boss",
+        bullet_pattern_id: 0,
+        health: 10,
+    },
+    EnemyData {
+        texture_id: "shmup_enemy_01",
+        bullet_pattern_id: 0,
+        health: 10,
     },
 ];
