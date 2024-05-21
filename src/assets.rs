@@ -19,7 +19,6 @@ pub const SHMUP_ENEMY_TEXTURES: [&'static str; 13] = [
 	"shmup_enemy_08",
 	"shmup_enemy_09",
 	"shmup_enemy_10",
-	"shmup_enemy_11",
 	"shmup_boss",
 ];
 
