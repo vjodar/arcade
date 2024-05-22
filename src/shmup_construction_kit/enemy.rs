@@ -22,7 +22,7 @@ impl EnemyData {
     
     pub fn new() -> Self {
         let mut hitboxes: [Option<Rect>; Self::HITBOX_LIMIT] = Default::default();
-        hitboxes[0] = Some(Rect::new(0.0, 0.0, 10.0, 10.0));
+        hitboxes[0] = Self::new_hitbox();
         
         Self {
             texture_id: SHMUP_ENEMY_TEXTURES[0],
@@ -30,6 +30,11 @@ impl EnemyData {
             hitboxes,
             health: 10,
         }
+    }
+    
+    pub fn new_hitbox() -> Option<Rect> {
+        let Vec2 { x: w, y: h } = 10.0 * TEXTURE_SCALE;
+        Some(Rect::new(0.0, 0.0, w, h))
     }
 }
 
@@ -52,7 +57,7 @@ impl Enemy {
         let hitboxes = data.hitboxes
             .iter()
             .filter_map(|e| e.as_ref())
-            .map(|r| r.offset(vec2(-r.w * 0.5, -r.h * 0.5)))
+            .map(|r| r.offset(r.size() * -0.5))
             .collect();
 		
 		Self {

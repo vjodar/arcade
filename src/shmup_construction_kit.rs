@@ -49,6 +49,7 @@ enum State {
         current_enemy_i: usize,
         enemy: Enemy,
         show_pattern: bool,
+        show_hitboxes: bool,
     },
 }
 
@@ -123,6 +124,7 @@ impl ShmupConstructionKit {
                         current_enemy_i: 0,
                         enemy: Enemy::new(&self.enemy_data[0], CANVAS.center()),
                         show_pattern: false,
+                        show_hitboxes: true,
                     };
                 }
             }
@@ -529,11 +531,19 @@ impl ShmupConstructionKit {
                 ref mut current_enemy_i,
                 ref mut enemy,
                 ref mut show_pattern,
+                ref mut show_hitboxes,
             } => {
                 let mut current_i = *current_enemy_i;
                 let mut rebuild = false;
                 
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
+                if *show_hitboxes {
+                    for r in enemy.hitboxes.iter() {
+                        let mut c = RED;
+                        c.a = 0.5;
+                        root_ui().canvas().rect(r.offset(CANVAS.center()), RED, c);
+                    }                    
+                }
                 if *show_pattern {
                     let (pattern, pos) = (&mut enemy.bullet_pattern, enemy_position);
                     self.bullets.append(&mut pattern.update(&pos, &target));
@@ -551,10 +561,25 @@ impl ShmupConstructionKit {
 							}
 						}
 					});
+                    
                     if ui.button(None, "New Enemy") {
                         self.enemy_data.push(EnemyData::new());
                         current_i = self.enemy_data.len() - 1;
                         rebuild = true;
+                    }
+                    
+                    let show = *show_pattern;
+                    let label = format!("Show Bullet Pattern |{}|", if show { "X" } else { " " });
+                    if ui.button(None, label) {
+                        *show_pattern = !show;
+                        self.bullets.clear();
+                        rebuild = true;
+                    }
+                    
+                    let show = *show_hitboxes;
+                    let label = format!("Show Hitboxes |{}|", if show { "X" } else { " " });
+                    if ui.button(None, label) {
+                        *show_hitboxes = !show;
                     }
                 });
                 
@@ -584,20 +609,51 @@ impl ShmupConstructionKit {
                                 }
                             }
                         });
-                        
-                        let label = match *show_pattern {
-                            true => "Hide Bullet Pattern",
-                            false => "Show Bullet Pattern",
-                        };
-                        if ui.button(None, label) {
-                            *show_pattern = !*show_pattern;
-                            self.bullets.clear();
-                            rebuild = true;
-                        }
                     });
                     
-                    ui.tree_node(hash!(), "hitboxes", |ui| {
+                    let count = enemy.hitboxes.len();
+                    ui.tree_node(hash!(), &format!("hitboxes ({})", count), |ui| {
+                        let Vec2 { x: max_w, y: max_h } = enemy.body.size();
+                        let mut delete_i = None;
+                        let mut c = 0_u64;
+                        let mut hash = || {
+                            c += 1;
+                            hash!(c)
+                        };
                         
+                        for (i, opt_rect) in data.hitboxes.iter_mut().enumerate() {
+                            if let Some(ref mut r) = opt_rect {
+                                let Rect { x, y, w, h } = *r;
+                                
+                                ui.tree_node(hash(), &format!("hitbox #{i}"), |ui| {
+                                    ui.slider(hash(), "x-pos", -max_w..max_w, &mut r.x);
+                                    ui.slider(hash(), "y-pos", -max_h..max_h, &mut r.y);
+                                    ui.slider(hash(), "width", 1.0..max_w, &mut r.w);
+                                    ui.slider(hash(), "height", 1.0..max_h, &mut r.h);
+                                    
+                                    if r.w != w || r.h != h || r.x != x || r.y != y {
+                                        rebuild = true;
+                                    }
+                                    
+                                    if ui.button(None, "Delete") {
+                                        delete_i = Some(i);
+                                    }
+                                });
+                            }
+                        }
+                        
+                        if let Some(i) = delete_i {
+                            data.hitboxes[i] = None;
+                            rebuild = true;
+                        }
+                        
+                        ui.separator();
+                        if count < EnemyData::HITBOX_LIMIT && ui.button(None, "Add Hitbox") {
+                            if let Some(i) = data.hitboxes.iter().position(|hb| hb.is_none()) {
+                                data.hitboxes[i] = EnemyData::new_hitbox();
+                                rebuild = true;
+                            }
+                        }
                     });
                 });
                 
