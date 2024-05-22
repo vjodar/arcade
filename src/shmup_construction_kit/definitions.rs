@@ -1,3 +1,4 @@
+use macroquad::prelude::Rect;
 use crate::shmup_construction_kit::{
 	emitter::{ EmitterData, Aim::*, BulletSplit::* },
 	bullet_pattern::{ EmitterEntry, PatternData },
@@ -83,15 +84,62 @@ pub const BULLET_PATTERNS: [PatternData; 1] = [
     },
 ];
 
-pub const ENEMIES: [EnemyData; 2] = [
+pub const ENEMIES: [EnemyData; 3] = [
     EnemyData {
-        texture_id: "shmup_boss",
+        texture_id: "shmup_enemy_04",
         bullet_pattern_id: 0,
+        hitboxes: [
+            Some(
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 10.0,
+                    h: 10.0,
+                },
+            ),
+            None,
+            None,
+            None,
+            None,
+        ],
         health: 10,
     },
     EnemyData {
         texture_id: "shmup_enemy_01",
         bullet_pattern_id: 0,
+        hitboxes: [
+            Some(
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 10.0,
+                    h: 10.0,
+                },
+            ),
+            None,
+            None,
+            None,
+            None,
+        ],
+        health: 10,
+    },
+    EnemyData {
+        texture_id: "shmup_enemy_00",
+        bullet_pattern_id: 0,
+        hitboxes: [
+            Some(
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 10.0,
+                    h: 10.0,
+                },
+            ),
+            None,
+            None,
+            None,
+            None,
+        ],
         health: 10,
     },
 ];

@@ -7,7 +7,7 @@ pub const SHMUP_BULLET_TEXTURES: [&'static str; 3] = [
 	"shmup_bullet_large",
 ];
 
-pub const SHMUP_ENEMY_TEXTURES: [&'static str; 13] = [
+pub const SHMUP_ENEMY_TEXTURES: [&'static str; 12] = [
 	"shmup_enemy_00",
 	"shmup_enemy_01",
 	"shmup_enemy_02",

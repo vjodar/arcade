@@ -13,14 +13,21 @@ use crate::{
 pub struct EnemyData {
     pub texture_id: &'static str,
     pub bullet_pattern_id: usize,
+    pub hitboxes: [Option<Rect>; Self::HITBOX_LIMIT],
     pub health: i32,
 }
 
 impl EnemyData {
+    pub const HITBOX_LIMIT: usize = 5;
+    
     pub fn new() -> Self {
+        let mut hitboxes: [Option<Rect>; Self::HITBOX_LIMIT] = Default::default();
+        hitboxes[0] = Some(Rect::new(0.0, 0.0, 10.0, 10.0));
+        
         Self {
             texture_id: SHMUP_ENEMY_TEXTURES[0],
             bullet_pattern_id: 0,
+            hitboxes,
             health: 10,
         }
     }
@@ -30,8 +37,9 @@ pub struct Enemy {
 	pub texture: Texture2D,	
 	pub body: Rect,
 	pub velocity: Vec2,	
-	pub health: i32,
     pub bullet_pattern: BulletPattern,
+    pub hitboxes: Vec<Rect>,
+	pub health: i32,
 }
 
 impl Enemy {
@@ -41,13 +49,19 @@ impl Enemy {
 		let Vec2 { x: w, y: h } = texture.size() * TEXTURE_SCALE;
 		let body = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
         let bullet_pattern = BulletPattern::new(&BULLET_PATTERNS[data.bullet_pattern_id]);
+        let hitboxes = data.hitboxes
+            .iter()
+            .filter_map(|e| e.as_ref())
+            .map(|r| r.offset(vec2(-r.w * 0.5, -r.h * 0.5)))
+            .collect();
 		
 		Self {
 			texture,			
 			body,
 			velocity: vec2(0.0, 0.0),			
-			health: data.health,
             bullet_pattern,
+            hitboxes,
+			health: data.health,
 		}
 	}
 }
