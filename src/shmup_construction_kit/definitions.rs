@@ -3,6 +3,7 @@ use crate::shmup_construction_kit::{
 	emitter::{ EmitterData, Aim::*, BulletSplit::* },
 	bullet_pattern::{ EmitterEntry, PatternData },
     enemy::EnemyData,
+    scheduler::ScheduleData,
 };
 
 pub const EMITTERS: [EmitterData; 2] = [
@@ -169,3 +170,5 @@ pub const ENEMIES: [EnemyData; 4] = [
         health: 10,
     },
 ];
+
+pub const SCHEDULE: [ScheduleData; 0] = [];

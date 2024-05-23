@@ -2,6 +2,7 @@ mod bullet;
 mod emitter;
 mod bullet_pattern;
 mod enemy;
+mod scheduler;
 mod definitions;
 
 use std::{ io, fs };
@@ -16,6 +17,7 @@ use crate::{
 		emitter::*,
 		bullet_pattern::*,
         enemy::*,
+        scheduler::*,
 	},
 };
 
@@ -47,10 +49,11 @@ enum State {
 
 pub struct ShmupConstructionKit {
 	state: State,
+	bullets: Vec<Bullet>,
 	emitter_data: Vec<EmitterData>,
 	pattern_data: Vec<PatternData>,
     enemy_data: Vec<EnemyData>,
-	bullets: Vec<Bullet>,
+    schedule_data: Vec<ScheduleData>,
 }
 
 impl ShmupConstructionKit {
@@ -72,13 +75,16 @@ impl ShmupConstructionKit {
             true => vec![EnemyData::new()],
             false => definitions::ENEMIES.to_vec(),
         };
+        
+        let schedule_data = definitions::SCHEDULE.to_vec();
 		
 		Self {
 			state: State::SelectEditor,
+			bullets: Vec::new(),
 			emitter_data,
 			pattern_data,
             enemy_data,
-			bullets: Vec::new(),
+            schedule_data,
 		}
 	}
 	
@@ -759,6 +765,8 @@ fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
 	let pattern_count = pattern_data.len();
     let enemy_data = &app.enemy_data;
     let enemy_count = enemy_data.len();
+    let schedule_data = &app.schedule_data;
+    let schedule_count = schedule_data.len();
 	
 	let contents = format!(
 "use macroquad::prelude::Rect;
@@ -766,13 +774,16 @@ use crate::shmup_construction_kit::{{
 	emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
 	bullet_pattern::{{ EmitterEntry, PatternData }},
     enemy::EnemyData,
+    scheduler::ScheduleData,
 }};
 
 pub const EMITTERS: [EmitterData; {emitter_count}] = {emitter_data:#?};
 
 pub const BULLET_PATTERNS: [PatternData; {pattern_count}] = {pattern_data:#?};
 
-pub const ENEMIES: [EnemyData; {enemy_count}] = {enemy_data:#?};"
+pub const ENEMIES: [EnemyData; {enemy_count}] = {enemy_data:#?};
+
+pub const SCHEDULE: [ScheduleData; {schedule_count}] = {schedule_data:#?};"
 	);
 	
 	let path = "src/shmup_construction_kit/definitions.rs";
