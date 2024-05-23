@@ -25,13 +25,6 @@ const LEFT_MENU: Rect = Rect { x: 0., y: 0., w: 200., h: 300. };
 const CANVAS: Rect = Rect { x: 200., y: 0., w: 400., h: 300. };
 const RIGHT_MENU: Rect = Rect { x: 600., y: 0., w: 200., h: 300. };
 
-enum PatternEditorState {
-	EditEntries,
-	EditId(usize),
-	EditPosition(usize),
-	EditStartTime(usize),
-}
-
 enum State {
     SelectEditor,
     EditEmitters {
@@ -40,7 +33,6 @@ enum State {
         enemy: Option<Enemy>,
     },
 	EditBulletPatterns {
-        substate: PatternEditorState,
         current_pattern_i: usize,
         pattern: BulletPattern,
         enemy: Option<Enemy>,
@@ -91,6 +83,12 @@ impl ShmupConstructionKit {
 	}
 	
 	pub fn update(&mut self) -> Option<&str> {
+        let mut id_counter = 0;
+        let mut id = || { 
+            id_counter += 1; 
+            hash!() + id_counter
+        };
+        
         let (mx, my) = mouse_position();
         let enemy_position = CANVAS.center();
         let target = vec2(mx, my);
@@ -112,7 +110,6 @@ impl ShmupConstructionKit {
                 
                 if is_key_pressed(KeyCode::Key2) {
                     self.state = State::EditBulletPatterns {
-                        substate: PatternEditorState::EditEntries,
                         current_pattern_i: 0,
                         pattern: BulletPattern::new(&self.pattern_data[0]),
                         enemy: None,
@@ -144,13 +141,13 @@ impl ShmupConstructionKit {
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
                 // Left side pane: General info, select emitter to edit 
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+                root_ui().window(id(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
                     ui.label(None, &format!("Emitter ID: {}", current_i));
                     ui.label(None, &format!("FPS: {}", get_fps()));
                     ui.label(None, &format!("Bullets: {}", self.bullets.len().to_string()));
                     
                     ui.label(None, "Select Emitter");
-                    ui.group(hash!(), vec2(87., 100.), |ui| {
+                    ui.group(id(), vec2(87., 100.), |ui| {
                         for i in 0..self.emitter_data.len() {
                             if ui.button(None, format!("Emitter {i}")) {
                                 current_i = i;
@@ -168,7 +165,7 @@ impl ShmupConstructionKit {
                     ui.separator();
                     ui.label(None, "Select Enemy Texture");
                     ui.separator();
-                    ui.group(hash!(), vec2(150., 80.), |ui| {
+                    ui.group(id(), vec2(150., 80.), |ui| {
                         let options = ["None"].into_iter().chain(SHMUP_ENEMY_TEXTURES);
                         for (i, name) in options.enumerate() {
                             if ui.button(None, name) {
@@ -184,17 +181,17 @@ impl ShmupConstructionKit {
                 });
                 
                 // Right side pane: Editable Properties of currently selected emitter
-                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
+                root_ui().window(id(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
                     let data = &mut self.emitter_data[current_i];
                     
-                    ui.tree_node(hash!(), "Aim", |ui| {
+                    ui.tree_node(id(), "Aim", |ui| {
                         let aim = match data.aim {
                             Aim::Angle(_) => 0,
                             Aim::Target => 1,
                         };
                         
                         let mut new_val = aim;				
-                        ui.combo_box(hash!(), "Aim Type", &["Angle", "Target"], &mut new_val);
+                        ui.combo_box(id(), "Aim Type", &["Angle", "Target"], &mut new_val);
                         
                         if new_val != aim {
                             data.aim = match new_val {
@@ -219,14 +216,14 @@ impl ShmupConstructionKit {
                         }
                     });
                     
-                    ui.tree_node(hash!(), "Shot Count", |ui| {
+                    ui.tree_node(id(), "Shot Count", |ui| {
                         if let Some(new_val) = adjust_count(ui, data.shot_count) {
                             data.shot_count = new_val;
                             rebuild = true;
                         }
                     });
                     
-                    ui.tree_node(hash!(), "Shot Interval", |ui| {
+                    ui.tree_node(id(), "Shot Interval", |ui| {
                         let shot_interval = data.shot_interval;
                         let mut new_val = shot_interval;
                         
@@ -246,7 +243,7 @@ impl ShmupConstructionKit {
                         }
                     });
                     
-                    ui.tree_node(hash!(), "Loop Interval", |ui| {
+                    ui.tree_node(id(), "Loop Interval", |ui| {
                         let loop_interval = data.loop_interval;
                         let mut new_val = loop_interval;
                         
@@ -266,17 +263,17 @@ impl ShmupConstructionKit {
                         }
                     });
                     
-                    ui.tree_node(hash!(), "Sweep Angle", |ui| {
-                        if let Some(new_val) = adjust_angle(ui, data.sweep_angle) {
+                    ui.tree_node(id(), "Sweep Angle", |ui| {
+                        if let Some(new_val) = adjust_angle(ui, id(), data.sweep_angle) {
                             data.sweep_angle = new_val;
                             rebuild = true;
                         }
                     });
                     
-                    ui.tree_node(hash!(), "Bullet Texture", |ui| {				
+                    ui.tree_node(id(), "Bullet Texture", |ui| {				
                         ui.label(None, data.bullet_texture);
                         ui.separator();
-                        ui.group(hash!(), vec2(150., 70.), |ui| {
+                        ui.group(id(), vec2(150., 70.), |ui| {
                             for (i, name) in SHMUP_BULLET_TEXTURES.into_iter().enumerate() {
                                 if ui.button(None, name) {
                                     data.bullet_texture = SHMUP_BULLET_TEXTURES[i];
@@ -286,11 +283,11 @@ impl ShmupConstructionKit {
                         });
                     });
                     
-                    ui.tree_node(hash!(), "Bullet Speed", |ui| {
+                    ui.tree_node(id(), "Bullet Speed", |ui| {
                         let bullet_speed = data.bullet_speed;
                         let mut new_val = bullet_speed;
                         
-                        ui.slider(hash!(), "[10 .. 150]", 10.0..150.0, &mut new_val);	
+                        ui.slider(id(), "[10 .. 150]", 10.0..150.0, &mut new_val);	
                         
                         if new_val != bullet_speed {
                             data.bullet_speed = new_val;
@@ -298,10 +295,10 @@ impl ShmupConstructionKit {
                         }
                     });
                     
-                    ui.tree_node(hash!(), "Bullet Split", |ui| {                        
+                    ui.tree_node(id(), "Bullet Split", |ui| {                        
                         let options = ["None", "Spread", "Circle", "Burst"];
                         ui.separator();
-                        ui.group(hash!(), vec2(90., 90.), |ui| {
+                        ui.group(id(), vec2(90., 90.), |ui| {
                             for (i, split) in options.into_iter().enumerate() {
                                 if ui.button(None, split) {
                                     data.bullet_split = match i {
@@ -324,7 +321,7 @@ impl ShmupConstructionKit {
                                         rebuild = true;
                                     } 
                                     
-                                    if let Some(new_val) = adjust_angle(ui, *angle) {
+                                    if let Some(new_val) = adjust_angle(ui, id(), *angle) {
                                         *angle = new_val;
                                         rebuild = true;
                                     }
@@ -335,7 +332,7 @@ impl ShmupConstructionKit {
                                         rebuild = true;
                                     }
                                     
-                                    if let Some(new_val) = adjust_radius(ui, *radius) {
+                                    if let Some(new_val) = adjust_radius(ui, id(), *radius) {
                                         *radius = new_val;
                                         rebuild =  true;
                                     }
@@ -346,7 +343,7 @@ impl ShmupConstructionKit {
                                         rebuild = true;
                                     }
                                     
-                                    if let Some(new_val) = adjust_radius(ui, *radius) {
+                                    if let Some(new_val) = adjust_radius(ui, id(), *radius) {
                                         *radius = new_val;
                                         rebuild =  true;
                                     }
@@ -355,12 +352,12 @@ impl ShmupConstructionKit {
                         }
                     });
                 
-                    ui.tree_node(hash!(), "Bullet Class", |ui| {
+                    ui.tree_node(id(), "Bullet Class", |ui| {
                         let is_enemy = data.is_enemy;
                         let mut new_val = is_enemy;
                         
                         let label = if is_enemy { "Enemy Bullet" } else { "Player Bullet" };
-                        ui.checkbox(hash!(), label, &mut new_val);
+                        ui.checkbox(id(), label, &mut new_val);
                         
                         if new_val != is_enemy {
                             data.is_enemy = new_val;
@@ -377,7 +374,6 @@ impl ShmupConstructionKit {
             },
         	
             State::EditBulletPatterns {
-                ref mut substate,
                 ref mut current_pattern_i,
                 ref mut pattern,
                 ref mut enemy,
@@ -393,13 +389,13 @@ impl ShmupConstructionKit {
 				draw_pattern_trajectory(pattern, enemy_position, target);
 				
 				// Left panel: General info, Select or Add Bullet Pattern
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+                root_ui().window(id(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
 					ui.label(None, &format!("Pattern ID: {}", current_i));
 					ui.label(None, &format!("FPS: {}", get_fps()));
 					ui.label(None, &format!("Bullets: {}", self.bullets.len()));
 					
 					ui.label(None, "Select Pattern");
-					ui.group(hash!(), vec2(85., 100.), |ui| {
+					ui.group(id(), vec2(85., 100.), |ui| {
 						for i in 0..self.pattern_data.len() {
 							if ui.button(None, format!("Pattern {i}")) {
 								current_i = i;
@@ -417,7 +413,7 @@ impl ShmupConstructionKit {
                     ui.separator();
                     ui.label(None, "Select Enemy Texture");
                     ui.separator();
-                    ui.group(hash!(), vec2(150., 80.), |ui| {
+                    ui.group(id(), vec2(150., 80.), |ui| {
                         let options = ["None"].into_iter().chain(SHMUP_ENEMY_TEXTURES);
                         for (i, name) in options.enumerate() {
                             if ui.button(None, name) {
@@ -432,91 +428,61 @@ impl ShmupConstructionKit {
                     });
 				});
                 
-                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
+                root_ui().window(id(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
                     let emitter_entries = &mut self.pattern_data[current_i].emitter_entries;
+                    let mut delete_i = None;
                     
-                    match *substate {
-                        PatternEditorState::EditEntries => {
-                            for (i, entry) in emitter_entries.iter_mut().enumerate() {
-                                if let Some(emitter) = entry {
-                                    ui.label(None, &format!("Emitter Entry #{i}"));
-                                    
-                                    let EmitterEntry { id, x, y, start_time } = emitter;
-                                    let next_state = if ui.button(None, format!("Emitter ID: {id}")) {
-                                        Some(PatternEditorState::EditId(i))
-                                    } else if ui.button(None, format!("Position: ({x}, {y})")) {
-                                        Some(PatternEditorState::EditPosition(i))
-                                    } else if ui.button(None, format!("Start Time: {start_time:.2}")) {
-                                        Some(PatternEditorState::EditStartTime(i))
-                                    } else {
-                                        None
-                                    };
-                                    
-                                    if let Some(s) = next_state {
-                                        *substate = s;
-                                    }
-                                }
-                            }
-                            
-                            // Add a new emitter if there's space
-                            if pattern.0.len() < 5 && ui.button(None, "Add Emitter") {
-                                if let Some(i) = emitter_entries.iter().position(|e| e.is_none()) {
-                                    emitter_entries[i] = Some(EmitterEntry::default());
-                                    rebuild = true;
-                                }	
-                            }
-                        },
+                    for (i, entry) in emitter_entries.iter_mut().enumerate() {
+                        let Some(ref mut emitter) = entry else { continue };
                         
-                        PatternEditorState::EditId(entry_i) => {
-                            ui.label(None, "Select Emitter ID");
-                            ui.label(None, "SPACE to confirm selection");
-                            
+                        ui.label(None, &format!("---- Emitter Entry #{i} ----"));
+                        ui.tree_node(id(), "position:", |ui| {
+                            ui.label(None, &format!("x:{}, y:{}", emitter.x, emitter.y));
+                            let clicked = is_mouse_button_pressed(MouseButton::Left);
+                            let m_pos = vec2(mx, my);
+                            if clicked && CANVAS.contains(m_pos) {
+                                let pos = m_pos - enemy_position;
+                                emitter.x = pos.x;
+                                emitter.y = pos.y;
+                                rebuild = true;
+                            }
+                        });                        
+                        
+                        ui.tree_node(id(), &format!("emitter_id: {}", emitter.id), |ui| {
                             for i in 0..definitions::EMITTERS.len() {
-                                if ui.button(None, format!("Emitter ID: {i}")) {
-                                    if let Some(ref mut emitter) = emitter_entries[entry_i] {
-                                        emitter.id = i;
-                                        rebuild = true;
-                                    }
-                                }
-                            }	
-
-                            if is_key_pressed(KeyCode::Space) {
-                                *substate = PatternEditorState::EditEntries;
-                            }
-                        },
-                        
-                        PatternEditorState::EditPosition(entry_i) => {
-                            ui.label(None, "Click to position emitter");
-                            ui.label(None, "SPACE to confirm position");
-                            
-                            if is_mouse_button_pressed(MouseButton::Left) {
-                                if let Some(ref mut emitter) = emitter_entries[entry_i] {
-                                    [emitter.x, emitter.y] = (target - enemy_position).to_array();
+                                if ui.button(None, format!("Emitter #{i}")) {
+                                    emitter.id = i;
                                     rebuild = true;
                                 }
-                            }
-
-                            if is_key_pressed(KeyCode::Space) {
-                                *substate = PatternEditorState::EditEntries;
-                            }
-                        },
+                            }   
+                        });
+                
+                        let prev = emitter.start_time;
+                        ui.slider(id(), "start_time", 0.0..10.0, &mut emitter.start_time);
+                        if prev != emitter.start_time {
+                            rebuild = true;
+                        } 
                         
-                        PatternEditorState::EditStartTime(entry_i) => {
-                            ui.label(None, "Adjust start delay");
-                            ui.label(None, "SPACE to confirm");
-                            if let Some(ref mut emitter) = emitter_entries[entry_i] {
-                                let prev = emitter.start_time;
-                                ui.slider(hash!(), "[1 .. 10]", 1.0..10.0, &mut emitter.start_time);
-                                if prev != emitter.start_time {
-                                    rebuild = true;
-                                }
-                            }
-                            
-                            if is_key_pressed(KeyCode::Space) {
-                                *substate = PatternEditorState::EditEntries;
-                            }
-                        },
-                    }			
+                        if ui.button(None, "Delete") {
+                            delete_i = Some(i);
+                        }
+                        
+                        ui.label(None, &format!("----------------------------")); 
+                    }
+                    
+                    if let Some(i) = delete_i {
+                        emitter_entries[i] = None;
+                        rebuild = true;
+                    }
+                    
+                    // Add a new emitter if there's space
+                    let has_space = pattern.0.len() < PatternData::MAX_EMITTER_COUNT;
+                    if has_space && ui.button(None, "Add Emitter") {
+                        if let Some(i) = emitter_entries.iter().position(|e| e.is_none()) {
+                            emitter_entries[i] = Some(EmitterEntry::default());
+                            rebuild = true;
+                        }	
+                    }		
                 });
                 
                 // Recreate current bullet pattern with updated pattern data 
@@ -550,10 +516,10 @@ impl ShmupConstructionKit {
                     draw_pattern_trajectory(pattern, pos, target);
                 }
                 
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+                root_ui().window(id(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
                     ui.label(None, &format!("Current Enemy ID: {current_i}"));
                     ui.label(None, "Select Enemy:");
-					ui.group(hash!(), vec2(85., 100.), |ui| {
+					ui.group(id(), vec2(85., 100.), |ui| {
 						for i in 0..self.enemy_data.len() {
 							if ui.button(None, format!("Enemy {i}")) && i != current_i {
                                 current_i = i;
@@ -583,12 +549,12 @@ impl ShmupConstructionKit {
                     }
                 });
                 
-                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
+                root_ui().window(id(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
                     let data = &mut self.enemy_data[current_i];
                     
-                    ui.tree_node(hash!(), &format!("texture_id: {}", data.texture_id), |ui| {
+                    ui.tree_node(id(), &format!("texture_id: {}", data.texture_id), |ui| {
                         ui.separator();
-                        ui.group(hash!(), vec2(150., 150.), |ui| {
+                        ui.group(id(), vec2(150., 150.), |ui| {
                             for (i, name) in SHMUP_ENEMY_TEXTURES.iter().enumerate() {
                                 if ui.button(None, *name) {
                                     data.texture_id = SHMUP_ENEMY_TEXTURES[i];
@@ -599,9 +565,9 @@ impl ShmupConstructionKit {
                     });
                     
                     let label = format!("bullet_pattern_id: {}", data.bullet_pattern_id);
-                    ui.tree_node(hash!(), &label, |ui| {                        
+                    ui.tree_node(id(), &label, |ui| {                        
                         ui.separator();
-                        ui.group(hash!(), vec2(150., 150.), |ui| {
+                        ui.group(id(), vec2(150., 150.), |ui| {
                             for i in 0..self.pattern_data.len() {
                                 if ui.button(None, format!("Pattern {i}")) {
                                     data.bullet_pattern_id = i;
@@ -612,33 +578,26 @@ impl ShmupConstructionKit {
                     });
                     
                     let count = enemy.hitboxes.len();
-                    ui.tree_node(hash!(), &format!("hitboxes ({})", count), |ui| {
-                        let Vec2 { x: max_w, y: max_h } = enemy.body.size();
+                    let Vec2 { x: max_w, y: max_h } = enemy.body.size();
+                    ui.tree_node(id(), &format!("hitboxes ({})", count), |ui| {
                         let mut delete_i = None;
-                        let mut c = 0_u64;
-                        let mut hash = || {
-                            c += 1;
-                            hash!(c)
-                        };
                         
                         for (i, opt_rect) in data.hitboxes.iter_mut().enumerate() {
                             if let Some(ref mut r) = opt_rect {
                                 let Rect { x, y, w, h } = *r;
+                                ui.label(None, &format!("hitbox #{i} ------------"));
+                                ui.slider(id(), "x-pos", -max_w..max_w, &mut r.x);
+                                ui.slider(id(), "y-pos", -max_h..max_h, &mut r.y);
+                                ui.slider(id(), "width", 1.0..max_w, &mut r.w);
+                                ui.slider(id(), "height", 1.0..max_h, &mut r.h);
                                 
-                                ui.tree_node(hash(), &format!("hitbox #{i}"), |ui| {
-                                    ui.slider(hash(), "x-pos", -max_w..max_w, &mut r.x);
-                                    ui.slider(hash(), "y-pos", -max_h..max_h, &mut r.y);
-                                    ui.slider(hash(), "width", 1.0..max_w, &mut r.w);
-                                    ui.slider(hash(), "height", 1.0..max_h, &mut r.h);
-                                    
-                                    if r.w != w || r.h != h || r.x != x || r.y != y {
-                                        rebuild = true;
-                                    }
-                                    
-                                    if ui.button(None, "Delete") {
-                                        delete_i = Some(i);
-                                    }
-                                });
+                                if r.w != w || r.h != h || r.x != x || r.y != y {
+                                    rebuild = true;
+                                }
+                                
+                                if ui.button(None, "Delete") {
+                                    delete_i = Some(i);
+                                }
                             }
                         }
                         
@@ -770,10 +729,10 @@ fn adjust_count(ui: &mut Ui, count: i32) -> Option<i32> {
 }
 
 // Helper function to adjust the angle for sweep_angle and BulletSplit::Spread
-fn adjust_angle(ui: &mut Ui, angle: f32) -> Option<f32> {
+fn adjust_angle(ui: &mut Ui, id: u64, angle: f32) -> Option<f32> {
 	let mut new_val = angle;	
 	ui.label(None, &format!("Angle: {}°", angle.to_degrees()));
-	ui.drag(hash!(), "Drag", None, &mut new_val);
+	ui.drag(id, "Drag", None, &mut new_val);
 	
 	match new_val != angle {
 		true => Some(new_val),
@@ -782,10 +741,10 @@ fn adjust_angle(ui: &mut Ui, angle: f32) -> Option<f32> {
 }
 
 // Helper funciton to adjust the radius for BulletSplit::Circle, BulletSplit::Burst
-fn adjust_radius(ui: &mut Ui, radius: f32) -> Option<f32> {
+fn adjust_radius(ui: &mut Ui, id: u64, radius: f32) -> Option<f32> {
 	let mut new_val = radius;
 	ui.label(None, &format!("Radius: {}", radius));
-	ui.slider(hash!(), "[1 .. 50]", 1.0..50.0, &mut new_val);
+	ui.slider(id, "[1 .. 50]", 1.0..50.0, &mut new_val);
 	
 	match new_val != radius {
 		true => Some(new_val),

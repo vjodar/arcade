@@ -8,9 +8,6 @@ use crate::{
 	},
 };
 
-// Max amount of emitters per bullet pattern 
-pub const MAX_EMITTER_COUNT: usize = 5;
-
 #[derive(Debug, Clone, Default)]
 pub struct EmitterEntry {
 	pub id: usize,
@@ -21,10 +18,12 @@ pub struct EmitterEntry {
 
 #[derive(Debug, Clone)]
 pub struct PatternData {
-	pub emitter_entries: [Option<EmitterEntry>; MAX_EMITTER_COUNT],
+	pub emitter_entries: [Option<EmitterEntry>; Self::MAX_EMITTER_COUNT],
 }
 
 impl PatternData {
+    pub const MAX_EMITTER_COUNT: usize = 5;
+    
 	pub fn new() -> Self {		
 		let mut data = Self {
 			emitter_entries: Default::default(),
