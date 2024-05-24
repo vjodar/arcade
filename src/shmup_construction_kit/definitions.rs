@@ -171,4 +171,20 @@ pub const ENEMIES: [EnemyData; 4] = [
     },
 ];
 
-pub const SCHEDULE: [ScheduleData; 0] = [];
+pub const SCHEDULE: [ScheduleData; 3] = [
+    ScheduleData {
+        enemy_id: 0,
+        x: 200.0,
+        y: 150.0,
+    },
+    ScheduleData {
+        enemy_id: 1,
+        x: 0.0,
+        y: 0.0,
+    },
+    ScheduleData {
+        enemy_id: 3,
+        x: 400.0,
+        y: 300.0,
+    },
+];

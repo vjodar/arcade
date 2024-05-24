@@ -4,8 +4,9 @@ use crate::{
     TEXTURE_SCALE,
     get_texture,
     shmup_construction_kit::{
-        definitions::BULLET_PATTERNS,
+        definitions,
         bullet_pattern::BulletPattern,
+        scheduler::ScheduleData,
     },
 };
 
@@ -53,7 +54,8 @@ impl Enemy {
 		let Vec2 { x, y } = position;
 		let Vec2 { x: w, y: h } = texture.size() * TEXTURE_SCALE;
 		let body = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
-        let bullet_pattern = BulletPattern::new(&BULLET_PATTERNS[data.bullet_pattern_id]);
+        let pattern_data = &definitions::BULLET_PATTERNS[data.bullet_pattern_id];
+        let bullet_pattern = BulletPattern::new(pattern_data);
         let hitboxes = data.hitboxes
             .iter()
             .filter_map(|e| e.as_ref())

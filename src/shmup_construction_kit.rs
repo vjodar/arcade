@@ -11,6 +11,7 @@ use macroquad::{
 	ui::{ root_ui, hash, Ui },
 };
 use crate::{
+    SCREEN_RECT,
     assets::*,
 	shmup_construction_kit::{
 		bullet::Bullet,
@@ -24,7 +25,7 @@ use crate::{
 const MAX_TEXTURE_DRAWS: u16 = 832; // workaround for issue #724
 
 const LEFT_MENU: Rect = Rect { x: 0., y: 0., w: 200., h: 300. };
-const CANVAS: Rect = Rect { x: 200., y: 0., w: 400., h: 300. };
+const CANVAS: Rect = Rect { x: 200., y: 0., w: SCREEN_RECT.w, h: SCREEN_RECT.h };
 const RIGHT_MENU: Rect = Rect { x: 600., y: 0., w: 200., h: 300. };
 
 enum State {
@@ -44,6 +45,11 @@ enum State {
         enemy: Enemy,
         show_pattern: bool,
         show_hitboxes: bool,
+    },
+    EditSchedule {
+        scroll: f32,
+        current_enemy_i: Option<usize>,
+        enemies: Vec<Enemy>,
     },
 }
 
@@ -96,14 +102,11 @@ impl ShmupConstructionKit {
         };
         
         let (mx, my) = mouse_position();
+        let mouse = vec2(mx, my);
         let enemy_position = CANVAS.center();
-        let target = vec2(mx, my);
+        let target = mouse;
         let mut draw_counter = 0; // issue #724 
         
-        // Update systems
-        self.move_bullets(); 
-        self.clear_offscreen_bullets();
-		
 		match self.state {	
             State::SelectEditor => {
                 if is_key_pressed(KeyCode::Key1) {
@@ -128,6 +131,18 @@ impl ShmupConstructionKit {
                         enemy: Enemy::new(&self.enemy_data[0], CANVAS.center()),
                         show_pattern: false,
                         show_hitboxes: true,
+                    };
+                }
+                
+                if is_key_pressed(KeyCode::Key4) {
+                    let canvas_enemy = |d: &ScheduleData| Enemy::new(
+                        &self.enemy_data[d.enemy_id], vec2(d.x + CANVAS.x, d.y)
+                    );
+                    
+                    self.state = State::EditSchedule {
+                        scroll: 0.0,
+                        current_enemy_i: None,
+                        enemies: self.schedule_data.iter().map(canvas_enemy).collect(),
                     };
                 }
             }
@@ -213,7 +228,7 @@ impl ShmupConstructionKit {
                             ui.same_line(0.);
                             ui.label(None, &format!("{}°", a.to_degrees()));
                             if is_mouse_button_pressed(MouseButton::Left) {
-                                if !ui.is_mouse_over(vec2(mx, my)) {
+                                if !ui.is_mouse_over(mouse) {
                                     let Vec2 { x, y } = enemy_position;
                                     *a = f32::atan2(my - y, mx - x);                                    
                                     rebuild = true;
@@ -445,9 +460,8 @@ impl ShmupConstructionKit {
                         ui.tree_node(id(), "position:", |ui| {
                             ui.label(None, &format!("x:{}, y:{}", emitter.x, emitter.y));
                             let clicked = is_mouse_button_pressed(MouseButton::Left);
-                            let m_pos = vec2(mx, my);
-                            if clicked && CANVAS.contains(m_pos) {
-                                let pos = m_pos - enemy_position;
+                            if clicked && CANVAS.contains(mouse) {
+                                let pos = mouse - enemy_position;
                                 emitter.x = pos.x;
                                 emitter.y = pos.y;
                                 rebuild = true;
@@ -628,9 +642,42 @@ impl ShmupConstructionKit {
                     self.bullets.clear();
                 }
             }
+        
+            State::EditSchedule {
+                ref mut scroll,
+                ref mut current_enemy_i,
+                ref mut enemies,
+            } => {
+                let (_, scroll_y) = mouse_wheel();
+                let scroll_speed = Scheduler::SCROLL_SPEED;
+                let scroll_y = scroll_y.clamp(scroll_speed, -scroll_speed);
+                *scroll += scroll_y;
+                
+                for Enemy { ref texture, ref mut body, .. } in enemies.iter_mut() {
+                    body.y += scroll_y;
+                    canvas_image(texture, body, true, &mut draw_counter);
+                } 
+                
+                root_ui().window(id(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+                    ui.label(None, &format!("Scroll: {scroll}"));
+                });
+                
+                if is_mouse_button_pressed(MouseButton::Left) && CANVAS.contains(mouse) {
+                    *current_enemy_i = enemies.iter().position(|e| e.body.contains(mouse));
+                }
+                
+                let (pos, size) = (RIGHT_MENU.point(), RIGHT_MENU.size());
+                root_ui().window(id(), pos, size, |ui| if let Some(ref mut i) = *current_enemy_i {
+                    ui.label(None, &format!("Enemy: {i}"));
+                } else {
+                    ui.label(None, &format!("Nothing Selected!"));
+                });
+            },
         }
  
-        // Draw systems
+        // Update and draw bullets 
+        self.move_bullets(); 
+        self.bullets.retain(|b| CANVAS.overlaps(&b.body)); 
         self.draw_bullets(&mut draw_counter);
         
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
@@ -649,10 +696,6 @@ impl ShmupConstructionKit {
             let pos = body.point() + *velocity * dt;
             body.move_to(pos);
         }
-    }
-    
-    fn clear_offscreen_bullets(&mut self) {
-		self.bullets.retain(|b| CANVAS.overlaps(&b.body)); 
     }
     
     fn draw_bullets(&self, draw_counter: &mut u16) {        
