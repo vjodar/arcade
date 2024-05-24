@@ -1,3 +1,4 @@
+use std::iter::Iterator;
 use macroquad::prelude::*;
 use rand::gen_range as rnd;
 use crate::match3::piece::*;
@@ -41,8 +42,8 @@ pub struct Bubble {
 
 impl Bubble {
 	// Spawn a burst of colored bubbles around given position
-	pub fn burst(x: f32, y: f32, piece_type: PieceType) -> Vec<Self> {	
-		let new_bubble = |_| Self {
+	pub fn burst(x: f32, y: f32, piece_type: PieceType) -> impl Iterator<Item=Self> {	
+		let new_bubble = move |_| Self {
 			position: gen_position(x, y),
 			velocity: gen_float_velocity(),
 			size: gen_size(),
@@ -56,7 +57,7 @@ impl Bubble {
 			}			
 		};
 		
-		return (0..gen_count()).map(new_bubble).collect();
+		return (0..gen_count()).map(new_bubble);
 	}
 	
 	// Returns false to retain() when bubble is offscreen

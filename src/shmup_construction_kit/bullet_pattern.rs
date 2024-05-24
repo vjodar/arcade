@@ -48,9 +48,8 @@ impl BulletPattern {
 		)
 	}
 	
-	pub fn update(&mut self, enemy_position: &Vec2, target: &Vec2) -> Vec<Bullet> {
+	pub fn update(&mut self, enemy_position: &Vec2, target: &Vec2, receiver: &mut Vec<Bullet>) {
 		let BulletPattern(ref mut pattern) = self;
-		let mut new_bullets = Vec::new();
 		
 		for (emitter, position, timer) in pattern.iter_mut() {
 			match timer.update() {
@@ -58,11 +57,9 @@ impl BulletPattern {
 				TimerResult::Running => (),
 				TimerResult::Stopped => {
 					let position = *position + *enemy_position;
-					new_bullets.append(&mut emitter.update(&position, &target));
+					emitter.update(&position, &target, receiver);
 				},
 			}
 		}
-		
-		new_bullets 
 	}
 }

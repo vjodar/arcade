@@ -155,7 +155,7 @@ impl ShmupConstructionKit {
                 let mut current_i = *current_emitter_i;
                 let mut rebuild = false;
                 
-                self.bullets.append(&mut emitter.update(&enemy_position, &target));	
+                emitter.update(&enemy_position, &target, &mut self.bullets);
                 if let Some(ref e) = *enemy { 
                     canvas_image(&e.texture, &e.body, true, &mut draw_counter);
                 }
@@ -403,7 +403,7 @@ impl ShmupConstructionKit {
 				let mut rebuild = false;
 				
 				// Update currently selected bullet pattern and all bullets 
-				self.bullets.append(&mut pattern.update(&enemy_position, &target));	
+                pattern.update(&enemy_position, &target, &mut self.bullets);
                 if let Some(ref e) = *enemy {
                     canvas_image(&e.texture, &e.body, true, &mut draw_counter);
                 }
@@ -532,7 +532,7 @@ impl ShmupConstructionKit {
                 }
                 if *show_pattern {
                     let (pattern, pos) = (&mut enemy.bullet_pattern, enemy_position);
-                    self.bullets.append(&mut pattern.update(&pos, &target));
+                    pattern.update(&enemy_position, &target, &mut self.bullets);
                     draw_pattern_trajectory(pattern, pos, target);
                 }
                 

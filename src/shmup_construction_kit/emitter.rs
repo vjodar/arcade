@@ -184,24 +184,24 @@ impl Emitter {
 		}
 	}
 
-	pub fn update(&mut self, position: &Vec2, target: &Vec2) -> Vec<Bullet> {
-		let mut new_bullets = Vec::new();
-		
+	pub fn update(&mut self, position: &Vec2, target: &Vec2, receiver: &mut Vec<Bullet>) {
 		match self.state {
-			EmitterState::Emit(emit_angle) => {
-				for (timer, pos, angle) in self.bullet_data.iter_mut() {			
-					if let TimerResult::Elapsed = timer.update() {
-						timer.stop();
-						new_bullets.push(Bullet::new(
-							self.bullet_texture.weak_clone(),
-							*position + *pos,
-							Vec2::from_angle(emit_angle + *angle) * self.bullet_speed,
-							self.is_enemy,
-						));
-					}
-				}
-				
-				if self.bullet_data.iter().all(|(timer, ..)| !timer.is_running()) {
+			EmitterState::Emit(emit_angle) => {                
+                let new_bullets_iter = self.bullet_data
+                    .iter_mut()
+                    .filter_map(|(timer, pos, angle)| match timer.update() {
+                        TimerResult::Elapsed => {
+                            timer.stop();
+                            let texture = self.bullet_texture.weak_clone();
+                            let vel = Vec2::from_angle(emit_angle + *angle) * self.bullet_speed;
+                            Some(Bullet::new(texture, *position + *pos, vel, self.is_enemy))
+                        },
+                        _ => None,
+                    });
+                    
+                receiver.extend(new_bullets_iter);
+                
+                if self.bullet_data.iter().all(|(timer, ..)| !timer.is_running()) {
 					self.cooldown_timer.reset();
 					self.state = EmitterState::Cooldown;
 				}
@@ -212,7 +212,5 @@ impl Emitter {
 				self.state = EmitterState::Emit(self.aim.get_angle(position, target));
 			},
 		}
-
-		new_bullets 
 	}
 }

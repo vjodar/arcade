@@ -324,7 +324,7 @@ impl Board {
 						
 						// Spawn bubbles
 						let (px, py, ptype) = (piece.x, piece.y, piece.piece_type);
-						self.bubbles.append(&mut Bubble::burst(px, py, ptype));
+						self.bubbles.extend(Bubble::burst(px, py, ptype));
 						
 						// Set piece to be above the topmost piece and change to a random color.
 						piece.y = topmost - Piece::SIZE * 2.0;
@@ -466,7 +466,7 @@ impl Board {
 					
 					TimerResult::Elapsed => {
 						for Piece { x, y, piece_type, .. } in self.pieces.iter() {
-							self.bubbles.append(&mut Bubble::burst(*x, *y, *piece_type));
+							self.bubbles.extend(Bubble::burst(*x, *y, *piece_type));
 						}
 						pop_timer.stop();
 					},
