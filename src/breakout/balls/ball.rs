@@ -122,10 +122,10 @@ impl Ball {
 	fn update_position(&mut self, paddle: &Paddle, bricks: &mut Bricks) {		
 		let dt = Vec2::splat(get_frame_time());
 		let dest = self.collider.point() + self.velocity * dt;
-		// let paddle_colliders = vec![paddle.collider()];
 		
 		// Resolve collision with paddle 
-		if let Some(result) = collision::resolve(&self.collider, dest, &[paddle.collider()]) {
+        let paddle_collider = [paddle.collider()].into_iter();
+		if let Some(result) = collision::resolve(&self.collider, dest, paddle_collider) {
 			self.collider.move_to(result.position);
 			self.bounce(result.direction);
 			
@@ -148,8 +148,8 @@ impl Ball {
 		}
 		
 		// No collision with paddle, resolve collisions with bricks 
-		let brick_colliders: Vec<&Rect> = bricks.grid.iter().map(|b| b.collider()).collect();
-		if let Some(result) = collision::resolve(&self.collider, dest, &brick_colliders) {
+		let brick_colliders = bricks.grid.iter().map(|b| b.collider());
+		if let Some(result) = collision::resolve(&self.collider, dest, brick_colliders) {
 			self.collider.move_to(result.position);
 			
 			let size = self.collider.w;			

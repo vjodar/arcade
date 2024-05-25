@@ -140,7 +140,7 @@ fn query_point() {
 	world.print_item_count();
 	for i in 0 .. 9 {
 		let res = world.query_point(i, i);
-		println!("{i}, {i} contains {} items", res.len());		
+		println!("{i}, {i} contains {} items", res.count());
 	}
 }
 

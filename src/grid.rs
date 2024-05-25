@@ -1,4 +1,7 @@
-use std::collections::HashSet;
+use std::{
+    iter::Iterator,
+    collections::HashSet,
+};
 
 pub mod grid_cell;
 mod rasterizer;
@@ -196,21 +199,19 @@ impl<T> Grid<T> {
 			.into_iter()
 			.min_by_key(|(open_x, open_y)| distance(x, y, *open_x, *open_y));
 	}
-	
-	// Return a list of all ItemIds occupying a single GridCell 
-	pub fn query_point(&self, x: i32, y: i32) -> Vec<GenerationalId> {
-		if self.contains(x, y) == false { return Vec::new() }
-		
-		return self.get_cell(x, y).get_item_ids().iter().map(|id| *id).collect();
+    
+	// Return an iterator of all ItemIds occupying a single GridCell 
+	pub fn query_point<'a>(&'a self, x: i32, y: i32) -> impl Iterator<Item=&'a GenerationalId> {
+		return self.get_cell(x, y).get_item_ids();
 	}
 	
-	// Return a list of all ItemIds within a region of cells defined by a two points
+	// Return a list of all ItemIds within a region of cells defined by two bounding points
 	pub fn query_rect(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> Vec<GenerationalId> {
 		let (x1, y1) = self.clamp_to_grid(x1, y1);
 		let (x2, y2) = self.clamp_to_grid(x2, y2);
 		
 		if x1 == x2 && y1 == y2 {
-			return self.query_point(x1, y1);
+			return self.query_point(x1, y1).map(|id| *id).collect();
 		}
 		
 		let mut res = Vec::new();
@@ -232,7 +233,7 @@ impl<T> Grid<T> {
 	// Returns a list of all ItemIds occupying the cells within a line segment
 	pub fn query_line(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> Vec<GenerationalId> {
 		if x1 == x2 && y1 == y2 {
-			return self.query_point(x1, y1);
+			return self.query_point(x1, y1).map(|id| *id).collect();
 		}
 		
 		let mut res = Vec::new();

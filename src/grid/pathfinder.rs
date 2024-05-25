@@ -1,7 +1,10 @@
 // Greedy Best First Search pathfinding implementation for 2D clearance annotated grids
 // to find paths for arbitrarily sized entities as fast as possible.
 
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    iter::Iterator,
+};
 type Point = (i32, i32);
 
 // Approximate Euclidean distance between two points, for efficiently comparing distances
@@ -71,9 +74,18 @@ impl Pathfinder {
 			// Will be used as the parent_index of all adjacent nodes.
 			let current_index = closed.len();
 			
+            // Get all valid adjacent positions 
+            let adjacent = adjacent_points().filter_map(|(dx, dy)| {
+                let (x, y) = (current.x + dx, current.y + dy);
+                match self.within_bounds(x, y) {
+                    true => Some((x, y)),
+                    false => None,
+                }
+            });
+            
 			// Add to the open list all valid adjacent positions that are within grid bounds,
 			// aren't already visited, and pass the predicate function test.
-			for pos in self.get_adjacent(&current) {
+			for pos in adjacent {
 				if visited.insert(pos) && predicate(pos) {
 					let (x, y) = pos;
 					open.push(Node::new(x, y, goal_x, goal_y, Some(current_index)));
@@ -106,21 +118,14 @@ impl Pathfinder {
 	fn within_bounds(&self, x: i32, y: i32) -> bool {
 		return x >= 0 && y >= 0 && x <= self.w && y <= self.h;
 	}
-	
-	fn get_adjacent(&self, node: &Node) -> Vec<Point> {		
-		let x = node.x;
-		let y = node.y;
-		
-		return [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
-			.iter_mut()
-			.map(|(dx, dy)| (x + *dx, y + *dy))
-			.filter(|(x, y)| self.within_bounds(*x, *y))
-			.collect();
-	}
 }
 
 // Removes the lowest scoring node from open list and returns it.
 fn get_next_node(open: &mut Vec<Node>) -> Node {
 	let (smallest_index, _) = open.iter().enumerate().min_by_key(|(_, node)| node.score).unwrap();
 	return open.swap_remove(smallest_index);
+}
+
+fn adjacent_points() -> impl Iterator<Item=Point> {
+    [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)].into_iter()
 }

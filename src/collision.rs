@@ -16,9 +16,8 @@ pub struct ResolutionResult {
 	pub index: usize,			// Index of the 'other' that collision resolved from 
 }
 
-pub fn resolve(rect: &Rect, dest: Vec2, others: &[&Rect]) -> Option<ResolutionResult> {	
-	if let Some(result) = check(rect, dest, others) {
-		let CheckResult { position, minkowsky, index } = result;
+pub fn resolve<'a>(rect: &Rect, dest: Vec2, others: impl Iterator<Item=&'a Rect>) -> Option<ResolutionResult> {	
+    if let Some(CheckResult { position, minkowsky, index }) = check(rect, dest, others) {
 		let Vec2 { x, y } = position;
 		let dl = minkowsky.left() - x;
 		let dr = minkowsky.right() - x;
@@ -39,7 +38,7 @@ pub fn resolve(rect: &Rect, dest: Vec2, others: &[&Rect]) -> Option<ResolutionRe
 		return Some(ResolutionResult { position, direction, index });
 	} 
 	
-	return None;
+	None
 }
 
 pub struct CheckResult {
@@ -48,15 +47,13 @@ pub struct CheckResult {
 	minkowsky: Rect,	// Minkowsky sum of 'rect' and the 'other' that collision occured in
 }
 
-pub fn check(rect: &Rect, dest: Vec2, others: &[&Rect]) -> Option<CheckResult> {
+pub fn check<'a>(rect: &Rect, dest: Vec2, others: impl Iterator<Item=&'a Rect>) -> Option<CheckResult> {
 	let Vec2 { x, y } = dest;
 	let broadphase_area = rect.combine_with(Rect::new(x, y, rect.w, rect.h));
-	let broadphase: Vec<(usize, &&Rect)> = {
-		others.iter()
+	let broadphase: Vec<(usize, &Rect)> = others
 		.enumerate()
-		.filter(|(_, o)| broadphase_area.overlaps(o))
-		.collect()
-	};
+		.filter(|(_, r)| broadphase_area.overlaps(r))
+		.collect();
 	
 	if broadphase.is_empty() { return None; }
 	
@@ -76,7 +73,7 @@ pub fn check(rect: &Rect, dest: Vec2, others: &[&Rect]) -> Option<CheckResult> {
 		}
 	}
 	
-	return None;
+	None
 }
 
 // Bresenham's line rasterization algorithm. Returns an iterator of points that make up the

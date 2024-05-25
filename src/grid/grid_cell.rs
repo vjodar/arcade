@@ -1,4 +1,7 @@
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    iter::Iterator,
+};
 use crate::generational_array::GenerationalId;
 
 pub struct GridCell {
@@ -51,7 +54,7 @@ impl GridCell {
 		self.walkable = walkable;
 	}
 	
-	pub fn get_item_ids(&self) -> &HashSet<GenerationalId> {
-		return &self.item_ids;
+	pub fn get_item_ids<'a>(&'a self) -> impl Iterator<Item=&'a GenerationalId> {
+		return self.item_ids.iter();
 	}
 }
