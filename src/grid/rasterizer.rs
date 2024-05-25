@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+use std::{
+	iter::Iterator,
+	collections::HashMap,
+};
 type Point = (i32, i32);
 
 #[derive (Default)]
@@ -12,47 +15,36 @@ impl Rasterizer {
 		return self.perimeter_cache.entry((w, h)).or_insert(Perimeter::new(w, h));
 	}
 	
-	// Bresenham's line rasterization algorithm. Returns a vec of all point within a line.
-	pub fn line(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> Vec<Point> {
-		let (sx, dx) = if x1 < x2 { 
-			(1, x2 - x1) 
-		} else { 
-			(-1, x1 - x2) 
-		};
+	// Bresenham's line rasterization algorithm. Returns an iterator of all point within a line.
+	pub fn line(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> impl Iterator<Item=Point> {
+		let ((sx, dx), (sy, dy)) = match ((x1 < x2), (y1 < y2)) {
+			(true, true) => ((1, x2 - x1), (1, y2 - y1)),
+			(true, false) => ((1, x2 - x1), (-1, y1 - y2)),
+			(false, true) => ((-1, x1 - x2), (1, y2 - y1)),
+			(false, false) => ((-1, x1 - x2), (-1, y1 - y2)),
+		};	
 		
-		let (sy, dy) = if y1 < y2 { 
-			(1, y2 - y1) 
-		} else { 
-			(-1, y1 - y2) 
+		let count = match dx > dy {
+			true => (dx / sx).abs() as usize,
+			false => (dy / sy).abs() as usize,
 		};
 		
 		let mut err = dx - dy;
-		let (mut x, mut y) = (x1, y1);	
-		let count = if dx > dy {
-			(dx / sx).abs()
-		} else {
-			(dy / sy).abs()
-		} as usize;
-		
-		let mut res = Vec::with_capacity(count);
-		res.push((x1, y1));
-		for _ in 0 .. count {
-			let e2 = err + err;
-			
+		let (mut x, mut y) = (x1, y1);		
+		let b = move |_| {
+			let e2 = err + err;		
 			if e2 > -dy {
 				err -= dy;
 				x += sx;
-			}
-			
+			}			
 			if e2 < dx {
 				err += dx;
 				y += sy;
 			}
-			
-			res.push((x, y));
-		}
+			(x, y)
+		};
 		
-		return res;
+		std::iter::once((x1, y1)).chain((0..count).map(b))
 	}
 	
 	// Given a set of points, rasterize an arbitrary Quad. 
@@ -78,7 +70,6 @@ impl Rasterizer {
 		let mut spans: Vec<(i32, i32)> = (0 .. capacity).map(|_| (x_max, x_min)).collect();
 	
 		self.line(x1, y1, x2, y2)
-			.into_iter()
 			.chain(self.line(x2, y2, x3, y3))
 			.chain(self.line(x3, y3, x4, y4))
 			.chain(self.line(x4, y4, x1, y1))
@@ -103,11 +94,12 @@ impl Rasterizer {
 
 pub struct Quad(Vec<Point>);
 impl Quad {
-	// Applies offsets of the Quad to the given origin position to produce a list of all 
-	// positions within the Quad. Does not do bounds checking.
-	pub fn get_positions(&self, center_x: i32, center_y: i32) -> Vec<Point> {
-		let Self(ref offsets) = self;
-		return offsets.into_iter().map(|(ox, oy)| (center_x + *ox, center_y + *oy)).collect();
+	// Applies offsets of the Quad to the given center position to produce an iterator 
+	// over positions within the Quad. 
+	// * Does not do bounds checking, Caller is responsible *.
+	pub fn get_positions<'a>(&'a self, center_x: i32, center_y: i32) -> impl Iterator<Item=Point> + 'a {
+		let Self(offsets) = self;
+		return offsets.iter().map(move |(ox, oy)| (center_x + ox, center_y + oy));
 	}
 }
 
@@ -203,7 +195,7 @@ impl Perimeter {
 				_ => panic!("Delta must be in range [-1:1]")
 			},
 			Self::Line(ref offsets) => offsets,
-		}		
+		}
 	}
 	
 	// Returns the list of all offsets
@@ -214,13 +206,13 @@ impl Perimeter {
 		}
 	}
 	
-	// Returns a new vec of all positions a perimeter's side is occupying given an origin.
-	pub fn get_side_positions(&self, x: i32, y: i32, dx: i32, dy: i32) -> Vec<(i32, i32)> {
-		return self.get_side(dx, dy).iter().map(|(ox, oy)| (x + ox, y + oy)).collect();
+	// Returns an iterator of all positions a perimeter's side is occupying given an origin.
+	pub fn get_side_positions<'a>(&'a self, x: i32, y: i32, dx: i32, dy: i32) -> impl Iterator<Item=Point> + 'a {
+		return self.get_side(dx, dy).iter().map(move |(ox, oy)| (x + ox, y + oy));
 	}
 	
-	// Returns a new vec of all positions a perimeter if occupying given an origin.
-	pub fn get_all_positions(&self, x: i32, y: i32) -> Vec<Point> {
-		return self.get_all().iter().map(|(ox, oy)| (x + ox, y + oy)).collect();
+	// Returns an iterator of all positions of a perimeter occupying given an origin.
+	pub fn get_all_positions<'a>(&'a self, x: i32, y: i32) -> impl Iterator<Item=Point> + 'a {
+		return self.get_all().iter().map(move |(ox, oy)| (x + ox, y + oy));
 	}
 }

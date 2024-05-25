@@ -50,10 +50,8 @@ pub struct CheckResult {
 pub fn check<'a>(rect: &Rect, dest: Vec2, others: impl Iterator<Item=&'a Rect>) -> Option<CheckResult> {
 	let Vec2 { x, y } = dest;
 	let broadphase_area = rect.combine_with(Rect::new(x, y, rect.w, rect.h));
-	let broadphase: Vec<(usize, &Rect)> = others
-		.enumerate()
-		.filter(|(_, r)| broadphase_area.overlaps(r))
-		.collect();
+	let f = |(_, r): &(usize, &Rect)| broadphase_area.overlaps(r);
+	let broadphase: Vec<_> = others.enumerate().filter(f).collect();
 	
 	if broadphase.is_empty() { return None; }
 	
@@ -92,9 +90,8 @@ fn bresenham(x1: f32, y1: f32, x2: f32, y2: f32) -> impl Iterator<Item=Vec2> {
 	};
 	
 	let mut err = dx - dy;
-	let (mut x, mut y) = (x1, y1);
-    
-	(0..count).map(move |_| {
+	let (mut x, mut y) = (x1, y1);    
+	let b = move |_| {
 		let e2 = err + err;		
 		if e2 > -dy {
 			err -= dy;
@@ -105,5 +102,7 @@ fn bresenham(x1: f32, y1: f32, x2: f32, y2: f32) -> impl Iterator<Item=Vec2> {
 			y += sy;
 		}
 		vec2(x, y)
-	})
+	};
+	
+	std::iter::once(vec2(x1, y1)).chain((0..count).map(b))
 }

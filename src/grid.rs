@@ -200,9 +200,9 @@ impl<T> Grid<T> {
 			.min_by_key(|(open_x, open_y)| distance(x, y, *open_x, *open_y));
 	}
     
-	// Return an iterator of all ItemIds occupying a single GridCell 
-	pub fn query_point<'a>(&'a self, x: i32, y: i32) -> impl Iterator<Item=&'a GenerationalId> {
-		return self.get_cell(x, y).get_item_ids();
+	// Return a list of all ItemIds occupying a single GridCell 
+	pub fn query_point(&self, x: i32, y: i32) -> Vec<GenerationalId> {
+		return self.get_cell(x, y).get_item_ids().map(|id| *id).collect();
 	}
 	
 	// Return a list of all ItemIds within a region of cells defined by two bounding points
@@ -211,7 +211,7 @@ impl<T> Grid<T> {
 		let (x2, y2) = self.clamp_to_grid(x2, y2);
 		
 		if x1 == x2 && y1 == y2 {
-			return self.query_point(x1, y1).map(|id| *id).collect();
+			return self.query_point(x1, y1);
 		}
 		
 		let mut res = Vec::new();
@@ -233,7 +233,7 @@ impl<T> Grid<T> {
 	// Returns a list of all ItemIds occupying the cells within a line segment
 	pub fn query_line(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> Vec<GenerationalId> {
 		if x1 == x2 && y1 == y2 {
-			return self.query_point(x1, y1).map(|id| *id).collect();
+			return self.query_point(x1, y1);
 		}
 		
 		let mut res = Vec::new();
@@ -252,8 +252,8 @@ impl<T> Grid<T> {
 		return res;
 	}
 	
-	// Returns a list of all ItemIds within a given list of cell coordinates
-	pub fn query_cells(&self, cells: Vec<Point>) -> Vec<GenerationalId> {		
+	// Returns a list of all ItemIds within a given an iterator over cell coordinates
+	pub fn query_cells(&self, cells: impl Iterator<Item=Point>) -> Vec<GenerationalId> {
 		let mut res = Vec::new();
 		let mut visited = HashSet::new();
 		
@@ -299,11 +299,13 @@ impl<T> Grid<T> {
 		let origin_y = b.y - ah;
 		let minkowsky_w = aw + bw + 1;
 		let minkowsky_h = ah + bh + 1;
+		let within_bounds = |x: i32, y: i32| x >= 0 && y >= 0 && x < self.w && y < self.h;
+		let to_i = |x: i32, y: i32| (y * self.w + x) as usize;
+		let has_clearance = |x: i32, y: i32| self.cells[to_i(x, y)].get_clearance() >= aw;
 		
 		return self.rasterizer.perimeter(minkowsky_w, minkowsky_h)
 			.get_all_positions(origin_x, origin_y)
-			.into_iter()
-			.filter(|(x, y)| self.contains(*x, *y) && self.cell_has_clearance(*x, *y, aw))
+			.filter(|(x, y)| within_bounds(*x, *y) && has_clearance(*x, *y))
 			.collect();
 	}
 	
@@ -321,17 +323,18 @@ impl<T> Grid<T> {
 		let origin_x = bx - aw;
 		let origin_y = by - ah;
 		let dx = (ax - bx).clamp(-1, 1);
-		let dy = (ay - by).clamp(-1, 1);
+		let dy = (ay - by).clamp(-1, 1);		
+		let within_bounds = |x: i32, y: i32| x >= 0 && y >= 0 && x < self.w && y < self.h;
+		let to_i = |x: i32, y: i32| (y * self.w + x) as usize;
+		let has_clearance = |x: i32, y: i32| self.cells[to_i(x, y)].get_clearance() >= aw;
 		
 		let (x, y) = self.rasterizer.perimeter(minkowsky_w, minkowsky_h)
 			.get_side_positions(origin_x, origin_y, dx, dy)
-			.into_iter()
-			.filter(|(x, y)| self.contains(*x, *y) && self.cell_has_clearance(*x, *y, aw))
+			.filter(|(x, y)| within_bounds(*x, *y) && has_clearance(*x, *y))
 			.min_by_key(|(x, y)| distance(ax, ay, *x, *y))?;
 			
 		let has_los = self.rasterizer.line(ax, ay, x, y)
-			.into_iter()
-			.all(|(x, y)| self.contains(x, y) && self.cell_has_clearance(x, y, aw));
+			.all(|(x, y)| within_bounds(x, y) && has_clearance(x, y));
 		
 		return match has_los {
 			true => Some((x, y)),
@@ -343,16 +346,14 @@ impl<T> Grid<T> {
 	pub fn item_distance(&self, a: GenerationalId, b: GenerationalId) -> i32 {
 		let (a, b) = (self.get_item_data(a), self.get_item_data(b));
 		
-		let (left_x2, right_x1) = if a.x < b.x {
-			(a.x + a.w - 1, b.x)
-		} else {
-			(b.x + b.w - 1, a.x)
+		let (left_x2, right_x1) = match a.x < b.x {
+			true => (a.x + a.w - 1, b.x),
+			false => (b.x + b.w - 1, a.x)
 		};
 		
-		let (top_y2, bottom_y1) = if a.y < b.y {
-			(a.y + a.h - 1, b.y)
-		} else {
-			(b.y + b.h - 1, a.y)
+		let (top_y2, bottom_y1) = match a.y < b.y {
+			true => (a.y + a.h - 1, b.y),
+			false => (b.y + b.h - 1, a.y),
 		};
 		
 		// Larger delta is Chebychev distance
@@ -515,8 +516,9 @@ impl<T> Grid<T> {
 		let opp_positions = perimeter.get_side_positions(prev_x, prev_y, -dx, -dy);
 		
 		// Clear cells being moved from, occupy cells being moved to
-		opp_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).remove_item(id));
-		side_positions.iter().for_each(|(x, y)| self.get_cell_mut(*x, *y).add_item(id));
+		let to_index = |x: i32, y: i32| (y * self.w + x) as usize;
+		opp_positions.for_each(|(x, y)| self.cells[to_index(x, y)].remove_item(id));
+		side_positions.for_each(|(x, y)| self.cells[to_index(x, y)].add_item(id));
 		
 		// Finally, update position of item_data
 		let item_data = self.get_item_data_mut(id);

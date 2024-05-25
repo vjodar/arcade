@@ -140,7 +140,7 @@ fn query_point() {
 	world.print_item_count();
 	for i in 0 .. 9 {
 		let res = world.query_point(i, i);
-		println!("{i}, {i} contains {} items", res.count());
+		println!("{i}, {i} contains {} items", res.len());
 	}
 }
 
@@ -197,7 +197,7 @@ fn query_cells() {
 		(0, 8), (4, 8), (8, 8),
 	];
 	
-	for id in world.query_cells(cells) {
+	for id in world.query_cells(cells.into_iter()) {
 		world.remove_item(id);
 	}
 	
