@@ -20,7 +20,7 @@ pub struct ScheduleData {
 // the enemies vec from where it will be updated and drawn to the screen.
 pub struct Scheduler(pub Vec<Option<(Enemy, Timer)>>);
 impl Scheduler {
-    pub const SCROLL_SPEED: f32 = -10.0; // Speed (px/sec) at which the screen scrolls
+    pub const SCROLL_SPEED: f32 = 10.0; // Speed (px/sec) at which the screen scrolls
     
     pub fn new() -> Self {
         let to_schedule_entry = |d: &ScheduleData| {

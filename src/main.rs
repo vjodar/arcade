@@ -39,7 +39,7 @@ const TEXTURE_SCALE: Vec2 = Vec2 { x: 2.0, y: 2.0 };
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if is_key_pressed(KeyCode::Key0) {
+		if !is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
 		}
 		

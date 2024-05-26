@@ -28,6 +28,11 @@ const LEFT_MENU: Rect = Rect { x: 0., y: 0., w: 200., h: 300. };
 const CANVAS: Rect = Rect { x: 200., y: 0., w: SCREEN_RECT.w, h: SCREEN_RECT.h };
 const RIGHT_MENU: Rect = Rect { x: 600., y: 0., w: 200., h: 300. };
 
+enum EditScheduleState {
+	Stamp(usize, Enemy),
+	Select(Vec<usize>),
+}
+
 enum State {
     SelectEditor,
     EditEmitters {
@@ -47,8 +52,8 @@ enum State {
         show_hitboxes: bool,
     },
     EditSchedule {
+		substate: EditScheduleState,
         scroll: f32,
-        current_enemy_i: Option<usize>,
         enemies: Vec<Enemy>,
     },
 }
@@ -106,46 +111,52 @@ impl ShmupConstructionKit {
         let enemy_position = CANVAS.center();
         let target = mouse;
         let mut draw_counter = 0; // issue #724 
+		
+		let canvas_clicked = || is_mouse_button_pressed(MouseButton::Left) && CANVAS.contains(mouse);
         
 		match self.state {	
             State::SelectEditor => {
-                if is_key_pressed(KeyCode::Key1) {
-                    self.state = State::EditEmitters {
-                        current_emitter_i: 0,
-                        emitter: Emitter::new(&self.emitter_data[0]),
-                        enemy: None,
-                    };
-                }
-                
-                if is_key_pressed(KeyCode::Key2) {
-                    self.state = State::EditBulletPatterns {
-                        current_pattern_i: 0,
-                        pattern: BulletPattern::new(&self.pattern_data[0]),
-                        enemy: None,
-                    };
-                }
-                
-                if is_key_pressed(KeyCode::Key3) {
-                    self.state = State::EditEnemies {
-                        current_enemy_i: 0,
-                        enemy: Enemy::new(&self.enemy_data[0], CANVAS.center()),
-                        show_pattern: false,
-                        show_hitboxes: true,
-                    };
-                }
-                
-                if is_key_pressed(KeyCode::Key4) {
-                    let canvas_enemy = |d: &ScheduleData| Enemy::new(
-                        &self.enemy_data[d.enemy_id], vec2(d.x + CANVAS.x, d.y)
-                    );
-                    
-                    self.state = State::EditSchedule {
-                        scroll: 0.0,
-                        current_enemy_i: None,
-                        enemies: self.schedule_data.iter().map(canvas_enemy).collect(),
-                    };
-                }
-            }
+				root_ui().window(id(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+					if ui.button(None, "Edit Emitters") {
+						self.state = State::EditEmitters {
+							current_emitter_i: 0,
+							emitter: Emitter::new(&self.emitter_data[0]),
+							enemy: None,
+						};
+					}
+					
+					if ui.button(None, "Edit Bullet Patterns") {
+						self.state = State::EditBulletPatterns {
+							current_pattern_i: 0,
+							pattern: BulletPattern::new(&self.pattern_data[0]),
+							enemy: None,
+						};
+					}
+					
+					if ui.button(None, "Edit Enemies") {
+						self.state = State::EditEnemies {
+							current_enemy_i: 0,
+							enemy: Enemy::new(&self.enemy_data[0], CANVAS.center()),
+							show_pattern: false,
+							show_hitboxes: true,
+						};
+					}
+					
+					if ui.button(None, "Edit Enemy Schedule") {
+						let canvas_enemy = |d: &ScheduleData| Enemy::new(
+							&self.enemy_data[d.enemy_id], vec2(d.x + CANVAS.x, d.y)
+						);
+						
+						let preview_enemy = test_enemy(&self.enemy_data[0].texture_id, Vec2::ZERO);
+						
+						self.state = State::EditSchedule {
+							substate: EditScheduleState::Stamp(0, preview_enemy),
+							scroll: 0.0,
+							enemies: self.schedule_data.iter().map(canvas_enemy).collect(),
+						};
+					}
+				});
+			},
         
             State::EditEmitters {
                 ref mut current_emitter_i,
@@ -157,7 +168,7 @@ impl ShmupConstructionKit {
                 
                 emitter.update(&enemy_position, &target, &mut self.bullets);
                 if let Some(ref e) = *enemy { 
-                    canvas_image(&e.texture, &e.body, true, &mut draw_counter);
+                    canvas_image(&mut root_ui(), &e.texture, &e.body, true, &mut draw_counter);
                 }
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
@@ -227,13 +238,11 @@ impl ShmupConstructionKit {
                             ui.label(None, "Click to set:");
                             ui.same_line(0.);
                             ui.label(None, &format!("{}°", a.to_degrees()));
-                            if is_mouse_button_pressed(MouseButton::Left) {
-                                if !ui.is_mouse_over(mouse) {
-                                    let Vec2 { x, y } = enemy_position;
-                                    *a = f32::atan2(my - y, mx - x);                                    
-                                    rebuild = true;
-                                }
-                            }
+							if canvas_clicked() {
+								let Vec2 { x, y } = enemy_position;
+								*a = f32::atan2(my - y, mx - x);                                    
+								rebuild = true;
+							}
                         }
                     });
                     
@@ -405,7 +414,7 @@ impl ShmupConstructionKit {
 				// Update currently selected bullet pattern and all bullets 
                 pattern.update(&enemy_position, &target, &mut self.bullets);
                 if let Some(ref e) = *enemy {
-                    canvas_image(&e.texture, &e.body, true, &mut draw_counter);
+                    canvas_image(&mut root_ui(), &e.texture, &e.body, true, &mut draw_counter);
                 }
 				draw_pattern_trajectory(pattern, enemy_position, target);
 				
@@ -459,8 +468,7 @@ impl ShmupConstructionKit {
                         ui.label(None, &format!("---- Emitter Entry #{i} ----"));
                         ui.tree_node(id(), "position:", |ui| {
                             ui.label(None, &format!("x:{}, y:{}", emitter.x, emitter.y));
-                            let clicked = is_mouse_button_pressed(MouseButton::Left);
-                            if clicked && CANVAS.contains(mouse) {
+                            if canvas_clicked() {
                                 let pos = mouse - enemy_position;
                                 emitter.x = pos.x;
                                 emitter.y = pos.y;
@@ -522,7 +530,7 @@ impl ShmupConstructionKit {
                 let mut current_i = *current_enemy_i;
                 let mut rebuild = false;
                 
-                canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
+                canvas_image(&mut root_ui(), &enemy.texture, &enemy.body, true, &mut draw_counter);
                 if *show_hitboxes {
                     for r in enemy.hitboxes.iter() {
                         let mut c = RED;
@@ -644,34 +652,76 @@ impl ShmupConstructionKit {
             }
         
             State::EditSchedule {
+                ref mut substate,
                 ref mut scroll,
-                ref mut current_enemy_i,
                 ref mut enemies,
             } => {
                 let (_, scroll_y) = mouse_wheel();
-                let scroll_speed = Scheduler::SCROLL_SPEED;
-                let scroll_y = scroll_y.clamp(scroll_speed, -scroll_speed);
+				let scroll_multiplier = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
+                let scroll_speed = Scheduler::SCROLL_SPEED * scroll_multiplier;
+                let scroll_y = scroll_y.clamp(-scroll_speed, scroll_speed);
                 *scroll += scroll_y;
+				
+				let mut rebuild = false;
                 
                 for Enemy { ref texture, ref mut body, .. } in enemies.iter_mut() {
                     body.y += scroll_y;
-                    canvas_image(texture, body, true, &mut draw_counter);
+                    canvas_image(&mut root_ui(), texture, body, true, &mut draw_counter);
                 } 
+				
+				if let EditScheduleState::Stamp(_, ref mut preview_enemy) = substate {
+					let texture = &preview_enemy.texture;
+					let body = &mut preview_enemy.body;
+					body.move_to(mouse - body.size() * 0.5);
+					canvas_image(&mut root_ui(), texture, body, true, &mut draw_counter);
+				}
                 
                 root_ui().window(id(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
                     ui.label(None, &format!("Scroll: {scroll}"));
+					ui.label(None, &format!("Enemy Count: {}", enemies.len()));
+					
+					if ui.button(None, "Stamp Tool") {
+						let preview_enemy = test_enemy(&self.enemy_data[0].texture_id, Vec2::ZERO);
+						*substate = EditScheduleState::Stamp(0, preview_enemy);
+					}
+					
+					if ui.button(None, "Selection Tool") {
+						*substate = EditScheduleState::Select(Vec::new());
+					}
                 });
-                
-                if is_mouse_button_pressed(MouseButton::Left) && CANVAS.contains(mouse) {
-                    *current_enemy_i = enemies.iter().position(|e| e.body.contains(mouse));
-                }
-                
-                let (pos, size) = (RIGHT_MENU.point(), RIGHT_MENU.size());
-                root_ui().window(id(), pos, size, |ui| if let Some(ref mut i) = *current_enemy_i {
-                    ui.label(None, &format!("Enemy: {i}"));
-                } else {
-                    ui.label(None, &format!("Nothing Selected!"));
+				
+                root_ui().window(id(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| match substate {
+					EditScheduleState::Stamp(ref mut enemy_i, ref mut preview_enemy) => {
+						ui.label(None, "Select Enemy to Add");
+						for i in 0..self.enemy_data.len() {
+							let checkbox = if i == *enemy_i { "|X|" } else { "| |" };
+							if ui.button(None, format!("{checkbox} Enemy ID: {i}")) {
+								*enemy_i = i;
+								preview_enemy.texture = get_texture(self.enemy_data[i].texture_id);
+							}
+						}
+						
+						if canvas_clicked() {
+							let new_entry = ScheduleData {
+								enemy_id: *enemy_i,
+								x: mx - CANVAS.x,
+								y: my - *scroll,
+							};
+							self.schedule_data.push(new_entry);
+							rebuild = true;
+						}
+					},
+					
+					EditScheduleState::Select(ref mut selected) => {},
                 });
+				
+				if rebuild {
+					let canvas_enemy = |d: &ScheduleData| Enemy::new(
+						&self.enemy_data[d.enemy_id], vec2(d.x + CANVAS.x, d.y + *scroll)
+					);
+					enemies.clear();
+					enemies.extend(self.schedule_data.iter().map(canvas_enemy));
+				}
             },
         }
  
@@ -700,7 +750,7 @@ impl ShmupConstructionKit {
     
     fn draw_bullets(&self, draw_counter: &mut u16) {        
         for Bullet { ref texture, ref body, .. } in self.bullets.iter() {
-            canvas_image(texture, body, false, draw_counter);
+            canvas_image(&mut root_ui(), texture, body, false, draw_counter);
         }
     }
 }
@@ -712,13 +762,13 @@ fn test_enemy(texture_id: &'static str, position: Vec2) -> Enemy {
     Enemy::new(&test_data, position)
 }
 
-fn canvas_image(texture: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {
+fn canvas_image(ui: &mut Ui, t: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {
     let mut rect = *bounds;
     if flip_y {
         rect.y += rect.h;
         rect.h *= -1.0;
     }
-    root_ui().canvas().image(rect, texture);
+    ui.canvas().image(rect, t);
     
     // issue #724 workaround 
     *draw_counter += 1;
