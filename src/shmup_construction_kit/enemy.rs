@@ -6,7 +6,6 @@ use crate::{
     shmup_construction_kit::{
         definitions,
         bullet_pattern::BulletPattern,
-        scheduler::ScheduleData,
     },
 };
 

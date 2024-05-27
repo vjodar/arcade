@@ -85,7 +85,7 @@ pub const BULLET_PATTERNS: [PatternData; 1] = [
     },
 ];
 
-pub const ENEMIES: [EnemyData; 4] = [
+pub const ENEMIES: [EnemyData; 5] = [
     EnemyData {
         texture_id: "shmup_enemy_04",
         bullet_pattern_id: 0,
@@ -151,7 +151,7 @@ pub const ENEMIES: [EnemyData; 4] = [
         health: 10,
     },
     EnemyData {
-        texture_id: "shmup_enemy_00",
+        texture_id: "shmup_enemy_07",
         bullet_pattern_id: 0,
         hitboxes: [
             Some(
@@ -169,37 +169,25 @@ pub const ENEMIES: [EnemyData; 4] = [
         ],
         health: 10,
     },
+    EnemyData {
+        texture_id: "shmup_boss",
+        bullet_pattern_id: 0,
+        hitboxes: [
+            Some(
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 188.0,
+                    h: 80.0,
+                },
+            ),
+            None,
+            None,
+            None,
+            None,
+        ],
+        health: 10,
+    },
 ];
 
-pub const SCHEDULE: [ScheduleData; 6] = [
-    ScheduleData {
-        enemy_id: 0,
-        x: 200.0,
-        y: 150.0,
-    },
-    ScheduleData {
-        enemy_id: 1,
-        x: 0.0,
-        y: 0.0,
-    },
-    ScheduleData {
-        enemy_id: 3,
-        x: 400.0,
-        y: 300.0,
-    },
-    ScheduleData {
-        enemy_id: 3,
-        x: 197.0,
-        y: -86.0,
-    },
-    ScheduleData {
-        enemy_id: 0,
-        x: 199.0,
-        y: 32.0,
-    },
-    ScheduleData {
-        enemy_id: 3,
-        x: 199.0,
-        y: -996.0,
-    },
-];
+pub const SCHEDULE: [ScheduleData; 0] = [];
