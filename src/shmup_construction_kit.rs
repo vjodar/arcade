@@ -1,6 +1,7 @@
 mod bullet;
 mod emitter;
 mod bullet_pattern;
+mod movement_ai;
 mod enemy;
 mod scheduler;
 mod definitions;
@@ -652,6 +653,8 @@ impl ShmupConstructionKit {
                     self.bullets.clear();
                 }
             }
+            
+            
         
             State::EditSchedule {
                 ref mut substate,

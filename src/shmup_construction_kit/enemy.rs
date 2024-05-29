@@ -62,7 +62,7 @@ impl Enemy {
             .collect();
 		
 		Self {
-			texture,			
+			texture,
 			body,
 			velocity: vec2(0.0, 0.0),			
             bullet_pattern,
