@@ -6,6 +6,7 @@ use crate::{
     shmup_construction_kit::{
         definitions,
         bullet_pattern::BulletPattern,
+		movement_ai::MovementAi,
     },
 };
 
@@ -14,6 +15,7 @@ pub struct EnemyData {
     pub texture_id: &'static str,
     pub bullet_pattern_id: usize,
     pub hitboxes: [Option<Rect>; Self::HITBOX_LIMIT],
+	pub movement_ai_id: usize,
     pub health: i32,
 }
 
@@ -27,6 +29,7 @@ impl EnemyData {
         Self {
             texture_id: SHMUP_ENEMY_TEXTURES[0],
             bullet_pattern_id: 0,
+			movement_ai_id: 0,
             hitboxes,
             health: 10,
         }
@@ -44,6 +47,7 @@ pub struct Enemy {
 	pub velocity: Vec2,	
     pub bullet_pattern: BulletPattern,
     pub hitboxes: Vec<Rect>,
+	pub movement_ai: MovementAi,
 	pub health: i32,
 }
 
@@ -60,6 +64,7 @@ impl Enemy {
             .filter_map(|e| e.as_ref())
             .map(|r| r.offset(r.size() * -0.5))
             .collect();
+		let movement_ai = MovementAi::new(&definitions::MOVEMENT[data.movement_ai_id], position);
 		
 		Self {
 			texture,
@@ -67,6 +72,7 @@ impl Enemy {
 			velocity: vec2(0.0, 0.0),			
             bullet_pattern,
             hitboxes,
+			movement_ai,
 			health: data.health,
 		}
 	}

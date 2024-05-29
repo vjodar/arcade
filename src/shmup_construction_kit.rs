@@ -19,6 +19,7 @@ use crate::{
 		emitter::*,
 		bullet_pattern::*,
         enemy::*,
+		movement_ai::*,
         scheduler::*,
 	},
 };
@@ -46,6 +47,9 @@ enum State {
         pattern: BulletPattern,
         enemy: Option<Enemy>,
     },
+	EditMovementAi {
+		enemy: Enemy,
+	},
     EditEnemies {
         current_enemy_i: usize,
         enemy: Enemy,
@@ -64,6 +68,7 @@ pub struct ShmupConstructionKit {
 	bullets: Vec<Bullet>,
 	emitter_data: Vec<EmitterData>,
 	pattern_data: Vec<PatternData>,
+	movement_data: Vec<MovementData>,
     enemy_data: Vec<EnemyData>,
     schedule_data: Vec<ScheduleData>,
 }
@@ -82,6 +87,11 @@ impl ShmupConstructionKit {
             true => vec![PatternData::new()],
             false => definitions::BULLET_PATTERNS.to_vec(),
         };
+		
+		let movement_data = match definitions::MOVEMENT.is_empty() {
+			true => vec![MovementData::new()],
+			false => definitions::MOVEMENT.to_vec(),
+		};
         
         let enemy_data = match definitions::ENEMIES.is_empty() {
             true => vec![EnemyData::new()],
@@ -95,6 +105,7 @@ impl ShmupConstructionKit {
 			bullets: Vec::new(),
 			emitter_data,
 			pattern_data,
+			movement_data,
             enemy_data,
             schedule_data,
 		}
@@ -133,6 +144,12 @@ impl ShmupConstructionKit {
 							current_pattern_i: 0,
 							pattern: BulletPattern::new(&self.pattern_data[0]),
 							enemy: None,
+						};
+					}
+					
+					if ui.button(None, "Edit Movement AI") {
+						self.state = State::EditMovementAi {
+							enemy: test_enemy(SHMUP_ENEMY_TEXTURES[0], CANVAS.center()),
 						};
 					}
 					
@@ -524,7 +541,13 @@ impl ShmupConstructionKit {
                 }
 			},
 		
-            State::EditEnemies {
+            State::EditMovementAi {
+				ref mut enemy,
+			} => {
+				
+			}
+			
+			State::EditEnemies {
                 ref mut current_enemy_i,
                 ref mut enemy,
                 ref mut show_pattern,
@@ -654,8 +677,6 @@ impl ShmupConstructionKit {
                 }
             }
             
-            
-        
             State::EditSchedule {
                 ref mut substate,
                 ref mut scroll,
@@ -807,7 +828,7 @@ impl ShmupConstructionKit {
 			if let Err(e) = export_definitions(self) { panic!("{e}") }
 		}
 		
-		if is_key_pressed(KeyCode::Backspace) {
+		if is_key_pressed(KeyCode::Tab) {
 			self.state = State::SelectEditor;
 		}
 		
@@ -928,10 +949,16 @@ fn adjust_radius(ui: &mut Ui, id: u64, radius: f32) -> Option<f32> {
 fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
 	let emitter_data = &app.emitter_data;
 	let emitter_count = emitter_data.len();
+	
 	let pattern_data = &app.pattern_data;
 	let pattern_count = pattern_data.len();
+	
+    let movement_data = &app.movement_data;
+    let movement_count = movement_data.len();
+	
     let enemy_data = &app.enemy_data;
     let enemy_count = enemy_data.len();
+	
     let schedule_data = &app.schedule_data;
     let schedule_count = schedule_data.len();
 	
@@ -940,6 +967,7 @@ fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
 use crate::shmup_construction_kit::{{
 	emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
 	bullet_pattern::{{ EmitterEntry, PatternData }},
+	movement_ai::MovementData,
     enemy::EnemyData,
     scheduler::ScheduleData,
 }};
@@ -947,6 +975,8 @@ use crate::shmup_construction_kit::{{
 pub const EMITTERS: [EmitterData; {emitter_count}] = {emitter_data:#?};
 
 pub const BULLET_PATTERNS: [PatternData; {pattern_count}] = {pattern_data:#?};
+
+pub const MOVEMENT: [MovementData; {movement_count}] = {movement_data:#?};
 
 pub const ENEMIES: [EnemyData; {enemy_count}] = {enemy_data:#?};
 

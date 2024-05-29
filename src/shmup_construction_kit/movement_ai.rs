@@ -14,7 +14,7 @@ pub struct WaypointData {
 
 #[derive(Debug, Clone)]
 pub struct MovementData {
-    waypoints: [Option<WaypointData>; Self::MAX_WAYPOINT_COUNT],
+    pub waypoints: [Option<WaypointData>; Self::MAX_WAYPOINT_COUNT],
 }
 
 impl MovementData {
@@ -27,7 +27,7 @@ impl MovementData {
 
 // Waypoint
 struct Waypoint {
-    current: f32,               // Current time in transition 
+    time: f32,               	// Current time in transition 
     duration: f32,              // Total time of transition
     start: Vec2,                // (x, y) starting values
     delta: Vec2,                // (x, y) deltas (final - initial values)
@@ -40,11 +40,11 @@ pub struct MovementAi {
 }
 
 impl MovementAi {
-    pub fn new(data: &MovementData) -> Self {     
-        let mut start_position = Vec2::ZERO; // Start at Enemy Spawn (0.0, 0.0)
+    pub fn new(data: &MovementData, spawn_position: Vec2) -> Self {     
+        let mut start_position = spawn_position;
         
         let waypoints = data.waypoints.into_iter().filter_map(|w| w).map(|w| {
-            let current = 0.0;
+            let time = 0.0;
             let duration = w.duration;
             let start = start_position;
             let delta = w.position - start_position;
@@ -53,7 +53,7 @@ impl MovementAi {
             // Update the starting position for the next waypoint
             start_position = w.position;
             
-            Waypoint { current, duration, start, delta, easing }
+            Waypoint { time, duration, start, delta, easing }
         });
         
         // Reverse so we can use .pop()
@@ -66,9 +66,34 @@ impl MovementAi {
     }
     
     // Updates the MovementAi to move toward each waypoint in turn, returns position.
-    // pub fn update(&mut self, enemy_position: Vec2) -> Vec2 {
-        // if let Some(Waypoint { current, duration, }) = self.current {
-            
-        // }
-    // }
+    pub fn update(&mut self) -> Option<Vec2> {		
+        let waypoint = self.current.as_mut()?; // Will propagate None when movement complete
+		
+		let mut time = waypoint.time;
+		let duration = waypoint.duration;
+		let Vec2 { x: x_start, y: y_start } = waypoint.start;
+		let Vec2 { x: x_delta, y: y_delta } = waypoint.delta;
+		let (x_easing, y_easing) = waypoint.easing;
+		
+		// Transition complete. Set time to duration to end up exactly at waypoint, 
+		// set current to next waypoint in stack,
+		waypoint.time += get_frame_time();
+		if waypoint.time > waypoint.duration {
+			time = duration; 
+			self.current = self.waypoints.pop();
+		}
+		
+		Some(
+			Vec2 {
+				x: interpolate(time, duration, x_start, x_delta, x_easing),
+				y: interpolate(time, duration, y_start, y_delta, y_easing),
+			}
+		)
+    }
+}
+
+fn interpolate(time: f32, duration: f32, start: f32, delta: f32, easing: Easing) -> f32 {
+	match easing {
+		Easing::Linear => start + time / duration * delta,
+	}
 }

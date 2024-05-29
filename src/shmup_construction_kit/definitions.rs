@@ -2,6 +2,7 @@ use macroquad::prelude::Rect;
 use crate::shmup_construction_kit::{
 	emitter::{ EmitterData, Aim::*, BulletSplit::* },
 	bullet_pattern::{ EmitterEntry, PatternData },
+	movement_ai::MovementData,
     enemy::EnemyData,
     scheduler::ScheduleData,
 };
@@ -85,52 +86,19 @@ pub const BULLET_PATTERNS: [PatternData; 1] = [
     },
 ];
 
-pub const ENEMIES: [EnemyData; 5] = [
-    EnemyData {
-        texture_id: "shmup_enemy_04",
-        bullet_pattern_id: 0,
-        hitboxes: [
-            Some(
-                Rect {
-                    x: 0.0,
-                    y: 2.0,
-                    w: 40.0,
-                    h: 15.53,
-                },
-            ),
-            Some(
-                Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 15.625,
-                    h: 32.0,
-                },
-            ),
+pub const MOVEMENT: [MovementData; 1] = [
+    MovementData {
+        waypoints: [
             None,
-            None,
-            None,
-        ],
-        health: 10,
-    },
-    EnemyData {
-        texture_id: "shmup_enemy_01",
-        bullet_pattern_id: 0,
-        hitboxes: [
-            Some(
-                Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 10.0,
-                    h: 10.0,
-                },
-            ),
             None,
             None,
             None,
             None,
         ],
-        health: 10,
     },
+];
+
+pub const ENEMIES: [EnemyData; 1] = [
     EnemyData {
         texture_id: "shmup_enemy_00",
         bullet_pattern_id: 0,
@@ -139,8 +107,8 @@ pub const ENEMIES: [EnemyData; 5] = [
                 Rect {
                     x: 0.0,
                     y: 0.0,
-                    w: 10.0,
-                    h: 10.0,
+                    w: 20.0,
+                    h: 20.0,
                 },
             ),
             None,
@@ -148,44 +116,7 @@ pub const ENEMIES: [EnemyData; 5] = [
             None,
             None,
         ],
-        health: 10,
-    },
-    EnemyData {
-        texture_id: "shmup_enemy_07",
-        bullet_pattern_id: 0,
-        hitboxes: [
-            Some(
-                Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 10.0,
-                    h: 10.0,
-                },
-            ),
-            None,
-            None,
-            None,
-            None,
-        ],
-        health: 10,
-    },
-    EnemyData {
-        texture_id: "shmup_boss",
-        bullet_pattern_id: 0,
-        hitboxes: [
-            Some(
-                Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 188.0,
-                    h: 80.0,
-                },
-            ),
-            None,
-            None,
-            None,
-            None,
-        ],
+        movement_ai_id: 0,
         health: 10,
     },
 ];
