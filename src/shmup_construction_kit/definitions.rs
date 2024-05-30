@@ -91,8 +91,8 @@ pub const MOVEMENT: [MovementData; 2] = [
         waypoints: [
             Some(
                 WaypointData {
-                    dx: -100.0,
-                    dy: 100.0,
+                    x: -125.0,
+                    y: 123.0,
                     duration: 1.0,
                     easing: (
                         OutInQuad,
@@ -102,8 +102,8 @@ pub const MOVEMENT: [MovementData; 2] = [
             ),
             Some(
                 WaypointData {
-                    dx: 200.0,
-                    dy: 0.0,
+                    x: 139.0,
+                    y: 21.0,
                     duration: 1.0,
                     easing: (
                         InOutQuad,
@@ -113,8 +113,8 @@ pub const MOVEMENT: [MovementData; 2] = [
             ),
             Some(
                 WaypointData {
-                    dx: -100.0,
-                    dy: -100.0,
+                    x: -67.0,
+                    y: -90.0,
                     duration: 1.0,
                     easing: (
                         OutInQuad,

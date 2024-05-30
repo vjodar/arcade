@@ -51,6 +51,7 @@ enum State {
         current_movement_i: usize,
         movement_ai: MovementAi,
 		enemy: Enemy,
+        current_waypoint_i: Option<usize>,
 	},
     EditEnemies {
         current_enemy_i: usize,
@@ -149,11 +150,12 @@ impl ShmupConstructionKit {
 						};
 					}
 					
-					if ui.button(None, "Edit Movement AI") {
+					if ui.button(None, "Edit Movement AI") {                        
 						self.state = State::EditMovementAi {
                             current_movement_i: 0,
                             movement_ai: MovementAi::new(&self.movement_data[0], enemy_position),
 							enemy: test_enemy(SHMUP_ENEMY_TEXTURES[0], enemy_position),
+                            current_waypoint_i: None,
 						};
 					}
 					
@@ -549,31 +551,63 @@ impl ShmupConstructionKit {
                 ref mut current_movement_i,
                 ref mut movement_ai,
 				ref mut enemy,
+                ref mut current_waypoint_i,
 			} => {
 				let mut current_i = *current_movement_i;
                 let mut rebuild = false;
                 
                 // Preview movement pattern
+                canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
                 if let Some(destination) = movement_ai.update() {
                     let body = &mut enemy.body;
                     let center_offset = vec2(body.w * 0.5, body.h * 0.5);
                     body.move_to(destination - center_offset);
                 }
                 
-                canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
-                
-                // Preview lines connecting waypoints 
-                let mut v1 = enemy_position;
-                self.movement_data[current_i].waypoints
+                let waypoints_filtered: Vec<_> = self.movement_data[current_i]
+                    .waypoints
                     .iter()
                     .filter_map(|w| *w)
-                    .map(|w| {
-                        let v2 = vec2(w.dx, w.dy) + v1;
-                        let verticies = (v1, v2);
-                        v1 = v2;
-                        verticies 
-                    })
-                    .for_each(|(v1, v2)| root_ui().canvas().line(v1, v2, LIME));
+                    .collect();
+                
+                // Draw approximate paths between waypoints 
+                let mut v1 = enemy_position;
+                for w in waypoints_filtered.iter() {
+                    let v2 = enemy_position + vec2(w.x, w.y);
+                    root_ui().canvas().line(v1, v2, LIME);
+                    v1 = v2;
+                }
+                
+                // Create and draw rectangles around waypoints for user to click and drag
+                if CANVAS.contains(mouse) {                    
+                    let mut c = LIME;
+                    c.a = 0.4;                    
+                    let rects: Vec<_> = waypoints_filtered
+                        .iter()
+                        .map(|w| {
+                            let r = Rect::new(w.x-10., w.y-10., 20., 20.).offset(enemy_position);
+                            root_ui().canvas().rect(r, None, c);
+                            r
+                        })
+                        .collect();
+                        
+                    if is_mouse_button_pressed(MouseButton::Left) {
+                        *current_waypoint_i = rects.iter().position(|r| r.contains(mouse));
+                    } else if is_mouse_button_released(MouseButton::Left) {
+                        *current_waypoint_i = None;
+                    }
+                    
+                    if let Some(i) = *current_waypoint_i {
+                        let w = self.movement_data[current_i].waypoints[i].as_mut().unwrap();
+                        let Vec2 { x, y } = mouse - enemy_position;
+                        w.x = x;
+                        w.y = y;
+                        rebuild = true;
+                    }
+                    
+                } else {
+                    *current_waypoint_i = None;
+                }
                 
                 root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
                     ui.label(None, &format!("Current MovementAi ID: {current_i}"));
@@ -598,12 +632,13 @@ impl ShmupConstructionKit {
                     });
                 });
                 
-                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
-                    let waypoints = &mut self.movement_data[current_i].waypoints;                   
+                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {                
+                    let waypoints = &mut self.movement_data[current_i].waypoints;
                     let easing_functions = Easing::to_array();
                     
                     for (i, waypoint) in waypoints.iter_mut().filter_map(|w| w.as_mut()).enumerate() {
-                        ui.tree_node(id(), &format!("Waypoint #{i}"), |ui| {
+                        let nlabel = format!("Waypoint #{i}, ({}, {})", waypoint.x, waypoint.y);
+                        ui.tree_node(id(), &nlabel, |ui| {
                             let mut duration = waypoint.duration;
                             ui.slider(id(), "duration", 0.16..5.0, &mut duration);
                             if duration != waypoint.duration {
@@ -611,18 +646,19 @@ impl ShmupConstructionKit {
                                 rebuild = true;
                             }
                             
-                            ui.tree_node(id(), &format!("x_easing"), |ui| {
+                            let (x_easing, y_easing) = &mut waypoint.easing;
+                            ui.tree_node(id(), &format!("x_easing: {x_easing:?}"), |ui| {
                                 for (j, easing) in easing_functions.iter().enumerate() {
                                     if ui.button(None, format!("{easing:?}")) {
-                                        waypoint.easing.0 = easing_functions[j];                                        
+                                        *x_easing = easing_functions[j];                                        
                                         rebuild = true;
                                     }
                                 }
                             });
-                            ui.tree_node(id(), &format!("y_easing"), |ui| {
+                            ui.tree_node(id(), &format!("y_easing: {y_easing:?}"), |ui| {
                                 for (j, easing) in easing_functions.iter().enumerate() {
                                     if ui.button(None, format!("{easing:?}")) {
-                                        waypoint.easing.1 = easing_functions[j];                                        
+                                        *y_easing = easing_functions[j];                                        
                                         rebuild = true;
                                     }
                                 }
@@ -630,7 +666,7 @@ impl ShmupConstructionKit {
                         });
                     }
                     
-                    let waypoint_count = waypoints.iter().filter_map(|w| *w).count(); 
+                    let waypoint_count = waypoints_filtered.len(); 
                     if waypoint_count < MovementData::MAX_WAYPOINT_COUNT {
                         ui.label(None, "-------------------");
                         if ui.button(None, "Add Waypoint") {
@@ -643,8 +679,9 @@ impl ShmupConstructionKit {
                 });
                 
                 if rebuild { 
+                    let data = &self.movement_data[current_i];
                     *current_movement_i = current_i;
-                    *movement_ai = MovementAi::new(&self.movement_data[current_i], enemy_position);                    
+                    *movement_ai = MovementAi::new(data, enemy_position);
                 }
 			}
 			

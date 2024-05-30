@@ -42,7 +42,7 @@ impl Easing {
     
     // Just for use in ShmupConstuctionKit's Ui
     pub fn to_array() -> [Self; 5] {
-        use Easing::*,
+        use Easing::*;
         [
             Linear,
             InQuad,
@@ -55,8 +55,8 @@ impl Easing {
 
 #[derive(Debug, Copy, Clone)]
 pub struct WaypointData {
-    pub dx: f32,                    // x Delta from previous waypoint or spawn
-    pub dy: f32,                    // y Delta from previous waypoint or spawn
+    pub x: f32,                     // x position relative to spawn
+    pub y: f32,                     // y position relative to spawn
     pub duration: f32,              // Duration in seconds of movement to waypoint 
     pub easing: (Easing, Easing),   // (x, y) easing functions 
 }
@@ -64,8 +64,8 @@ pub struct WaypointData {
 impl WaypointData {
     pub fn new() -> Self {
         Self {
-            dx: 50.0,
-            dy: 50.0,
+            x: 50.0,
+            y: 50.0,
             duration: 1.0,
             easing: (Easing::Linear, Easing::Linear),
         }
@@ -100,21 +100,19 @@ pub struct MovementAi {
 }
 
 impl MovementAi {
-    pub fn new(data: &MovementData, spawn_position: Vec2) -> Self { 
-        let mut start_position = spawn_position;
-        
-        let waypoints: Vec<_> = data.waypoints.into_iter().filter_map(|w| w).map(|w| {
+    pub fn new(data: &MovementData, spawn_position: Vec2) -> Self {
+        let mut prev_position = spawn_position;
+        let waypoints: Vec<_> = data.waypoints.into_iter().filter_map(|w| w.map(|w| {
             let time = 0.0;
             let duration = w.duration;
-            let start = start_position;
-            let delta = vec2(w.dx, w.dy);
             let easing = w.easing;
-            
-            // Update the starting position for the next waypoint
-            start_position += delta;
+            let start = prev_position;
+            let end = spawn_position + vec2(w.x, w.y);
+            let delta = end - start;
+            prev_position = end;
             
             Waypoint { time, duration, start, delta, easing }
-        }).collect();
+        })).collect();
         
         // Reverse so we can use .pop()
         let mut waypoints: Vec<_> = waypoints.into_iter().rev().collect();
