@@ -48,6 +48,8 @@ enum State {
         enemy: Option<Enemy>,
     },
 	EditMovementAi {
+        current_movement_i: usize,
+        movement_ai: MovementAi,
 		enemy: Enemy,
 	},
     EditEnemies {
@@ -149,14 +151,16 @@ impl ShmupConstructionKit {
 					
 					if ui.button(None, "Edit Movement AI") {
 						self.state = State::EditMovementAi {
-							enemy: test_enemy(SHMUP_ENEMY_TEXTURES[0], CANVAS.center()),
+                            current_movement_i: 0,
+                            movement_ai: MovementAi::new(&self.movement_data[0], enemy_position),
+							enemy: test_enemy(SHMUP_ENEMY_TEXTURES[0], enemy_position),
 						};
 					}
 					
 					if ui.button(None, "Edit Enemies") {
 						self.state = State::EditEnemies {
 							current_enemy_i: 0,
-							enemy: Enemy::new(&self.enemy_data[0], CANVAS.center()),
+							enemy: Enemy::new(&self.enemy_data[0], enemy_position),
 							show_pattern: false,
 							show_hitboxes: true,
 						};
@@ -188,7 +192,7 @@ impl ShmupConstructionKit {
                 
                 emitter.update(&enemy_position, &target, &mut self.bullets);
                 if let Some(ref e) = *enemy { 
-                    canvas_image(&mut root_ui(), &e.texture, &e.body, true, &mut draw_counter);
+                    canvas_image(&e.texture, &e.body, true, &mut draw_counter);
                 }
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
@@ -434,7 +438,7 @@ impl ShmupConstructionKit {
 				// Update currently selected bullet pattern and all bullets 
                 pattern.update(&enemy_position, &target, &mut self.bullets);
                 if let Some(ref e) = *enemy {
-                    canvas_image(&mut root_ui(), &e.texture, &e.body, true, &mut draw_counter);
+                    canvas_image(&e.texture, &e.body, true, &mut draw_counter);
                 }
 				draw_pattern_trajectory(pattern, enemy_position, target);
 				
@@ -542,9 +546,106 @@ impl ShmupConstructionKit {
 			},
 		
             State::EditMovementAi {
+                ref mut current_movement_i,
+                ref mut movement_ai,
 				ref mut enemy,
 			} => {
-				
+				let mut current_i = *current_movement_i;
+                let mut rebuild = false;
+                
+                // Preview movement pattern
+                if let Some(destination) = movement_ai.update() {
+                    let body = &mut enemy.body;
+                    let center_offset = vec2(body.w * 0.5, body.h * 0.5);
+                    body.move_to(destination - center_offset);
+                }
+                
+                canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
+                
+                // Preview lines connecting waypoints 
+                let mut v1 = enemy_position;
+                self.movement_data[current_i].waypoints
+                    .iter()
+                    .filter_map(|w| *w)
+                    .map(|w| {
+                        let v2 = vec2(w.dx, w.dy) + v1;
+                        let verticies = (v1, v2);
+                        v1 = v2;
+                        verticies 
+                    })
+                    .for_each(|(v1, v2)| root_ui().canvas().line(v1, v2, LIME));
+                
+                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+                    ui.label(None, &format!("Current MovementAi ID: {current_i}"));
+                    
+                    if ui.button(None, "Preview Movement Pattern") {
+                        rebuild = true;
+                    }
+                    
+                    if ui.button(None, "New MovementAi") {
+                        self.movement_data.push(MovementData::new());
+                        current_i = self.movement_data.len() - 1;
+                        rebuild = true;
+                    }
+                    
+                    ui.tree_node(id(), "Select MovementAi:", |ui| {
+                        for i in 0..self.movement_data.len() {
+                            if ui.button(None, format!("MovementAi #{i}")) {
+                                current_i = i;
+                                rebuild = true;
+                            }
+                        }
+                    });
+                });
+                
+                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
+                    let waypoints = &mut self.movement_data[current_i].waypoints;                   
+                    let easing_functions = Easing::to_array();
+                    
+                    for (i, waypoint) in waypoints.iter_mut().filter_map(|w| w.as_mut()).enumerate() {
+                        ui.tree_node(id(), &format!("Waypoint #{i}"), |ui| {
+                            let mut duration = waypoint.duration;
+                            ui.slider(id(), "duration", 0.16..5.0, &mut duration);
+                            if duration != waypoint.duration {
+                                waypoint.duration = duration;
+                                rebuild = true;
+                            }
+                            
+                            ui.tree_node(id(), &format!("x_easing"), |ui| {
+                                for (j, easing) in easing_functions.iter().enumerate() {
+                                    if ui.button(None, format!("{easing:?}")) {
+                                        waypoint.easing.0 = easing_functions[j];                                        
+                                        rebuild = true;
+                                    }
+                                }
+                            });
+                            ui.tree_node(id(), &format!("y_easing"), |ui| {
+                                for (j, easing) in easing_functions.iter().enumerate() {
+                                    if ui.button(None, format!("{easing:?}")) {
+                                        waypoint.easing.1 = easing_functions[j];                                        
+                                        rebuild = true;
+                                    }
+                                }
+                            });
+                        });
+                    }
+                    
+                    let waypoint_count = waypoints.iter().filter_map(|w| *w).count(); 
+                    if waypoint_count < MovementData::MAX_WAYPOINT_COUNT {
+                        ui.label(None, "-------------------");
+                        if ui.button(None, "Add Waypoint") {
+                            if let Some(i) = waypoints.iter().position(|w| w.is_none()) {
+                                waypoints[i] = Some(WaypointData::new());
+                                rebuild = true;
+                            }
+                        }
+                    }
+                });
+                
+                if rebuild { 
+                    *current_movement_i = current_i;
+                    *movement_ai = MovementAi::new(&self.movement_data[current_i], enemy_position);                    
+                }
 			}
 			
 			State::EditEnemies {
@@ -556,7 +657,7 @@ impl ShmupConstructionKit {
                 let mut current_i = *current_enemy_i;
                 let mut rebuild = false;
                 
-                canvas_image(&mut root_ui(), &enemy.texture, &enemy.body, true, &mut draw_counter);
+                canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
                 if *show_hitboxes {
                     for r in enemy.hitboxes.iter() {
                         let mut c = RED;
@@ -692,7 +793,7 @@ impl ShmupConstructionKit {
                 
                 for Enemy { ref texture, ref mut body, .. } in enemies.iter_mut() {
                     body.y += scroll_y;
-                    canvas_image(&mut root_ui(), texture, body, true, &mut draw_counter);
+                    canvas_image(texture, body, true, &mut draw_counter);
                 } 
                 
                 root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
@@ -714,7 +815,7 @@ impl ShmupConstructionKit {
 						let texture = &preview_enemy.texture;
 						let body = &mut preview_enemy.body;
 						body.move_to(mouse - body.size() * 0.5);
-						canvas_image(&mut root_ui(), texture, body, true, &mut draw_counter);
+						canvas_image(texture, body, true, &mut draw_counter);
 						
 						root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
 							ui.label(None, "Select Enemy to Add");
@@ -845,7 +946,7 @@ impl ShmupConstructionKit {
     
     fn draw_bullets(&self, draw_counter: &mut u16) {        
         for Bullet { ref texture, ref body, .. } in self.bullets.iter() {
-            canvas_image(&mut root_ui(), texture, body, false, draw_counter);
+            canvas_image(texture, body, false, draw_counter);
         }
     }
 }
@@ -857,13 +958,13 @@ fn test_enemy(texture_id: &'static str, position: Vec2) -> Enemy {
     Enemy::new(&test_data, position)
 }
 
-fn canvas_image(ui: &mut Ui, t: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {
+fn canvas_image(t: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {
     let mut rect = *bounds;
     if flip_y {
         rect.y += rect.h;
         rect.h *= -1.0;
     }
-    ui.canvas().image(rect, t);
+    root_ui().canvas().image(rect, t);
     
     // issue #724 workaround 
     *draw_counter += 1;
@@ -967,7 +1068,7 @@ fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
 use crate::shmup_construction_kit::{{
 	emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
 	bullet_pattern::{{ EmitterEntry, PatternData }},
-	movement_ai::MovementData,
+    movement_ai::{{ MovementData, WaypointData, Easing::* }},
     enemy::EnemyData,
     scheduler::ScheduleData,
 }};

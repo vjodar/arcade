@@ -2,7 +2,7 @@ use macroquad::prelude::Rect;
 use crate::shmup_construction_kit::{
 	emitter::{ EmitterData, Aim::*, BulletSplit::* },
 	bullet_pattern::{ EmitterEntry, PatternData },
-	movement_ai::MovementData,
+    movement_ai::{ MovementData, WaypointData, Easing::* },
     enemy::EnemyData,
     scheduler::ScheduleData,
 };
@@ -86,7 +86,46 @@ pub const BULLET_PATTERNS: [PatternData; 1] = [
     },
 ];
 
-pub const MOVEMENT: [MovementData; 1] = [
+pub const MOVEMENT: [MovementData; 2] = [
+    MovementData {
+        waypoints: [
+            Some(
+                WaypointData {
+                    dx: -100.0,
+                    dy: 100.0,
+                    duration: 1.0,
+                    easing: (
+                        OutInQuad,
+                        InOutQuad,
+                    ),
+                },
+            ),
+            Some(
+                WaypointData {
+                    dx: 200.0,
+                    dy: 0.0,
+                    duration: 1.0,
+                    easing: (
+                        InOutQuad,
+                        Linear,
+                    ),
+                },
+            ),
+            Some(
+                WaypointData {
+                    dx: -100.0,
+                    dy: -100.0,
+                    duration: 1.0,
+                    easing: (
+                        OutInQuad,
+                        InOutQuad,
+                    ),
+                },
+            ),
+            None,
+            None,
+        ],
+    },
     MovementData {
         waypoints: [
             None,
