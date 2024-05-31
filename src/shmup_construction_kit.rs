@@ -51,6 +51,7 @@ enum State {
         current_movement_i: usize,
         movement_ai: MovementAi,
 		enemy: Enemy,
+        spawn_pos: Vec2,
         current_waypoint_i: Option<usize>,
         path_lines: Vec<(Vec2, Vec2)>,
 	},
@@ -151,14 +152,16 @@ impl ShmupConstructionKit {
 						};
 					}
 					
-					if ui.button(None, "Edit Movement AI") {                        
+					if ui.button(None, "Edit Movement AI") {   
+                        let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
                         let data = &self.movement_data[0];
 						self.state = State::EditMovementAi {
                             current_movement_i: 0,
-                            movement_ai: MovementAi::new(data, enemy_position),
-							enemy: test_enemy(SHMUP_ENEMY_TEXTURES[0], enemy_position),
+                            movement_ai: MovementAi::new(data, spawn_pos),
+							enemy: test_enemy(SHMUP_ENEMY_TEXTURES[0], spawn_pos),
+                            spawn_pos,
                             current_waypoint_i: None,
-                            path_lines: create_path_lines(data, enemy_position),
+                            path_lines: create_path_lines(data, spawn_pos),
 						};
 					}
 					
@@ -554,11 +557,13 @@ impl ShmupConstructionKit {
                 ref mut current_movement_i,
                 ref mut movement_ai,
 				ref mut enemy,
+                ref mut spawn_pos,
                 ref mut current_waypoint_i,
                 ref mut path_lines,
 			} => {
 				let mut current_i = *current_movement_i;
                 let mut rebuild = false;
+                let data = &mut self.movement_data;
                 
                 // Preview movement pattern and paths between waypoints
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
@@ -576,11 +581,11 @@ impl ShmupConstructionKit {
 
                     // We use enumerate to get the position of the waypoint in MovementData. 
                     // This will account for any None(s) between WaypointData(s).
-                    let rects: Vec<_> = self.movement_data[current_i].waypoints
+                    let rects: Vec<_> = data[current_i].waypoints
                         .iter()
                         .enumerate()
                         .filter_map(|(i, w)| w.map(|w| {
-                            let r = Rect::new(w.x-10., w.y-10., 20., 20.).offset(enemy_position);
+                            let r = Rect::new(w.x-10., w.y-10., 20., 20.).offset(*spawn_pos);
                             root_ui().canvas().rect(r, None, c);
                             (i, r)
                         }))
@@ -594,8 +599,8 @@ impl ShmupConstructionKit {
                     }
                     
                     if let Some(i) = *current_waypoint_i {
-                        let w = self.movement_data[current_i].waypoints[i].as_mut().unwrap();
-                        let Vec2 { x, y } = mouse - enemy_position;
+                        let w = data[current_i].waypoints[i].as_mut().unwrap();
+                        let Vec2 { x, y } = mouse - *spawn_pos;
                         w.x = x;
                         w.y = y;
                         rebuild = true;
@@ -605,44 +610,71 @@ impl ShmupConstructionKit {
                     *current_waypoint_i = None;
                 }
                 
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {                    
                     ui.label(None, &format!("Current MovementAi ID: {current_i}"));
+                    
+                    // Move spawn_pos.x, but maintain all previous waypoints
+                    let spawn_x_old = spawn_pos.x - CANVAS.x;
+                    let mut spawn_x = spawn_x_old;
+                    ui.slider(hash!(), "Spawn X", 0.0..CANVAS.w, &mut spawn_x);
+                    if spawn_x != spawn_x_old {
+                        let delta = spawn_x - spawn_x_old;
+                        spawn_pos.x += delta;
+                        data[current_i].waypoints
+                            .iter_mut()
+                            .filter_map(|w| w.as_mut())
+                            .for_each(|w| w.x -= delta);
+                        rebuild = true;
+                    }
                     
                     if ui.button(None, "Preview Movement Pattern") {
                         rebuild = true;
                     }
                     
                     if ui.button(None, "New MovementAi") {
-                        self.movement_data.push(MovementData::new());
-                        current_i = self.movement_data.len() - 1;
+                        data.push(MovementData::new());
+                        current_i = data.len() - 1;
                         rebuild = true;
                     }
                     
-                    ui.tree_node(id(), "Select MovementAi:", |ui| {
-                        for i in 0..self.movement_data.len() {
+                    ui.tree_node(hash!(), "Select MovementAi:", |ui| {
+                        for i in 0..data.len() {
                             if ui.button(None, format!("MovementAi #{i}")) {
                                 current_i = i;
                                 rebuild = true;
                             }
                         }
                     });
+                    
+                    ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
+                        for texture_name in SHMUP_ENEMY_TEXTURES.iter() {
+                            if ui.button(None, texture_name.to_string()) {
+                                *enemy = test_enemy(texture_name, enemy.body.center());
+                            }
+                        }
+                    });
                 });
                 
                 root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {                
-                    let waypoints = &mut self.movement_data[current_i].waypoints;
+                    let waypoints = &mut data[current_i].waypoints;
                     let easing_functions = get_easings();
+                    let mut delete_i = None;
                     
-                    for (i, waypoint) in waypoints.iter_mut().filter_map(|w| w.as_mut()).enumerate() {
-                        let nlabel = format!("Waypoint #{i}, ({}, {})", waypoint.x, waypoint.y);
+                    for (i, waypoint) in waypoints.iter_mut().enumerate() {
+                        if waypoint.is_none() { continue }
+                        
+                        let w_data = waypoint.as_mut().unwrap();
+                        let nlabel = format!("Waypoint #{i}, ({}, {})", w_data.x, w_data.y);
                         ui.tree_node(id(), &nlabel, |ui| {
-                            let mut duration = waypoint.duration;
+                            
+                            let mut duration = w_data.duration;
                             ui.slider(id(), "duration", 0.16..5.0, &mut duration);
-                            if duration != waypoint.duration {
-                                waypoint.duration = duration;
+                            if duration != w_data.duration {
+                                w_data.duration = duration;
                                 rebuild = true;
                             }
                             
-                            let (x_easing, y_easing) = &mut waypoint.easing;
+                            let (x_easing, y_easing) = &mut w_data.easing;                            
                             ui.tree_node(id(), &format!("x_easing: {x_easing:?}"), |ui| {
                                 for (j, easing) in easing_functions.iter().enumerate() {
                                     if ui.button(None, format!("{easing:?}")) {
@@ -659,7 +691,16 @@ impl ShmupConstructionKit {
                                     }
                                 }
                             });
-                        });
+                            
+                            if ui.button(None, "Delete") {
+                                delete_i = Some(i);
+                            }
+                        });                        
+                    }
+                    
+                    if let Some(i) = delete_i {
+                        waypoints[i] = None;
+                        rebuild = true;
                     }
                     
                     let waypoint_count = waypoints.iter().filter_map(|w| *w).count();
@@ -675,10 +716,10 @@ impl ShmupConstructionKit {
                 });
                 
                 if rebuild { 
-                    let data = &self.movement_data[current_i];
+                    let data = &data[current_i];
                     *current_movement_i = current_i;
-                    *movement_ai = MovementAi::new(data, enemy_position);
-                    *path_lines = create_path_lines(data, enemy_position);
+                    *movement_ai = MovementAi::new(data, *spawn_pos);
+                    *path_lines = create_path_lines(data, *spawn_pos);
                 }
 			}
 			

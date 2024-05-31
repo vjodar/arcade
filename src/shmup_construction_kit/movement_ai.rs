@@ -50,7 +50,7 @@ pub fn get_easings() -> [Easing; 17] {
 }
 
 impl Easing {    
-    pub fn interpolate(&self, time: f32, duration: f32, start: f32, delta: f32) -> f32 {
+    fn interpolate(&self, time: f32, duration: f32, start: f32, delta: f32) -> f32 {
         use Easing::*;
         match self {
             Linear => start + (time / duration) * delta,
@@ -168,8 +168,8 @@ pub struct WaypointData {
 impl WaypointData {
     pub fn new() -> Self {
         Self {
-            x: 50.0,
-            y: 50.0,
+            x: 0.0,
+            y: 0.0,
             duration: 1.0,
             easing: (Easing::Linear, Easing::Linear),
         }
