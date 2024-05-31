@@ -3,10 +3,41 @@ use macroquad::prelude::{ Vec2, vec2, get_frame_time };
 #[derive(Debug, Copy, Clone)]
 pub enum Easing {
     Linear,
+    
     InQuad,
     OutQuad,
     InOutQuad,
-    OutInQuad,    
+    OutInQuad,
+    
+    InQuint,
+    OutQuint,
+    InOutQuint,
+    OutInQuint,
+    
+    InCirc,
+    OutCirc,
+    InOutCirc,
+    OutInCirc,
+}
+
+// For ShmupConstructionKit
+pub fn get_easings() -> [Easing; 13] {
+    use Easing::*;
+    [
+        Linear,
+        InQuad,
+        OutQuad,
+        InOutQuad,
+        OutInQuad,
+        InQuint,
+        OutQuint,
+        InOutQuint,
+        OutInQuint,
+        InCirc,
+        OutCirc,
+        InOutCirc,
+        OutInCirc,
+    ]
 }
 
 impl Easing {    
@@ -24,9 +55,9 @@ impl Easing {
             },
             InOutQuad => {
                 let t = time / duration * 2.0;
-                match t < 1.0 {
-                    true => delta * 0.5 * t.powi(2) + start,
-                    false => -delta * 0.5 * ((t - 1.0) * (t - 3.0) - 1.0) + start,
+                start + match t < 1.0 {
+                    true => delta * 0.5 * t.powi(2),
+                    false => -delta * 0.5 * ((t - 1.0) * (t - 3.0) - 1.0),
                 }
             },
             OutInQuad => {
@@ -37,19 +68,55 @@ impl Easing {
                     false => InQuad.interpolate(time - duration, duration, start + delta, delta),
                 }
             },
+            InQuint => {
+                let t = time / duration;
+                delta * t.powi(5) + start   
+            },
+            OutQuint => {
+                let t = time / duration - 1.0;
+                delta * (t.powi(5) + 1.0) + start
+            },
+            InOutQuint => {
+                let t = time / duration * 2.0;
+                let delta = delta * 0.5;
+                start + match t < 1.0 {
+                    true => delta * t.powi(5),
+                    false => delta * ((t - 2.0).powi(5) + 2.0),
+                }
+            },
+            OutInQuint => {
+                let t = time * 2.0;
+                let delta = delta * 0.5;
+                match t < duration {
+                    true => OutQuint.interpolate(t, duration, start, delta),
+                    false => InQuint.interpolate(t - duration, duration, start + delta, delta),
+                }
+            },
+            InCirc => {
+                let t = time / duration;
+                start - delta * ((1.0 - t.powi(2)).sqrt() - 1.0)
+            },
+            OutCirc => {
+                let t = time / duration - 1.0;
+                start + delta * (1.0 - t.powi(2)).sqrt()
+            },
+            InOutCirc => {
+                let t = time / duration * 2.0;
+                let delta = delta * 0.5;
+                start + match t < 1.0 {
+                    true => -delta * ((1.0 - t * t).sqrt() - 1.0),
+                    false => delta * ((1.0 - (t - 2.0) * (t - 2.0)).sqrt() + 1.0),
+                }
+            },
+            OutInCirc => {
+                let t = time * 2.0;
+                let delta = delta * 0.5;
+                match t < duration {
+                    true => OutCirc.interpolate(t, duration, start, delta),
+                    false => InCirc.interpolate(t - duration, duration, start + delta, delta),
+                }
+            },
         }
-    }
-    
-    // Just for use in ShmupConstuctionKit's Ui
-    pub fn to_array() -> [Self; 5] {
-        use Easing::*;
-        [
-            Linear,
-            InQuad,
-            OutQuad,
-            InOutQuad,
-            OutInQuad,
-        ]
     }
 }
 

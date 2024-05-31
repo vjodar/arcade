@@ -52,6 +52,7 @@ enum State {
         movement_ai: MovementAi,
 		enemy: Enemy,
         current_waypoint_i: Option<usize>,
+        path_lines: Vec<(Vec2, Vec2)>,
 	},
     EditEnemies {
         current_enemy_i: usize,
@@ -151,11 +152,13 @@ impl ShmupConstructionKit {
 					}
 					
 					if ui.button(None, "Edit Movement AI") {                        
+                        let data = &self.movement_data[0];
 						self.state = State::EditMovementAi {
                             current_movement_i: 0,
-                            movement_ai: MovementAi::new(&self.movement_data[0], enemy_position),
+                            movement_ai: MovementAi::new(data, enemy_position),
 							enemy: test_enemy(SHMUP_ENEMY_TEXTURES[0], enemy_position),
                             current_waypoint_i: None,
+                            path_lines: create_path_lines(data, enemy_position),
 						};
 					}
 					
@@ -552,47 +555,40 @@ impl ShmupConstructionKit {
                 ref mut movement_ai,
 				ref mut enemy,
                 ref mut current_waypoint_i,
+                ref mut path_lines,
 			} => {
 				let mut current_i = *current_movement_i;
                 let mut rebuild = false;
                 
-                // Preview movement pattern
+                // Preview movement pattern and paths between waypoints
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
                 if let Some(destination) = movement_ai.update() {
                     let body = &mut enemy.body;
                     let center_offset = vec2(body.w * 0.5, body.h * 0.5);
                     body.move_to(destination - center_offset);
                 }
-                
-                let waypoints_filtered: Vec<_> = self.movement_data[current_i]
-                    .waypoints
-                    .iter()
-                    .filter_map(|w| *w)
-                    .collect();
-                
-                // Draw approximate paths between waypoints 
-                let mut v1 = enemy_position;
-                for w in waypoints_filtered.iter() {
-                    let v2 = enemy_position + vec2(w.x, w.y);
-                    root_ui().canvas().line(v1, v2, LIME);
-                    v1 = v2;
-                }
+                path_lines.iter().for_each(|(v1, v2)| root_ui().canvas().line(*v1, *v2, LIME));
                 
                 // Create and draw rectangles around waypoints for user to click and drag
                 if CANVAS.contains(mouse) {                    
                     let mut c = LIME;
-                    c.a = 0.4;                    
-                    let rects: Vec<_> = waypoints_filtered
+                    c.a = 0.4;
+
+                    // We use enumerate to get the position of the waypoint in MovementData. 
+                    // This will account for any None(s) between WaypointData(s).
+                    let rects: Vec<_> = self.movement_data[current_i].waypoints
                         .iter()
-                        .map(|w| {
+                        .enumerate()
+                        .filter_map(|(i, w)| w.map(|w| {
                             let r = Rect::new(w.x-10., w.y-10., 20., 20.).offset(enemy_position);
                             root_ui().canvas().rect(r, None, c);
-                            r
-                        })
+                            (i, r)
+                        }))
                         .collect();
-                        
+                    
+                    // If mouse clicked, grab the appropriate waypoint. 
                     if is_mouse_button_pressed(MouseButton::Left) {
-                        *current_waypoint_i = rects.iter().position(|r| r.contains(mouse));
+                        *current_waypoint_i = rects.iter().find(|(_, r)| r.contains(mouse)).map(|(i, _)| *i);
                     } else if is_mouse_button_released(MouseButton::Left) {
                         *current_waypoint_i = None;
                     }
@@ -634,7 +630,7 @@ impl ShmupConstructionKit {
                 
                 root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {                
                     let waypoints = &mut self.movement_data[current_i].waypoints;
-                    let easing_functions = Easing::to_array();
+                    let easing_functions = get_easings();
                     
                     for (i, waypoint) in waypoints.iter_mut().filter_map(|w| w.as_mut()).enumerate() {
                         let nlabel = format!("Waypoint #{i}, ({}, {})", waypoint.x, waypoint.y);
@@ -666,7 +662,7 @@ impl ShmupConstructionKit {
                         });
                     }
                     
-                    let waypoint_count = waypoints_filtered.len(); 
+                    let waypoint_count = waypoints.iter().filter_map(|w| *w).count();
                     if waypoint_count < MovementData::MAX_WAYPOINT_COUNT {
                         ui.label(None, "-------------------");
                         if ui.button(None, "Add Waypoint") {
@@ -682,6 +678,7 @@ impl ShmupConstructionKit {
                     let data = &self.movement_data[current_i];
                     *current_movement_i = current_i;
                     *movement_ai = MovementAi::new(data, enemy_position);
+                    *path_lines = create_path_lines(data, enemy_position);
                 }
 			}
 			
@@ -986,6 +983,21 @@ impl ShmupConstructionKit {
             canvas_image(texture, body, false, draw_counter);
         }
     }
+}
+
+// Used in State::EditMovementAi. Goes through the MovementAi, returns a list of lines vertices
+// that approximate the paths between waypoints 
+fn create_path_lines(data: &MovementData, spawn_pos: Vec2) -> Vec<(Vec2, Vec2)> {
+    let mut lines = Vec::new();                            
+    let mut movement_ai = MovementAi::new(data, spawn_pos);
+    let mut v1 = spawn_pos;
+    
+    while let Some(v2) = movement_ai.update() { 
+        lines.push((v1, v2));
+        v1 = v2;
+    }
+    
+    lines 
 }
 
 // Create a test enemy with specified texture for display purposes in editors
