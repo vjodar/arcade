@@ -18,10 +18,15 @@ pub enum Easing {
     OutCirc,
     InOutCirc,
     OutInCirc,
+    
+    InBack,
+    OutBack,
+    InOutBack,
+    OutInBack,
 }
 
 // For ShmupConstructionKit
-pub fn get_easings() -> [Easing; 13] {
+pub fn get_easings() -> [Easing; 17] {
     use Easing::*;
     [
         Linear,
@@ -37,6 +42,10 @@ pub fn get_easings() -> [Easing; 13] {
         OutCirc,
         InOutCirc,
         OutInCirc,
+        InBack,
+        OutBack,
+        InOutBack,
+        OutInBack,
     ]
 }
 
@@ -114,6 +123,34 @@ impl Easing {
                 match t < duration {
                     true => OutCirc.interpolate(t, duration, start, delta),
                     false => InCirc.interpolate(t - duration, duration, start + delta, delta),
+                }
+            },
+            InBack => {
+                let s = 1.70158;
+                let t = time / duration;
+                start + delta * t * t * ((s + 1.0) * t - s)
+            },
+            OutBack => {
+                let s = 1.70158;
+                let t = time / duration - 1.0;
+                start + delta * (t * t * ((s + 1.0) * t + s) + 1.0)
+            },
+            InOutBack => {
+                let s = 1.70158 * 1.525;
+                let t = time / duration * 2.0;
+                let t2 = t - 2.0;
+                let delta = delta * 0.5;
+                start + match t < 1.0 {
+                    true => delta * (t * t * ((s + 1.0) * t - s)),
+                    false => delta * (t2 * t2 * ((s + 1.0) * t2 + s) + 2.0),
+                }
+            },
+            OutInBack => {
+                let t = time * 2.0;
+                let delta = delta * 0.5;
+                match t < duration {
+                    true => InBack.interpolate(t, duration, start, delta),
+                    false => OutBack.interpolate(t - duration, duration, start + delta, delta),
                 }
             },
         }

@@ -95,7 +95,7 @@ pub const MOVEMENT: [MovementData; 2] = [
                     y: 125.0,
                     duration: 1.0,
                     easing: (
-                        OutInCirc,
+                        OutInBack,
                         Linear,
                     ),
                 },
