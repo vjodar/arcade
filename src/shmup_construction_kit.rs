@@ -618,12 +618,7 @@ impl ShmupConstructionKit {
                     let mut spawn_x = spawn_x_old;
                     ui.slider(hash!(), "Spawn X", 0.0..CANVAS.w, &mut spawn_x);
                     if spawn_x != spawn_x_old {
-                        let delta = spawn_x - spawn_x_old;
-                        spawn_pos.x += delta;
-                        data[current_i].waypoints
-                            .iter_mut()
-                            .filter_map(|w| w.as_mut())
-                            .for_each(|w| w.x -= delta);
+                        spawn_pos.x += spawn_x - spawn_x_old;
                         rebuild = true;
                     }
                     
@@ -657,7 +652,6 @@ impl ShmupConstructionKit {
                 
                 root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {                
                     let waypoints = &mut data[current_i].waypoints;
-                    let easing_functions = get_easings();
                     let mut delete_i = None;
                     
                     for (i, waypoint) in waypoints.iter_mut().enumerate() {
@@ -674,23 +668,30 @@ impl ShmupConstructionKit {
                                 rebuild = true;
                             }
                             
-                            let (x_easing, y_easing) = &mut w_data.easing;                            
-                            ui.tree_node(id(), &format!("x_easing: {x_easing:?}"), |ui| {
-                                for (j, easing) in easing_functions.iter().enumerate() {
-                                    if ui.button(None, format!("{easing:?}")) {
-                                        *x_easing = easing_functions[j];                                        
-                                        rebuild = true;
-                                    }
-                                }
-                            });
-                            ui.tree_node(id(), &format!("y_easing: {y_easing:?}"), |ui| {
-                                for (j, easing) in easing_functions.iter().enumerate() {
-                                    if ui.button(None, format!("{easing:?}")) {
-                                        *y_easing = easing_functions[j];                                        
-                                        rebuild = true;
-                                    }
-                                }
-                            });
+                            let (x_easing, y_easing) = &mut w_data.easing;
+                            if ui.button(None, "<") {
+                                *x_easing = cycle_easing(*x_easing, true);
+                                rebuild = true;
+                            }
+                            ui.same_line(0.);
+                            if ui.button(None, ">") {
+                                *x_easing = cycle_easing(*x_easing, false);
+                                rebuild = true;
+                            }
+                            ui.same_line(0.);
+                            ui.label(None, &format!("x_easing: {x_easing:?}"));
+                            if ui.button(None, "<") {
+                                *y_easing = cycle_easing(*y_easing, true);
+                                rebuild = true;
+                            }
+                            ui.same_line(0.);
+                            if ui.button(None, ">") {
+                                *y_easing = cycle_easing(*y_easing, false);
+                                rebuild = true;
+                            }
+                            ui.same_line(0.);
+                            ui.label(None, &format!("y_easing: {y_easing:?}"));
+                            ui.separator();
                             
                             if ui.button(None, "Delete") {
                                 delete_i = Some(i);
@@ -1158,7 +1159,7 @@ fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
 use crate::shmup_construction_kit::{{
 	emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
 	bullet_pattern::{{ EmitterEntry, PatternData }},
-    movement_ai::{{ MovementData, WaypointData, Easing::* }},
+    movement_ai::{{ MovementData, WaypointData }},
     enemy::EnemyData,
     scheduler::ScheduleData,
 }};

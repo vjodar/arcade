@@ -1,168 +1,136 @@
 use macroquad::prelude::{ Vec2, vec2, get_frame_time };
 
-#[derive(Debug, Copy, Clone)]
-pub enum Easing {
-    Linear,
+// For use in ShmupConstructionKit
+pub fn cycle_easing(easing: &'static str, reverse: bool) -> &'static str {
+    let easings = [
+        "Linear",
+        "InQuad",
+        "OutQuad",
+        "InOutQuad",
+        "OutInQuad",
+        "InQuint",
+        "OutQuint",
+        "InOutQuint",
+        "OutInQuint",
+        "InCirc",
+        "OutCirc",
+        "InOutCirc",
+        "OutInCirc",
+        "InBack",
+        "OutBack",
+        "InOutBack",
+        "OutInBack",
+    ];
     
-    InQuad,
-    OutQuad,
-    InOutQuad,
-    OutInQuad,
-    
-    InQuint,
-    OutQuint,
-    InOutQuint,
-    OutInQuint,
-    
-    InCirc,
-    OutCirc,
-    InOutCirc,
-    OutInCirc,
-    
-    InBack,
-    OutBack,
-    InOutBack,
-    OutInBack,
+    match reverse {
+        true => {
+            let mut cycle = easings.iter().rev().cycle();
+            cycle.find(|&e| e == &easing);
+            cycle.next().unwrap()
+        },
+        false => {
+            let mut cycle = easings.iter().cycle();
+            cycle.find(|&e| e == &easing);
+            cycle.next().unwrap()
+        },
+    }
 }
 
-// For ShmupConstructionKit
-pub fn get_easings() -> [Easing; 17] {
-    use Easing::*;
-    [
-        Linear,
-        InQuad,
-        OutQuad,
-        InOutQuad,
-        OutInQuad,
-        InQuint,
-        OutQuint,
-        InOutQuint,
-        OutInQuint,
-        InCirc,
-        OutCirc,
-        InOutCirc,
-        OutInCirc,
-        InBack,
-        OutBack,
-        InOutBack,
-        OutInBack,
-    ]
+fn interpolate(easing: &'static str, time: f32, duration: f32, start: f32, delta: f32) -> f32 {
+    match easing {
+        "InQuad" => {
+            let t = time / duration;
+            start + t.powi(2) * delta
+        },
+        "OutQuad" => {
+            let t = time / duration;
+            -delta * t * (t - 2.0) + start 
+        },
+        "InOutQuad" => {
+            let t = time / duration * 2.0;
+            start + match t < 1.0 {
+                true => delta * 0.5 * t.powi(2),
+                false => -delta * 0.5 * ((t - 1.0) * (t - 3.0) - 1.0),
+            }
+        },
+        "OutInQuad" => out_in_easing("OutQuad", "InQuad", time, duration, start, delta),
+        "InQuint" => {
+            let t = time / duration;
+            delta * t.powi(5) + start   
+        },
+        "OutQuint" => {
+            let t = time / duration - 1.0;
+            delta * (t.powi(5) + 1.0) + start
+        },
+        "InOutQuint" => {
+            let t = time / duration * 2.0;
+            let delta = delta * 0.5;
+            start + match t < 1.0 {
+                true => delta * t.powi(5),
+                false => delta * ((t - 2.0).powi(5) + 2.0),
+            }
+        },
+        "OutInQuint" => out_in_easing("OutQuint", "InQuint", time, duration, start, delta),
+        "InCirc" => {
+            let t = time / duration;
+            start - delta * ((1.0 - t.powi(2)).sqrt() - 1.0)
+        },
+        "OutCirc" => {
+            let t = time / duration - 1.0;
+            start + delta * (1.0 - t.powi(2)).sqrt()
+        },
+        "InOutCirc" => {
+            let t = time / duration * 2.0;
+            let delta = delta * 0.5;
+            start + match t < 1.0 {
+                true => -delta * ((1.0 - t * t).sqrt() - 1.0),
+                false => delta * ((1.0 - (t - 2.0) * (t - 2.0)).sqrt() + 1.0),
+            }
+        },
+        "OutInCirc" => out_in_easing("OutCirc", "InCirc", time, duration, start, delta),
+        "InBack" => {
+            let s = 1.70158;
+            let t = time / duration;
+            start + delta * t * t * ((s + 1.0) * t - s)
+        },
+        "OutBack" => {
+            let s = 1.70158;
+            let t = time / duration - 1.0;
+            start + delta * (t * t * ((s + 1.0) * t + s) + 1.0)
+        },
+        "InOutBack" => {
+            let s = 1.70158 * 1.525;
+            let t = time / duration * 2.0;
+            let t2 = t - 2.0;
+            let delta = delta * 0.5;
+            start + match t < 1.0 {
+                true => delta * (t * t * ((s + 1.0) * t - s)),
+                false => delta * (t2 * t2 * ((s + 1.0) * t2 + s) + 2.0),
+            }
+        },
+        "OutInBack" => out_in_easing("OutBack", "InBack", time, duration, start, delta),
+        _ => start + (time / duration) * delta, // Linear
+    }
 }
 
-impl Easing {    
-    fn interpolate(&self, time: f32, duration: f32, start: f32, delta: f32) -> f32 {
-        use Easing::*;
-        match self {
-            Linear => start + (time / duration) * delta,
-            InQuad => {
-                let t = time / duration;
-                start + t.powi(2) * delta
-            },
-            OutQuad => {
-                let t = time / duration;
-                -delta * t * (t - 2.0) + start 
-            },
-            InOutQuad => {
-                let t = time / duration * 2.0;
-                start + match t < 1.0 {
-                    true => delta * 0.5 * t.powi(2),
-                    false => -delta * 0.5 * ((t - 1.0) * (t - 3.0) - 1.0),
-                }
-            },
-            OutInQuad => {
-                let time = time * 2.0;
-                let delta = delta * 0.5;
-                match time < duration {
-                    true => OutQuad.interpolate(time, duration, start, delta),
-                    false => InQuad.interpolate(time - duration, duration, start + delta, delta),
-                }
-            },
-            InQuint => {
-                let t = time / duration;
-                delta * t.powi(5) + start   
-            },
-            OutQuint => {
-                let t = time / duration - 1.0;
-                delta * (t.powi(5) + 1.0) + start
-            },
-            InOutQuint => {
-                let t = time / duration * 2.0;
-                let delta = delta * 0.5;
-                start + match t < 1.0 {
-                    true => delta * t.powi(5),
-                    false => delta * ((t - 2.0).powi(5) + 2.0),
-                }
-            },
-            OutInQuint => {
-                let t = time * 2.0;
-                let delta = delta * 0.5;
-                match t < duration {
-                    true => OutQuint.interpolate(t, duration, start, delta),
-                    false => InQuint.interpolate(t - duration, duration, start + delta, delta),
-                }
-            },
-            InCirc => {
-                let t = time / duration;
-                start - delta * ((1.0 - t.powi(2)).sqrt() - 1.0)
-            },
-            OutCirc => {
-                let t = time / duration - 1.0;
-                start + delta * (1.0 - t.powi(2)).sqrt()
-            },
-            InOutCirc => {
-                let t = time / duration * 2.0;
-                let delta = delta * 0.5;
-                start + match t < 1.0 {
-                    true => -delta * ((1.0 - t * t).sqrt() - 1.0),
-                    false => delta * ((1.0 - (t - 2.0) * (t - 2.0)).sqrt() + 1.0),
-                }
-            },
-            OutInCirc => {
-                let t = time * 2.0;
-                let delta = delta * 0.5;
-                match t < duration {
-                    true => OutCirc.interpolate(t, duration, start, delta),
-                    false => InCirc.interpolate(t - duration, duration, start + delta, delta),
-                }
-            },
-            InBack => {
-                let s = 1.70158;
-                let t = time / duration;
-                start + delta * t * t * ((s + 1.0) * t - s)
-            },
-            OutBack => {
-                let s = 1.70158;
-                let t = time / duration - 1.0;
-                start + delta * (t * t * ((s + 1.0) * t + s) + 1.0)
-            },
-            InOutBack => {
-                let s = 1.70158 * 1.525;
-                let t = time / duration * 2.0;
-                let t2 = t - 2.0;
-                let delta = delta * 0.5;
-                start + match t < 1.0 {
-                    true => delta * (t * t * ((s + 1.0) * t - s)),
-                    false => delta * (t2 * t2 * ((s + 1.0) * t2 + s) + 2.0),
-                }
-            },
-            OutInBack => {
-                let t = time * 2.0;
-                let delta = delta * 0.5;
-                match t < duration {
-                    true => InBack.interpolate(t, duration, start, delta),
-                    false => OutBack.interpolate(t - duration, duration, start + delta, delta),
-                }
-            },
-        }
+fn out_in_easing(
+    in_easing: &'static str, out_easing: &'static str, 
+    time: f32, duration: f32, start: f32, delta: f32
+) -> f32 {
+    let t = time * 2.0;
+    let delta = delta * 0.5;
+    match t < duration {
+        true => interpolate(out_easing, t, duration, start, delta),
+        false => interpolate(in_easing, t - duration, duration, start + delta, delta),
     }
 }
 
 #[derive(Debug, Copy, Clone)]
 pub struct WaypointData {
-    pub x: f32,                     // x position relative to spawn
-    pub y: f32,                     // y position relative to spawn
-    pub duration: f32,              // Duration in seconds of movement to waypoint 
-    pub easing: (Easing, Easing),   // (x, y) easing functions 
+    pub x: f32, // x position relative to spawn
+    pub y: f32, // y position relative to spawn
+    pub duration: f32, // Duration in seconds of movement to waypoint 
+    pub easing: (&'static str, &'static str), // (x, y) easing functions 
 }
 
 impl WaypointData {
@@ -171,7 +139,7 @@ impl WaypointData {
             x: 0.0,
             y: 0.0,
             duration: 1.0,
-            easing: (Easing::Linear, Easing::Linear),
+            easing: ("Linear", "Linear"),
         }
     }
 }
@@ -191,11 +159,11 @@ impl MovementData {
 
 // Waypoint
 struct Waypoint {
-    time: f32,               	// Current time in transition 
-    duration: f32,              // Total time of transition
-    start: Vec2,                // (x, y) starting values
-    delta: Vec2,                // (x, y) deltas (final - initial values)
-    easing: (Easing, Easing),   // (x, y) easing functions 
+    time: f32,      // Current time in transition 
+    duration: f32,  // Total time of transition
+    start: Vec2,    // (x, y) starting values
+    delta: Vec2,    // (x, y) deltas (final - initial values)
+    easing: (&'static str, &'static str),   // (x, y) easing functions 
 }
 
 pub struct MovementAi {
@@ -248,8 +216,8 @@ impl MovementAi {
 		
 		Some(
 			vec2(
-				x_easing.interpolate(time, duration, x_start, x_delta),
-                y_easing.interpolate(time, duration, y_start, y_delta),
+				interpolate(x_easing, time, duration, x_start, x_delta),
+                interpolate(y_easing, time, duration, y_start, y_delta),
 			)
 		)
     }
