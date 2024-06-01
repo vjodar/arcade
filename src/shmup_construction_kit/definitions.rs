@@ -91,16 +91,26 @@ pub const MOVEMENT: [MovementData; 2] = [
         waypoints: [
             Some(
                 WaypointData {
-                    x: -163.0,
-                    y: 279.0,
-                    duration: 1.0,
+                    x: 0.0,
+                    y: 35.0,
+                    duration: 0.5,
                     easing: (
-                        "OutInBack",
                         "Linear",
+                        "OutQuad",
                     ),
                 },
             ),
-            None,
+            Some(
+                WaypointData {
+                    x: 0.0,
+                    y: 299.0,
+                    duration: 5.0,
+                    easing: (
+                        "Linear",
+                        "InQuad",
+                    ),
+                },
+            ),
             None,
             None,
             None,
@@ -140,4 +150,45 @@ pub const ENEMIES: [EnemyData; 1] = [
     },
 ];
 
-pub const SCHEDULE: [ScheduleData; 0] = [];
+pub const SCHEDULE: [ScheduleData; 8] = [
+    ScheduleData {
+        enemy_id: 0,
+        x: 193.0,
+        y: 15.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 308.0,
+        y: -233.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 209.0,
+        y: -230.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 87.0,
+        y: -229.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 193.0,
+        y: -14.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 193.0,
+        y: -44.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 123.0,
+        y: 15.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 270.0,
+        y: 12.0,
+    },
+];

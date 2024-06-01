@@ -30,7 +30,7 @@ impl Scheduler {
             enemy.body.y -= enemy.body.y - enemy.body.h * 0.5;
             
             // Create Spawn Timer using the SpawnData.y and SCROLL_SPEED
-            let spawn_timer = Timer::new(d.y / Self::SCROLL_SPEED, true);
+            let spawn_timer = Timer::new(d.y / -Self::SCROLL_SPEED, true);
             
             Some((enemy, spawn_timer))
         };

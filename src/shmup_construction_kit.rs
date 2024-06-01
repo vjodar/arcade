@@ -66,6 +66,10 @@ enum State {
         scroll: f32,
         enemies: Vec<Enemy>,
     },
+    Preview {
+        enemies: Vec<Enemy>,
+        scheduler: Scheduler,
+    }
 }
 
 pub struct ShmupConstructionKit {
@@ -187,6 +191,13 @@ impl ShmupConstructionKit {
 							enemies: self.schedule_data.iter().map(canvas_enemy).collect(),
 						};
 					}
+                    
+                    if ui.button(None, "Preview Game") {
+                        self.state = State::Preview {
+                            enemies: Vec::new(),
+                            scheduler: Scheduler::new(),
+                        }
+                    }
 				});
 			},
         
@@ -994,6 +1005,24 @@ impl ShmupConstructionKit {
 					enemies.extend(self.schedule_data.iter().map(canvas_enemy));
 				}
             },
+        
+            State::Preview { ref mut enemies, ref mut scheduler } => {
+                // Update scheduler, move any spawned enemies into enemies vec 
+                enemies.append(&mut scheduler.update());
+                
+                // Update all enemies' movement and bullet patterns 
+                for e in enemies.iter_mut() {
+                    if let Some(destination) = e.movement_ai.update() {
+                        let body = &mut e.body;
+                        let center_offset = vec2(body.w * 0.5, body.h * 0.5);
+                        body.move_to(destination - center_offset);
+                    }
+                }
+                
+                for Enemy { ref texture, ref body, .. } in enemies.iter() {
+                    canvas_image(texture, &body.offset(CANVAS.point()), true, &mut draw_counter);
+                }
+            }
         }
  
         // Update and draw bullets 
