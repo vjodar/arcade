@@ -69,6 +69,7 @@ enum State {
     Preview {
         enemies: Vec<Enemy>,
         scheduler: Scheduler,
+		scroll: f32,
     }
 }
 
@@ -195,7 +196,8 @@ impl ShmupConstructionKit {
                     if ui.button(None, "Preview Game") {
                         self.state = State::Preview {
                             enemies: Vec::new(),
-                            scheduler: Scheduler::new(),
+                            scheduler: Scheduler::new(&self.schedule_data),
+							scroll: 0.0,
                         }
                     }
 				});
@@ -1006,22 +1008,30 @@ impl ShmupConstructionKit {
 				}
             },
         
-            State::Preview { ref mut enemies, ref mut scheduler } => {
+            State::Preview { ref mut enemies, ref mut scheduler, ref mut scroll } => {
                 // Update scheduler, move any spawned enemies into enemies vec 
                 enemies.append(&mut scheduler.update());
                 
-                // Update all enemies' movement and bullet patterns 
-                for e in enemies.iter_mut() {
-                    if let Some(destination) = e.movement_ai.update() {
-                        let body = &mut e.body;
+                // Update all enemies' movement, remove enemy when it's movement is complete				
+				enemies.retain_mut(|e| match e.movement_ai.update() {
+					Some(dest) => {
+						let body = &mut e.body;
                         let center_offset = vec2(body.w * 0.5, body.h * 0.5);
-                        body.move_to(destination - center_offset);
-                    }
-                }
+                        body.move_to(dest - center_offset);
+						true
+					},
+					None => false,
+				});
                 
                 for Enemy { ref texture, ref body, .. } in enemies.iter() {
                     canvas_image(texture, &body.offset(CANVAS.point()), true, &mut draw_counter);
                 }
+				
+				*scroll -= Scheduler::SCROLL_SPEED * get_frame_time();
+				
+				root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+					ui.label(None, &format!("Scroll: {scroll}"));
+				});
             }
         }
  

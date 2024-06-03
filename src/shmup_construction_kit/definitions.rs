@@ -150,7 +150,7 @@ pub const ENEMIES: [EnemyData; 1] = [
     },
 ];
 
-pub const SCHEDULE: [ScheduleData; 8] = [
+pub const SCHEDULE: [ScheduleData; 11] = [
     ScheduleData {
         enemy_id: 0,
         x: 193.0,
@@ -173,16 +173,6 @@ pub const SCHEDULE: [ScheduleData; 8] = [
     },
     ScheduleData {
         enemy_id: 0,
-        x: 193.0,
-        y: -14.0,
-    },
-    ScheduleData {
-        enemy_id: 0,
-        x: 193.0,
-        y: -44.0,
-    },
-    ScheduleData {
-        enemy_id: 0,
         x: 123.0,
         y: 15.0,
     },
@@ -190,5 +180,30 @@ pub const SCHEDULE: [ScheduleData; 8] = [
         enemy_id: 0,
         x: 270.0,
         y: 12.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 156.0,
+        y: -56.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 232.0,
+        y: -57.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 156.0,
+        y: -12.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 232.0,
+        y: -13.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 196.0,
+        y: -30.0,
     },
 ];

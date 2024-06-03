@@ -22,7 +22,7 @@ pub struct Scheduler(pub Vec<Option<(Enemy, Timer)>>);
 impl Scheduler {
     pub const SCROLL_SPEED: f32 = 10.0; // Speed (px/sec) at which the screen scrolls
     
-    pub fn new() -> Self {
+    pub fn new(data: &[ScheduleData]) -> Self {
         let to_schedule_entry = |d: &ScheduleData| {
             // Create Enemy, position it just above screen
             let enemy_data = &definitions::ENEMIES[d.enemy_id];
@@ -35,7 +35,7 @@ impl Scheduler {
             Some((enemy, spawn_timer))
         };
         
-        Self(definitions::SCHEDULE.iter().map(to_schedule_entry).collect())
+        Self(data.iter().map(to_schedule_entry).collect())
     }
     
     pub fn update(&mut self) -> Vec<Enemy> {
