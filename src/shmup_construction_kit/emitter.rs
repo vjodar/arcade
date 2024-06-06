@@ -5,6 +5,7 @@ use crate::{
 	get_texture,
 	shmup_construction_kit::{
 		bullet::Bullet,
+        ShmupDefinitions,
 	}
 };
 
@@ -169,7 +170,9 @@ pub struct Emitter {
 }
 
 impl Emitter {	
-	pub fn new(data: &EmitterData) -> Self {
+	pub fn new(id: usize, definitions: &ShmupDefinitions) -> Self {
+        let data = &definitions.emitter_data[id];
+        
 		let mut cooldown_timer = Timer::new(data.loop_interval, true);
 		cooldown_timer.elapse(); // Immediately elapse timer upon start
 		

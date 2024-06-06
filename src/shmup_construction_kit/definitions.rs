@@ -150,7 +150,7 @@ pub const ENEMIES: [EnemyData; 1] = [
     },
 ];
 
-pub const SCHEDULE: [ScheduleData; 11] = [
+pub const SCHEDULE: [ScheduleData; 13] = [
     ScheduleData {
         enemy_id: 0,
         x: 193.0,
@@ -205,5 +205,15 @@ pub const SCHEDULE: [ScheduleData; 11] = [
         enemy_id: 0,
         x: 196.0,
         y: -30.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 51.0,
+        y: -13.0,
+    },
+    ScheduleData {
+        enemy_id: 0,
+        x: 335.0,
+        y: -20.0,
     },
 ];

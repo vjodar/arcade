@@ -4,7 +4,7 @@ use crate::{
     TEXTURE_SCALE,
     get_texture,
     shmup_construction_kit::{
-        definitions,
+        ShmupDefinitions,
         bullet_pattern::BulletPattern,
 		movement_ai::MovementAi,
     },
@@ -52,19 +52,16 @@ pub struct Enemy {
 }
 
 impl Enemy {
-	pub fn new(data: &EnemyData, position: Vec2) -> Self {
-        let texture = get_texture(data.texture_id);
-		let Vec2 { x, y } = position;
-		let Vec2 { x: w, y: h } = texture.size() * TEXTURE_SCALE;
-		let body = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
-        let pattern_data = &definitions::BULLET_PATTERNS[data.bullet_pattern_id];
-        let bullet_pattern = BulletPattern::new(pattern_data);
+	pub fn new(id: usize, position: Vec2, definitions: &ShmupDefinitions) -> Self {
+        let data = &definitions.enemy_data[id];
+        let (texture, body) = create_texture_body(data.texture_id, position);
+        let bullet_pattern = BulletPattern::new(data.bullet_pattern_id, definitions);
         let hitboxes = data.hitboxes
             .iter()
             .filter_map(|e| e.as_ref())
             .map(|r| r.offset(r.size() * -0.5))
             .collect();
-		let movement_ai = MovementAi::new(&definitions::MOVEMENT[data.movement_ai_id], position);
+		let movement_ai = MovementAi::new(data.movement_ai_id, position, definitions);
 		
 		Self {
 			texture,
@@ -76,4 +73,18 @@ impl Enemy {
 			health: data.health,
 		}
 	}
+    
+    // Used to change texture in shmup_construction_kit
+    pub fn set_texture(&mut self, texture_id: &'static str) {
+        (self.texture, self.body) = create_texture_body(texture_id, self.body.center());
+    }
+}
+
+// Returns a texture and a scaled target rect centered on given position 
+fn create_texture_body(texture_id: &'static str, position: Vec2) -> (Texture2D, Rect) {
+    let texture = get_texture(texture_id);
+    let Vec2 { x, y } = position;
+    let Vec2 { x: w, y: h } = texture.size() * TEXTURE_SCALE;
+    let body = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
+    (texture, body)
 }

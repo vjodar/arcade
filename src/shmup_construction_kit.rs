@@ -82,12 +82,11 @@ enum State {
     EditEmitters {
         current_emitter_i: usize,
         emitter: Emitter,
-        enemy: Option<Enemy>,
     },
 	EditBulletPatterns {
         current_pattern_i: usize,
         pattern: BulletPattern,
-        enemy: Option<Enemy>,
+        preview_enemy: Option<Enemy>,
     },
 	EditMovementAi {
         current_movement_i: usize,
@@ -156,36 +155,37 @@ impl ShmupConstructionKit {
 					if ui.button(None, "Edit Emitters") {
 						self.state = State::EditEmitters {
 							current_emitter_i: 0,
-							emitter: Emitter::new(&self.definitions.emitter_data[0]),
-							enemy: None,
+							emitter: Emitter::new(0, &self.definitions),
 						};
 					}
 					
 					if ui.button(None, "Edit Bullet Patterns") {
 						self.state = State::EditBulletPatterns {
 							current_pattern_i: 0,
-							pattern: BulletPattern::new(&self.definitions.pattern_data[0]),
-							enemy: None,
+							pattern: BulletPattern::new(0, &self.definitions),
+							preview_enemy: None,
 						};
 					}
 					
 					if ui.button(None, "Edit Movement AI") {   
                         let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
-                        let data = &self.definitions.movement_data[0];
+                        let mut enemy = Enemy::new(0, spawn_pos, &self.definitions);
+                        enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
+                        
 						self.state = State::EditMovementAi {
                             current_movement_i: 0,
-                            movement_ai: MovementAi::new(data, spawn_pos),
-							enemy: test_enemy(SHMUP_ENEMY_TEXTURES[0], spawn_pos),
+                            movement_ai: MovementAi::new(0, spawn_pos, &self.definitions),
+							enemy,
                             spawn_pos,
                             current_waypoint_i: None,
-                            path_lines: create_path_lines(data, spawn_pos),
+                            path_lines: create_path_lines(0, spawn_pos, &self.definitions),
 						};
 					}
 					
 					if ui.button(None, "Edit Enemies") {
 						self.state = State::EditEnemies {
 							current_enemy_i: 0,
-							enemy: Enemy::new(&self.definitions.enemy_data[0], enemy_position),
+							enemy: Enemy::new(0, enemy_position, &self.definitions),
 							show_pattern: false,
 							show_hitboxes: true,
 						};
@@ -193,10 +193,11 @@ impl ShmupConstructionKit {
 					
 					if ui.button(None, "Edit Enemy Schedule") {
 						let canvas_enemy = |d: &ScheduleData| Enemy::new(
-							&self.definitions.enemy_data[d.enemy_id], vec2(d.x + CANVAS.x, d.y)
+							d.enemy_id, vec2(d.x + CANVAS.x, d.y), &self.definitions
 						);
 						
-						let preview_enemy = test_enemy(&self.definitions.enemy_data[0].texture_id, Vec2::ZERO);
+                        let mut preview_enemy = Enemy::new(0, Vec2::ZERO, &self.definitions);
+                        preview_enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
 						
 						self.state = State::EditSchedule {
 							substate: EditScheduleState::Stamp(0, preview_enemy),
@@ -208,7 +209,7 @@ impl ShmupConstructionKit {
                     if ui.button(None, "Preview Game") {
                         self.state = State::Preview {
                             enemies: Vec::new(),
-                            scheduler: Scheduler::new(&self.definitions.schedule_data),
+                            scheduler: Scheduler::new(&self.definitions),
 							scroll: 0.0,
                         }
                     }
@@ -218,16 +219,12 @@ impl ShmupConstructionKit {
             State::EditEmitters {
                 ref mut current_emitter_i,
                 ref mut emitter,
-                ref mut enemy,
             } => {
                 let emitter_data = &mut self.definitions.emitter_data;
                 let mut current_i = *current_emitter_i;
                 let mut rebuild = false;
                 
                 emitter.update(&enemy_position, &target, &mut self.bullets);
-                if let Some(ref e) = *enemy { 
-                    canvas_image(&e.texture, &e.body, true, &mut draw_counter);
-                }
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
                 // Left side pane: General info, select emitter to edit 
@@ -251,23 +248,6 @@ impl ShmupConstructionKit {
                         current_i = emitter_data.len() - 1;
                         rebuild = true;
                     }
-                    
-                    ui.separator();
-                    ui.label(None, "Select Enemy Texture");
-                    ui.separator();
-                    ui.group(id(), vec2(150., 80.), |ui| {
-                        let options = ["None"].into_iter().chain(SHMUP_ENEMY_TEXTURES);
-                        for (i, name) in options.enumerate() {
-                            if ui.button(None, name) {
-                                *enemy = match i == 0 {
-                                    true => None,
-                                    false => Some(
-                                        test_enemy(SHMUP_ENEMY_TEXTURES[i - 1], enemy_position)
-                                    ),
-                                }
-                            }
-                        }
-                    });
                 });
                 
                 // Right side pane: Editable Properties of currently selected emitter
@@ -456,7 +436,7 @@ impl ShmupConstructionKit {
                 
                 if rebuild {
                     *current_emitter_i = current_i;
-                    *emitter = Emitter::new(&emitter_data[current_i]);
+                    *emitter = Emitter::new(current_i, &self.definitions);
                     self.bullets.clear();
                 }
             },
@@ -464,15 +444,16 @@ impl ShmupConstructionKit {
             State::EditBulletPatterns {
                 ref mut current_pattern_i,
                 ref mut pattern,
-                ref mut enemy,
+                ref mut preview_enemy,
             } => { 
                 let pattern_data = &mut self.definitions.pattern_data;
 				let mut current_i = *current_pattern_i;
+                let mut set_preview_enemy = None;
 				let mut rebuild = false;
 				
 				// Update currently selected bullet pattern and all bullets 
                 pattern.update(&enemy_position, &target, &mut self.bullets);
-                if let Some(ref e) = *enemy {
+                if let Some(ref e) = *preview_enemy {
                     canvas_image(&e.texture, &e.body, true, &mut draw_counter);
                 }
 				draw_pattern_trajectory(pattern, enemy_position, target);
@@ -499,19 +480,11 @@ impl ShmupConstructionKit {
                         rebuild = true;
 					}
                     
-                    ui.separator();
-                    ui.label(None, "Select Enemy Texture");
-                    ui.separator();
-                    ui.group(id(), vec2(150., 80.), |ui| {
+                    ui.tree_node(id(), "Select Enemy Texture", |ui| {
                         let options = ["None"].into_iter().chain(SHMUP_ENEMY_TEXTURES);
                         for (i, name) in options.enumerate() {
                             if ui.button(None, name) {
-                                *enemy = match i == 0 {
-                                    true => None,
-                                    false => Some(
-                                        test_enemy(SHMUP_ENEMY_TEXTURES[i - 1], enemy_position)
-                                    ),
-                                }
+                                set_preview_enemy = Some(i);
                             }
                         }
                     });
@@ -572,10 +545,21 @@ impl ShmupConstructionKit {
                     }		
                 });
                 
+                if let Some(i) = set_preview_enemy {
+                    *preview_enemy = match i == 0 {
+                        true => None,
+                        false => {
+                            let mut e = Enemy::new(0, enemy_position, &self.definitions);
+                            e.set_texture(SHMUP_ENEMY_TEXTURES[i - 1]);
+                            Some(e)
+                        }
+                    }
+                }
+                
                 // Recreate current bullet pattern with updated pattern data 
                 if rebuild {
                     *current_pattern_i = current_i;
-                    *pattern = BulletPattern::new(&pattern_data[current_i]);
+                    *pattern = BulletPattern::new(current_i, &self.definitions);
                     self.bullets.clear();
                 }
 			},
@@ -671,7 +655,7 @@ impl ShmupConstructionKit {
                     ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
                         for texture_name in SHMUP_ENEMY_TEXTURES.iter() {
                             if ui.button(None, texture_name.to_string()) {
-                                *enemy = test_enemy(texture_name, enemy.body.center());
+                                enemy.set_texture(texture_name);
                             }
                         }
                     });
@@ -744,10 +728,9 @@ impl ShmupConstructionKit {
                 });
                 
                 if rebuild { 
-                    let data = &data[current_i];
                     *current_movement_i = current_i;
-                    *movement_ai = MovementAi::new(data, *spawn_pos);
-                    *path_lines = create_path_lines(data, *spawn_pos);
+                    *movement_ai = MovementAi::new(current_i, *spawn_pos, &self.definitions);
+                    *path_lines = create_path_lines(current_i, *spawn_pos, &self.definitions);
                 }
 			}
 			
@@ -878,7 +861,7 @@ impl ShmupConstructionKit {
                 
                 if rebuild {
                     *current_enemy_i = current_i;
-                    *enemy = Enemy::new(&enemy_data[current_i], enemy_position);
+                    *enemy = Enemy::new(current_i, enemy_position, &self.definitions);
                     self.bullets.clear();
                 }
             }
@@ -906,7 +889,8 @@ impl ShmupConstructionKit {
 					ui.label(None, &format!("Enemy Count: {}", enemies.len()));
 					
 					if ui.button(None, "Stamp Tool") {
-						let preview_enemy = test_enemy(&self.definitions.enemy_data[0].texture_id, Vec2::ZERO);
+                        let mut preview_enemy = Enemy::new(0, Vec2::ZERO, &self.definitions);
+                        preview_enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
 						*substate = EditScheduleState::Stamp(0, preview_enemy);
 					}
 					
@@ -930,8 +914,7 @@ impl ShmupConstructionKit {
 								let checkbox = if i == *enemy_i { "|X|" } else { "| |" };
 								if ui.button(None, format!("{checkbox} Enemy ID: {i}")) {
 									*enemy_i = i;
-									let texture = enemy_data[i].texture_id;
-									*preview_enemy = test_enemy(&texture, Vec2::ZERO);
+                                    preview_enemy.set_texture(enemy_data[i].texture_id);
 								}
 							}
 							
@@ -1021,7 +1004,7 @@ impl ShmupConstructionKit {
 				
 				if rebuild {
 					let canvas_enemy = |d: &ScheduleData| Enemy::new(
-						&self.definitions.enemy_data[d.enemy_id], vec2(d.x + CANVAS.x, d.y + *scroll)
+						d.enemy_id, vec2(d.x + CANVAS.x, d.y + *scroll), &self.definitions
 					);
 					enemies.clear();
 					enemies.extend(self.definitions.schedule_data.iter().map(canvas_enemy));
@@ -1088,9 +1071,9 @@ impl ShmupConstructionKit {
 
 // Used in State::EditMovementAi. Goes through the MovementAi, returns a list of lines vertices
 // that approximate the paths between waypoints 
-fn create_path_lines(data: &MovementData, spawn_pos: Vec2) -> Vec<(Vec2, Vec2)> {
-    let mut lines = Vec::new();                            
-    let mut movement_ai = MovementAi::new(data, spawn_pos);
+fn create_path_lines(id: usize, spawn_pos: Vec2, definitions: &ShmupDefinitions) -> Vec<(Vec2, Vec2)> {
+    let mut lines = Vec::new();
+    let mut movement_ai = MovementAi::new(id, spawn_pos, definitions);
     let mut v1 = spawn_pos;
     
     while let Some(v2) = movement_ai.update() { 
@@ -1099,13 +1082,6 @@ fn create_path_lines(data: &MovementData, spawn_pos: Vec2) -> Vec<(Vec2, Vec2)> 
     }
     
     lines 
-}
-
-// Create a test enemy with specified texture for display purposes in editors
-fn test_enemy(texture_id: &'static str, position: Vec2) -> Enemy {
-    let mut test_data = EnemyData::new();
-    test_data.texture_id = texture_id;    
-    Enemy::new(&test_data, position)
 }
 
 fn canvas_image(t: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {

@@ -2,7 +2,7 @@ use macroquad::prelude::*;
 use crate::{
 	utils::{ Timer, TimerResult },
 	shmup_construction_kit::{
-		definitions,
+		ShmupDefinitions,
 		bullet::Bullet,
 		emitter::Emitter,
 	},
@@ -35,12 +35,12 @@ impl PatternData {
 
 pub struct BulletPattern(pub Vec<(Emitter, Vec2, Timer)>);
 impl BulletPattern {	
-	pub fn new(data: &PatternData) -> Self {
-		Self(data.emitter_entries
+	pub fn new(id:usize, definitions: &ShmupDefinitions) -> Self {        
+		Self(definitions.pattern_data[id].emitter_entries
 			.iter()
 			.filter_map(|e| e.as_ref())
 			.map(|EmitterEntry { id, x, y, start_time }| (
-				Emitter::new(&definitions::EMITTERS[*id]),
+				Emitter::new(*id, definitions),
 				vec2(*x, *y),
 				Timer::new(*start_time, true),
 			))

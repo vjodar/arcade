@@ -1,4 +1,5 @@
 use macroquad::prelude::{ Vec2, vec2, get_frame_time };
+use crate::shmup_construction_kit::ShmupDefinitions;
 
 // For use in ShmupConstructionKit
 pub fn cycle_easing(easing: &'static str, reverse: bool) -> &'static str {
@@ -172,7 +173,8 @@ pub struct MovementAi {
 }
 
 impl MovementAi {
-    pub fn new(data: &MovementData, spawn_position: Vec2) -> Self {
+    pub fn new(id: usize, spawn_position: Vec2, definitions: &ShmupDefinitions) -> Self {
+        let data = &definitions.movement_data[id];
         let mut prev_position = spawn_position;
         let waypoints: Vec<_> = data.waypoints.into_iter().filter_map(|w| w.map(|w| {
             let time = 0.0;
