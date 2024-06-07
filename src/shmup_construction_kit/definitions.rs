@@ -86,40 +86,23 @@ pub const BULLET_PATTERNS: [PatternData; 1] = [
     },
 ];
 
-pub const MOVEMENT: [MovementData; 2] = [
+pub const MOVEMENT: [MovementData; 1] = [
     MovementData {
         waypoints: [
             Some(
                 WaypointData {
-                    x: 0.0,
-                    y: 35.0,
-                    duration: 0.5,
-                    easing: (
-                        "Linear",
-                        "OutQuad",
-                    ),
+                    x: 100.0,
+                    y: 100.0, 
+                    handle: Some((0.0, 50.0)),
                 },
-            ),
+            ), 
             Some(
                 WaypointData {
                     x: 0.0,
-                    y: 299.0,
-                    duration: 5.0,
-                    easing: (
-                        "Linear",
-                        "InQuad",
-                    ),
+                    y: 200.0, 
+                    handle: Some((0.0, 50.0)),
                 },
-            ),
-            None,
-            None,
-            None,
-        ],
-    },
-    MovementData {
-        waypoints: [
-            None,
-            None,
+            ), 
             None,
             None,
             None,

@@ -172,13 +172,16 @@ impl ShmupConstructionKit {
                         let mut enemy = Enemy::new(0, spawn_pos, &self.definitions);
                         enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
                         
+                        let movement_ai = MovementAi::new(0, spawn_pos, &self.definitions);
+                        let path_lines = movement_ai.approximate();
+                        
 						self.state = State::EditMovementAi {
                             current_movement_i: 0,
-                            movement_ai: MovementAi::new(0, spawn_pos, &self.definitions),
+                            movement_ai,
 							enemy,
                             spawn_pos,
                             current_waypoint_i: None,
-                            path_lines: create_path_lines(0, spawn_pos, &self.definitions),
+                            path_lines,
 						};
 					}
 					
@@ -578,11 +581,11 @@ impl ShmupConstructionKit {
                 
                 // Preview movement pattern and paths between waypoints
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
-                if let Some(destination) = movement_ai.update() {
-                    let body = &mut enemy.body;
-                    let center_offset = vec2(body.w * 0.5, body.h * 0.5);
-                    body.move_to(destination - center_offset);
-                }
+                // if let Some(destination) = movement_ai.update() {
+                    // let body = &mut enemy.body;
+                    // let center_offset = vec2(body.w * 0.5, body.h * 0.5);
+                    // body.move_to(destination - center_offset);
+                // }
                 path_lines.iter().for_each(|(v1, v2)| root_ui().canvas().line(*v1, *v2, LIME));
                 
                 // Create and draw rectangles around waypoints for user to click and drag
@@ -672,37 +675,7 @@ impl ShmupConstructionKit {
                         let nlabel = format!("Waypoint #{i}, ({}, {})", w_data.x, w_data.y);
                         ui.tree_node(id(), &nlabel, |ui| {
                             
-                            let mut duration = w_data.duration;
-                            ui.slider(id(), "duration", 0.16..5.0, &mut duration);
-                            if duration != w_data.duration {
-                                w_data.duration = duration;
-                                rebuild = true;
-                            }
                             
-                            let (x_easing, y_easing) = &mut w_data.easing;
-                            if ui.button(None, "<") {
-                                *x_easing = cycle_easing(*x_easing, true);
-                                rebuild = true;
-                            }
-                            ui.same_line(0.);
-                            if ui.button(None, ">") {
-                                *x_easing = cycle_easing(*x_easing, false);
-                                rebuild = true;
-                            }
-                            ui.same_line(0.);
-                            ui.label(None, &format!("x_easing: {x_easing:?}"));
-                            if ui.button(None, "<") {
-                                *y_easing = cycle_easing(*y_easing, true);
-                                rebuild = true;
-                            }
-                            ui.same_line(0.);
-                            if ui.button(None, ">") {
-                                *y_easing = cycle_easing(*y_easing, false);
-                                rebuild = true;
-                            }
-                            ui.same_line(0.);
-                            ui.label(None, &format!("y_easing: {y_easing:?}"));
-                            ui.separator();
                             
                             if ui.button(None, "Delete") {
                                 delete_i = Some(i);
@@ -730,7 +703,7 @@ impl ShmupConstructionKit {
                 if rebuild { 
                     *current_movement_i = current_i;
                     *movement_ai = MovementAi::new(current_i, *spawn_pos, &self.definitions);
-                    *path_lines = create_path_lines(current_i, *spawn_pos, &self.definitions);
+                    *path_lines = movement_ai.approximate();
                 }
 			}
 			
@@ -1012,29 +985,29 @@ impl ShmupConstructionKit {
             },
         
             State::Preview { ref mut enemies, ref mut scheduler, ref mut scroll } => {
-                // Update scheduler, move any spawned enemies into enemies vec 
-                enemies.append(&mut scheduler.update());
+                // // Update scheduler, move any spawned enemies into enemies vec 
+                // enemies.append(&mut scheduler.update());
                 
-                // Update all enemies' movement, remove enemy when it's movement is complete				
-				enemies.retain_mut(|e| match e.movement_ai.update() {
-					Some(dest) => {
-						let body = &mut e.body;
-                        let center_offset = vec2(body.w * 0.5, body.h * 0.5);
-                        body.move_to(dest - center_offset);
-						true
-					},
-					None => false,
-				});
+                // // Update all enemies' movement, remove enemy when it's movement is complete				
+				// enemies.retain_mut(|e| match e.movement_ai.update() {
+					// Some(dest) => {
+						// let body = &mut e.body;
+                        // let center_offset = vec2(body.w * 0.5, body.h * 0.5);
+                        // body.move_to(dest - center_offset);
+						// true
+					// },
+					// None => false,
+				// });
                 
-                for Enemy { ref texture, ref body, .. } in enemies.iter() {
-                    canvas_image(texture, &body.offset(CANVAS.point()), true, &mut draw_counter);
-                }
+                // for Enemy { ref texture, ref body, .. } in enemies.iter() {
+                    // canvas_image(texture, &body.offset(CANVAS.point()), true, &mut draw_counter);
+                // }
 				
-				*scroll -= Scheduler::SCROLL_SPEED * get_frame_time();
+				// *scroll -= Scheduler::SCROLL_SPEED * get_frame_time();
 				
-				root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
-					ui.label(None, &format!("Scroll: {scroll}"));
-				});
+				// root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+					// ui.label(None, &format!("Scroll: {scroll}"));
+				// });
             }
         }
  
@@ -1067,21 +1040,6 @@ impl ShmupConstructionKit {
             canvas_image(texture, body, false, draw_counter);
         }
     }
-}
-
-// Used in State::EditMovementAi. Goes through the MovementAi, returns a list of lines vertices
-// that approximate the paths between waypoints 
-fn create_path_lines(id: usize, spawn_pos: Vec2, definitions: &ShmupDefinitions) -> Vec<(Vec2, Vec2)> {
-    let mut lines = Vec::new();
-    let mut movement_ai = MovementAi::new(id, spawn_pos, definitions);
-    let mut v1 = spawn_pos;
-    
-    while let Some(v2) = movement_ai.update() { 
-        lines.push((v1, v2));
-        v1 = v2;
-    }
-    
-    lines 
 }
 
 fn canvas_image(t: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {
