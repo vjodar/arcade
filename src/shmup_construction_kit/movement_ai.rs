@@ -31,73 +31,80 @@ impl MovementData {
     }
 }
 
-// Bezier curve evaluation at t 
-fn interpolate(waypoint: &Waypoint, t: f32) -> Vec2 {
-    let (start, end) = (waypoint.start, waypoint.end);
+pub struct MovementPattern {
+    pub points: Vec<Vec2>,  // All points along path starting from spawn 
+    curr_i: usize, 
+    target: Option<Vec2>,
+    current: Vec2,
+}
+
+impl MovementPattern {
+    const STEP_DISTANCE: f32 = 35.0; // Used to find how many subdivisions per waypoint 
     
-    match waypoint.handle {
-        None => start.lerp(end, t),
-        Some(h) => {
-            let t_sq = t * t;
-            let one_minus_t = 1.0 - t;
-            let one_minus_t_sq = one_minus_t * one_minus_t;
-            
-            one_minus_t_sq * start + 2.0 * one_minus_t * t * h + t_sq * end
-        },
-    }
-}
-
-struct Waypoint {    
-    start: Vec2, 
-    end: Vec2, 
-    handle: Option<Vec2>, 
-}
-
-pub struct MovementAi {
-    waypoints: Vec<Waypoint>,
-}
-
-impl MovementAi {
     pub fn new(id: usize, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
         let data = &definitions.movement_data[id];
         let mut prev_pos = spawn;
         let waypoint_iter = data.waypoints.into_iter().filter_map(|w| w.map(|w| {
             let start = prev_pos;
             let end = spawn + vec2(w.x, w.y);
+            let handle = w.handle.map(|(x, y)| spawn + vec2(x, y));
             prev_pos = end;
-            
-            Waypoint {
-                start,
-                end,
-                handle: w.handle.map(|(x, y)| spawn + vec2(x, y)),
-            }
+            (start, handle, end)
         }));
         
-        Self {
-            waypoints: waypoint_iter.collect(),
-        }
-    }
-    
-    // Steps through each waypoint to generate a list of line vertices in the movement pattern.
-    pub fn approximate(&self) -> Vec<(Vec2, Vec2)> {
-        let mut points = Vec::new();
+        let mut points = vec![spawn];
         
-        for w in self.waypoints.iter() {
-            match w.handle {
-                None => points.push((w.start, w.end)),
-                Some(_) => {
-                    let steps = 20;
-                    let mut v1 = w.start;                    
+        for (s, handle, e) in waypoint_iter {
+            match handle {
+                None => points.push(e),
+                Some(h) => {
+                    let dist = (s.distance_squared(h) + h.distance_squared(e)).sqrt();
+                    let steps = (dist / Self::STEP_DISTANCE) as usize;
+                    
                     for i in 1..=steps {
                         let t = i as f32 / steps as f32;
-                        let v2 = interpolate(w, t);
-                        points.push((v1, v2));
-                        v1 = v2;
+                        let t_sq = t * t;
+                        let one_sub_t = 1.0 - t;
+                        let one_sub_t_sq = one_sub_t * one_sub_t;
+                        let p = one_sub_t_sq * s + 2.0 * one_sub_t * t * h + t_sq * e;
+                        points.push(p);
                     }
                 }
             }
         }
         
-        points
-    }    
+        let curr_i = 1;
+        let target = points.get(curr_i).map(|p| *p);
+        let current = spawn;
+        
+        Self {
+            points,
+            curr_i,
+            target,
+            current,
+        }
+    }
+    
+    // Move toward each waypoint in turn given a velocity. Returns the next position to move to 
+    // until movement is complete, at which point will return None.
+    pub fn update(&mut self, movespeed: f32) -> Option<Vec2> {
+        let target = self.target?;
+        
+        // Move toward target at given movespeed, clamping to prevent overshooting target 
+        let dt = get_frame_time();
+        let diff = target - self.current;
+        let angle = diff.to_angle();
+        let dx = angle.cos() * movespeed * dt;
+        let dy = angle.sin() * movespeed * dt;
+        let delta = vec2(dx, dy).clamp_length_max(diff.length());
+        self.current += delta;
+        
+        // Reached target position, setup next target or None when movement complete 
+        if self.current == target {
+            self.curr_i += 1;
+            self.target = self.points.get(self.curr_i).map(|pos| *pos);
+        }
+        
+        Some(self.current)
+    }
 }
