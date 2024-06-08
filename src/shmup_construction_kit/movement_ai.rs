@@ -38,6 +38,20 @@ pub struct MovementPattern {
     current: Vec2,
 }
 
+// Computes the position of the curve handle given a throughpoint
+// Throughpoint is assumed to be at the vertex of curve (t = 0.5)
+// Algorithm taken from bezier-rs
+fn compute_handle(start: Vec2, throughpoint: Vec2, end: Vec2) -> Vec2 {
+    let t = 0.5;
+    let t_sq = t * t;
+    let one_sub_t = 1.0 - t;
+    let one_sub_t_sq = one_sub_t * one_sub_t;
+    let c_ratio = one_sub_t_sq / (t_sq + one_sub_t_sq);
+    let c = c_ratio * start + (1.0 - c_ratio) * end;
+    let ab_bc_ratio = (t_sq + one_sub_t_sq - 1.0).abs() / (t_sq + one_sub_t_sq);
+    throughpoint + (throughpoint - c) / ab_bc_ratio 
+}
+
 impl MovementPattern {
     const STEP_DISTANCE: f32 = 35.0; // Used to find how many subdivisions per waypoint 
     
@@ -47,7 +61,7 @@ impl MovementPattern {
         let waypoint_iter = data.waypoints.into_iter().filter_map(|w| w.map(|w| {
             let start = prev_pos;
             let end = spawn + vec2(w.x, w.y);
-            let handle = w.handle.map(|(x, y)| spawn + vec2(x, y));
+            let handle = w.handle.map(|(x, y)| compute_handle(start, spawn + vec2(x, y), end));
             prev_pos = end;
             (start, handle, end)
         }));
@@ -61,6 +75,7 @@ impl MovementPattern {
                     let dist = (s.distance_squared(h) + h.distance_squared(e)).sqrt();
                     let steps = (dist / Self::STEP_DISTANCE) as usize;
                     
+                    // Quadratic Bezier curve interpolation taken from bezier-rs
                     for i in 1..=steps {
                         let t = i as f32 / steps as f32;
                         let t_sq = t * t;

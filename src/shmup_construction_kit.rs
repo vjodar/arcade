@@ -93,7 +93,7 @@ enum State {
         movement_pattern: MovementPattern,
 		enemy: Enemy,
         spawn_pos: Vec2,
-        current_waypoint_i: Option<usize>,
+        current_waypoint_i: Option<(usize, &'static str)>,
         path_lines: Vec<(Vec2, Vec2)>,
 	},
     EditEnemies {
@@ -581,45 +581,58 @@ impl ShmupConstructionKit {
                 
                 // Preview movement pattern and paths between waypoints
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
-                if let Some(destination) = movement_pattern.update(120.0) {
+                if let Some(destination) = movement_pattern.update(60.0 * 4.0) {
                     let body = &mut enemy.body;
                     let center_offset = vec2(body.w * 0.5, body.h * 0.5);
                     body.move_to(destination - center_offset);
                 }
                 path_lines.iter().for_each(|(v1, v2)| root_ui().canvas().line(*v1, *v2, LIME));
                 
-                // Create and draw rectangles around waypoints for user to click and drag
+                // Create rectangles around each waypoints' end and handle for user to click and drag
                 if CANVAS.contains(mouse) {                    
+                    let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
                     let mut c = LIME;
-                    c.a = 0.4;
-
-                    // We use enumerate to get the position of the waypoint in MovementData. 
-                    // This will account for any None(s) between WaypointData(s).
-                    let rects: Vec<_> = data[current_i].waypoints
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, w)| w.map(|w| {
-                            let r = Rect::new(w.x-10., w.y-10., 20., 20.).offset(*spawn_pos);
-                            root_ui().canvas().rect(r, None, c);
-                            (i, r)
-                        }))
-                        .collect();
+                    c.a = 0.4;                    
                     
-                    // If mouse clicked, grab the appropriate waypoint. 
-                    if is_mouse_button_pressed(MouseButton::Left) {
-                        *current_waypoint_i = rects.iter().find(|(_, r)| r.contains(mouse)).map(|(i, _)| *i);
-                    } else if is_mouse_button_released(MouseButton::Left) {
+                    for (i, waypoint) in data[current_i].waypoints.iter().enumerate() {
+                        if let None = *waypoint { continue }
+                        let w = waypoint.unwrap();
+                        
+                        let e = Rect::new(w.x-10., w.y-10., 20., 20.).offset(*spawn_pos);
+                        root_ui().canvas().rect(e, None, c);
+                        if mouse_pressed && e.contains(mouse) {
+                            *current_waypoint_i = Some((i, "end"));
+                        }
+                        
+                        if let Some((hx, hy)) = w.handle {
+                            let h = Rect::new(hx-10., hy-10., 20., 20.).offset(*spawn_pos);
+                            root_ui().canvas().rect(h, None, c);
+                            if mouse_pressed && h.contains(mouse) {
+                                *current_waypoint_i = Some((i, "handle"));
+                            }
+                        }
+                    } 
+                
+                    if is_mouse_button_released(MouseButton::Left) {
                         *current_waypoint_i = None;
                     }
                     
-                    if let Some(i) = *current_waypoint_i {
+                    if let Some((i, part)) = *current_waypoint_i {
                         let w = data[current_i].waypoints[i].as_mut().unwrap();
                         let Vec2 { x, y } = mouse - *spawn_pos;
-                        w.x = x;
-                        w.y = y;
-                        rebuild = true;
-                    }
-                    
+                        match part {
+                            "end" => {
+                                (w.x, w.y) = (x, y);
+                                rebuild = true;
+                            },
+                            "handle" if w.handle.is_some() => {
+                                let (hx, hy) = w.handle.as_mut().unwrap();
+                                (*hx, *hy) = (x, y);
+                                rebuild = true;
+                            },
+                            _ => panic!(),
+                        };
+                    }                    
                 } else {
                     *current_waypoint_i = None;
                 }
@@ -672,15 +685,25 @@ impl ShmupConstructionKit {
                         if waypoint.is_none() { continue }
                         
                         let w_data = waypoint.as_mut().unwrap();
-                        let nlabel = format!("Waypoint #{i}, ({}, {})", w_data.x, w_data.y);
-                        ui.tree_node(id(), &nlabel, |ui| {
-                            
-                            
-                            
-                            if ui.button(None, "Delete") {
-                                delete_i = Some(i);
-                            }
-                        });                        
+                        ui.label(None, &format!("Waypoint #{i}, ({}, {})", w_data.x, w_data.y));
+                        
+                        // Toggle Curve or Linear, handle defaults to center of canvas 
+                        let is_curve = w_data.handle.is_some();
+                        let check = if is_curve { "|X|" } else { "| |" };
+                        if ui.button(None, format!("{check} Curve")) {
+                            w_data.handle = match is_curve {
+                                true => None,
+                                false => {
+                                    let pos = CANVAS.center() - *spawn_pos;
+                                    Some((pos.x, pos.y))
+                                },
+                            };
+                            rebuild = true;
+                        }
+                        
+                        if ui.button(None, "Delete Waypoint") {
+                            delete_i = Some(i);
+                        }                   
                     }
                     
                     if let Some(i) = delete_i {
