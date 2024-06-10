@@ -5,7 +5,8 @@ use crate::shmup_construction_kit::ShmupDefinitions;
 pub struct WaypointData {
     pub x: f32,                     // x position relative to spawn
     pub y: f32,                     // y position relative to spawn
-    pub handle: Option<(f32, f32)>, // Handle position for Bezier quadratic curve. None for Linear 
+    pub handle: Option<(f32, f32)>, // Handle position for Bezier quadratic curve. None for Linear
+	pub movespeed: f32,				// Movespeed of enemy toward waypoint 	
 }
 
 impl WaypointData {
@@ -14,6 +15,7 @@ impl WaypointData {
             x: 0.0,
             y: 0.0,
             handle: None,
+			movespeed: 60.0,
         }
     }
 }
@@ -32,10 +34,10 @@ impl MovementData {
 }
 
 pub struct MovementPattern {
-    pub points: Vec<Vec2>,  // All points along path starting from spawn 
-    curr_i: usize, 
-    target: Option<Vec2>,
-    current: Vec2,
+    pub points: Vec<(Vec2, f32)>,  	// All points along path starting from spawn 
+    curr_i: usize, 					// Current index into points vec 
+    target: Option<(Vec2, f32)>,	// Current target position and movespeed 
+    current: Vec2,					// Enemy's current position 
 }
 
 // Computes the position of the curve handle given a throughpoint
@@ -63,14 +65,14 @@ impl MovementPattern {
             let end = spawn + vec2(w.x, w.y);
             let handle = w.handle.map(|(x, y)| compute_handle(start, spawn + vec2(x, y), end));
             prev_pos = end;
-            (start, handle, end)
+            (start, handle, end, w.movespeed)
         }));
         
-        let mut points = vec![spawn];
+        let mut points = vec![(spawn, 0.0)];
         
-        for (s, handle, e) in waypoint_iter {
+        for (s, handle, e, movespeed) in waypoint_iter {
             match handle {
-                None => points.push(e),
+                None => points.push((e, movespeed)),
                 Some(h) => {
                     let dist = (s.distance_squared(h) + h.distance_squared(e)).sqrt();
                     let steps = (dist / Self::STEP_DISTANCE) as usize;
@@ -82,7 +84,7 @@ impl MovementPattern {
                         let one_sub_t = 1.0 - t;
                         let one_sub_t_sq = one_sub_t * one_sub_t;
                         let p = one_sub_t_sq * s + 2.0 * one_sub_t * t * h + t_sq * e;
-                        points.push(p);
+                        points.push((p, movespeed));
                     }
                 }
             }
@@ -102,17 +104,17 @@ impl MovementPattern {
     
     // Move toward each waypoint in turn given a velocity. Returns the next position to move to 
     // until movement is complete, at which point will return None.
-    pub fn update(&mut self, movespeed: f32) -> Option<Vec2> {
-        let target = self.target?;
+    pub fn update(&mut self) -> Option<Vec2> {
+        let (target, movespeed) = self.target?;
         
         // Move toward target at given movespeed, clamping to prevent overshooting target 
-        let dt = get_frame_time();
-        let diff = target - self.current;
-        let angle = diff.to_angle();
-        let dx = angle.cos() * movespeed * dt;
-        let dy = angle.sin() * movespeed * dt;
-        let delta = vec2(dx, dy).clamp_length_max(diff.length());
-        self.current += delta;
+		self.current += {
+			let diff = target - self.current;
+			let delta = diff.normalize() * movespeed * get_frame_time();
+			let len = delta.length_squared();
+			let max = diff.length_squared();
+			if len > max { diff } else { delta }
+		};
         
         // Reached target position, setup next target or None when movement complete 
         if self.current == target {

@@ -581,7 +581,7 @@ impl ShmupConstructionKit {
                 
                 // Preview movement pattern and paths between waypoints
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
-                if let Some(destination) = movement_pattern.update(60.0 * 4.0) {
+                if let Some(destination) = movement_pattern.update() {
                     let body = &mut enemy.body;
                     let center_offset = vec2(body.w * 0.5, body.h * 0.5);
                     body.move_to(destination - center_offset);
@@ -700,6 +700,13 @@ impl ShmupConstructionKit {
                             };
                             rebuild = true;
                         }
+						
+						let mut movespeed = w_data.movespeed;
+						ui.drag(id(), "movespeed", None, &mut movespeed);
+						if movespeed != w_data.movespeed {
+							w_data.movespeed = movespeed;
+							rebuild = true;
+						}
                         
                         if ui.button(None, "Delete Waypoint") {
                             delete_i = Some(i);
@@ -1012,7 +1019,7 @@ impl ShmupConstructionKit {
                 enemies.append(&mut scheduler.update());
                 
                 // Update all enemies' movement, remove enemy when it's movement is complete				
-				enemies.retain_mut(|e| match e.movement_ai.update(120.0) {
+				enemies.retain_mut(|e| match e.movement_ai.update() {
 					Some(dest) => {
 						let body = &mut e.body;
                         let center_offset = vec2(body.w * 0.5, body.h * 0.5);
@@ -1067,7 +1074,7 @@ impl ShmupConstructionKit {
 
 // Returns lines connecting each point in the movement pattern for drawing
 fn movement_pattern_lines(pattern: &MovementPattern) -> Vec<(Vec2, Vec2)> {
-    pattern.points.windows(2).map(|w| (w[0], w[1])).collect()
+    pattern.points.windows(2).map(|w| (w[0].0, w[1].0)).collect()
 }
 
 fn canvas_image(t: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {

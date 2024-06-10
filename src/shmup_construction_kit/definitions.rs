@@ -91,33 +91,41 @@ pub const MOVEMENT: [MovementData; 1] = [
         waypoints: [
             Some(
                 WaypointData {
-                    x: 160.0,
-                    y: 126.0,
+                    x: 72.0,
+                    y: 174.0,
                     handle: Some(
                         (
-                            -162.0,
-                            260.0,
+                            -96.0,
+                            238.0,
                         ),
                     ),
-                },
-            ),
-            Some(
-                WaypointData {
-                    x: -1.0,
-                    y: 260.0,
-                    handle: Some(
-                        (
-                            -170.0,
-                            27.0,
-                        ),
-                    ),
+                    movespeed: 120.0,
                 },
             ),
             Some(
                 WaypointData {
                     x: 0.0,
                     y: 0.0,
-                    handle: None,
+                    handle: Some(
+                        (
+                            167.0,
+                            66.0,
+                        ),
+                    ),
+                    movespeed: 240.0,
+                },
+            ),
+            Some(
+                WaypointData {
+                    x: 165.0,
+                    y: 265.0,
+                    handle: Some(
+                        (
+                            -184.0,
+                            99.0,
+                        ),
+                    ),
+                    movespeed: 90.00001,
                 },
             ),
             None,
