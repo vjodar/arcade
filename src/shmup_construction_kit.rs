@@ -1,9 +1,10 @@
 mod bullet;
 mod emitter;
 mod bullet_pattern;
-mod movement_ai;
+mod movement_pattern;
 mod enemy;
 mod scheduler;
+mod boss_ai;
 mod definitions;
 
 use std::{ io, fs };
@@ -19,8 +20,9 @@ use crate::{
 		emitter::*,
 		bullet_pattern::*,
         enemy::*,
-		movement_ai::*,
+		movement_pattern::*,
         scheduler::*,
+		boss_ai::*,
 	},
 };
 
@@ -36,6 +38,7 @@ pub struct ShmupDefinitions {
     movement_data: Vec<MovementData>,
     enemy_data: Vec<EnemyData>,
     schedule_data: Vec<ScheduleData>,
+	boss_data: Vec<(usize, usize)>,
 }
 
 impl ShmupDefinitions {
@@ -62,12 +65,18 @@ impl ShmupDefinitions {
         
         let schedule_data = definitions::SCHEDULE.to_vec();
         
+        let boss_data = match definitions::BOSS_AI.is_empty() {
+            true => vec![(0, 0)],
+            false => definitions::BOSS_AI.to_vec(),
+        };
+        
         Self {
             emitter_data,
             pattern_data,
             movement_data,
             enemy_data,
             schedule_data,
+			boss_data,
         }
     }
 }
@@ -111,7 +120,10 @@ enum State {
         enemies: Vec<Enemy>,
         scheduler: Scheduler,
 		scroll: f32,
-    }
+    },
+	EditBoss {
+		current_cycle_i: usize,		
+	},
 }
 
 pub struct ShmupConstructionKit {
@@ -208,7 +220,7 @@ impl ShmupConstructionKit {
 							enemies: self.definitions.schedule_data.iter().map(canvas_enemy).collect(),
 						};
 					}
-                    
+					
                     if ui.button(None, "Preview Game") {
                         self.state = State::Preview {
                             enemies: Vec::new(),
@@ -216,6 +228,13 @@ impl ShmupConstructionKit {
 							scroll: 0.0,
                         }
                     }
+					
+					if ui.button(None, "Edit Boss") {
+						println!("Edit Boss State");
+						self.state = State::EditBoss {
+							current_cycle_i: 0,
+						};
+					}
 				});
 			},
         
@@ -1013,13 +1032,13 @@ impl ShmupConstructionKit {
 					enemies.extend(self.definitions.schedule_data.iter().map(canvas_enemy));
 				}
             },
-        
+		
             State::Preview { ref mut enemies, ref mut scheduler, ref mut scroll } => {
                 // Update scheduler, move any spawned enemies into enemies vec 
                 enemies.append(&mut scheduler.update());
                 
                 // Update all enemies' movement, remove enemy when it's movement is complete				
-				enemies.retain_mut(|e| match e.movement_ai.update() {
+				enemies.retain_mut(|e| match e.movement_pattern.update() {
 					Some(dest) => {
 						let body = &mut e.body;
                         let center_offset = vec2(body.w * 0.5, body.h * 0.5);
@@ -1039,6 +1058,12 @@ impl ShmupConstructionKit {
 					ui.label(None, &format!("Scroll: {scroll}"));
 				});
             }
+			
+			State::EditBoss { 
+				ref mut current_cycle_i,
+			} => {
+				
+			},
         }
  
         // Update and draw bullets 
@@ -1184,12 +1209,15 @@ fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
     let schedule_data = &defs.schedule_data;
     let schedule_count = schedule_data.len();
 	
+    let boss_data = &defs.boss_data;
+    let boss_count = boss_data.len();
+	
 	let contents = format!(
 "use macroquad::prelude::Rect;
 use crate::shmup_construction_kit::{{
 	emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
 	bullet_pattern::{{ EmitterEntry, PatternData }},
-    movement_ai::{{ MovementData, WaypointData }},
+    movement_pattern::{{ MovementData, WaypointData }},
     enemy::EnemyData,
     scheduler::ScheduleData,
 }};
@@ -1202,7 +1230,9 @@ pub const MOVEMENT: [MovementData; {movement_count}] = {movement_data:#?};
 
 pub const ENEMIES: [EnemyData; {enemy_count}] = {enemy_data:#?};
 
-pub const SCHEDULE: [ScheduleData; {schedule_count}] = {schedule_data:#?};"
+pub const SCHEDULE: [ScheduleData; {schedule_count}] = {schedule_data:#?};
+
+pub const BOSS_AI: [(usize, usize); {boss_count}] = {boss_data:#?};"
 	);
 	
 	let path = "src/shmup_construction_kit/definitions.rs";

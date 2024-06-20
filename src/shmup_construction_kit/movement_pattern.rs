@@ -55,7 +55,7 @@ fn compute_handle(start: Vec2, throughpoint: Vec2, end: Vec2) -> Vec2 {
 }
 
 impl MovementPattern {
-    const STEP_DISTANCE: f32 = 35.0; // Used to find how many subdivisions per waypoint 
+    const STEP_DISTANCE: f32 = 35.0; // Used to find amount of subdivisions per waypoint 
     
     pub fn new(id: usize, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
         let data = &definitions.movement_data[id];

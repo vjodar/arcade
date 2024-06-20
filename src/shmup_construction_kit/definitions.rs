@@ -2,7 +2,7 @@ use macroquad::prelude::Rect;
 use crate::shmup_construction_kit::{
 	emitter::{ EmitterData, Aim::*, BulletSplit::* },
 	bullet_pattern::{ EmitterEntry, PatternData },
-    movement_ai::{ MovementData, WaypointData },
+    movement_pattern::{ MovementData, WaypointData },
     enemy::EnemyData,
     scheduler::ScheduleData,
 };
@@ -152,7 +152,7 @@ pub const ENEMIES: [EnemyData; 1] = [
             None,
             None,
         ],
-        movement_ai_id: 0,
+        movement_pattern_id: 0,
         health: 10,
     },
 ];
@@ -223,4 +223,11 @@ pub const SCHEDULE: [ScheduleData; 13] = [
         x: 335.0,
         y: -20.0,
     },
+];
+
+pub const BOSS_AI: [(usize, usize); 1] = [
+    (
+        0,
+        0,
+    ),
 ];
