@@ -13,8 +13,8 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct EnemyData {
     pub texture_id: &'static str,
-    pub bullet_pattern_id: usize,
     pub hitboxes: [Option<Rect>; Self::HITBOX_LIMIT],
+    pub bullet_pattern_id: usize,
 	pub movement_pattern_id: usize,
     pub health: i32,
 }
@@ -78,6 +78,51 @@ impl Enemy {
     pub fn set_texture(&mut self, texture_id: &'static str) {
         (self.texture, self.body) = create_texture_body(texture_id, self.body.center());
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct AiData {
+    looping: bool,
+    cycles: [Option<(usize, usize)>; Self::CYCLE_MAX],
+}
+
+impl AiData {
+    const CYCLE_MAX: usize = 5;
+    
+    pub fn new() -> Self {        
+        Self {
+            looping: false,
+            cycles: Default::default(),
+        }
+    }
+}
+
+pub struct EnemyAi {
+    looping: bool,
+    open: Vec<(MovementPattern, BulletPattern)>,
+	closed: Vec<(MovementPattern, BulletPattern)>,
+	current: (MovementPattern, BulletPattern),
+}
+
+impl EnemyAi {
+    pub fn new(id: usize, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
+        let data = &definitions.ai_data[id];
+		let mut ai_pairs = data.cycles.iter().rev().filter_map(|o| o.map(|(m_id, b_id)| (
+			MovementPattern::new(m_id, spawn, definitions),
+			BulletPattern::new(b_id, definitions),	
+		)));
+        let looping = data.looping;
+		let current = ai_pairs.next().expect("Need at least 1 AI cycle");
+		let open: Vec<_> = ai_pairs.collect();
+		let closed = Vec::with_capacity(open.len());
+		
+		Self {
+            looping,
+			open,
+			closed,
+			current,
+		}
+	}
 }
 
 // Returns a texture and a scaled target rect centered on given position 

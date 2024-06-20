@@ -3,7 +3,7 @@ use crate::shmup_construction_kit::{
 	emitter::{ EmitterData, Aim::*, BulletSplit::* },
 	bullet_pattern::{ EmitterEntry, PatternData },
     movement_pattern::{ MovementData, WaypointData },
-    enemy::EnemyData,
+    enemy::{ AiData, EnemyData },
     scheduler::ScheduleData,
 };
 
@@ -134,10 +134,22 @@ pub const MOVEMENT: [MovementData; 1] = [
     },
 ];
 
+pub const AI: [AiData; 1] = [
+    AiData {
+        looping: false,
+        cycles: [
+            None,
+            None,
+            None,
+            None,
+            None,
+        ],
+    },
+];
+
 pub const ENEMIES: [EnemyData; 1] = [
     EnemyData {
         texture_id: "shmup_enemy_00",
-        bullet_pattern_id: 0,
         hitboxes: [
             Some(
                 Rect {
@@ -152,6 +164,7 @@ pub const ENEMIES: [EnemyData; 1] = [
             None,
             None,
         ],
+        bullet_pattern_id: 0,
         movement_pattern_id: 0,
         health: 10,
     },
@@ -223,11 +236,4 @@ pub const SCHEDULE: [ScheduleData; 13] = [
         x: 335.0,
         y: -20.0,
     },
-];
-
-pub const BOSS_AI: [(usize, usize); 1] = [
-    (
-        0,
-        0,
-    ),
 ];

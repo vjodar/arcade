@@ -4,7 +4,6 @@ mod bullet_pattern;
 mod movement_pattern;
 mod enemy;
 mod scheduler;
-mod boss_ai;
 mod definitions;
 
 use std::{ io, fs };
@@ -22,7 +21,6 @@ use crate::{
         enemy::*,
 		movement_pattern::*,
         scheduler::*,
-		boss_ai::*,
 	},
 };
 
@@ -36,9 +34,9 @@ pub struct ShmupDefinitions {
     emitter_data: Vec<EmitterData>,
     pattern_data: Vec<PatternData>,
     movement_data: Vec<MovementData>,
+	ai_data: Vec<AiData>,
     enemy_data: Vec<EnemyData>,
     schedule_data: Vec<ScheduleData>,
-	boss_data: Vec<(usize, usize)>,
 }
 
 impl ShmupDefinitions {
@@ -58,6 +56,11 @@ impl ShmupDefinitions {
 			false => definitions::MOVEMENT.to_vec(),
 		};
         
+        let ai_data = match definitions::AI.is_empty() {
+            true => vec![AiData::new()],
+            false => definitions::AI.to_vec(),
+        };
+        
         let enemy_data = match definitions::ENEMIES.is_empty() {
             true => vec![EnemyData::new()],
             false => definitions::ENEMIES.to_vec(),
@@ -65,18 +68,13 @@ impl ShmupDefinitions {
         
         let schedule_data = definitions::SCHEDULE.to_vec();
         
-        let boss_data = match definitions::BOSS_AI.is_empty() {
-            true => vec![(0, 0)],
-            false => definitions::BOSS_AI.to_vec(),
-        };
-        
         Self {
             emitter_data,
             pattern_data,
             movement_data,
+			ai_data,
             enemy_data,
             schedule_data,
-			boss_data,
         }
     }
 }
@@ -97,13 +95,16 @@ enum State {
         pattern: BulletPattern,
         preview_enemy: Option<Enemy>,
     },
-	EditMovementAi {
+	EditMovementPatterns {
         current_movement_i: usize,
         movement_pattern: MovementPattern,
 		enemy: Enemy,
         spawn_pos: Vec2,
         current_waypoint_i: Option<(usize, &'static str)>,
         path_lines: Vec<(Vec2, Vec2)>,
+	},
+	EditEnemyAi {
+		current_ai_i: usize,		
 	},
     EditEnemies {
         current_enemy_i: usize,
@@ -121,9 +122,6 @@ enum State {
         scheduler: Scheduler,
 		scroll: f32,
     },
-	EditBoss {
-		current_cycle_i: usize,		
-	},
 }
 
 pub struct ShmupConstructionKit {
@@ -187,13 +185,19 @@ impl ShmupConstructionKit {
                         let movement_pattern = MovementPattern::new(0, spawn_pos, &self.definitions);
                         let path_lines = movement_pattern_lines(&movement_pattern);
                         
-						self.state = State::EditMovementAi {
+						self.state = State::EditMovementPatterns {
                             current_movement_i: 0,
                             movement_pattern,
 							enemy,
                             spawn_pos,
                             current_waypoint_i: None,
                             path_lines,
+						};
+					}
+					
+					if ui.button(None, "Edit Enemy AI") {
+						self.state = State::EditEnemyAi {
+							current_ai_i: 0,
 						};
 					}
 					
@@ -228,13 +232,6 @@ impl ShmupConstructionKit {
 							scroll: 0.0,
                         }
                     }
-					
-					if ui.button(None, "Edit Boss") {
-						println!("Edit Boss State");
-						self.state = State::EditBoss {
-							current_cycle_i: 0,
-						};
-					}
 				});
 			},
         
@@ -586,7 +583,7 @@ impl ShmupConstructionKit {
                 }
 			},
 		
-            State::EditMovementAi {
+            State::EditMovementPatterns {
                 ref mut current_movement_i,
                 ref mut movement_pattern,
 				ref mut enemy,
@@ -756,6 +753,12 @@ impl ShmupConstructionKit {
                 }
 			}
 			
+			State::EditEnemyAi { 
+				ref mut current_ai_i,
+			} => {
+				
+			},
+            
 			State::EditEnemies {
                 ref mut current_enemy_i,
                 ref mut enemy,
@@ -1058,12 +1061,6 @@ impl ShmupConstructionKit {
 					ui.label(None, &format!("Scroll: {scroll}"));
 				});
             }
-			
-			State::EditBoss { 
-				ref mut current_cycle_i,
-			} => {
-				
-			},
         }
  
         // Update and draw bullets 
@@ -1203,14 +1200,14 @@ fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
     let movement_data = &defs.movement_data;
     let movement_count = movement_data.len();
 	
+    let ai_data = &defs.ai_data;
+    let ai_count = ai_data.len();
+	
     let enemy_data = &defs.enemy_data;
     let enemy_count = enemy_data.len();
 	
     let schedule_data = &defs.schedule_data;
     let schedule_count = schedule_data.len();
-	
-    let boss_data = &defs.boss_data;
-    let boss_count = boss_data.len();
 	
 	let contents = format!(
 "use macroquad::prelude::Rect;
@@ -1218,7 +1215,7 @@ use crate::shmup_construction_kit::{{
 	emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
 	bullet_pattern::{{ EmitterEntry, PatternData }},
     movement_pattern::{{ MovementData, WaypointData }},
-    enemy::EnemyData,
+    enemy::{{ AiData, EnemyData }},
     scheduler::ScheduleData,
 }};
 
@@ -1228,11 +1225,11 @@ pub const BULLET_PATTERNS: [PatternData; {pattern_count}] = {pattern_data:#?};
 
 pub const MOVEMENT: [MovementData; {movement_count}] = {movement_data:#?};
 
+pub const AI: [AiData; {ai_count}] = {ai_data:#?};
+
 pub const ENEMIES: [EnemyData; {enemy_count}] = {enemy_data:#?};
 
-pub const SCHEDULE: [ScheduleData; {schedule_count}] = {schedule_data:#?};
-
-pub const BOSS_AI: [(usize, usize); {boss_count}] = {boss_data:#?};"
+pub const SCHEDULE: [ScheduleData; {schedule_count}] = {schedule_data:#?};"
 	);
 	
 	let path = "src/shmup_construction_kit/definitions.rs";
