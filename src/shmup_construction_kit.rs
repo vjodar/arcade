@@ -778,7 +778,7 @@ impl ShmupConstructionKit {
                     }                    
                 }
                 if *show_pattern {
-                    let (pattern, pos) = (&mut enemy.bullet_pattern, enemy_position);
+                    let (pattern, pos) = (&mut enemy.ai.bullet_pattern, enemy_position);
                     pattern.update(&enemy_position, &target, &mut self.bullets);
                     draw_pattern_trajectory(pattern, pos, target);
                 }
@@ -832,13 +832,13 @@ impl ShmupConstructionKit {
                         });
                     });
                     
-                    let label = format!("bullet_pattern_id: {}", data.bullet_pattern_id);
+                    let label = format!("ai_id: {}", data.ai_id);
                     ui.tree_node(id(), &label, |ui| {                        
                         ui.separator();
                         ui.group(id(), vec2(150., 150.), |ui| {
-                            for i in 0..self.definitions.pattern_data.len() {
-                                if ui.button(None, format!("Pattern {i}")) {
-                                    data.bullet_pattern_id = i;
+                            for i in 0..self.definitions.ai_data.len() {
+                                if ui.button(None, format!("AI {i}")) {
+                                    data.ai_id = i;
                                     rebuild = true;
                                 }
                             }
@@ -1041,7 +1041,7 @@ impl ShmupConstructionKit {
                 enemies.append(&mut scheduler.update());
                 
                 // Update all enemies' movement, remove enemy when it's movement is complete				
-				enemies.retain_mut(|e| match e.movement_pattern.update() {
+				enemies.retain_mut(|e| match e.ai.movement_pattern.update() {
 					Some(dest) => {
 						let body = &mut e.body;
                         let center_offset = vec2(body.w * 0.5, body.h * 0.5);

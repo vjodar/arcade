@@ -138,7 +138,12 @@ pub const AI: [AiData; 1] = [
     AiData {
         looping: false,
         cycles: [
-            None,
+            Some(
+                (
+                    0,
+                    0,
+                ),
+            ),
             None,
             None,
             None,
@@ -155,8 +160,8 @@ pub const ENEMIES: [EnemyData; 1] = [
                 Rect {
                     x: 0.0,
                     y: 0.0,
-                    w: 20.0,
-                    h: 20.0,
+                    w: 36.0,
+                    h: 30.0,
                 },
             ),
             None,
@@ -164,8 +169,7 @@ pub const ENEMIES: [EnemyData; 1] = [
             None,
             None,
         ],
-        bullet_pattern_id: 0,
-        movement_pattern_id: 0,
+        ai_id: 0,
         health: 10,
     },
 ];

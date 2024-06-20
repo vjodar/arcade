@@ -14,8 +14,7 @@ use crate::{
 pub struct EnemyData {
     pub texture_id: &'static str,
     pub hitboxes: [Option<Rect>; Self::HITBOX_LIMIT],
-    pub bullet_pattern_id: usize,
-	pub movement_pattern_id: usize,
+    pub ai_id: usize,
     pub health: i32,
 }
 
@@ -28,9 +27,8 @@ impl EnemyData {
         
         Self {
             texture_id: SHMUP_ENEMY_TEXTURES[0],
-            bullet_pattern_id: 0,
-			movement_pattern_id: 0,
             hitboxes,
+            ai_id: 0,
             health: 10,
         }
     }
@@ -45,9 +43,8 @@ pub struct Enemy {
 	pub texture: Texture2D,	
 	pub body: Rect,
 	pub velocity: Vec2,	
-    pub bullet_pattern: BulletPattern,
     pub hitboxes: Vec<Rect>,
-	pub movement_pattern: MovementPattern,
+    pub ai: EnemyAi,
 	pub health: i32,
 }
 
@@ -55,21 +52,18 @@ impl Enemy {
 	pub fn new(id: usize, position: Vec2, definitions: &ShmupDefinitions) -> Self {
         let data = &definitions.enemy_data[id];
         let (texture, body) = create_texture_body(data.texture_id, position);
-        let bullet_pattern = BulletPattern::new(data.bullet_pattern_id, definitions);
         let hitboxes = data.hitboxes
             .iter()
-            .filter_map(|e| e.as_ref())
-            .map(|r| r.offset(r.size() * -0.5))
+            .filter_map(|e| e.map(|r| r.offset(r.size() * -0.5)))
             .collect();
-		let movement_pattern = MovementPattern::new(data.movement_pattern_id, position, definitions);
+        let ai = EnemyAi::new(data.ai_id, position, definitions);
 		
 		Self {
 			texture,
 			body,
 			velocity: vec2(0.0, 0.0),			
-            bullet_pattern,
             hitboxes,
-			movement_pattern,
+            ai,
 			health: data.health,
 		}
 	}
@@ -82,26 +76,31 @@ impl Enemy {
 
 #[derive(Debug, Clone)]
 pub struct AiData {
-    looping: bool,
-    cycles: [Option<(usize, usize)>; Self::CYCLE_MAX],
+    pub looping: bool,
+    pub cycles: [Option<(usize, usize)>; Self::CYCLE_MAX],
 }
 
 impl AiData {
     const CYCLE_MAX: usize = 5;
     
-    pub fn new() -> Self {        
-        Self {
+    pub fn new() -> Self { 
+        let mut ai = Self {
             looping: false,
             cycles: Default::default(),
-        }
+        };
+        
+        ai.cycles[0] = Some((0, 0));
+        
+        ai
     }
 }
 
 pub struct EnemyAi {
+    pub movement_pattern: MovementPattern,
+    pub bullet_pattern: BulletPattern,
     looping: bool,
     open: Vec<(MovementPattern, BulletPattern)>,
 	closed: Vec<(MovementPattern, BulletPattern)>,
-	current: (MovementPattern, BulletPattern),
 }
 
 impl EnemyAi {
@@ -112,15 +111,16 @@ impl EnemyAi {
 			BulletPattern::new(b_id, definitions),	
 		)));
         let looping = data.looping;
-		let current = ai_pairs.next().expect("Need at least 1 AI cycle");
+		let (movement_pattern, bullet_pattern) = ai_pairs.next().unwrap();
 		let open: Vec<_> = ai_pairs.collect();
 		let closed = Vec::with_capacity(open.len());
 		
 		Self {
+            movement_pattern,
+            bullet_pattern,
             looping,
 			open,
 			closed,
-			current,
 		}
 	}
 }
