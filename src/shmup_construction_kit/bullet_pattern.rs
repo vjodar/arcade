@@ -62,4 +62,12 @@ impl BulletPattern {
 			}
 		}
 	}
+    
+    pub fn reset(&mut self) {        
+        for (emitter, _, timer) in self.0.iter_mut() {
+            emitter.reset();
+            timer.reset();
+            timer.start();
+        }
+    }
 }

@@ -34,7 +34,6 @@ pub struct ShmupDefinitions {
     emitter_data: Vec<EmitterData>,
     pattern_data: Vec<PatternData>,
     movement_data: Vec<MovementData>,
-	ai_data: Vec<AiData>,
     enemy_data: Vec<EnemyData>,
     schedule_data: Vec<ScheduleData>,
 }
@@ -56,11 +55,6 @@ impl ShmupDefinitions {
 			false => definitions::MOVEMENT.to_vec(),
 		};
         
-        let ai_data = match definitions::AI.is_empty() {
-            true => vec![AiData::new()],
-            false => definitions::AI.to_vec(),
-        };
-        
         let enemy_data = match definitions::ENEMIES.is_empty() {
             true => vec![EnemyData::new()],
             false => definitions::ENEMIES.to_vec(),
@@ -72,7 +66,6 @@ impl ShmupDefinitions {
             emitter_data,
             pattern_data,
             movement_data,
-			ai_data,
             enemy_data,
             schedule_data,
         }
@@ -102,9 +95,6 @@ enum State {
         spawn_pos: Vec2,
         current_waypoint_i: Option<(usize, &'static str)>,
         path_lines: Vec<(Vec2, Vec2)>,
-	},
-	EditEnemyAi {
-		current_ai_i: usize,		
 	},
     EditEnemies {
         current_enemy_i: usize,
@@ -192,12 +182,6 @@ impl ShmupConstructionKit {
                             spawn_pos,
                             current_waypoint_i: None,
                             path_lines,
-						};
-					}
-					
-					if ui.button(None, "Edit Enemy AI") {
-						self.state = State::EditEnemyAi {
-							current_ai_i: 0,
 						};
 					}
 					
@@ -597,10 +581,9 @@ impl ShmupConstructionKit {
                 
                 // Preview movement pattern and paths between waypoints
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
-                if let Some(destination) = movement_pattern.update() {
+                if let Some(delta) = movement_pattern.update() {
                     let body = &mut enemy.body;
-                    let center_offset = vec2(body.w * 0.5, body.h * 0.5);
-                    body.move_to(destination - center_offset);
+                    body.move_to(body.point() + delta);
                 }
                 path_lines.iter().for_each(|(v1, v2)| root_ui().canvas().line(*v1, *v2, LIME));
                 
@@ -750,15 +733,10 @@ impl ShmupConstructionKit {
                     *current_movement_i = current_i;
                     *movement_pattern = MovementPattern::new(current_i, *spawn_pos, &self.definitions);
                     *path_lines = movement_pattern_lines(&movement_pattern);
+                    *enemy = Enemy::new(0, *spawn_pos, &self.definitions);
                 }
 			}
 			
-			State::EditEnemyAi { 
-				ref mut current_ai_i,
-			} => {
-				
-			},
-            
 			State::EditEnemies {
                 ref mut current_enemy_i,
                 ref mut enemy,
@@ -778,9 +756,11 @@ impl ShmupConstructionKit {
                     }                    
                 }
                 if *show_pattern {
-                    let (pattern, pos) = (&mut enemy.ai.bullet_pattern, enemy_position);
-                    pattern.update(&enemy_position, &target, &mut self.bullets);
-                    draw_pattern_trajectory(pattern, pos, target);
+                    // if let Some(pattern) = enemy.ai.get_bullet_pattern() {
+                        // pattern.update(&enemy_position, &target, &mut self.bullets);
+                        // draw_pattern_trajectory(pattern, enemy_position, target);
+                        // if is_key_pressed(KeyCode::U) { pattern.reset() }                        
+                    // }
                 }
                 
                 root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
@@ -820,29 +800,21 @@ impl ShmupConstructionKit {
                 root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
                     let data = &mut enemy_data[current_i];
                     
-                    ui.tree_node(id(), &format!("texture_id: {}", data.texture_id), |ui| {
-                        ui.separator();
-                        ui.group(id(), vec2(150., 150.), |ui| {
-                            for (i, name) in SHMUP_ENEMY_TEXTURES.iter().enumerate() {
-                                if ui.button(None, *name) {
-                                    data.texture_id = SHMUP_ENEMY_TEXTURES[i];
-                                    rebuild = true;
-                                }
+                    ui.tree_node(id(), &format!("texture_id: {}", data.texture_id), |ui| { 
+                        for (i, name) in SHMUP_ENEMY_TEXTURES.iter().enumerate() {
+                            if ui.button(None, *name) {
+                                data.texture_id = SHMUP_ENEMY_TEXTURES[i];
+                                rebuild = true;
                             }
-                        });
+                        }
                     });
                     
-                    let label = format!("ai_id: {}", data.ai_id);
-                    ui.tree_node(id(), &label, |ui| {                        
-                        ui.separator();
-                        ui.group(id(), vec2(150., 150.), |ui| {
-                            for i in 0..self.definitions.ai_data.len() {
-                                if ui.button(None, format!("AI {i}")) {
-                                    data.ai_id = i;
-                                    rebuild = true;
-                                }
-                            }
-                        });
+                    ui.tree_node(id(), "AI", |ui| { 
+                        let checkbox = if data.ai.looping { "|X|" } else { "| |" };
+                        if ui.button(None, format!("{checkbox} looping")) {
+                            data.ai.looping = !data.ai.looping;
+                            rebuild = true;
+                        }
                     });
                     
                     let count = enemy.hitboxes.len();
@@ -1040,16 +1012,15 @@ impl ShmupConstructionKit {
                 // Update scheduler, move any spawned enemies into enemies vec 
                 enemies.append(&mut scheduler.update());
                 
-                // Update all enemies' movement, remove enemy when it's movement is complete				
-				enemies.retain_mut(|e| match e.ai.movement_pattern.update() {
-					Some(dest) => {
-						let body = &mut e.body;
-                        let center_offset = vec2(body.w * 0.5, body.h * 0.5);
-                        body.move_to(dest - center_offset);
-						true
-					},
-					None => false,
-				});
+                // Update all enemies' movement, remove enemy when it's movement is complete
+                enemies.retain_mut(|e| match e.ai.update(&e.body.center(), &target, &mut self.bullets) {
+                    Some(delta) => {
+                        let body = &mut e.body;
+                        body.move_to(body.point() + delta);
+                        true
+                    },
+                    None => false,
+                });
                 
                 for Enemy { ref texture, ref body, .. } in enemies.iter() {
                     canvas_image(texture, &body.offset(CANVAS.point()), true, &mut draw_counter);
@@ -1200,9 +1171,6 @@ fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
     let movement_data = &defs.movement_data;
     let movement_count = movement_data.len();
 	
-    let ai_data = &defs.ai_data;
-    let ai_count = ai_data.len();
-	
     let enemy_data = &defs.enemy_data;
     let enemy_count = enemy_data.len();
 	
@@ -1215,7 +1183,7 @@ use crate::shmup_construction_kit::{{
 	emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
 	bullet_pattern::{{ EmitterEntry, PatternData }},
     movement_pattern::{{ MovementData, WaypointData }},
-    enemy::{{ AiData, EnemyData }},
+    enemy::{{ EnemyData, AiData, MovementAiData::*, BulletAiData::* }},
     scheduler::ScheduleData,
 }};
 
@@ -1224,8 +1192,6 @@ pub const EMITTERS: [EmitterData; {emitter_count}] = {emitter_data:#?};
 pub const BULLET_PATTERNS: [PatternData; {pattern_count}] = {pattern_data:#?};
 
 pub const MOVEMENT: [MovementData; {movement_count}] = {movement_data:#?};
-
-pub const AI: [AiData; {ai_count}] = {ai_data:#?};
 
 pub const ENEMIES: [EnemyData; {enemy_count}] = {enemy_data:#?};
 

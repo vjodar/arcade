@@ -3,18 +3,38 @@ use crate::{
     assets::SHMUP_ENEMY_TEXTURES,
     TEXTURE_SCALE,
     get_texture,
+    utils::{ Timer, TimerResult },
     shmup_construction_kit::{
         ShmupDefinitions,
+        bullet::Bullet,
         bullet_pattern::BulletPattern,
 		movement_pattern::MovementPattern,
     },
 };
 
 #[derive(Debug, Clone)]
+pub enum MovementAiData {
+    MovementPatternId(usize),
+    MovementHold(f32),
+}
+
+#[derive(Debug, Clone)]
+pub enum BulletAiData {
+    BulletPatternId(usize),
+    BulletHold,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AiData {
+    pub looping: bool,
+    pub cycles: [Option<(MovementAiData, BulletAiData)>; 5],
+}
+
+#[derive(Debug, Clone)]
 pub struct EnemyData {
     pub texture_id: &'static str,
     pub hitboxes: [Option<Rect>; Self::HITBOX_LIMIT],
-    pub ai_id: usize,
+    pub ai: AiData,
     pub health: i32,
 }
 
@@ -28,7 +48,7 @@ impl EnemyData {
         Self {
             texture_id: SHMUP_ENEMY_TEXTURES[0],
             hitboxes,
-            ai_id: 0,
+            ai: Default::default(),
             health: 10,
         }
     }
@@ -56,7 +76,7 @@ impl Enemy {
             .iter()
             .filter_map(|e| e.map(|r| r.offset(r.size() * -0.5)))
             .collect();
-        let ai = EnemyAi::new(data.ai_id, position, definitions);
+        let ai = EnemyAi::new(&data.ai, position, definitions);
 		
 		Self {
 			texture,
@@ -74,55 +94,93 @@ impl Enemy {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct AiData {
-    pub looping: bool,
-    pub cycles: [Option<(usize, usize)>; Self::CYCLE_MAX],
+enum MovementAi {
+    Move(MovementPattern),
+    Hold(Timer),
 }
 
-impl AiData {
-    const CYCLE_MAX: usize = 5;
-    
-    pub fn new() -> Self { 
-        let mut ai = Self {
-            looping: false,
-            cycles: Default::default(),
-        };
-        
-        ai.cycles[0] = Some((0, 0));
-        
-        ai
-    }
+enum BulletAi {
+    Fire(BulletPattern),
+    Hold,
 }
 
 pub struct EnemyAi {
-    pub movement_pattern: MovementPattern,
-    pub bullet_pattern: BulletPattern,
+    pub open: Vec<(MovementAi, BulletAi)>,
+	closed: Vec<(MovementAi, BulletAi)>,
     looping: bool,
-    open: Vec<(MovementPattern, BulletPattern)>,
-	closed: Vec<(MovementPattern, BulletPattern)>,
 }
 
 impl EnemyAi {
-    pub fn new(id: usize, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
-        let data = &definitions.ai_data[id];
-		let mut ai_pairs = data.cycles.iter().rev().filter_map(|o| o.map(|(m_id, b_id)| (
-			MovementPattern::new(m_id, spawn, definitions),
-			BulletPattern::new(b_id, definitions),	
-		)));
-        let looping = data.looping;
-		let (movement_pattern, bullet_pattern) = ai_pairs.next().unwrap();
-		let open: Vec<_> = ai_pairs.collect();
+    pub fn new(data: &AiData, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
+        let ai_pair = |(m_ai_data, b_ai_data): &(MovementAiData, BulletAiData)| (
+			match m_ai_data {
+                MovementAiData::MovementPatternId(id) => MovementAi::Move(MovementPattern::new(*id, spawn, definitions)),
+                MovementAiData::MovementHold(duration) => MovementAi::Hold(Timer::new(*duration, true)),
+            },
+            match b_ai_data {
+                BulletAiData::BulletPatternId(id) => BulletAi::Fire(BulletPattern::new(*id, definitions)),
+                BulletAiData::BulletHold => BulletAi::Hold,
+            }			
+        );
+		let open: Vec<_> = data.cycles.iter().rev().filter_map(|o| o.as_ref().map(ai_pair)).collect();
 		let closed = Vec::with_capacity(open.len());
+        let looping = data.looping;
 		
 		Self {
-            movement_pattern,
-            bullet_pattern,
-            looping,
 			open,
 			closed,
+            looping,
 		}
 	}
+    
+    pub fn update(
+        &mut self, 
+        position: &Vec2, 
+        target: &Vec2, 
+        bullets_vec: &mut Vec<Bullet>
+    ) -> Option<Vec2> {
+        // Completed all ai_cycles.
+        if self.open.is_empty() {            
+            if self.closed.is_empty() || !self.looping { return None }
+            
+            // Reset everything to loop AI 
+            for _ in 0..self.closed.len() {
+                let mut ai_pair = self.closed.pop().unwrap();
+                let (m_ai, b_ai) = &mut ai_pair;
+                match m_ai {
+                    MovementAi::Move(m_pattern) => m_pattern.reset(),
+                    MovementAi::Hold(timer) => timer.reset(),
+                }
+                match b_ai {
+                    BulletAi::Fire(b_pattern) => b_pattern.reset(),
+                    BulletAi::Hold => (),
+                }
+                self.open.push(ai_pair);
+            }
+        }
+        
+        // Update Bullet & Movement AI. Once movement pattern/timer is complete, move ai_cycle to closed list
+        let (m_ai, b_ai) = self.open.last_mut().unwrap();
+        
+        match b_ai {
+            BulletAi::Fire(b_pattern) => b_pattern.update(position, target, bullets_vec),
+            BulletAi::Hold => (),
+        } 
+        
+        let new_pos = match m_ai {
+            MovementAi::Move(m_pattern) => m_pattern.update(),
+            MovementAi::Hold(timer) => match timer.update() {
+                TimerResult::Elapsed => None,
+                _ => Some(Vec2::ZERO),
+            }
+        };
+            
+        if new_pos.is_none() {
+            self.closed.push(self.open.pop().unwrap());
+        }
+        
+        new_pos
+    }
 }
 
 // Returns a texture and a scaled target rect centered on given position 

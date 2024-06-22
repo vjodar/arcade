@@ -216,4 +216,10 @@ impl Emitter {
 			},
 		}
 	}
+    
+    pub fn reset(&mut self) {
+        self.cooldown_timer.elapse();
+        self.bullet_data.iter_mut().for_each(|(timer, ..)| timer.reset());
+        self.state = EmitterState::Cooldown;
+    }
 }

@@ -102,13 +102,13 @@ impl MovementPattern {
         }
     }
     
-    // Move toward each waypoint in turn given a velocity. Returns the next position to move to 
-    // until movement is complete, at which point will return None.
+    // Move toward each waypoint in turn given a velocity. Returns the next position delta
+    // to move by until movement is complete, at which point will return None.
     pub fn update(&mut self) -> Option<Vec2> {
         let (target, movespeed) = self.target?;
         
         // Move toward target at given movespeed, clamping to prevent overshooting target 
-		self.current += {
+		let delta = {
 			let diff = target - self.current;
 			let delta = diff.normalize() * movespeed * get_frame_time();
 			let len = delta.length_squared();
@@ -117,11 +117,18 @@ impl MovementPattern {
 		};
         
         // Reached target position, setup next target or None when movement complete 
+        self.current += delta;
         if self.current == target {
             self.curr_i += 1;
             self.target = self.points.get(self.curr_i).map(|pos| *pos);
         }
         
-        Some(self.current)
+        Some(delta)
+    }
+    
+    // Reset movement pattern
+    pub fn reset(&mut self) {
+        self.curr_i = 1;
+        self.target = self.points.get(self.curr_i).map(|p| *p);
     }
 }
