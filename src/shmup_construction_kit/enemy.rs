@@ -27,7 +27,21 @@ pub enum BulletAiData {
 #[derive(Debug, Clone, Default)]
 pub struct AiData {
     pub looping: bool,
-    pub cycles: [Option<(MovementAiData, BulletAiData)>; 5],
+    pub cycles: [Option<(MovementAiData, BulletAiData)>; Self::AI_CYCLE_LIMIT],
+}
+
+impl AiData {
+    const AI_CYCLE_LIMIT: usize = 5;
+    
+    pub fn new() -> Self {
+        let mut ai: Self = Default::default();
+        ai.cycles.first_mut().map(|o| *o = Self::new_cycle());
+        ai
+    }
+    
+    pub fn new_cycle() -> Option<(MovementAiData, BulletAiData)> {
+        Some((MovementAiData::MovementHold(1.0), BulletAiData::BulletHold))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -43,12 +57,12 @@ impl EnemyData {
     
     pub fn new() -> Self {
         let mut hitboxes: [Option<Rect>; Self::HITBOX_LIMIT] = Default::default();
-        hitboxes[0] = Self::new_hitbox();
+        hitboxes.first_mut().map(|o| *o = Self::new_hitbox());
         
         Self {
             texture_id: SHMUP_ENEMY_TEXTURES[0],
             hitboxes,
-            ai: Default::default(),
+            ai: AiData::new(),
             health: 10,
         }
     }
@@ -105,7 +119,7 @@ enum BulletAi {
 }
 
 pub struct EnemyAi {
-    pub open: Vec<(MovementAi, BulletAi)>,
+    open: Vec<(MovementAi, BulletAi)>,
 	closed: Vec<(MovementAi, BulletAi)>,
     looping: bool,
 }
@@ -114,11 +128,17 @@ impl EnemyAi {
     pub fn new(data: &AiData, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
         let ai_pair = |(m_ai_data, b_ai_data): &(MovementAiData, BulletAiData)| (
 			match m_ai_data {
-                MovementAiData::MovementPatternId(id) => MovementAi::Move(MovementPattern::new(*id, spawn, definitions)),
-                MovementAiData::MovementHold(duration) => MovementAi::Hold(Timer::new(*duration, true)),
+                MovementAiData::MovementPatternId(id) => MovementAi::Move(
+                    MovementPattern::new(*id, spawn, definitions)
+                ),
+                MovementAiData::MovementHold(duration) => MovementAi::Hold(
+                    Timer::new(*duration, true)
+                ),
             },
             match b_ai_data {
-                BulletAiData::BulletPatternId(id) => BulletAi::Fire(BulletPattern::new(*id, definitions)),
+                BulletAiData::BulletPatternId(id) => BulletAi::Fire(
+                    BulletPattern::new(*id, definitions)
+                ),
                 BulletAiData::BulletHold => BulletAi::Hold,
             }			
         );
@@ -174,7 +194,7 @@ impl EnemyAi {
                 _ => Some(Vec2::ZERO),
             }
         };
-            
+        
         if new_pos.is_none() {
             self.closed.push(self.open.pop().unwrap());
         }

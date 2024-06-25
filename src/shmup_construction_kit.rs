@@ -756,15 +756,10 @@ impl ShmupConstructionKit {
                     }                    
                 }
                 if *show_pattern {
-                    // if let Some(pattern) = enemy.ai.get_bullet_pattern() {
-                        // pattern.update(&enemy_position, &target, &mut self.bullets);
-                        // draw_pattern_trajectory(pattern, enemy_position, target);
-                        // if is_key_pressed(KeyCode::U) { pattern.reset() }                        
-                    // }
+                    enemy.ai.update(&enemy_position, &target, &mut self.bullets);
                 }
                 
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
-                    
+                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {                    
                     ui.label(None, &format!("Current Enemy ID: {current_i}"));
                     ui.label(None, "Select Enemy:");
 					ui.group(id(), vec2(85., 100.), |ui| {
@@ -814,6 +809,87 @@ impl ShmupConstructionKit {
                         if ui.button(None, format!("{checkbox} looping")) {
                             data.ai.looping = !data.ai.looping;
                             rebuild = true;
+                        }
+                        
+                        for (i, opt_cycle) in data.ai.cycles.iter_mut().enumerate() {
+                            let mut delete_cycle = false;
+                            
+                            match opt_cycle {
+                                None => if ui.button(None, format!("Add Cycle #{i}")) {
+                                    *opt_cycle = AiData::new_cycle();
+                                    rebuild = true;
+                                },
+                                Some((ref mut m_ai, ref mut b_ai)) => {
+                                    ui.tree_node(id(), &format!("Cycle #{i}"), |ui| {
+                                        let toggle_ai = ui.button(None, format!("{m_ai:?}"));
+                                        use MovementAiData as M;
+                                        match m_ai {
+                                            M::MovementHold(ref mut duration) => {
+                                                let prev = *duration;
+                                                ui.slider(hash!(), "Duration", 0.0..10.0, duration);
+                                                if *duration != prev {
+                                                    rebuild = true;
+                                                }
+                                                
+                                                if toggle_ai {
+                                                    *m_ai = M::MovementPatternId(0);
+                                                    rebuild = true;
+                                                }                                                
+                                            },
+                                            M::MovementPatternId(ref mut id) => {
+                                                ui.separator();
+                                                ui.group(hash!(), vec2(100., 80.), |ui| {
+                                                    for i in 0..self.definitions.movement_data.len() {
+                                                        if ui.button(None, format!("Pattern #{i}")) {
+                                                            *id = i;
+                                                            rebuild = true;
+                                                        }
+                                                    }
+                                                }); 
+                                                
+                                                if toggle_ai {
+                                                    *m_ai = M::MovementHold(1.0);
+                                                    rebuild = true;
+                                                }
+                                            },
+                                        };
+                                        
+                                        let toggle_ai = ui.button(None, format!("{b_ai:?}"));
+                                        use BulletAiData as B;
+                                        match b_ai {
+                                            B::BulletHold => if toggle_ai {
+                                                *b_ai = B::BulletPatternId(0);
+                                                rebuild = true;
+                                            },
+                                            B::BulletPatternId(ref mut id) => {
+                                                ui.separator();
+                                                ui.group(hash!(), vec2(100., 80.), |ui| {
+                                                    for i in 0..self.definitions.pattern_data.len() {
+                                                        if ui.button(None, format!("Pattern #{i}")) {
+                                                            *id = i;
+                                                            rebuild = true;
+                                                        }
+                                                    }
+                                                }); 
+                                                
+                                                if toggle_ai {
+                                                    *b_ai = B::BulletHold;
+                                                    rebuild = true;
+                                                }
+                                            },
+                                        };
+                                        
+                                        if ui.button(None, "Delete Cycle") {
+                                            delete_cycle = true;
+                                        }
+                                    });
+                                },
+                            }
+                            
+                            if delete_cycle {
+                                *opt_cycle = None;
+                                rebuild = true;
+                            }
                         }
                     });
                     

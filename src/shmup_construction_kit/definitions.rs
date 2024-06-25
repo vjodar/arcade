@@ -159,7 +159,7 @@ pub const ENEMIES: [EnemyData; 1] = [
                         MovementHold(
                             1.0,
                         ),
-                        BulletHold,
+                        BulletPatternId(0),
                     ),
                 ),
                 None,
