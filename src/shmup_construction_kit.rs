@@ -2,6 +2,7 @@ mod bullet;
 mod emitter;
 mod bullet_pattern;
 mod movement_pattern;
+mod ai;
 mod enemy;
 mod scheduler;
 mod definitions;
@@ -18,8 +19,8 @@ use crate::{
 		bullet::Bullet,
 		emitter::*,
 		bullet_pattern::*,
+		ai::*,
         enemy::*,
-		movement_pattern::*,
         scheduler::*,
 	},
 };
@@ -33,7 +34,7 @@ const RIGHT_MENU: Rect = Rect { x: 600., y: 0., w: 200., h: 300. };
 pub struct ShmupDefinitions {
     emitter_data: Vec<EmitterData>,
     pattern_data: Vec<PatternData>,
-    movement_data: Vec<MovementData>,
+    ai_data: Vec<AiData>,
     enemy_data: Vec<EnemyData>,
     schedule_data: Vec<ScheduleData>,
 }
@@ -50,9 +51,9 @@ impl ShmupDefinitions {
             false => definitions::BULLET_PATTERNS.to_vec(),
         };
 		
-		let movement_data = match definitions::MOVEMENT.is_empty() {
-			true => vec![MovementData::new()],
-			false => definitions::MOVEMENT.to_vec(),
+		let ai_data = match definitions::AI.is_empty() {
+			true => vec![AiData::default()],
+			false => definitions::AI.to_vec(),
 		};
         
         let enemy_data = match definitions::ENEMIES.is_empty() {
@@ -65,7 +66,7 @@ impl ShmupDefinitions {
         Self {
             emitter_data,
             pattern_data,
-            movement_data,
+            ai_data,
             enemy_data,
             schedule_data,
         }
@@ -88,14 +89,19 @@ enum State {
         pattern: BulletPattern,
         preview_enemy: Option<Enemy>,
     },
-	EditMovementPatterns {
-        current_movement_i: usize,
-        movement_pattern: MovementPattern,
-		enemy: Enemy,
+	// EditMovementPatterns {
+        // current_movement_i: usize,
+        // movement_pattern: MovementPattern,
+		// enemy: Enemy,
+        // spawn_pos: Vec2,
+        // current_waypoint_i: Option<(usize, &'static str)>,
+        // path_lines: Vec<(Vec2, Vec2)>,
+	// },
+    EditAi {
+        current_ai_i: usize,
+        enemy: Enemy,
         spawn_pos: Vec2,
-        current_waypoint_i: Option<(usize, &'static str)>,
-        path_lines: Vec<(Vec2, Vec2)>,
-	},
+    },
     EditEnemies {
         current_enemy_i: usize,
         enemy: Enemy,
@@ -166,24 +172,18 @@ impl ShmupConstructionKit {
 							preview_enemy: None,
 						};
 					}
-					
-					if ui.button(None, "Edit Movement AI") {   
+                    
+                    if ui.button(None, "Edit AI") {
                         let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
                         let mut enemy = Enemy::new(0, spawn_pos, &self.definitions);
                         enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
                         
-                        let movement_pattern = MovementPattern::new(0, spawn_pos, &self.definitions);
-                        let path_lines = movement_pattern_lines(&movement_pattern);
-                        
-						self.state = State::EditMovementPatterns {
-                            current_movement_i: 0,
-                            movement_pattern,
-							enemy,
+                        self.state = State::EditAi {
+                            current_ai_i: 0,
+                            enemy,
                             spawn_pos,
-                            current_waypoint_i: None,
-                            path_lines,
-						};
-					}
+                        }
+                    }
 					
 					if ui.button(None, "Edit Enemies") {
 						self.state = State::EditEnemies {
@@ -567,175 +567,14 @@ impl ShmupConstructionKit {
                 }
 			},
 		
-            State::EditMovementPatterns {
-                ref mut current_movement_i,
-                ref mut movement_pattern,
-				ref mut enemy,
+            State::EditAi {
+                ref mut current_ai_i,
+                ref mut enemy,
                 ref mut spawn_pos,
-                ref mut current_waypoint_i,
-                ref mut path_lines,
-			} => {
-                let data = &mut self.definitions.movement_data;
-				let mut current_i = *current_movement_i;
-                let mut rebuild = false;
-                
-                // Preview movement pattern and paths between waypoints
+            } => {
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
-                if let Some(delta) = movement_pattern.update() {
-                    let body = &mut enemy.body;
-                    body.move_to(body.point() + delta);
-                }
-                path_lines.iter().for_each(|(v1, v2)| root_ui().canvas().line(*v1, *v2, LIME));
-                
-                // Create rectangles around each waypoints' end and handle for user to click and drag
-                if CANVAS.contains(mouse) {                    
-                    let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
-                    let mut c = LIME;
-                    c.a = 0.4;                    
-                    
-                    for (i, waypoint) in data[current_i].waypoints.iter().enumerate() {
-                        if let None = *waypoint { continue }
-                        let w = waypoint.unwrap();
-                        
-                        let e = Rect::new(w.x-10., w.y-10., 20., 20.).offset(*spawn_pos);
-                        root_ui().canvas().rect(e, None, c);
-                        if mouse_pressed && e.contains(mouse) {
-                            *current_waypoint_i = Some((i, "end"));
-                        }
-                        
-                        if let Some((hx, hy)) = w.handle {
-                            let h = Rect::new(hx-10., hy-10., 20., 20.).offset(*spawn_pos);
-                            root_ui().canvas().rect(h, None, c);
-                            if mouse_pressed && h.contains(mouse) {
-                                *current_waypoint_i = Some((i, "handle"));
-                            }
-                        }
-                    } 
-                
-                    if is_mouse_button_released(MouseButton::Left) {
-                        *current_waypoint_i = None;
-                    }
-                    
-                    if let Some((i, part)) = *current_waypoint_i {
-                        let w = data[current_i].waypoints[i].as_mut().unwrap();
-                        let Vec2 { x, y } = mouse - *spawn_pos;
-                        match part {
-                            "end" => {
-                                (w.x, w.y) = (x, y);
-                                rebuild = true;
-                            },
-                            "handle" if w.handle.is_some() => {
-                                let (hx, hy) = w.handle.as_mut().unwrap();
-                                (*hx, *hy) = (x, y);
-                                rebuild = true;
-                            },
-                            _ => panic!(),
-                        };
-                    }                    
-                } else {
-                    *current_waypoint_i = None;
-                }
-                
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {                    
-                    ui.label(None, &format!("Current MovementPattern ID: {current_i}"));
-                    
-                    // Move spawn_pos.x, but maintain all previous waypoints
-                    let spawn_x_old = spawn_pos.x - CANVAS.x;
-                    let mut spawn_x = spawn_x_old;
-                    ui.slider(hash!(), "Spawn X", 0.0..CANVAS.w, &mut spawn_x);
-                    if spawn_x != spawn_x_old {
-                        spawn_pos.x += spawn_x - spawn_x_old;
-                        rebuild = true;
-                    }
-                    
-                    if ui.button(None, "Preview Movement Pattern") {
-                        rebuild = true;
-                    }
-                    
-                    if ui.button(None, "New MovementPattern") {
-                        data.push(MovementData::new());
-                        current_i = data.len() - 1;
-                        rebuild = true;
-                    }
-                    
-                    ui.tree_node(hash!(), "Select MovementPattern:", |ui| {
-                        for i in 0..data.len() {
-                            if ui.button(None, format!("MovementPattern #{i}")) {
-                                current_i = i;
-                                rebuild = true;
-                            }
-                        }
-                    });
-                    
-                    ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
-                        for texture_name in SHMUP_ENEMY_TEXTURES.iter() {
-                            if ui.button(None, texture_name.to_string()) {
-                                enemy.set_texture(texture_name);
-                            }
-                        }
-                    });
-                });
-                
-                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {                
-                    let waypoints = &mut data[current_i].waypoints;
-                    let mut delete_i = None;
-                    
-                    for (i, waypoint) in waypoints.iter_mut().enumerate() {
-                        if waypoint.is_none() { continue }
-                        
-                        let w_data = waypoint.as_mut().unwrap();
-                        ui.label(None, &format!("Waypoint #{i}, ({}, {})", w_data.x, w_data.y));
-                        
-                        // Toggle Curve or Linear, handle defaults to center of canvas 
-                        let is_curve = w_data.handle.is_some();
-                        let check = if is_curve { "|X|" } else { "| |" };
-                        if ui.button(None, format!("{check} Curve")) {
-                            w_data.handle = match is_curve {
-                                true => None,
-                                false => {
-                                    let pos = CANVAS.center() - *spawn_pos;
-                                    Some((pos.x, pos.y))
-                                },
-                            };
-                            rebuild = true;
-                        }
-						
-						let mut movespeed = w_data.movespeed;
-						ui.drag(id(), "movespeed", None, &mut movespeed);
-						if movespeed != w_data.movespeed {
-							w_data.movespeed = movespeed;
-							rebuild = true;
-						}
-                        
-                        if ui.button(None, "Delete Waypoint") {
-                            delete_i = Some(i);
-                        }                   
-                    }
-                    
-                    if let Some(i) = delete_i {
-                        waypoints[i] = None;
-                        rebuild = true;
-                    }
-                    
-                    let waypoint_count = waypoints.iter().filter_map(|w| *w).count();
-                    if waypoint_count < MovementData::MAX_WAYPOINT_COUNT {
-                        ui.label(None, "-------------------");
-                        if ui.button(None, "Add Waypoint") {
-                            if let Some(i) = waypoints.iter().position(|w| w.is_none()) {
-                                waypoints[i] = Some(WaypointData::new());
-                                rebuild = true;
-                            }
-                        }
-                    }
-                });
-                
-                if rebuild { 
-                    *current_movement_i = current_i;
-                    *movement_pattern = MovementPattern::new(current_i, *spawn_pos, &self.definitions);
-                    *path_lines = movement_pattern_lines(&movement_pattern);
-                    *enemy = Enemy::new(0, *spawn_pos, &self.definitions);
-                }
-			}
+                enemy.update(target, &self.definitions, &mut self.bullets);
+            }
 			
 			State::EditEnemies {
                 ref mut current_enemy_i,
@@ -756,7 +595,7 @@ impl ShmupConstructionKit {
                     }                    
                 }
                 if *show_pattern {
-                    enemy.ai.update(&enemy_position, &target, &mut self.bullets);
+                    // enemy.ai.update(&enemy_position, &target, &mut self.bullets); TODO
                 }
                 
                 root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {                    
@@ -804,94 +643,94 @@ impl ShmupConstructionKit {
                         }
                     });
                     
-                    ui.tree_node(id(), "AI", |ui| { 
-                        let checkbox = if data.ai.looping { "|X|" } else { "| |" };
-                        if ui.button(None, format!("{checkbox} looping")) {
-                            data.ai.looping = !data.ai.looping;
-                            rebuild = true;
-                        }
+                    // ui.tree_node(id(), "AI", |ui| { 
+                        // let checkbox = if data.ai.looping { "|X|" } else { "| |" };
+                        // if ui.button(None, format!("{checkbox} looping")) {
+                            // data.ai.looping = !data.ai.looping;
+                            // rebuild = true;
+                        // }
                         
-                        for (i, opt_cycle) in data.ai.cycles.iter_mut().enumerate() {
-                            let mut delete_cycle = false;
+                        // for (i, opt_cycle) in data.ai.cycles.iter_mut().enumerate() {
+                            // let mut delete_cycle = false;
                             
-                            match opt_cycle {
-                                None => if ui.button(None, format!("Add Cycle #{i}")) {
-                                    *opt_cycle = AiData::new_cycle();
-                                    rebuild = true;
-                                },
-                                Some((ref mut m_ai, ref mut b_ai)) => {
-                                    ui.tree_node(id(), &format!("Cycle #{i}"), |ui| {
-                                        let toggle_ai = ui.button(None, format!("{m_ai:?}"));
-                                        use MovementAiData as M;
-                                        match m_ai {
-                                            M::MovementHold(ref mut duration) => {
-                                                let prev = *duration;
-                                                ui.slider(hash!(), "Duration", 0.0..10.0, duration);
-                                                if *duration != prev {
-                                                    rebuild = true;
-                                                }
+                            // match opt_cycle {
+                                // None => if ui.button(None, format!("Add Cycle #{i}")) {
+                                    // *opt_cycle = AiData::new_cycle();
+                                    // rebuild = true;
+                                // },
+                                // Some((ref mut m_ai, ref mut b_ai)) => {
+                                    // ui.tree_node(id(), &format!("Cycle #{i}"), |ui| {
+                                        // let toggle_ai = ui.button(None, format!("{m_ai:?}"));
+                                        // use MovementAiData as M;
+                                        // match m_ai {
+                                            // M::MovementHold(ref mut duration) => {
+                                                // let prev = *duration;
+                                                // ui.slider(hash!(), "Duration", 0.0..10.0, duration);
+                                                // if *duration != prev {
+                                                    // rebuild = true;
+                                                // }
                                                 
-                                                if toggle_ai {
-                                                    *m_ai = M::MovementPatternId(0);
-                                                    rebuild = true;
-                                                }                                                
-                                            },
-                                            M::MovementPatternId(ref mut id) => {
-                                                ui.separator();
-                                                ui.group(hash!(), vec2(100., 80.), |ui| {
-                                                    for i in 0..self.definitions.movement_data.len() {
-                                                        if ui.button(None, format!("Pattern #{i}")) {
-                                                            *id = i;
-                                                            rebuild = true;
-                                                        }
-                                                    }
-                                                }); 
+                                                // if toggle_ai {
+                                                    // *m_ai = M::MovementPatternId(0);
+                                                    // rebuild = true;
+                                                // }                                                
+                                            // },
+                                            // M::MovementPatternId(ref mut id) => {
+                                                // ui.separator();
+                                                // ui.group(hash!(), vec2(100., 80.), |ui| {
+                                                    // for i in 0..self.definitions.movement_data.len() {
+                                                        // if ui.button(None, format!("Pattern #{i}")) {
+                                                            // *id = i;
+                                                            // rebuild = true;
+                                                        // }
+                                                    // }
+                                                // }); 
                                                 
-                                                if toggle_ai {
-                                                    *m_ai = M::MovementHold(1.0);
-                                                    rebuild = true;
-                                                }
-                                            },
-                                        };
+                                                // if toggle_ai {
+                                                    // *m_ai = M::MovementHold(1.0);
+                                                    // rebuild = true;
+                                                // }
+                                            // },
+                                        // };
                                         
-                                        let toggle_ai = ui.button(None, format!("{b_ai:?}"));
-                                        use BulletAiData as B;
-                                        match b_ai {
-                                            B::BulletHold => if toggle_ai {
-                                                *b_ai = B::BulletPatternId(0);
-                                                rebuild = true;
-                                            },
-                                            B::BulletPatternId(ref mut id) => {
-                                                ui.separator();
-                                                ui.group(hash!(), vec2(100., 80.), |ui| {
-                                                    for i in 0..self.definitions.pattern_data.len() {
-                                                        if ui.button(None, format!("Pattern #{i}")) {
-                                                            *id = i;
-                                                            rebuild = true;
-                                                        }
-                                                    }
-                                                }); 
+                                        // let toggle_ai = ui.button(None, format!("{b_ai:?}"));
+                                        // use BulletAiData as B;
+                                        // match b_ai {
+                                            // B::BulletHold => if toggle_ai {
+                                                // *b_ai = B::BulletPatternId(0);
+                                                // rebuild = true;
+                                            // },
+                                            // B::BulletPatternId(ref mut id) => {
+                                                // ui.separator();
+                                                // ui.group(hash!(), vec2(100., 80.), |ui| {
+                                                    // for i in 0..self.definitions.pattern_data.len() {
+                                                        // if ui.button(None, format!("Pattern #{i}")) {
+                                                            // *id = i;
+                                                            // rebuild = true;
+                                                        // }
+                                                    // }
+                                                // }); 
                                                 
-                                                if toggle_ai {
-                                                    *b_ai = B::BulletHold;
-                                                    rebuild = true;
-                                                }
-                                            },
-                                        };
+                                                // if toggle_ai {
+                                                    // *b_ai = B::BulletHold;
+                                                    // rebuild = true;
+                                                // }
+                                            // },
+                                        // };
                                         
-                                        if ui.button(None, "Delete Cycle") {
-                                            delete_cycle = true;
-                                        }
-                                    });
-                                },
-                            }
+                                        // if ui.button(None, "Delete Cycle") {
+                                            // delete_cycle = true;
+                                        // }
+                                    // });
+                                // },
+                            // }
                             
-                            if delete_cycle {
-                                *opt_cycle = None;
-                                rebuild = true;
-                            }
-                        }
-                    });
+                            // if delete_cycle {
+                                // *opt_cycle = None;
+                                // rebuild = true;
+                            // }
+                        // }
+                    // });
                     
                     let count = enemy.hitboxes.len();
                     let Vec2 { x: max_w, y: max_h } = enemy.body.size();
@@ -1088,15 +927,16 @@ impl ShmupConstructionKit {
                 // Update scheduler, move any spawned enemies into enemies vec 
                 enemies.append(&mut scheduler.update());
                 
-                // Update all enemies' movement, remove enemy when it's movement is complete
-                enemies.retain_mut(|e| match e.ai.update(&e.body.center(), &target, &mut self.bullets) {
-                    Some(delta) => {
-                        let body = &mut e.body;
-                        body.move_to(body.point() + delta);
-                        true
-                    },
-                    None => false,
-                });
+                // TODO
+                // // Update all enemies' movement, remove enemy when it's movement is complete
+                // enemies.retain_mut(|e| match e.ai.update(&e.body.center(), &target, &mut self.bullets) {
+                    // Some(delta) => {
+                        // let body = &mut e.body;
+                        // body.move_to(body.point() + delta);
+                        // true
+                    // },
+                    // None => false,
+                // });
                 
                 for Enemy { ref texture, ref body, .. } in enemies.iter() {
                     canvas_image(texture, &body.offset(CANVAS.point()), true, &mut draw_counter);
@@ -1142,9 +982,9 @@ impl ShmupConstructionKit {
 }
 
 // Returns lines connecting each point in the movement pattern for drawing
-fn movement_pattern_lines(pattern: &MovementPattern) -> Vec<(Vec2, Vec2)> {
-    pattern.points.windows(2).map(|w| (w[0].0, w[1].0)).collect()
-}
+// fn movement_pattern_lines(pattern: &MovementPattern) -> Vec<(Vec2, Vec2)> {
+    // pattern.points.windows(2).map(|w| (w[0].0, w[1].0)).collect()
+// }
 
 fn canvas_image(t: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {
     let mut rect = *bounds;
@@ -1243,9 +1083,9 @@ fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
 	
 	let pattern_data = &defs.pattern_data;
 	let pattern_count = pattern_data.len();
-	
-    let movement_data = &defs.movement_data;
-    let movement_count = movement_data.len();
+    
+    let ai_data = &defs.ai_data;
+    let ai_count = ai_data.len();
 	
     let enemy_data = &defs.enemy_data;
     let enemy_count = enemy_data.len();
@@ -1258,8 +1098,8 @@ fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
 use crate::shmup_construction_kit::{{
 	emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
 	bullet_pattern::{{ EmitterEntry, PatternData }},
-    movement_pattern::{{ MovementData, WaypointData }},
-    enemy::{{ EnemyData, AiData, MovementAiData::*, BulletAiData::* }},
+    ai::{{ AiData, AiAction::* }},
+    enemy::{{ EnemyData }},
     scheduler::ScheduleData,
 }};
 
@@ -1267,7 +1107,7 @@ pub const EMITTERS: [EmitterData; {emitter_count}] = {emitter_data:#?};
 
 pub const BULLET_PATTERNS: [PatternData; {pattern_count}] = {pattern_data:#?};
 
-pub const MOVEMENT: [MovementData; {movement_count}] = {movement_data:#?};
+pub const AI: [AiData; {ai_count}] = {ai_data:#?};
 
 pub const ENEMIES: [EnemyData; {enemy_count}] = {enemy_data:#?};
 

@@ -2,8 +2,8 @@ use macroquad::prelude::Rect;
 use crate::shmup_construction_kit::{
 	emitter::{ EmitterData, Aim::*, BulletSplit::* },
 	bullet_pattern::{ EmitterEntry, PatternData },
-    movement_pattern::{ MovementData, WaypointData },
-    enemy::{ EnemyData, AiData, MovementAiData::*, BulletAiData::* },
+    ai::{ AiData, AiAction::* },
+    enemy::{ EnemyData },
     scheduler::ScheduleData,
 };
 
@@ -86,48 +86,43 @@ pub const BULLET_PATTERNS: [PatternData; 1] = [
     },
 ];
 
-pub const MOVEMENT: [MovementData; 1] = [
-    MovementData {
-        waypoints: [
+pub const AI: [AiData; 1] = [
+    AiData {
+        sequence: [
             Some(
-                WaypointData {
-                    x: 72.0,
-                    y: 174.0,
-                    handle: Some(
-                        (
-                            -96.0,
-                            238.0,
-                        ),
-                    ),
+                FireBulletPattern(0),
+            ),
+            Some(
+                MoveToDestination {
+                    destination: (400.0, 200.0), 
+                    curve_handle: None,
                     movespeed: 120.0,
                 },
             ),
             Some(
-                WaypointData {
-                    x: 0.0,
-                    y: 0.0,
-                    handle: Some(
-                        (
-                            167.0,
-                            66.0,
-                        ),
-                    ),
-                    movespeed: 240.0,
+                FireBulletPattern(0),
+            ),
+            Some(
+                MoveToDestination {
+                    destination: (400.0, 100.0), 
+                    curve_handle: None,
+                    movespeed: 60.0,
                 },
             ),
             Some(
-                WaypointData {
-                    x: 165.0,
-                    y: 265.0,
-                    handle: Some(
-                        (
-                            -184.0,
-                            99.0,
-                        ),
-                    ),
-                    movespeed: 90.00001,
+                PauseMovement(1.0), 
+            ),
+            Some(
+                StopFiring,
+            ),
+            Some(
+                MoveToDestination {
+                    destination: (400.0, 0.0), 
+                    curve_handle: None,
+                    movespeed: 60.0,
                 },
             ),
+            None,
             None,
             None,
         ],
@@ -151,23 +146,7 @@ pub const ENEMIES: [EnemyData; 1] = [
             None,
             None,
         ],
-        ai: AiData {
-            looping: false,
-            cycles: [
-                Some(
-                    (
-                        MovementHold(
-                            1.0,
-                        ),
-                        BulletPatternId(0),
-                    ),
-                ),
-                None,
-                None,
-                None,
-                None,
-            ],
-        },
+        ai_id: 0,
         health: 10,
     },
 ];

@@ -6,49 +6,16 @@ use crate::{
     utils::{ Timer, TimerResult },
     shmup_construction_kit::{
         ShmupDefinitions,
+        ai::Ai,
         bullet::Bullet,
-        bullet_pattern::BulletPattern,
-		movement_pattern::MovementPattern,
     },
 };
-
-#[derive(Debug, Clone)]
-pub enum MovementAiData {
-    MovementPatternId(usize),
-    MovementHold(f32),
-}
-
-#[derive(Debug, Clone)]
-pub enum BulletAiData {
-    BulletPatternId(usize),
-    BulletHold,
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct AiData {
-    pub looping: bool,
-    pub cycles: [Option<(MovementAiData, BulletAiData)>; Self::AI_CYCLE_LIMIT],
-}
-
-impl AiData {
-    const AI_CYCLE_LIMIT: usize = 5;
-    
-    pub fn new() -> Self {
-        let mut ai: Self = Default::default();
-        ai.cycles.first_mut().map(|o| *o = Self::new_cycle());
-        ai
-    }
-    
-    pub fn new_cycle() -> Option<(MovementAiData, BulletAiData)> {
-        Some((MovementAiData::MovementHold(1.0), BulletAiData::BulletHold))
-    }
-}
 
 #[derive(Debug, Clone)]
 pub struct EnemyData {
     pub texture_id: &'static str,
     pub hitboxes: [Option<Rect>; Self::HITBOX_LIMIT],
-    pub ai: AiData,
+    pub ai_id: usize,
     pub health: i32,
 }
 
@@ -62,7 +29,7 @@ impl EnemyData {
         Self {
             texture_id: SHMUP_ENEMY_TEXTURES[0],
             hitboxes,
-            ai: AiData::new(),
+            ai_id: 0,
             health: 10,
         }
     }
@@ -78,7 +45,7 @@ pub struct Enemy {
 	pub body: Rect,
 	pub velocity: Vec2,	
     pub hitboxes: Vec<Rect>,
-    pub ai: EnemyAi,
+    pub ai: Ai,
 	pub health: i32,
 }
 
@@ -90,116 +57,34 @@ impl Enemy {
             .iter()
             .filter_map(|e| e.map(|r| r.offset(r.size() * -0.5)))
             .collect();
-        let ai = EnemyAi::new(&data.ai, position, definitions);
 		
 		Self {
 			texture,
 			body,
 			velocity: vec2(0.0, 0.0),			
             hitboxes,
-            ai,
+            ai: Ai::new(data.ai_id, position, definitions),
 			health: data.health,
-		}
-	}
-    
-    // Used to change texture in shmup_construction_kit
-    pub fn set_texture(&mut self, texture_id: &'static str) {
-        (self.texture, self.body) = create_texture_body(texture_id, self.body.center());
-    }
-}
-
-enum MovementAi {
-    Move(MovementPattern),
-    Hold(Timer),
-}
-
-enum BulletAi {
-    Fire(BulletPattern),
-    Hold,
-}
-
-pub struct EnemyAi {
-    open: Vec<(MovementAi, BulletAi)>,
-	closed: Vec<(MovementAi, BulletAi)>,
-    looping: bool,
-}
-
-impl EnemyAi {
-    pub fn new(data: &AiData, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
-        let ai_pair = |(m_ai_data, b_ai_data): &(MovementAiData, BulletAiData)| (
-			match m_ai_data {
-                MovementAiData::MovementPatternId(id) => MovementAi::Move(
-                    MovementPattern::new(*id, spawn, definitions)
-                ),
-                MovementAiData::MovementHold(duration) => MovementAi::Hold(
-                    Timer::new(*duration, true)
-                ),
-            },
-            match b_ai_data {
-                BulletAiData::BulletPatternId(id) => BulletAi::Fire(
-                    BulletPattern::new(*id, definitions)
-                ),
-                BulletAiData::BulletHold => BulletAi::Hold,
-            }			
-        );
-		let open: Vec<_> = data.cycles.iter().rev().filter_map(|o| o.as_ref().map(ai_pair)).collect();
-		let closed = Vec::with_capacity(open.len());
-        let looping = data.looping;
-		
-		Self {
-			open,
-			closed,
-            looping,
 		}
 	}
     
     pub fn update(
         &mut self, 
-        position: &Vec2, 
-        target: &Vec2, 
+        player_position: Vec2,
+        definitions: &ShmupDefinitions,
         bullets_vec: &mut Vec<Bullet>
-    ) -> Option<Vec2> {
-        // Completed all ai_cycles.
-        if self.open.is_empty() {            
-            if self.closed.is_empty() || !self.looping { return None }
-            
-            // Reset everything to loop AI 
-            for _ in 0..self.closed.len() {
-                let mut ai_pair = self.closed.pop().unwrap();
-                let (m_ai, b_ai) = &mut ai_pair;
-                match m_ai {
-                    MovementAi::Move(m_pattern) => m_pattern.reset(),
-                    MovementAi::Hold(timer) => timer.reset(),
-                }
-                match b_ai {
-                    BulletAi::Fire(b_pattern) => b_pattern.reset(),
-                    BulletAi::Hold => (),
-                }
-                self.open.push(ai_pair);
-            }
+    ) {
+        let current_position = self.body.center();
+        let new_pos = self.ai.update(current_position, player_position, definitions, bullets_vec);
+        if let Some(pos) = new_pos {
+            let delta = pos - self.body.center();
+            self.body.move_to(self.body.point() + delta);
         }
-        
-        // Update Bullet & Movement AI. Once movement pattern/timer is complete, move ai_cycle to closed list
-        let (m_ai, b_ai) = self.open.last_mut().unwrap();
-        
-        match b_ai {
-            BulletAi::Fire(b_pattern) => b_pattern.update(position, target, bullets_vec),
-            BulletAi::Hold => (),
-        } 
-        
-        let new_pos = match m_ai {
-            MovementAi::Move(m_pattern) => m_pattern.update(),
-            MovementAi::Hold(timer) => match timer.update() {
-                TimerResult::Elapsed => None,
-                _ => Some(Vec2::ZERO),
-            }
-        };
-        
-        if new_pos.is_none() {
-            self.closed.push(self.open.pop().unwrap());
-        }
-        
-        new_pos
+    }
+    
+    // Used to change texture in shmup_construction_kit
+    pub fn set_texture(&mut self, texture_id: &'static str) {
+        (self.texture, self.body) = create_texture_body(texture_id, self.body.center());
     }
 }
 
