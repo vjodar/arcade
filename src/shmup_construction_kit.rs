@@ -16,6 +16,7 @@ use crate::{
     SCREEN_RECT,
     assets::*,
 	shmup_construction_kit::{
+        definitions::get_definitions,
 		bullet::Bullet,
 		emitter::*,
 		bullet_pattern::*,
@@ -31,45 +32,36 @@ const LEFT_MENU: Rect = Rect { x: 0., y: 0., w: 200., h: 300. };
 const CANVAS: Rect = Rect { x: 200., y: 0., w: SCREEN_RECT.w, h: SCREEN_RECT.h };
 const RIGHT_MENU: Rect = Rect { x: 600., y: 0., w: 200., h: 300. };
 
+#[derive(Debug)]
 pub struct ShmupDefinitions {
-    emitter_data: Vec<EmitterData>,
-    pattern_data: Vec<PatternData>,
-    ai_data: Vec<AiData>,
-    enemy_data: Vec<EnemyData>,
-    schedule_data: Vec<ScheduleData>,
+    pub emitter_data: Vec<EmitterData>,
+    pub pattern_data: Vec<PatternData>,
+    pub ai_data: Vec<AiData>,
+    pub enemy_data: Vec<EnemyData>,
+    pub schedule_data: Vec<ScheduleData>,
 }
 
 impl ShmupDefinitions {
     fn new() -> Self {  
-        let emitter_data = match definitions::EMITTERS.is_empty() {
-            true => vec![EmitterData::new()],
-            false => definitions::EMITTERS.to_vec(),
-        };
+        let mut definitions = get_definitions();
         
-        let pattern_data = match definitions::BULLET_PATTERNS.is_empty() {
-            true => vec![PatternData::new()],
-            false => definitions::BULLET_PATTERNS.to_vec(),
-        };
-		
-		let ai_data = match definitions::AI.is_empty() {
-			true => vec![AiData::default()],
-			false => definitions::AI.to_vec(),
-		};
-        
-        let enemy_data = match definitions::ENEMIES.is_empty() {
-            true => vec![EnemyData::new()],
-            false => definitions::ENEMIES.to_vec(),
-        };
-        
-        let schedule_data = definitions::SCHEDULE.to_vec();
-        
-        Self {
-            emitter_data,
-            pattern_data,
-            ai_data,
-            enemy_data,
-            schedule_data,
+        if definitions.emitter_data.is_empty() {
+            definitions.emitter_data.push(EmitterData::new());
         }
+        
+        if definitions.pattern_data.is_empty() {
+            definitions.pattern_data.push(PatternData::new());
+        }
+        
+        if definitions.ai_data.is_empty() {
+            definitions.ai_data.push(AiData::default());
+        }
+        
+        if definitions.enemy_data.is_empty() {
+            definitions.enemy_data.push(EnemyData::new());
+        }
+        
+        definitions
     }
 }
 
@@ -89,15 +81,7 @@ enum State {
         pattern: BulletPattern,
         preview_enemy: Option<Enemy>,
     },
-	// EditMovementPatterns {
-        // current_movement_i: usize,
-        // movement_pattern: MovementPattern,
-		// enemy: Enemy,
-        // spawn_pos: Vec2,
-        // current_waypoint_i: Option<(usize, &'static str)>,
-        // path_lines: Vec<(Vec2, Vec2)>,
-	// },
-    EditAi {
+	EditAi {
         current_ai_i: usize,
         enemy: Enemy,
         spawn_pos: Vec2,
@@ -500,9 +484,7 @@ impl ShmupConstructionKit {
                     let emitter_entries = &mut pattern_data[current_i].emitter_entries;
                     let mut delete_i = None;
                     
-                    for (i, entry) in emitter_entries.iter_mut().enumerate() {
-                        let Some(ref mut emitter) = entry else { continue };
-                        
+                    for (i, emitter) in emitter_entries.iter_mut().enumerate() {                        
                         ui.label(None, &format!("---- Emitter Entry #{i} ----"));
                         ui.tree_node(id(), "position:", |ui| {
                             ui.label(None, &format!("x:{}, y:{}", emitter.x, emitter.y));
@@ -512,10 +494,10 @@ impl ShmupConstructionKit {
                                 emitter.y = pos.y;
                                 rebuild = true;
                             }
-                        });                        
+                        }); 
                         
                         ui.tree_node(id(), &format!("emitter_id: {}", emitter.id), |ui| {
-                            for i in 0..definitions::EMITTERS.len() {
+                            for i in 0..self.definitions.emitter_data.len() {
                                 if ui.button(None, format!("Emitter #{i}")) {
                                     emitter.id = i;
                                     rebuild = true;
@@ -537,17 +519,13 @@ impl ShmupConstructionKit {
                     }
                     
                     if let Some(i) = delete_i {
-                        emitter_entries[i] = None;
+                        emitter_entries.remove(i);
                         rebuild = true;
                     }
                     
-                    // Add a new emitter if there's space
-                    let has_space = pattern.0.len() < PatternData::MAX_EMITTER_COUNT;
-                    if has_space && ui.button(None, "Add Emitter") {
-                        if let Some(i) = emitter_entries.iter().position(|e| e.is_none()) {
-                            emitter_entries[i] = Some(EmitterEntry::default());
-                            rebuild = true;
-                        }	
+                    if ui.button(None, "Add Emitter") {
+                        emitter_entries.push(EmitterEntry::default());
+                        rebuild = true;
                     }		
                 });
                 
@@ -648,132 +626,34 @@ impl ShmupConstructionKit {
                         }
                     });
                     
-                    // ui.tree_node(id(), "AI", |ui| { 
-                        // let checkbox = if data.ai.looping { "|X|" } else { "| |" };
-                        // if ui.button(None, format!("{checkbox} looping")) {
-                            // data.ai.looping = !data.ai.looping;
-                            // rebuild = true;
-                        // }
-                        
-                        // for (i, opt_cycle) in data.ai.cycles.iter_mut().enumerate() {
-                            // let mut delete_cycle = false;
-                            
-                            // match opt_cycle {
-                                // None => if ui.button(None, format!("Add Cycle #{i}")) {
-                                    // *opt_cycle = AiData::new_cycle();
-                                    // rebuild = true;
-                                // },
-                                // Some((ref mut m_ai, ref mut b_ai)) => {
-                                    // ui.tree_node(id(), &format!("Cycle #{i}"), |ui| {
-                                        // let toggle_ai = ui.button(None, format!("{m_ai:?}"));
-                                        // use MovementAiData as M;
-                                        // match m_ai {
-                                            // M::MovementHold(ref mut duration) => {
-                                                // let prev = *duration;
-                                                // ui.slider(hash!(), "Duration", 0.0..10.0, duration);
-                                                // if *duration != prev {
-                                                    // rebuild = true;
-                                                // }
-                                                
-                                                // if toggle_ai {
-                                                    // *m_ai = M::MovementPatternId(0);
-                                                    // rebuild = true;
-                                                // }                                                
-                                            // },
-                                            // M::MovementPatternId(ref mut id) => {
-                                                // ui.separator();
-                                                // ui.group(hash!(), vec2(100., 80.), |ui| {
-                                                    // for i in 0..self.definitions.movement_data.len() {
-                                                        // if ui.button(None, format!("Pattern #{i}")) {
-                                                            // *id = i;
-                                                            // rebuild = true;
-                                                        // }
-                                                    // }
-                                                // }); 
-                                                
-                                                // if toggle_ai {
-                                                    // *m_ai = M::MovementHold(1.0);
-                                                    // rebuild = true;
-                                                // }
-                                            // },
-                                        // };
-                                        
-                                        // let toggle_ai = ui.button(None, format!("{b_ai:?}"));
-                                        // use BulletAiData as B;
-                                        // match b_ai {
-                                            // B::BulletHold => if toggle_ai {
-                                                // *b_ai = B::BulletPatternId(0);
-                                                // rebuild = true;
-                                            // },
-                                            // B::BulletPatternId(ref mut id) => {
-                                                // ui.separator();
-                                                // ui.group(hash!(), vec2(100., 80.), |ui| {
-                                                    // for i in 0..self.definitions.pattern_data.len() {
-                                                        // if ui.button(None, format!("Pattern #{i}")) {
-                                                            // *id = i;
-                                                            // rebuild = true;
-                                                        // }
-                                                    // }
-                                                // }); 
-                                                
-                                                // if toggle_ai {
-                                                    // *b_ai = B::BulletHold;
-                                                    // rebuild = true;
-                                                // }
-                                            // },
-                                        // };
-                                        
-                                        // if ui.button(None, "Delete Cycle") {
-                                            // delete_cycle = true;
-                                        // }
-                                    // });
-                                // },
-                            // }
-                            
-                            // if delete_cycle {
-                                // *opt_cycle = None;
-                                // rebuild = true;
-                            // }
-                        // }
-                    // });
-                    
-                    let count = enemy.hitboxes.len();
                     let Vec2 { x: max_w, y: max_h } = enemy.body.size();
-                    ui.tree_node(id(), &format!("hitboxes ({})", count), |ui| {
-                        let mut delete_i = None;
-                        
-                        for (i, opt_rect) in data.hitboxes.iter_mut().enumerate() {
-                            if let Some(ref mut r) = opt_rect {
-                                let Rect { x, y, w, h } = *r;
-                                ui.label(None, &format!("hitbox #{i} ------------"));
-                                ui.slider(id(), "x-pos", -max_w..max_w, &mut r.x);
-                                ui.slider(id(), "y-pos", -max_h..max_h, &mut r.y);
-                                ui.slider(id(), "width", 1.0..max_w, &mut r.w);
-                                ui.slider(id(), "height", 1.0..max_h, &mut r.h);
-                                
-                                if r.w != w || r.h != h || r.x != x || r.y != y {
-                                    rebuild = true;
-                                }
-                                
-                                if ui.button(None, "Delete") {
-                                    delete_i = Some(i);
-                                }
-                            }
+                    let mut delete_i = None;
+                    for (i, r) in data.hitboxes.iter_mut().enumerate() {
+                        let Rect { x, y, w, h } = *r;
+                        ui.label(None, &format!("hitbox #{i} ------------"));
+                        ui.slider(id(), "x-pos", -max_w..max_w, &mut r.x);
+                        ui.slider(id(), "y-pos", -max_h..max_h, &mut r.y);
+                        ui.slider(id(), "width", 1.0..max_w, &mut r.w);
+                        ui.slider(id(), "height", 1.0..max_h, &mut r.h);
+                        if ui.button(None, "Delete") {
+                            delete_i = Some(i);
                         }
                         
-                        if let Some(i) = delete_i {
-                            data.hitboxes[i] = None;
+                        if r.w != w || r.h != h || r.x != x || r.y != y {
                             rebuild = true;
                         }
-                        
-                        ui.separator();
-                        if count < EnemyData::HITBOX_LIMIT && ui.button(None, "Add Hitbox") {
-                            if let Some(i) = data.hitboxes.iter().position(|hb| hb.is_none()) {
-                                data.hitboxes[i] = EnemyData::new_hitbox();
-                                rebuild = true;
-                            }
-                        }
-                    });
+                    }
+                    
+                    if let Some(i) = delete_i {
+                        data.hitboxes.remove(i);
+                        rebuild = true;
+                    }
+                    
+                    ui.separator();
+                    if ui.button(None, "Add Hitbox") {
+                        data.hitboxes.push(EnemyData::new_hitbox());
+                        rebuild = true;
+                    }
                 });
                 
                 if rebuild {
@@ -1075,45 +955,22 @@ fn adjust_radius(ui: &mut Ui, id: u64, radius: f32) -> Option<f32> {
 	}
 }
 
-fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {
+fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {    
     let defs = &app.definitions;
-    
-	let emitter_data = &defs.emitter_data;
-	let emitter_count = emitter_data.len();
-	
-	let pattern_data = &defs.pattern_data;
-	let pattern_count = pattern_data.len();
-    
-    let ai_data = &defs.ai_data;
-    let ai_count = ai_data.len();
-	
-    let enemy_data = &defs.enemy_data;
-    let enemy_count = enemy_data.len();
-	
-    let schedule_data = &defs.schedule_data;
-    let schedule_count = schedule_data.len();
-	
-	let contents = format!(
+	let mut contents = format!(
 "use macroquad::prelude::Rect;
 use crate::shmup_construction_kit::{{
-	emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
-	bullet_pattern::{{ EmitterEntry, PatternData }},
+    ShmupDefinitions,
+    emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
+    bullet_pattern::{{ EmitterEntry, PatternData }},
     ai::{{ AiData, AiAction::* }},
     enemy::{{ EnemyData }},
     scheduler::ScheduleData,
 }};
 
-pub const EMITTERS: [EmitterData; {emitter_count}] = {emitter_data:#?};
-
-pub const BULLET_PATTERNS: [PatternData; {pattern_count}] = {pattern_data:#?};
-
-pub const AI: [AiData; {ai_count}] = {ai_data:#?};
-
-pub const ENEMIES: [EnemyData; {enemy_count}] = {enemy_data:#?};
-
-pub const SCHEDULE: [ScheduleData; {schedule_count}] = {schedule_data:#?};"
+pub fn get_definitions() -> ShmupDefinitions {{ {defs:#?} }}"
 	);
-	
+	contents = contents.replace("[", "vec!["); // Turn all slices into full on Vecs
 	let path = "src/shmup_construction_kit/definitions.rs";
 	fs::write(path, contents)?;
 	println!("{path} saved successfully!");

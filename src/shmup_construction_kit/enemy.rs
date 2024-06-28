@@ -13,29 +13,24 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct EnemyData {
     pub texture_id: &'static str,
-    pub hitboxes: [Option<Rect>; Self::HITBOX_LIMIT],
+    pub hitboxes: Vec<Rect>,
     pub ai_id: usize,
     pub health: i32,
 }
 
 impl EnemyData {
-    pub const HITBOX_LIMIT: usize = 5;
-    
-    pub fn new() -> Self {
-        let mut hitboxes: [Option<Rect>; Self::HITBOX_LIMIT] = Default::default();
-        hitboxes.first_mut().map(|o| *o = Self::new_hitbox());
-        
+    pub fn new() -> Self {        
         Self {
             texture_id: SHMUP_ENEMY_TEXTURES[0],
-            hitboxes,
+            hitboxes: vec![Self::new_hitbox()],
             ai_id: 0,
             health: 10,
         }
     }
     
-    pub fn new_hitbox() -> Option<Rect> {
+    pub fn new_hitbox() -> Rect {
         let Vec2 { x: w, y: h } = 10.0 * TEXTURE_SCALE;
-        Some(Rect::new(0.0, 0.0, w, h))
+        Rect::new(0.0, 0.0, w, h)
     }
 }
 
@@ -52,16 +47,12 @@ impl Enemy {
 	pub fn new(id: usize, position: Vec2, definitions: &ShmupDefinitions) -> Self {
         let data = &definitions.enemy_data[id];
         let (texture, body) = create_texture_body(data.texture_id, position);
-        let hitboxes = data.hitboxes
-            .iter()
-            .filter_map(|e| e.map(|r| r.offset(r.size() * -0.5)))
-            .collect();
 		
 		Self {
 			texture,
 			body,
 			velocity: vec2(0.0, 0.0),			
-            hitboxes,
+            hitboxes: data.hitboxes.iter().map(|r| r.offset(r.size() * -0.5)).collect(),
             ai: Ai::new(data.ai_id, position, definitions),
 			health: data.health,
 		}

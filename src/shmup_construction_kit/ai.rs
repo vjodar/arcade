@@ -27,11 +27,7 @@ pub enum AiAction {
 
 #[derive(Debug, Clone, Default)]
 pub struct AiData {
-    pub sequence: [Option<AiAction>; Self::MAX_ACTION_COUNT],
-}
-
-impl AiData {
-    const MAX_ACTION_COUNT: usize = 10;
+    pub sequence: Vec<AiAction>,
 }
 
 enum AiState {
@@ -67,7 +63,7 @@ pub struct Ai {
 
 impl Ai {
     pub fn new(id: usize, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
-        let sequence: Vec<_> = definitions.ai_data[id].sequence.iter().filter_map(|a| *a).collect();
+        let sequence: Vec<_> = definitions.ai_data[id].sequence.clone();
         let current_i = 0;
         let state = sequence.get(current_i).map(|a| AiState::from(a, spawn, spawn));
         

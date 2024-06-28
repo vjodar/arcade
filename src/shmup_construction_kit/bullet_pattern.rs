@@ -18,34 +18,27 @@ pub struct EmitterEntry {
 
 #[derive(Debug, Clone)]
 pub struct PatternData {
-	pub emitter_entries: [Option<EmitterEntry>; Self::MAX_EMITTER_COUNT],
+	pub emitter_entries: Vec<EmitterEntry>,
 }
 
-impl PatternData {
-    pub const MAX_EMITTER_COUNT: usize = 5;
-    
-	pub fn new() -> Self {		
-		let mut data = Self {
-			emitter_entries: Default::default(),
-		};		
-		data.emitter_entries[0] = Some(EmitterEntry::default());
-		data 
+impl PatternData {    
+	pub fn new() -> Self {
+        Self {
+            emitter_entries: vec![EmitterEntry::default()],
+        }
 	}
 }
 
 pub struct BulletPattern(pub Vec<(Emitter, Vec2, Timer)>);
 impl BulletPattern {	
-	pub fn new(id:usize, definitions: &ShmupDefinitions) -> Self {        
-		Self(definitions.pattern_data[id].emitter_entries
-			.iter()
-			.filter_map(|e| e.as_ref())
-			.map(|EmitterEntry { id, x, y, start_time }| (
-				Emitter::new(*id, definitions),
-				vec2(*x, *y),
-				Timer::new(*start_time, true),
-			))
-			.collect()
-		)
+	pub fn new(id:usize, definitions: &ShmupDefinitions) -> Self { 
+        let f = |EmitterEntry { id, x, y, start_time }: &EmitterEntry| (
+            Emitter::new(*id, definitions),
+            vec2(*x, *y),
+            Timer::new(*start_time, true),
+        );
+        
+        Self(definitions.pattern_data[id].emitter_entries.iter().map(f).collect())
 	}
 	
 	pub fn update(&mut self, enemy_position: &Vec2, target: &Vec2, receiver: &mut Vec<Bullet>) {
