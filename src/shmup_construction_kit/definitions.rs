@@ -94,8 +94,8 @@ pub const AI: [AiData; 1] = [
             ),
             Some(
                 MoveToDestination {
-                    destination: (400.0, 300.0), 
-                    curve_handle: Some((600., 150.)),
+                    destination: (100.0, 300.0), 
+                    curve_handle: Some((-200., 150.)),
                     movespeed: 120.0,
                 },
             ),
@@ -104,7 +104,7 @@ pub const AI: [AiData; 1] = [
             ),
             Some(
                 MoveToDestination {
-                    destination: (400.0, 100.0), 
+                    destination: (-100.0, 100.0), 
                     curve_handle: Some((200., 200.)),
                     movespeed: 120.0,
                 },
@@ -117,12 +117,18 @@ pub const AI: [AiData; 1] = [
             ),
             Some(
                 MoveToDestination {
-                    destination: (400.0, 0.0), 
+                    destination: (-200.0, 0.0), 
                     curve_handle: None,
                     movespeed: 60.0,
                 },
             ),
-            None,
+            Some(
+                MoveToDestination {
+                    destination: (200.0, 300.0), 
+                    curve_handle: Some((200., 50.)),
+                    movespeed: 60.0,
+                },
+            ),
             None,
             None,
         ],

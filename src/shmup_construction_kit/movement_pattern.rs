@@ -1,7 +1,7 @@
 use macroquad::prelude::{ Vec2, get_frame_time };
 
 pub struct MovementPattern {
-    points: Vec<Vec2>,      // All points along path
+    pub points: Vec<Vec2>,  // All points along path
     curr_i: usize,          // Current index into points vec 
     target: Option<Vec2>,	// Current target position 
     movespeed: f32,         // Movespeed 

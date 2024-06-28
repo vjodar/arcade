@@ -42,12 +42,12 @@ enum AiState {
 }
 
 impl AiState {
-    fn from(action: &AiAction, current_position: Vec2) -> Self {
+    fn from(action: &AiAction, spawn_position: Vec2, current_position: Vec2) -> Self {
         match action {
             AiAction::MoveToDestination { destination, curve_handle, movespeed } => {
-                let (dest_x, dest_y) = destination;
-                let (start, end) = (current_position, vec2(*dest_x, *dest_y));
-                let handle = curve_handle.map(|(x, y)| vec2(x, y));
+                let (dest_x, dest_y) = *destination;
+                let (start, end) = (current_position, spawn_position + vec2(dest_x, dest_y));
+                let handle = curve_handle.map(|(x, y)| spawn_position + vec2(x, y));
                 AiState::MoveToDestination(MovementPattern::new(start, end, handle, *movespeed))
             },
             AiAction::PauseMovement(t) => AiState::PauseMovement(Timer::new(*t, true)),
@@ -58,23 +58,25 @@ impl AiState {
 }
 
 pub struct Ai {
-    pub sequence: Vec<AiAction>,
+    sequence: Vec<AiAction>,
     current_i: usize,
     state: Option<AiState>,
     bullet_pattern: Option<BulletPattern>,
+    spawn_position: Vec2,
 }
 
 impl Ai {
     pub fn new(id: usize, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
         let sequence: Vec<_> = definitions.ai_data[id].sequence.iter().filter_map(|a| *a).collect();
         let current_i = 0;
-        let state = sequence.get(current_i).map(|a| AiState::from(a, spawn));
+        let state = sequence.get(current_i).map(|a| AiState::from(a, spawn, spawn));
         
         Self {
             sequence,
             current_i,
             state,
             bullet_pattern: None,
+            spawn_position: spawn,
         }
     }
     
@@ -91,12 +93,14 @@ impl Ai {
         
         // Continue through sequence until next action.
         while self.state.is_none() { 
-            self.current_i += 1;            
+            self.current_i += 1; 
             
             // AI complete, just return None. Might change to a AiState::Complete later
             if self.current_i >= self.sequence.len() { return None }
             
-            self.state = self.sequence.get(self.current_i).map(|a| AiState::from(a, current_position));
+            self.state = self.sequence
+                .get(self.current_i)
+                .map(|a| AiState::from(a, self.spawn_position, current_position));
         }
         
         match self.state.as_mut().unwrap() {
@@ -124,5 +128,26 @@ impl Ai {
                 None 
             }
         }
+    }
+
+    // Returns a vec of lines representing all movement patterns in AI (for drawing in ShmupConstructionKit)
+    pub fn movement_lines(&self) -> Vec<(Vec2, Vec2)> {
+        let spawn = self.spawn_position;
+        let mut current = spawn;
+        let mut prev_point = spawn;
+        let mut lines = Vec::new();
+            
+        for action in self.sequence.iter() {
+            if let AiState::MoveToDestination(pattern) = AiState::from(action, spawn, current) {
+                for next_point in pattern.points {
+                    lines.push((prev_point, next_point));
+                    prev_point = next_point;
+                }
+                let (_, last_in_pattern) = lines.last().unwrap();
+                current = *last_in_pattern;
+            }
+        }
+        
+        lines
     }
 }

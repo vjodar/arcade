@@ -101,6 +101,7 @@ enum State {
         current_ai_i: usize,
         enemy: Enemy,
         spawn_pos: Vec2,
+        movement_lines: Vec<(Vec2, Vec2)>,
     },
     EditEnemies {
         current_enemy_i: usize,
@@ -177,11 +178,13 @@ impl ShmupConstructionKit {
                         let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
                         let mut enemy = Enemy::new(0, spawn_pos, &self.definitions);
                         enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
+                        let movement_lines = enemy.ai.movement_lines();
                         
                         self.state = State::EditAi {
                             current_ai_i: 0,
                             enemy,
                             spawn_pos,
+                            movement_lines,
                         }
                     }
 					
@@ -571,7 +574,9 @@ impl ShmupConstructionKit {
                 ref mut current_ai_i,
                 ref mut enemy,
                 ref mut spawn_pos,
+                ref mut movement_lines,
             } => {
+                movement_lines.iter().for_each(|(v1, v2)| root_ui().canvas().line(*v1, *v2, LIME));
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
                 enemy.update(target, &self.definitions, &mut self.bullets);
             }
@@ -980,11 +985,6 @@ impl ShmupConstructionKit {
         }
     }
 }
-
-// Returns lines connecting each point in the movement pattern for drawing
-// fn movement_pattern_lines(pattern: &MovementPattern) -> Vec<(Vec2, Vec2)> {
-    // pattern.points.windows(2).map(|w| (w[0].0, w[1].0)).collect()
-// }
 
 fn canvas_image(t: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {
     let mut rect = *bounds;
