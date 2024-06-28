@@ -16,6 +16,7 @@ impl MovementPattern {
             Some(h) => {
                 let dist = (start.distance_squared(h) + h.distance_squared(end)).sqrt();
                 let steps = (dist / Self::STEP_DISTANCE) as usize;
+				let h = compute_handle(start, h, end);
                 
                 // Quadratic Bezier curve interpolation taken from bezier-rs
                 (1..steps).map(|i| {
@@ -24,7 +25,7 @@ impl MovementPattern {
                     let one_sub_t = 1.0 - t;
                     let one_sub_t_sq = one_sub_t * one_sub_t;
                     one_sub_t_sq * start + 2.0 * one_sub_t * t * h + t_sq * end
-                }).collect()
+                }).chain([end].into_iter()).collect()
             }
         };        
         let curr_i = 0;

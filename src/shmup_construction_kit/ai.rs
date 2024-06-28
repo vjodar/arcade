@@ -58,7 +58,7 @@ impl AiState {
 }
 
 pub struct Ai {
-    sequence: Vec<AiAction>,
+    pub sequence: Vec<AiAction>,
     current_i: usize,
     state: Option<AiState>,
     bullet_pattern: Option<BulletPattern>,

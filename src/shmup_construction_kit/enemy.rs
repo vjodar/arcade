@@ -3,7 +3,6 @@ use crate::{
     assets::SHMUP_ENEMY_TEXTURES,
     TEXTURE_SCALE,
     get_texture,
-    utils::{ Timer, TimerResult },
     shmup_construction_kit::{
         ShmupDefinitions,
         ai::Ai,
