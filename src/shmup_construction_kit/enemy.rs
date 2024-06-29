@@ -64,12 +64,7 @@ impl Enemy {
         definitions: &ShmupDefinitions,
         bullets_vec: &mut Vec<Bullet>
     ) {
-        let current_position = self.body.center();
-        let new_pos = self.ai.update(current_position, player_position, definitions, bullets_vec);
-        if let Some(pos) = new_pos {
-            let delta = pos - self.body.center();
-            self.body.move_to(self.body.point() + delta);
-        }
+        self.ai.update(&mut self.body, player_position, definitions, bullets_vec);
     }
     
     // Used to change texture in shmup_construction_kit

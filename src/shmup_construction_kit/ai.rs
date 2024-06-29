@@ -1,4 +1,4 @@
-use macroquad::prelude::{ Vec2, vec2 };
+use macroquad::prelude::{ Vec2, vec2, Rect };
 use crate::{
     utils::{ Timer, TimerResult },
     shmup_construction_kit::{
@@ -35,6 +35,7 @@ enum AiState {
     PauseMovement(Timer),
     FireBulletPattern(usize),
     StopFiring,
+    Complete,
 }
 
 impl AiState {
@@ -56,7 +57,7 @@ impl AiState {
 pub struct Ai {
     sequence: Vec<AiAction>,
     current_i: usize,
-    state: Option<AiState>,
+    state: AiState,
     bullet_pattern: Option<BulletPattern>,
     spawn_position: Vec2,
 }
@@ -65,7 +66,7 @@ impl Ai {
     pub fn new(id: usize, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
         let sequence: Vec<_> = definitions.ai_data[id].sequence.clone();
         let current_i = 0;
-        let state = sequence.get(current_i).map(|a| AiState::from(a, spawn, spawn));
+        let state = sequence.get(current_i).map(|a| AiState::from(a, spawn, spawn)).unwrap();
         
         Self {
             sequence,
@@ -78,51 +79,46 @@ impl Ai {
     
     pub fn update(
         &mut self, 
-        current_position: Vec2, 
+        body: &mut Rect, 
         player_position: Vec2,
         definitions: &ShmupDefinitions,
         bullets_vec: &mut Vec<Bullet>
-    ) -> Option<Vec2> {
+    ) {
+        let current_position = body.center();
+        
         if let Some(ref mut b_pattern) = self.bullet_pattern {
             b_pattern.update(&current_position, &player_position, bullets_vec);
         }
         
-        // Continue through sequence until next action.
-        while self.state.is_none() { 
-            self.current_i += 1; 
-            
-            // AI complete, just return None. Might change to a AiState::Complete later
-            if self.current_i >= self.sequence.len() { return None }
-            
-            self.state = self.sequence
-                .get(self.current_i)
-                .map(|a| AiState::from(a, self.spawn_position, current_position));
-        }
-        
-        match self.state.as_mut().unwrap() {
-            AiState::MoveToDestination(ref mut m_pattern) => { 
-                let new_state = m_pattern.update(current_position);
-                if new_state.is_none() {
-                    self.state = None;
+        match self.state {
+            AiState::MoveToDestination(ref mut m_pattern) => {
+                match m_pattern.update(current_position) {
+                    Some(pos) => body.move_to(body.point() + (pos - current_position)),
+                    None => self.state = self.get_next_state(current_position),
                 }
-                new_state
             },
-            AiState::PauseMovement(timer) => { 
+            AiState::PauseMovement(ref mut timer) => { 
                 if let TimerResult::Elapsed = timer.update() { 
-                    self.state = None;
+                    self.state = self.get_next_state(current_position);
                 }
-                None 
             },
             AiState::FireBulletPattern(pattern_id) => { 
-                self.bullet_pattern = Some(BulletPattern::new(*pattern_id, definitions));
-                self.state = None;
-                None
-            }
+                self.bullet_pattern = Some(BulletPattern::new(pattern_id, definitions));
+                self.state = self.get_next_state(current_position);
+            },
             AiState::StopFiring => { 
                 self.bullet_pattern = None;
-                self.state = None;
-                None 
-            }
+                self.state = self.get_next_state(current_position);
+            },
+            AiState::Complete => (),
+        }
+    }
+    
+    fn get_next_state(&mut self, current_position: Vec2) -> AiState {
+        self.current_i += 1;
+        match self.sequence.get(self.current_i) {
+            None => AiState::Complete,
+            Some(a) => AiState::from(a, self.spawn_position, current_position),
         }
     }
 
