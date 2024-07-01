@@ -19,10 +19,10 @@ pub enum AiAction {
     PauseMovement(f32), 
     FireBulletPattern(usize),
     StopFiring,
-    // LoopAction {
-        // action_i: usize,        // Index in sequence of actions to jump to 
-        // loop_count: Option<u8>, // How many times to loop (None for infinite)
-    // }
+    Loop {
+        jump_i: usize,      // Index in sequence of action to jump to 
+        count: Option<u8>,  // How many times to loop (None for infinite)
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -35,6 +35,7 @@ enum AiState {
     PauseMovement(Timer),
     FireBulletPattern(usize),
     StopFiring,
+    Loop(usize, Option<u8>),
     Complete,
 }
 
@@ -50,8 +51,14 @@ impl AiState {
             AiAction::PauseMovement(t) => AiState::PauseMovement(Timer::new(*t, true)),
             AiAction::FireBulletPattern(pattern_id) => AiState::FireBulletPattern(*pattern_id),
             AiAction::StopFiring => AiState::StopFiring,
+            AiAction::Loop { jump_i, count } => AiState::Loop(*jump_i, *count),
         }
     }
+}
+
+struct LoopData {
+    loop_i: usize,      // Where in sequence loop originates
+    count: Option<u8>,  // Remaining amount of loops (None for infinite)
 }
 
 pub struct Ai {
@@ -60,6 +67,7 @@ pub struct Ai {
     state: AiState,
     bullet_pattern: Option<BulletPattern>,
     spawn_position: Vec2,
+    loop_stack: Vec<LoopData>,
 }
 
 impl Ai {
@@ -74,6 +82,7 @@ impl Ai {
             state,
             bullet_pattern: None,
             spawn_position: spawn,
+            loop_stack: Vec::new(),
         }
     }
     
@@ -94,28 +103,54 @@ impl Ai {
             AiState::MoveToDestination(ref mut m_pattern) => {
                 match m_pattern.update(current_position) {
                     Some(pos) => body.move_to(body.point() + (pos - current_position)),
-                    None => self.state = self.get_next_state(current_position),
+                    None => self.state = self.get_next_state(current_position, None),
                 }
             },
             AiState::PauseMovement(ref mut timer) => { 
                 if let TimerResult::Elapsed = timer.update() { 
-                    self.state = self.get_next_state(current_position);
+                    self.state = self.get_next_state(current_position, None);
                 }
             },
             AiState::FireBulletPattern(pattern_id) => { 
                 self.bullet_pattern = Some(BulletPattern::new(pattern_id, definitions));
-                self.state = self.get_next_state(current_position);
+                self.state = self.get_next_state(current_position, None);
             },
             AiState::StopFiring => { 
                 self.bullet_pattern = None;
-                self.state = self.get_next_state(current_position);
+                self.state = self.get_next_state(current_position, None);
+            },
+            AiState::Loop(jump_i, count) => {
+                let mut start_new_loop = false;
+                let mut finished_loop = false;
+                let mut next_i = Some(jump_i);
+                
+                match self.loop_stack.last_mut() {
+                    None => start_new_loop = true,
+                    Some(loop_data) => match loop_data.loop_i == self.current_i {
+                        false => start_new_loop = true, // New 'inner' loop
+                        true => if let Some(ref mut count) = loop_data.count {
+                            match *count == 0 {
+                                false => *count -= 1, 
+                                true => finished_loop = true,
+                            }
+                        }
+                    }
+                };
+                
+                if start_new_loop {
+                    self.loop_stack.push(LoopData { loop_i: self.current_i, count });
+                } else if finished_loop {
+                    self.loop_stack.pop();
+                    next_i = None;
+                }
+                self.state = self.get_next_state(current_position, next_i);
             },
             AiState::Complete => (),
         }
     }
     
-    fn get_next_state(&mut self, current_position: Vec2) -> AiState {
-        self.current_i += 1;
+    fn get_next_state(&mut self, current_position: Vec2, next_i: Option<usize>) -> AiState {
+        self.current_i = next_i.unwrap_or(self.current_i + 1);
         match self.sequence.get(self.current_i) {
             None => AiState::Complete,
             Some(a) => AiState::from(a, self.spawn_position, current_position),

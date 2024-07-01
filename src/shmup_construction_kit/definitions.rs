@@ -67,25 +67,35 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
     ai_data: vec![
         AiData {
             sequence: vec![
-                FireBulletPattern(
-                    0,
-                ),
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        100.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 120.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        -100.0,
+                        100.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 120.0,
+                },
                 MoveToDestination {
                     destination: (
                         100.0,
-                        300.0,
+                        100.0,
                     ),
                     curve_handle: Some(
                         (
-                            -200.0,
-                            150.0,
+                            0.0,
+                            50.0,
                         ),
                     ),
                     movespeed: 120.0,
                 },
-                FireBulletPattern(
-                    0,
-                ),
                 MoveToDestination {
                     destination: (
                         -100.0,
@@ -93,36 +103,30 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     ),
                     curve_handle: Some(
                         (
-                            200.0,
-                            200.0,
+                            0.0,
+                            150.0,
                         ),
                     ),
                     movespeed: 120.0,
                 },
-                PauseMovement(
-                    1.0,
-                ),
-                StopFiring,
+                PauseMovement(0.5),
+                Loop {
+                    jump_i: 2,
+                    count: Some(1),
+                },
+                FireBulletPattern(0),
                 MoveToDestination {
                     destination: (
-                        -200.0,
                         0.0,
+                        100.0,
                     ),
                     curve_handle: None,
-                    movespeed: 60.0,
+                    movespeed: 120.0,
                 },
-                MoveToDestination {
-                    destination: (
-                        200.0,
-                        300.0,
-                    ),
-                    curve_handle: Some(
-                        (
-                            200.0,
-                            50.0,
-                        ),
-                    ),
-                    movespeed: 60.0,
+                StopFiring,
+                Loop {
+                    jump_i: 1,
+                    count: Some(1),
                 },
             ],
         },
