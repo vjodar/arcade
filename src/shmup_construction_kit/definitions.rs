@@ -130,6 +130,20 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 },
             ],
         },
+        AiData {
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        100.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 120.0,
+                },
+                PauseMovement(1.0),
+                FireBulletPattern(0),
+            ],
+        },
     ],
     enemy_data: vec![
         EnemyData {

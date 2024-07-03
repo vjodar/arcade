@@ -30,6 +30,14 @@ pub struct AiData {
     pub sequence: Vec<AiAction>,
 }
 
+impl AiData {
+    pub fn new() -> Self {
+        Self {
+            sequence: vec![AiAction::PauseMovement(1.0)],
+        }
+    }
+}
+
 enum AiState {
     MoveToDestination(MovementPattern),
     PauseMovement(Timer),
@@ -102,7 +110,7 @@ impl Ai {
         match self.state {
             AiState::MoveToDestination(ref mut m_pattern) => {
                 match m_pattern.update(current_position) {
-                    Some(pos) => body.move_to(body.point() + (pos - current_position)),
+                    Some(pos) => body.move_to(pos - body.size() * 0.5),
                     None => self.state = self.get_next_state(current_position, None),
                 }
             },

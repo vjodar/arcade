@@ -15,6 +15,7 @@ use macroquad::{
 use crate::{
     SCREEN_RECT,
     assets::*,
+    utils::{ text_ex, TextParams },
 	shmup_construction_kit::{
         definitions::get_definitions,
 		bullet::Bullet,
@@ -54,7 +55,7 @@ impl ShmupDefinitions {
         }
         
         if definitions.ai_data.is_empty() {
-            definitions.ai_data.push(AiData::default());
+            definitions.ai_data.push(AiData::new());
         }
         
         if definitions.enemy_data.is_empty() {
@@ -143,6 +144,8 @@ impl ShmupConstructionKit {
 		match self.state {	
             State::SelectEditor => {                
 				root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+                    text_ex("Select Editor", TextParams { x: 200., y: 150., size: 32, ..Default::default() });
+                    
 					if ui.button(None, "Edit Emitters") {
 						self.state = State::EditEmitters {
 							current_emitter_i: 0,
@@ -553,10 +556,48 @@ impl ShmupConstructionKit {
                 ref mut enemy,
                 ref mut spawn_pos,
                 ref mut movement_lines,
-            } => {
+            } => {                
                 movement_lines.iter().for_each(|(v1, v2)| root_ui().canvas().line(*v1, *v2, LIME));
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
                 enemy.update(target, &self.definitions, &mut self.bullets);
+                
+                let ai_data =  &mut self.definitions.ai_data;
+                let mut current_i = *current_ai_i;
+                let mut rebuild = false;
+                
+                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
+                    ui.label(None, &format!("Current AI: {current_i}"));
+                    ui.tree_node(hash!(), "Select AI:", |ui| {
+                        for i in 0..ai_data.len() {
+                            if ui.button(None, format!("AI ID #{i}")) && current_i != i {
+                                current_i = i;
+                                rebuild = true;
+                            }
+                        }
+                    });
+                    
+                    ui.tree_node(hash!(), "Select Enemy Texture:", |ui| {
+                        for texture_id in SHMUP_ENEMY_TEXTURES.into_iter() {
+                            if ui.button(None, texture_id) {
+                                enemy.set_texture(texture_id);
+                            }
+                        }
+                    });
+                    
+                    if ui.button(None, "New AI") {
+                        ai_data.push(AiData::new()); 
+                        current_i = ai_data.len() - 1;
+                        rebuild = true;
+                    }
+                });
+                
+                if rebuild {
+                    *current_ai_i = current_i;
+                    enemy.body.move_to(*spawn_pos - enemy.body.size() * 0.5);
+                    enemy.ai = Ai::new(current_i, *spawn_pos, &self.definitions);
+                    *movement_lines = enemy.ai.movement_lines();
+                    self.bullets.clear();
+                }
             }
 			
 			State::EditEnemies {
@@ -581,7 +622,7 @@ impl ShmupConstructionKit {
                     // enemy.ai.update(&enemy_position, &target, &mut self.bullets); TODO
                 }
                 
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {                    
+                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| { 
                     ui.label(None, &format!("Current Enemy ID: {current_i}"));
                     ui.label(None, "Select Enemy:");
 					ui.group(id(), vec2(85., 100.), |ui| {
