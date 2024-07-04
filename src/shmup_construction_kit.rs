@@ -591,6 +591,25 @@ impl ShmupConstructionKit {
                     }
                 });
                 
+                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
+                    let sequence = &mut ai_data[current_i].sequence;
+                    
+                    for (i, action) in sequence.iter_mut().enumerate() {
+                        ui.label(None, &format!("{action:?}"));
+                        match action {
+                            AiAction::MoveToDestination { 
+                                ref mut destination, ref mut curve_handle, ref mut movespeed 
+                            } => {
+                                
+                            },
+                            AiAction::PauseMovement(ref mut duration) => {},
+                            AiAction::FireBulletPattern(ref mut pattern_id) => {},
+                            AiAction::StopFiring => {},
+                            AiAction::Loop { ref mut jump_i, ref mut count } => {},
+                        }
+                    }
+                });
+                
                 if rebuild {
                     *current_ai_i = current_i;
                     enemy.body.move_to(*spawn_pos - enemy.body.size() * 0.5);
