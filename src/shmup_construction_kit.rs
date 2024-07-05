@@ -87,6 +87,7 @@ enum State {
         enemy: Enemy,
         spawn_pos: Vec2,
         movement_lines: Vec<(Vec2, Vec2)>,
+		move_waypoint: Option<(usize, &'static str)>,
     },
     EditEnemies {
         current_enemy_i: usize,
@@ -139,7 +140,8 @@ impl ShmupConstructionKit {
         let target = mouse;
         let mut draw_counter = 0; // issue #724 
 		
-		let canvas_clicked = || is_mouse_button_pressed(MouseButton::Left) && CANVAS.contains(mouse);
+		let mouse_clicked = || is_mouse_button_pressed(MouseButton::Left);
+		let canvas_clicked = || mouse_clicked() && CANVAS.contains(mouse);
         
 		match self.state {	
             State::SelectEditor => {                
@@ -172,6 +174,7 @@ impl ShmupConstructionKit {
                             enemy,
                             spawn_pos,
                             movement_lines,
+							move_waypoint: None,
                         }
                     }
 					
@@ -556,6 +559,7 @@ impl ShmupConstructionKit {
                 ref mut enemy,
                 ref mut spawn_pos,
                 ref mut movement_lines,
+				ref mut move_waypoint,
             } => {                
                 movement_lines.iter().for_each(|(v1, v2)| root_ui().canvas().line(*v1, *v2, LIME));
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
@@ -590,24 +594,133 @@ impl ShmupConstructionKit {
                         rebuild = true;
                     }
                 });
+				
+				let sequence = &mut ai_data[current_i].sequence;
+				
+				if CANVAS.contains(mouse) {
+					for (i, action) in sequence.iter_mut().enumerate() {
+						if let AiAction::MoveToDestination { 
+							ref destination, 
+							ref curve_handle, 
+							.. 
+						} = action {
+							let Vec2 { x, y } = *spawn_pos;
+							let (w, h) = (16.0, 16.0);
+							let off = -vec2(w * 0.5, h * 0.5);
+							let Color { r, g, b, ..} = LIME;
+							let c = Color::new(r, g, b, 0.5);
+							
+							let (d_x, d_y) = *destination;
+							let dest_rect = Rect::new(x + d_x, y + d_y, w, h).offset(off);
+							root_ui().canvas().rect(dest_rect, None, c);
+							if mouse_clicked() && dest_rect.contains(mouse) {
+								*move_waypoint = Some((i, "destination")); 
+							}
+							
+							if let Some((h_x, h_y)) = *curve_handle {
+								let handle_rect = Rect::new(x + h_x, y + h_y, w, h).offset(off);
+								root_ui().canvas().rect(handle_rect, None, c);
+								if mouse_clicked() && handle_rect.contains(mouse) {
+									*move_waypoint = Some((i, "curve_handle")); 
+								}
+							}
+						}
+					}
+				}
                 
                 root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
-                    let sequence = &mut ai_data[current_i].sequence;
-                    
-                    for (i, action) in sequence.iter_mut().enumerate() {
-                        ui.label(None, &format!("{action:?}"));
-                        match action {
-                            AiAction::MoveToDestination { 
-                                ref mut destination, ref mut curve_handle, ref mut movespeed 
-                            } => {
-                                
-                            },
-                            AiAction::PauseMovement(ref mut duration) => {},
-                            AiAction::FireBulletPattern(ref mut pattern_id) => {},
-                            AiAction::StopFiring => {},
-                            AiAction::Loop { ref mut jump_i, ref mut count } => {},
-                        }
-                    }
+					match move_waypoint {
+						None => {
+							let shift_held = is_key_down(KeyCode::LeftShift);
+							for (i, action) in sequence.iter_mut().enumerate() {
+								match action {
+									AiAction::MoveToDestination { 
+										ref destination, ref curve_handle, ref mut movespeed 
+									} => {
+										ui.label(None, &format!("{i}). MoveToDestination"));
+										ui.label(None, &format!("- destination: {destination:?}"));
+										if let Some(handle_pos) = curve_handle {
+											ui.label(None, &format!("- curve_handle: {handle_pos:?}"));
+										}
+										
+										let inc = if shift_held { 10.0 } else { 1.0 };
+										ui.label(None, &format!("- movespeed: {movespeed}"));
+										ui.same_line(0.);
+										if ui.button(None, " - ") {
+											*movespeed -= inc;
+											*movespeed = movespeed.max(1.0);
+											rebuild = true;
+										} 
+										ui.same_line(0.);
+										if ui.button(None, " + ") {
+											*movespeed += inc;
+											rebuild = true;
+										}
+									},
+									AiAction::PauseMovement(ref mut duration) => {
+										ui.label(None, &format!("{i}) PauseMovement"));
+										ui.label(None, &format!("- duration: {duration:.1}"));
+										ui.same_line(0.);
+										let inc = if shift_held { 1.0 } else { 0.1 };
+										if ui.button(None, " - ") {
+											*duration -= inc;
+											*duration = duration.max(0.1);
+											rebuild = true;
+										}
+										ui.same_line(0.);
+										if ui.button(None, " + ") {
+											*duration += inc;
+											rebuild = true;
+										}
+									},
+									AiAction::FireBulletPattern(ref mut pattern_id) => {
+										
+									},
+									AiAction::StopFiring => {
+										ui.label(None, &format!("{i}) StopFiring"));
+									},
+									AiAction::Loop { ref mut jump_i, ref mut count } => {
+										ui.label(None, &format!("{i}) Loop"));
+										ui.label(None, &format!("jump_i: {jump_i}"));
+										ui.same_line(0.);
+										if ui.button(None, " - ") && *jump_i > 0 {
+											*jump_i -= 1;
+											rebuild = true;
+										}
+										ui.same_line(0.);
+										if ui.button(None, " + ") {
+											*jump_i += 1;
+											// Can't loop to itself or any action past itself
+											*jump_i = usize::min(*jump_i, i - 1);
+											rebuild = true;
+										}
+									},
+								}
+							}							
+						},
+						
+						Some((action_i, waypoint_part)) => {
+							if let AiAction::MoveToDestination { 
+								ref mut destination, 
+								ref mut curve_handle, 
+								..
+							} = sequence[*action_i] {
+								let Vec2 { x, y } = mouse - *spawn_pos;
+								match *waypoint_part {
+									"destination" => *destination = (x, y),
+									"curve_handle" => *curve_handle = Some((x, y)),
+									_ => (),
+								}
+								rebuild = true;
+							}
+							
+							
+							
+							if is_mouse_button_released(MouseButton::Left) {
+								*move_waypoint = None;
+							}
+						}
+					}                    
                 });
                 
                 if rebuild {

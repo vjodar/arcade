@@ -137,7 +137,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                         0.0,
                         100.0,
                     ),
-                    curve_handle: None,
+                    curve_handle: Some((50.0, 50.0)),
                     movespeed: 120.0,
                 },
                 PauseMovement(1.0),
