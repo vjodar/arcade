@@ -195,6 +195,7 @@ impl ShmupConstructionKit {
                     }
 					
 					if ui.button(None, "Edit Enemies") {
+                        println!("{:#?}", self.definitions.enemy_data);
 						self.state = State::EditEnemies {
 							current_enemy_i: 0,
 							enemy: Enemy::new(0, enemy_position, &self.definitions),
@@ -587,7 +588,8 @@ impl ShmupConstructionKit {
                 
                 root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
                     ui.label(None, &format!("Current AI: {current_i}"));
-                    ui.tree_node(hash!(), "Select AI:", |ui| {
+                    ui.separator();
+                    ui.group(hash!(), vec2(150., 80.), |ui| {
                         for i in 0..ai_data.len() {
                             if ui.button(None, format!("AI ID #{i}")) && current_i != i {
                                 current_i = i;
@@ -596,7 +598,9 @@ impl ShmupConstructionKit {
                         }
                     });
                     
-                    ui.tree_node(hash!(), "Select Enemy Texture:", |ui| {
+                    ui.label(None, "Select Enemy Texture:");
+                    ui.separator();
+                    ui.group(hash!(), vec2(150., 80.), |ui| {
                         for texture_id in SHMUP_ENEMY_TEXTURES.into_iter() {
                             if ui.button(None, texture_id) {
                                 enemy.set_texture(texture_id);
@@ -928,7 +932,7 @@ impl ShmupConstructionKit {
                 root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
                     let data = &mut enemy_data[current_i];
                     
-                    ui.tree_node(id(), &format!("texture_id: {}", data.texture_id), |ui| { 
+                    ui.tree_node(hash!(), &format!("texture_id: {}", data.texture_id), |ui| { 
                         for (i, name) in SHMUP_ENEMY_TEXTURES.iter().enumerate() {
                             if ui.button(None, *name) {
                                 data.texture_id = SHMUP_ENEMY_TEXTURES[i];
@@ -937,21 +941,53 @@ impl ShmupConstructionKit {
                         }
                     });
                     
+                    ui.tree_node(hash!(), &format!("ai_id: {}", data.ai_id), |ui| {
+                        for i in 0..self.definitions.ai_data.len() {
+                            if ui.button(None, format!("AI: {}", i)) {
+                                data.ai_id = i;
+                                rebuild = true;
+                            }
+                        }
+                    });
+                    
                     let Vec2 { x: max_w, y: max_h } = enemy.body.size();
                     let mut delete_i = None;
+                    let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
                     for (i, r) in data.hitboxes.iter_mut().enumerate() {
                         let Rect { x, y, w, h } = *r;
                         ui.label(None, &format!("hitbox #{i} ------------"));
-                        ui.slider(id(), "x-pos", -max_w..max_w, &mut r.x);
-                        ui.slider(id(), "y-pos", -max_h..max_h, &mut r.y);
-                        ui.slider(id(), "width", 1.0..max_w, &mut r.w);
-                        ui.slider(id(), "height", 1.0..max_h, &mut r.h);
+                        ui.label(None, &format!("x: {x:3}"));
+                        ui.same_line(0.);
+                        if ui.button(None, " - ") { r.x = (r.x - inc).max(-max_w) }
+                        ui.same_line(0.);
+                        if ui.button(None, " + ") { r.x = (r.x + inc).min(max_w) }
+                        
+                        ui.label(None, &format!("y: {y:3}"));
+                        ui.same_line(0.);
+                        if ui.button(None, " - ") { r.y = (r.y - inc).max(-max_h) }
+                        ui.same_line(0.);
+                        if ui.button(None, " + ") { r.y = (r.y + inc).min(max_h) }
+                        
+                        ui.label(None, &format!("w: {w:3}"));
+                        ui.same_line(0.);
+                        if ui.button(None, " - ") { r.w = (r.w - inc).max(1.0) }
+                        ui.same_line(0.);
+                        if ui.button(None, " + ") { r.w = (r.w + inc).min(max_w) }
+                        
+                        ui.label(None, &format!("h: {h:3}"));
+                        ui.same_line(0.);
+                        if ui.button(None, " - ") { r.h = (r.h - inc).max(1.0) }
+                        ui.same_line(0.);
+                        if ui.button(None, " + ") { r.h = (r.h + inc).min(max_h) }
+                        
                         if ui.button(None, "Delete") {
                             delete_i = Some(i);
+                            break;
                         }
                         
                         if r.w != w || r.h != h || r.x != x || r.y != y {
                             rebuild = true;
+                            break;
                         }
                     }
                     
@@ -964,7 +1000,7 @@ impl ShmupConstructionKit {
                     if ui.button(None, "Add Hitbox") {
                         data.hitboxes.push(EnemyData::new_hitbox());
                         rebuild = true;
-                    }
+                    }  
                 });
                 
                 if rebuild {

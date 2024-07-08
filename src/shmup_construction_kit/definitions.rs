@@ -109,12 +109,18 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     ),
                     movespeed: 120.0,
                 },
-                PauseMovement(0.5),
+                PauseMovement(
+                    0.5,
+                ),
                 Loop {
                     jump_i: 2,
-                    count: Some(1),
+                    count: Some(
+                        1,
+                    ),
                 },
-                FireBulletPattern(0),
+                FireBulletPattern(
+                    0,
+                ),
                 MoveToDestination {
                     destination: (
                         0.0,
@@ -126,7 +132,9 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 StopFiring,
                 Loop {
                     jump_i: 1,
-                    count: Some(1),
+                    count: Some(
+                        1,
+                    ),
                 },
             ],
         },
@@ -137,11 +145,9 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                         0.0,
                         100.0,
                     ),
-                    curve_handle: Some((50.0, 50.0)),
+                    curve_handle: None,
                     movespeed: 120.0,
                 },
-                PauseMovement(1.0),
-                FireBulletPattern(0),
             ],
         },
     ],
@@ -150,19 +156,44 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             texture_id: "shmup_enemy_00",
             hitboxes: vec![
                 Rect {
-                    x: 25.714287,
-                    y: -14.285713,
-                    w: 14.333334,
-                    h: 23.095238,
+                    x: 0.0,
+                    y: 0.0,
+                    w: 36.0,
+                    h: 30.0,
                 },
                 Rect {
-                    x: -25.714285,
-                    y: 15.714287,
+                    x: -25.0,
+                    y: 15.0,
                     w: 26.0,
-                    h: 25.166666,
+                    h: 25.0,
                 },
             ],
             ai_id: 0,
+            health: 10,
+        },
+        EnemyData {
+            texture_id: "shmup_boss",
+            hitboxes: vec![
+                Rect {
+                    x: 0.0,
+                    y: -3.0,
+                    w: 25.0,
+                    h: 73.0,
+                },
+                Rect {
+                    x: 53.0,
+                    y: -5.0,
+                    w: 80.0,
+                    h: 40.0,
+                },
+                Rect {
+                    x: -53.0,
+                    y: -5.0,
+                    w: 80.0,
+                    h: 40.0,
+                },
+            ],
+            ai_id: 1,
             health: 10,
         },
     ],
