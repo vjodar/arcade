@@ -189,13 +189,11 @@ impl ShmupConstructionKit {
                             enemy,
                             spawn_pos,
                             movement_lines,
-							// move_waypoint: None,
                             substate: EditAiState::Edit,
                         }
                     }
 					
 					if ui.button(None, "Edit Enemies") {
-                        println!("{:#?}", self.definitions.enemy_data);
 						self.state = State::EditEnemies {
 							current_enemy_i: 0,
 							enemy: Enemy::new(0, enemy_position, &self.definitions),
@@ -345,7 +343,7 @@ impl ShmupConstructionKit {
                     });
                     
                     ui.tree_node(id(), "Sweep Angle", |ui| {
-                        if let Some(new_val) = adjust_angle(ui, id(), data.sweep_angle) {
+                        if let Some(new_val) = adjust_angle(ui, data.sweep_angle) {
                             data.sweep_angle = new_val;
                             rebuild = true;
                         }
@@ -402,7 +400,7 @@ impl ShmupConstructionKit {
                                         rebuild = true;
                                     } 
                                     
-                                    if let Some(new_val) = adjust_angle(ui, id(), *angle) {
+                                    if let Some(new_val) = adjust_angle(ui, *angle) {
                                         *angle = new_val;
                                         rebuild = true;
                                     }
@@ -509,30 +507,44 @@ impl ShmupConstructionKit {
                     
                     for (i, emitter) in emitter_entries.iter_mut().enumerate() {                        
                         ui.label(None, &format!("---- Emitter Entry #{i} ----"));
-                        ui.tree_node(id(), "position:", |ui| {
-                            ui.label(None, &format!("x:{}, y:{}", emitter.x, emitter.y));
-                            if canvas_clicked() {
-                                let pos = mouse - enemy_position;
-                                emitter.x = pos.x;
-                                emitter.y = pos.y;
-                                rebuild = true;
-                            }
-                        }); 
                         
-                        ui.tree_node(id(), &format!("emitter_id: {}", emitter.id), |ui| {
-                            for i in 0..self.definitions.emitter_data.len() {
-                                if ui.button(None, format!("Emitter #{i}")) {
-                                    emitter.id = i;
-                                    rebuild = true;
-                                }
-                            }   
-                        });
-                
-                        let prev = emitter.start_time;
-                        ui.slider(id(), "start_time", 0.0..10.0, &mut emitter.start_time);
-                        if prev != emitter.start_time {
-                            rebuild = true;
-                        } 
+                        let (x, y) = (emitter.x, emitter.y);
+                        let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
+                        ui.label(None, &format!("pos:({x:3},{y:3})"));
+                        ui.same_line(0.);
+                        if ui.button(None, "-x") { emitter.x -= inc };
+                        ui.same_line(0.);
+                        if ui.button(None, "+x") { emitter.x += inc };
+                        ui.same_line(0.);
+                        if ui.button(None, "-y") { emitter.y -= inc };
+                        ui.same_line(0.);
+                        if ui.button(None, "+y") { emitter.y += inc };
+                        ui.separator();
+                        
+                        let eid = emitter.id;
+                        let inc = inc as usize;
+                        let last_id = self.definitions.emitter_data.len() - 1;
+                        ui.label(None, &format!("id: {eid:2}"));
+                        ui.same_line(0.);
+                        if ui.button(None, "<<") { emitter.id = 0 }
+                        ui.same_line(0.);
+                        if ui.button(None, " < ") { emitter.id = if inc > eid { 0 } else { eid - inc } }
+                        ui.same_line(0.);
+                        if ui.button(None, " > ") { emitter.id = (eid + inc).min(last_id) }
+                        ui.same_line(0.);
+                        if ui.button(None, ">>") { emitter.id = last_id }
+                        
+                        let st = emitter.start_time;
+                        let inc = (inc as f32) * 0.1;
+                        ui.label(None, &format!("delay: {st:.1}"));
+                        ui.same_line(0.);
+                        if ui.button(None, " - ") { emitter.start_time = (st - inc).max(0.) }
+                        ui.same_line(0.);
+                        if ui.button(None, " + ") { emitter.start_time += inc } 
+                        
+                        if emitter.x != x || emitter.y != y || emitter.id != eid || emitter.start_time != st { 
+                            rebuild = true 
+                        }
                         
                         if ui.button(None, "Delete") {
                             delete_i = Some(i);
@@ -956,29 +968,25 @@ impl ShmupConstructionKit {
                     for (i, r) in data.hitboxes.iter_mut().enumerate() {
                         let Rect { x, y, w, h } = *r;
                         ui.label(None, &format!("hitbox #{i} ------------"));
-                        ui.label(None, &format!("x: {x:3}"));
+                        ui.label(None, &format!("x/y: ({x:3},{y:3})"));
                         ui.same_line(0.);
-                        if ui.button(None, " - ") { r.x = (r.x - inc).max(-max_w) }
+                        if ui.button(None, "-x") { r.x = (r.x - inc).max(-max_w) }
                         ui.same_line(0.);
-                        if ui.button(None, " + ") { r.x = (r.x + inc).min(max_w) }
+                        if ui.button(None, "+x") { r.x = (r.x + inc).min(max_w) }
+                        ui.same_line(0.);
+                        if ui.button(None, "-y") { r.y = (r.y - inc).max(-max_h) }
+                        ui.same_line(0.);
+                        if ui.button(None, "+y") { r.y = (r.y + inc).min(max_h) }
                         
-                        ui.label(None, &format!("y: {y:3}"));
+                        ui.label(None, &format!("w/h: ({w:3},{h:3})"));
                         ui.same_line(0.);
-                        if ui.button(None, " - ") { r.y = (r.y - inc).max(-max_h) }
+                        if ui.button(None, "-w") { r.w = (r.w - inc).max(1.0) }
                         ui.same_line(0.);
-                        if ui.button(None, " + ") { r.y = (r.y + inc).min(max_h) }
-                        
-                        ui.label(None, &format!("w: {w:3}"));
+                        if ui.button(None, "+w") { r.w = (r.w + inc).min(max_w) }
                         ui.same_line(0.);
-                        if ui.button(None, " - ") { r.w = (r.w - inc).max(1.0) }
+                        if ui.button(None, "-h") { r.h = (r.h - inc).max(1.0) }
                         ui.same_line(0.);
-                        if ui.button(None, " + ") { r.w = (r.w + inc).min(max_w) }
-                        
-                        ui.label(None, &format!("h: {h:3}"));
-                        ui.same_line(0.);
-                        if ui.button(None, " - ") { r.h = (r.h - inc).max(1.0) }
-                        ui.same_line(0.);
-                        if ui.button(None, " + ") { r.h = (r.h + inc).min(max_h) }
+                        if ui.button(None, "+h") { r.h = (r.h + inc).min(max_h) }
                         
                         if ui.button(None, "Delete") {
                             delete_i = Some(i);
@@ -1158,6 +1166,7 @@ impl ShmupConstructionKit {
             State::Preview { ref mut enemies, ref mut scheduler, ref mut scroll } => {
                 // Update scheduler, move any spawned enemies into enemies vec 
                 enemies.append(&mut scheduler.update());
+                enemies.retain_mut(|e| e.update(target, &self.definitions, &mut self.bullets));
                 
                 // TODO
                 // // Update all enemies' movement, remove enemy when it's movement is complete
@@ -1279,15 +1288,16 @@ fn adjust_count(ui: &mut Ui, count: i32) -> Option<i32> {
 }
 
 // Helper function to adjust the angle for sweep_angle and BulletSplit::Spread
-fn adjust_angle(ui: &mut Ui, id: u64, angle: f32) -> Option<f32> {
-	let mut new_val = angle;	
-	ui.label(None, &format!("Angle: {}°", angle.to_degrees()));
-	ui.drag(id, "Drag", None, &mut new_val);
-	
-	match new_val != angle {
-		true => Some(new_val),
-		false => None,
-	}
+fn adjust_angle(ui: &mut Ui, angle: f32) -> Option<f32> {
+    ui.label(None, &format!("Angle: {:4.0}°", angle.to_degrees()));
+    ui.same_line(0.);
+    let inc = f32::to_radians(if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 });
+    if ui.button(None, " + ") { return Some(angle + inc) }
+    ui.same_line(0.);
+    if ui.button(None, " - ") { return Some(angle - inc) }
+    ui.same_line(0.);
+    if ui.button(None, " 0 ") { return Some(0.) }    
+    None
 }
 
 // Helper funciton to adjust the radius for BulletSplit::Circle, BulletSplit::Burst

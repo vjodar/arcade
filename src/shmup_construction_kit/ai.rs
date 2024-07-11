@@ -38,7 +38,7 @@ impl AiData {
     }
 }
 
-enum AiState {
+pub enum AiState {
     MoveToDestination(MovementPattern),
     PauseMovement(Timer),
     FireBulletPattern(usize),
@@ -70,9 +70,9 @@ struct LoopData {
 }
 
 pub struct Ai {
+    pub state: AiState,
     sequence: Vec<AiAction>,
     current_i: usize,
-    state: AiState,
     bullet_pattern: Option<BulletPattern>,
     spawn_position: Vec2,
     loop_stack: Vec<LoopData>,

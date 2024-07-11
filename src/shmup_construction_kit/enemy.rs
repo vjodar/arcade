@@ -5,7 +5,7 @@ use crate::{
     get_texture,
     shmup_construction_kit::{
         ShmupDefinitions,
-        ai::Ai,
+        ai::{ Ai, AiState },
         bullet::Bullet,
     },
 };
@@ -63,8 +63,12 @@ impl Enemy {
         player_position: Vec2,
         definitions: &ShmupDefinitions,
         bullets_vec: &mut Vec<Bullet>
-    ) {
+    ) -> bool {
         self.ai.update(&mut self.body, player_position, definitions, bullets_vec);
+        match self.ai.state {
+            AiState::Complete => false,
+            _ => true,
+        }
     }
     
     // Used to change texture in shmup_construction_kit
