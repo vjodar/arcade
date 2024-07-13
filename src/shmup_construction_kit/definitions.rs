@@ -25,30 +25,25 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
         },
         EmitterData {
             aim: Target,
-            shot_count: 15,
-            shot_interval: 0.0,
-            loop_interval: 1.0,
-            sweep_angle: 1.5707964,
-            bullet_texture: "shmup_bullet_small",
-            bullet_speed: 60.0,
-            bullet_split: Some(
-                Circle {
-                    count: 9,
-                    radius: 30.0,
-                },
-            ),
+            shot_count: 5,
+            shot_interval: 0.16000001,
+            loop_interval: 2.0000002,
+            sweep_angle: 0.0,
+            bullet_texture: "shmup_bullet_medium",
+            bullet_speed: 100.0,
+            bullet_split: None,
             is_enemy: true,
         },
         EmitterData {
             aim: Angle(
                 -1.5707964,
             ),
-            shot_count: 8,
-            shot_interval: 2.9999993,
+            shot_count: 6,
+            shot_interval: 2.0000002,
             loop_interval: 0.0,
             sweep_angle: 6.2831845,
             bullet_texture: "shmup_bullet_small",
-            bullet_speed: 10.0,
+            bullet_speed: 25.0,
             bullet_split: Some(
                 Spread {
                     count: 12,
@@ -58,17 +53,37 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             is_enemy: true,
         },
         EmitterData {
-            aim: Target,
-            shot_count: 5,
-            shot_interval: 0.45,
-            loop_interval: 2.0000002,
-            sweep_angle: 1.5707961,
+            aim: Angle(
+                0.0,
+            ),
+            shot_count: 3,
+            shot_interval: 0.0,
+            loop_interval: 0.20000002,
+            sweep_angle: 3.1415923,
             bullet_texture: "shmup_bullet_large",
-            bullet_speed: 60.0,
+            bullet_speed: 150.0,
             bullet_split: Some(
-                Circle {
-                    count: 5,
-                    radius: 8.0,
+                Spread {
+                    count: 3,
+                    angle: 0.5235988,
+                },
+            ),
+            is_enemy: true,
+        },
+        EmitterData {
+            aim: Angle(
+                3.1415927,
+            ),
+            shot_count: 3,
+            shot_interval: 0.0,
+            loop_interval: 0.20000002,
+            sweep_angle: 3.1415923,
+            bullet_texture: "shmup_bullet_large",
+            bullet_speed: 150.0,
+            bullet_split: Some(
+                Spread {
+                    count: 3,
+                    angle: 0.5235988,
                 },
             ),
             is_enemy: true,
@@ -112,10 +127,32 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     start_time: 0.0,
                 },
                 EmitterEntry {
+                    id: 1,
+                    x: 60.0,
+                    y: 20.0,
+                    start_time: 10.0,
+                },
+                EmitterEntry {
+                    id: 1,
+                    x: -60.0,
+                    y: 20.0,
+                    start_time: 10.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
                     id: 3,
-                    x: 0.0,
-                    y: 14.0,
-                    start_time: 8.0,
+                    x: 60.0,
+                    y: 20.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 4,
+                    x: -60.0,
+                    y: 20.0,
+                    start_time: 0.0,
                 },
             ],
         },
@@ -199,14 +236,66 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        60.0,
+                        50.0,
                     ),
                     curve_handle: None,
                     movespeed: 60.0,
                 },
-                PauseMovement(
-                    1.0,
+                FireBulletPattern(
+                    2,
                 ),
+                MoveToDestination {
+                    destination: (
+                        100.0,
+                        125.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            80.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 60.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        200.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            80.0,
+                            180.0,
+                        ),
+                    ),
+                    movespeed: 60.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        -100.0,
+                        125.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -80.0,
+                            180.0,
+                        ),
+                    ),
+                    movespeed: 50.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        50.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -80.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 60.0,
+                },
             ],
         },
     ],

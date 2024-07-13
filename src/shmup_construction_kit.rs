@@ -457,6 +457,7 @@ impl ShmupConstructionKit {
                 ref mut pattern,
                 ref mut preview_enemy,
             } => { 
+                let enemy_position = enemy_position - vec2(0.0, CANVAS.h * 0.25);
                 let pattern_data = &mut self.definitions.pattern_data;
 				let mut current_i = *current_pattern_i;
                 let mut set_preview_enemy = None;
@@ -519,7 +520,6 @@ impl ShmupConstructionKit {
                         if ui.button(None, "-y") { emitter.y -= inc };
                         ui.same_line(0.);
                         if ui.button(None, "+y") { emitter.y += inc };
-                        ui.separator();
                         
                         let eid = emitter.id;
                         let inc = inc as usize;
@@ -599,23 +599,11 @@ impl ShmupConstructionKit {
                 let mut rebuild = false;
                 
                 root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
-                    ui.label(None, &format!("Current AI: {current_i}"));
-                    ui.separator();
-                    ui.group(hash!(), vec2(150., 80.), |ui| {
+                    ui.tree_node(hash!(), &format!("Current AI: {current_i}"), |ui| {
                         for i in 0..ai_data.len() {
                             if ui.button(None, format!("AI ID #{i}")) && current_i != i {
                                 current_i = i;
                                 rebuild = true;
-                            }
-                        }
-                    });
-                    
-                    ui.label(None, "Select Enemy Texture:");
-                    ui.separator();
-                    ui.group(hash!(), vec2(150., 80.), |ui| {
-                        for texture_id in SHMUP_ENEMY_TEXTURES.into_iter() {
-                            if ui.button(None, texture_id) {
-                                enemy.set_texture(texture_id);
                             }
                         }
                     });
@@ -625,6 +613,14 @@ impl ShmupConstructionKit {
                         current_i = ai_data.len() - 1;
                         rebuild = true;
                     }
+                    
+                    ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
+                        for texture_id in SHMUP_ENEMY_TEXTURES.into_iter() {
+                            if ui.button(None, texture_id) {
+                                enemy.set_texture(texture_id);
+                            }
+                        }
+                    });
                 });
 				
 				let sequence = &mut ai_data[current_i].sequence;
@@ -639,7 +635,7 @@ impl ShmupConstructionKit {
 							let Vec2 { x, y } = *spawn_pos;
 							let (w, h) = (16.0, 16.0);
 							let off = -vec2(w * 0.5, h * 0.5);
-							let Color { r, g, b, ..} = LIME;
+							let Color { r, g, b, .. } = LIME;
 							let c = Color::new(r, g, b, 0.5);
 							
 							let (d_x, d_y) = *destination;
