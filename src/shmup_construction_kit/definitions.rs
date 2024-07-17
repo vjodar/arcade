@@ -60,7 +60,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.6,
             loop_interval: 0.6,
             sweep_angle: 6.1086516,
-            bullet_texture: "shmup_bullet_small",
+            bullet_texture: "shmup_bullet_medium",
             bullet_speed: 100.0,
             bullet_split: Some(
                 Spread {
@@ -78,7 +78,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.6,
             loop_interval: 0.6,
             sweep_angle: -6.1086516,
-            bullet_texture: "shmup_bullet_small",
+            bullet_texture: "shmup_bullet_medium",
             bullet_speed: 100.0,
             bullet_split: Some(
                 Spread {
@@ -92,9 +92,9 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             aim: Angle(
                 1.5707964,
             ),
-            shot_count: 10,
+            shot_count: 5,
             shot_interval: 0.1,
-            loop_interval: 0.6,
+            loop_interval: 0.5,
             sweep_angle: 0.0,
             bullet_texture: "shmup_bullet_large",
             bullet_speed: 150.0,
@@ -147,6 +147,32 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     radius: 10.0,
                 },
             ),
+            is_enemy: true,
+        },
+        EmitterData {
+            aim: Angle(
+                0.0,
+            ),
+            shot_count: 21,
+            shot_interval: 0.1,
+            loop_interval: 100.0,
+            sweep_angle: 3.1415923,
+            bullet_texture: "shmup_bullet_large",
+            bullet_speed: 150.0,
+            bullet_split: None,
+            is_enemy: true,
+        },
+        EmitterData {
+            aim: Angle(
+                3.1415927,
+            ),
+            shot_count: 21,
+            shot_interval: 0.1,
+            loop_interval: 100.0,
+            sweep_angle: -3.1415923,
+            bullet_texture: "shmup_bullet_large",
+            bullet_speed: 150.0,
+            bullet_split: None,
             is_enemy: true,
         },
     ],
@@ -219,37 +245,49 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     id: 5,
                     x: 32.0,
                     y: 20.0,
-                    start_time: 0.0,
+                    start_time: 26.1,
                 },
                 EmitterEntry {
                     id: 5,
                     x: -32.0,
                     y: 20.0,
-                    start_time: 0.0,
+                    start_time: 26.1,
                 },
                 EmitterEntry {
                     id: 5,
                     x: 80.0,
                     y: 10.0,
-                    start_time: 0.0,
+                    start_time: 2.1,
                 },
                 EmitterEntry {
                     id: 5,
                     x: -80.0,
                     y: 10.0,
+                    start_time: 2.1,
+                },
+                EmitterEntry {
+                    id: 9,
+                    x: 80.0,
+                    y: 10.0,
                     start_time: 0.0,
                 },
                 EmitterEntry {
-                    id: 5,
-                    x: 56.0,
-                    y: 16.0,
+                    id: 10,
+                    x: -80.0,
+                    y: 10.0,
                     start_time: 0.0,
                 },
                 EmitterEntry {
-                    id: 5,
-                    x: -56.0,
-                    y: 16.0,
-                    start_time: 0.0,
+                    id: 9,
+                    x: 32.0,
+                    y: 20.0,
+                    start_time: 23.0,
+                },
+                EmitterEntry {
+                    id: 10,
+                    x: -32.0,
+                    y: 20.0,
+                    start_time: 23.0,
                 },
             ],
         },
@@ -363,6 +401,61 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 FireBulletPattern(
                     2,
                 ),
+                PauseMovement(
+                    1.9999999,
+                ),
+                MoveToDestination {
+                    destination: (
+                        100.0,
+                        125.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            80.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 60.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        50.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            80.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 60.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        -100.0,
+                        125.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -80.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 50.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        50.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -80.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 60.0,
+                },
                 MoveToDestination {
                     destination: (
                         100.0,
@@ -414,6 +507,12 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                         ),
                     ),
                     movespeed: 60.0,
+                },
+                Loop {
+                    jump_i: 2,
+                    count: Some(
+                        1,
+                    ),
                 },
             ],
         },

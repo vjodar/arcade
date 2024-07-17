@@ -137,7 +137,7 @@ impl Ai {
                     Some(loop_data) => match loop_data.loop_i == self.current_i {
                         false => start_new_loop = true, // New 'inner' loop
                         true => if let Some(ref mut count) = loop_data.count {
-                            match *count == 0 {
+                            match *count == 1 {
                                 false => *count -= 1, 
                                 true => finished_loop = true,
                             }
