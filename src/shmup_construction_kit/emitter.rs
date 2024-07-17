@@ -4,7 +4,7 @@ use crate::{
 	utils::{ Timer, TimerResult },
 	get_texture,
 	shmup_construction_kit::{
-		bullet::Bullet,
+		bullet::{ Bullet, BulletSize },
         ShmupDefinitions,
 	}
 };
@@ -164,6 +164,7 @@ pub struct Emitter {
 	pub aim: Aim,
 	pub cooldown_timer: Timer,
 	pub bullet_texture: Texture2D,
+    pub bullet_size: BulletSize,
 	pub bullet_speed: Vec2,
 	pub is_enemy: bool,
 	pub bullet_data: Vec<(Timer, Vec2, f32)>,
@@ -181,6 +182,12 @@ impl Emitter {
 			aim: data.aim,
 			cooldown_timer,
 			bullet_texture: get_texture(data.bullet_texture),  
+            bullet_size: match data.bullet_texture {
+                "shmup_bullet_small" => BulletSize::Small,
+                "shmup_bullet_medium" => BulletSize::Medium,
+                "shmup_bullet_large" => BulletSize::Large,
+                _ => panic!(),
+            },
 			bullet_speed: Vec2::splat(data.bullet_speed),
 			bullet_data: data.generate_bullet_data(),
 			is_enemy: data.is_enemy,  
@@ -189,15 +196,16 @@ impl Emitter {
 
 	pub fn update(&mut self, position: &Vec2, target: &Vec2, receiver: &mut Vec<Bullet>) {
 		match self.state {
-			EmitterState::Emit(emit_angle) => {                
+			EmitterState::Emit(emit_angle) => { 
                 let new_bullets_iter = self.bullet_data
                     .iter_mut()
                     .filter_map(|(timer, pos, angle)| match timer.update() {
                         TimerResult::Elapsed => {
                             timer.stop();
                             let texture = self.bullet_texture.weak_clone();
+                            let size = self.bullet_size;
                             let vel = Vec2::from_angle(emit_angle + *angle) * self.bullet_speed;
-                            Some(Bullet::new(texture, *position + *pos, vel, self.is_enemy))
+                            Some(Bullet::new(texture, size, *position + *pos, vel, self.is_enemy))
                         },
                         _ => None,
                     });

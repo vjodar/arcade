@@ -18,7 +18,7 @@ use crate::{
     utils::{ text_ex, TextParams },
 	shmup_construction_kit::{
         definitions::get_definitions,
-		bullet::Bullet,
+		bullet::{ Bullet, BulletSize },
 		emitter::*,
 		bullet_pattern::*,
 		ai::*,
@@ -349,7 +349,7 @@ impl ShmupConstructionKit {
                         }
                     });
                     
-                    ui.tree_node(id(), "Bullet Texture", |ui| {				
+                    ui.tree_node(id(), "Bullet Texture", |ui| { 
                         ui.label(None, data.bullet_texture);
                         ui.separator();
                         ui.group(id(), vec2(150., 70.), |ui| {
@@ -366,7 +366,7 @@ impl ShmupConstructionKit {
                         let bullet_speed = data.bullet_speed;
                         let mut new_val = bullet_speed;
                         
-                        ui.slider(id(), "[10 .. 150]", 10.0..150.0, &mut new_val);	
+                        ui.slider(id(), "[10 .. 300]", 10.0..300.0, &mut new_val);	
                         
                         if new_val != bullet_speed {
                             data.bullet_speed = new_val;
@@ -374,7 +374,7 @@ impl ShmupConstructionKit {
                         }
                     });
                     
-                    ui.tree_node(id(), "Bullet Split", |ui| {                        
+                    ui.tree_node(id(), "Bullet Split", |ui| { 
                         let options = ["None", "Spread", "Circle", "Burst"];
                         ui.separator();
                         ui.group(id(), vec2(90., 90.), |ui| {
@@ -1211,8 +1211,13 @@ impl ShmupConstructionKit {
         }
     }
     
-    fn draw_bullets(&self, draw_counter: &mut u16) {        
-        for Bullet { ref texture, ref body, .. } in self.bullets.iter() {
+    fn draw_bullets(&self, draw_counter: &mut u16) {
+        let large = self.bullets.iter().filter(|e| e.size == BulletSize::Large);
+        let medium = self.bullets.iter().filter(|e| e.size == BulletSize::Medium);
+        let small = self.bullets.iter().filter(|e| e.size == BulletSize::Small);
+        let query = large.chain(medium).chain(small);
+        
+        for Bullet { ref texture, ref body, .. } in query {
             canvas_image(texture, body, false, draw_counter);
         }
     }
