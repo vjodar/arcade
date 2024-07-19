@@ -7,6 +7,8 @@ use std::{
 };
 type Point = (i32, i32);
 
+const ADJACENT_POINTS: [Point; 8] = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)];
+
 // Approximate Euclidean distance between two points, for efficiently comparing distances
 fn distance(x1: i32, y1: i32, x2: i32, y2: i32) -> i32 {
 	let dx = x2 - x1;
@@ -75,7 +77,7 @@ impl Pathfinder {
 			let current_index = closed.len();
 			
             // Get all valid adjacent positions 
-            let adjacent = adjacent_points().filter_map(|(dx, dy)| {
+            let adjacent = ADJACENT_POINTS.into_iter().filter_map(|(dx, dy)| {
                 let (x, y) = (current.x + dx, current.y + dy);
                 match self.within_bounds(x, y) {
                     true => Some((x, y)),
@@ -124,8 +126,4 @@ impl Pathfinder {
 fn get_next_node(open: &mut Vec<Node>) -> Node {
 	let (smallest_index, _) = open.iter().enumerate().min_by_key(|(_, node)| node.score).unwrap();
 	return open.swap_remove(smallest_index);
-}
-
-fn adjacent_points() -> impl Iterator<Item=Point> {
-    [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)].into_iter()
 }

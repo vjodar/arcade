@@ -66,8 +66,43 @@ impl ShmupDefinitions {
     }
 }
 
+struct StampGrid {
+    w: usize, 
+    h: usize,    
+    x_dist: f32,
+    y_dist: f32,
+    x_sheer: f32,
+    y_sheer: f32,
+    array: Vec<Vec2>,
+}
+
+impl StampGrid {
+    fn new() -> Self {
+        Self {
+            w: 1, 
+            h: 1,
+            x_dist: 20.0,
+            y_dist: 20.0,
+            x_sheer: 0.0,
+            y_sheer: 0.0,
+            array: vec![Vec2::ZERO],
+        }
+    }
+    
+    fn rebuild(&mut self) {
+        self.array = std::iter::repeat(Vec2::ZERO).take(self.w * self.h).collect();
+        
+        // Translation
+        for y in 0..self.h {
+            for x in 0..self.w {
+                self.array[y * self.w + x] += vec2(self.x_dist * x as f32, self.y_dist * y as f32);
+            }
+        }
+    }
+}
+
 enum EditScheduleState {
-	Stamp(usize, Enemy),
+	Stamp(usize, Enemy, StampGrid),
 	Select(Option<Rect>, Vec<usize>),
 }
 
@@ -211,7 +246,7 @@ impl ShmupConstructionKit {
                         preview_enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
 						
 						self.state = State::EditSchedule {
-							substate: EditScheduleState::Stamp(0, preview_enemy),
+							substate: EditScheduleState::Stamp(0, preview_enemy, StampGrid::new()),
 							scroll: 0.0,
 							enemies: self.definitions.schedule_data.iter().map(canvas_enemy).collect(),
 						};
@@ -1039,7 +1074,7 @@ impl ShmupConstructionKit {
 					if ui.button(None, "Stamp Tool") {
                         let mut preview_enemy = Enemy::new(0, Vec2::ZERO, &self.definitions);
                         preview_enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
-						*substate = EditScheduleState::Stamp(0, preview_enemy);
+						*substate = EditScheduleState::Stamp(0, preview_enemy, StampGrid::new());
 					}
 					
 					if ui.button(None, "Selection Tool") {
@@ -1048,13 +1083,40 @@ impl ShmupConstructionKit {
                 });
 				
 				match substate {
-					EditScheduleState::Stamp(ref mut enemy_i, ref mut preview_enemy) => {
-						let texture = &preview_enemy.texture;
-						let body = &mut preview_enemy.body;
-						body.move_to(mouse - body.size() * 0.5);
-						canvas_image(texture, body, true, &mut draw_counter);
+					EditScheduleState::Stamp(ref mut enemy_i, ref mut preview_enemy, ref mut stamp_grid) => {
+                        if CANVAS.contains(mouse) {
+                            let b = &mut preview_enemy.body;
+                            b.move_to(mouse - b.size() * 0.5);
+                        }
+                        let texture = &preview_enemy.texture;
+                        for offset in stamp_grid.array.iter() {
+                            let rect = &preview_enemy.body.offset(*offset);
+                            canvas_image(texture, rect, true, &mut draw_counter);                            
+                        }
 						
 						root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
+                            let StampGrid { w, h, x_dist, y_dist, x_sheer, y_sheer, .. } = *stamp_grid;
+                            
+                            ui.label(None, &format!("Grid Width: {} A/D to adjust", stamp_grid.w));
+                            ui.label(None, &format!("Grid Height: {} W/S to adjust", stamp_grid.h));
+                            
+                            if is_key_pressed(KeyCode::A) && stamp_grid.w > 1 { stamp_grid.w -= 1 } 
+                            if is_key_pressed(KeyCode::D) { stamp_grid.w += 1 }
+                            if is_key_pressed(KeyCode::W) && stamp_grid.h > 1 { stamp_grid.h -= 1 } 
+                            if is_key_pressed(KeyCode::S) { stamp_grid.h += 1 }
+                            
+                            let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
+                            if is_key_pressed(KeyCode::Left) { stamp_grid.x_dist -= inc }
+                            if is_key_pressed(KeyCode::Right) { stamp_grid.x_dist += inc }
+                            if is_key_pressed(KeyCode::Up) { stamp_grid.y_dist -= inc }
+                            if is_key_pressed(KeyCode::Down) { stamp_grid.y_dist += inc }
+                            
+                            if stamp_grid.w != w || stamp_grid.h != h 
+                            || stamp_grid.x_dist != x_dist || stamp_grid.y_dist != y_dist 
+                            || stamp_grid.x_sheer != x_sheer || stamp_grid.y_sheer != y_sheer  {
+                                stamp_grid.rebuild();
+                            }
+                            
                             let enemy_data = &mut self.definitions.enemy_data;
                             
 							ui.label(None, "Select Enemy to Add");
@@ -1067,12 +1129,14 @@ impl ShmupConstructionKit {
 							}
 							
 							if canvas_clicked() {
-								let new_entry = ScheduleData {
-									enemy_id: *enemy_i,
-									x: mx - CANVAS.x,
-									y: my - *scroll,
-								};
-								self.definitions.schedule_data.push(new_entry);
+                                for Vec2 { x: ox, y: oy } in stamp_grid.array.iter() {
+                                    let new_entry = ScheduleData {
+                                        enemy_id: *enemy_i,
+                                        x: mx - CANVAS.x + ox,
+                                        y: my - *scroll + oy,
+                                    };                                    
+                                    self.definitions.schedule_data.push(new_entry);
+                                }
 								rebuild = true;
 							}							
 						});
