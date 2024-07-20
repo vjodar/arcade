@@ -69,8 +69,8 @@ impl ShmupDefinitions {
 struct StampGrid {
     w: usize, 
     h: usize,    
-    x_dist: f32,
-    y_dist: f32,
+    x_scale: f32,
+    y_scale: f32,
     x_sheer: f32,
     y_sheer: f32,
     array: Vec<Vec2>,
@@ -81,8 +81,8 @@ impl StampGrid {
         Self {
             w: 1, 
             h: 1,
-            x_dist: 20.0,
-            y_dist: 20.0,
+            x_scale: 20.0,
+            y_scale: 20.0,
             x_sheer: 0.0,
             y_sheer: 0.0,
             array: vec![Vec2::ZERO],
@@ -92,10 +92,19 @@ impl StampGrid {
     fn rebuild(&mut self) {
         self.array = std::iter::repeat(Vec2::ZERO).take(self.w * self.h).collect();
         
-        // Translation
+        // Apply transforms
+        let h = self.h as f32;
+        let w = self.w as f32;
         for y in 0..self.h {
+            let y = y as f32;
+            let x_sheer = self.x_sheer * ((h - y) / h);
             for x in 0..self.w {
-                self.array[y * self.w + x] += vec2(self.x_dist * x as f32, self.y_dist * y as f32);
+                let x = x as f32;
+                let y_sheer = self.y_sheer * ((w - x) / w);
+                let sheer = vec2(x_sheer, y_sheer);
+                let sheer = sheer - vec2(self.x_sheer, self.y_sheer); // offset to lock top left in grid to mouse.
+                let scale = vec2(self.x_scale * x, self.y_scale * y);
+                self.array[(y * w + x) as usize] += scale + sheer;
             }
         }
     }
@@ -1095,24 +1104,30 @@ impl ShmupConstructionKit {
                         }
 						
 						root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
-                            let StampGrid { w, h, x_dist, y_dist, x_sheer, y_sheer, .. } = *stamp_grid;
+                            let StampGrid { w, h, x_scale, y_scale, x_sheer, y_sheer, .. } = *stamp_grid;
                             
-                            ui.label(None, &format!("Grid Width: {} A/D to adjust", stamp_grid.w));
-                            ui.label(None, &format!("Grid Height: {} W/S to adjust", stamp_grid.h));
+                            ui.label(None, "Stamp Grid");
+                            ui.label(None, &format!("- W/H: ({w}, {h}) [WASD]"));
+                            ui.label(None, &format!("- Scale: ({x_scale:.0}, {y_scale:.0}) [Arrows]"));
+                            ui.label(None, &format!("- Sheer: ({x_sheer:.0}, {y_sheer:.0}) [IJKL]"));
                             
                             if is_key_pressed(KeyCode::A) && stamp_grid.w > 1 { stamp_grid.w -= 1 } 
                             if is_key_pressed(KeyCode::D) { stamp_grid.w += 1 }
                             if is_key_pressed(KeyCode::W) && stamp_grid.h > 1 { stamp_grid.h -= 1 } 
                             if is_key_pressed(KeyCode::S) { stamp_grid.h += 1 }
                             
-                            let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
-                            if is_key_pressed(KeyCode::Left) { stamp_grid.x_dist -= inc }
-                            if is_key_pressed(KeyCode::Right) { stamp_grid.x_dist += inc }
-                            if is_key_pressed(KeyCode::Up) { stamp_grid.y_dist -= inc }
-                            if is_key_pressed(KeyCode::Down) { stamp_grid.y_dist += inc }
+                            let inc = if is_key_down(KeyCode::LeftShift) { 50.0 } else { 10.0 };
+                            if is_key_pressed(KeyCode::Left) { stamp_grid.x_scale -= inc }
+                            if is_key_pressed(KeyCode::Right) { stamp_grid.x_scale += inc }
+                            if is_key_pressed(KeyCode::Up) { stamp_grid.y_scale -= inc }
+                            if is_key_pressed(KeyCode::Down) { stamp_grid.y_scale += inc }
+                            if is_key_pressed(KeyCode::J) { stamp_grid.x_sheer += inc }
+                            if is_key_pressed(KeyCode::L) { stamp_grid.x_sheer -= inc }
+                            if is_key_pressed(KeyCode::I) { stamp_grid.y_sheer += inc }
+                            if is_key_pressed(KeyCode::K) { stamp_grid.y_sheer -= inc }
                             
                             if stamp_grid.w != w || stamp_grid.h != h 
-                            || stamp_grid.x_dist != x_dist || stamp_grid.y_dist != y_dist 
+                            || stamp_grid.x_scale != x_scale || stamp_grid.y_scale != y_scale 
                             || stamp_grid.x_sheer != x_sheer || stamp_grid.y_sheer != y_sheer  {
                                 stamp_grid.rebuild();
                             }
