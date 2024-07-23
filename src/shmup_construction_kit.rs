@@ -139,7 +139,7 @@ enum State {
 	EditBulletPatterns {
         current_pattern_i: usize,
         pattern: BulletPattern,
-        preview_enemy: Option<Enemy>,
+        preview_enemy: Enemy,        
     },
 	EditAi {
         current_ai_i: usize,
@@ -166,10 +166,21 @@ enum State {
     },
 }
 
+// Just used to save index of currently selected emitter/bullet pattern/etc. 
+// and preview enemy texture between editors
+struct Cache {
+    emitter: usize,
+    pattern: usize,
+    ai: usize,
+    enemy: usize,
+    texture: &'static str,
+}
+
 pub struct ShmupConstructionKit {
 	state: State,
 	bullets: Vec<Bullet>,
 	definitions: ShmupDefinitions,
+    cache: Cache,
 }
 
 impl ShmupConstructionKit {
@@ -181,6 +192,13 @@ impl ShmupConstructionKit {
 			state: State::SelectEditor,
 			bullets: Vec::new(),
 			definitions: ShmupDefinitions::new(),
+            cache: Cache {
+                emitter: 0,
+                pattern: 0,
+                ai: 0,
+                enemy: 0,
+                texture: SHMUP_ENEMY_TEXTURES[0],
+            }
 		}
 	}
 	
@@ -208,28 +226,35 @@ impl ShmupConstructionKit {
                     text_ex("Select Editor", TextParams { x: 200., y: 150., size: 32, ..Default::default() });
                     
 					if ui.button(None, "Edit Emitters") {
+                        let i = self.cache.emitter;
 						self.state = State::EditEmitters {
-							current_emitter_i: 0,
-							emitter: Emitter::new(0, &self.definitions),
+							current_emitter_i: i,
+							emitter: Emitter::new(i, &self.definitions),
 						};
 					}
 					
 					if ui.button(None, "Edit Bullet Patterns") {
+                        let i = self.cache.pattern;
+                        let pos = enemy_position - vec2(0.0, CANVAS.h * 0.25);
+                        let mut preview_enemy = Enemy::new(0, pos, &self.definitions);
+                        preview_enemy.set_texture(self.cache.texture);
 						self.state = State::EditBulletPatterns {
-							current_pattern_i: 0,
-							pattern: BulletPattern::new(0, &self.definitions),
-							preview_enemy: None,
+							current_pattern_i: i,
+							pattern: BulletPattern::new(i, &self.definitions),
+							preview_enemy,
 						};
 					}
                     
                     if ui.button(None, "Edit AI") {
                         let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
+                        let i = self.cache.ai;
                         let mut enemy = Enemy::new(0, spawn_pos, &self.definitions);
-                        enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
+                        enemy.set_texture(self.cache.texture);
+                        enemy.ai = Ai::new(i, spawn_pos, &self.definitions);
                         let movement_lines = enemy.ai.movement_lines();
                         
                         self.state = State::EditAi {
-                            current_ai_i: 0,
+                            current_ai_i: i,
                             enemy,
                             spawn_pos,
                             movement_lines,
@@ -238,9 +263,10 @@ impl ShmupConstructionKit {
                     }
 					
 					if ui.button(None, "Edit Enemies") {
+                        let i = self.cache.enemy;
 						self.state = State::EditEnemies {
-							current_enemy_i: 0,
-							enemy: Enemy::new(0, enemy_position, &self.definitions),
+							current_enemy_i: i,
+							enemy: Enemy::new(i, enemy_position, &self.definitions),
 							show_pattern: false,
 							show_hitboxes: true,
 						};
@@ -288,21 +314,19 @@ impl ShmupConstructionKit {
                     ui.label(None, &format!("FPS: {}", get_fps()));
                     ui.label(None, &format!("Bullets: {}", self.bullets.len().to_string()));
                     
-                    ui.label(None, "Select Emitter");
-                    ui.group(id(), vec2(87., 100.), |ui| {
-                        for i in 0..emitter_data.len() {
-                            if ui.button(None, format!("Emitter {i}")) {
-                                current_i = i;
-                                rebuild = true;
-                            }
-                        }
-                    });
-                    
                     if ui.button(None, "New Emitter") {
                         emitter_data.push(EmitterData::new());
                         current_i = emitter_data.len() - 1;
                         rebuild = true;
                     }
+                    
+                    ui.label(None, "Select Emitter");
+                    for i in 0..emitter_data.len() {
+                        if ui.button(None, format!("Emitter {i}")) {
+                            current_i = i;
+                            rebuild = true;
+                        }
+                    } 
                 });
                 
                 // Right side pane: Editable Properties of currently selected emitter
@@ -504,14 +528,11 @@ impl ShmupConstructionKit {
                 let enemy_position = enemy_position - vec2(0.0, CANVAS.h * 0.25);
                 let pattern_data = &mut self.definitions.pattern_data;
 				let mut current_i = *current_pattern_i;
-                let mut set_preview_enemy = None;
 				let mut rebuild = false;
 				
 				// Update currently selected bullet pattern and all bullets 
                 pattern.update(&enemy_position, &target, &mut self.bullets);
-                if let Some(ref e) = *preview_enemy {
-                    canvas_image(&e.texture, &e.body, true, &mut draw_counter);
-                }
+                canvas_image(&preview_enemy.texture, &preview_enemy.body, true, &mut draw_counter);
 				draw_pattern_trajectory(pattern, enemy_position, target);
 				
 				// Left panel: General info, Select or Add Bullet Pattern
@@ -536,11 +557,11 @@ impl ShmupConstructionKit {
                         rebuild = true;
 					}
                     
-                    ui.tree_node(id(), "Select Enemy Texture", |ui| {
-                        let options = ["None"].into_iter().chain(SHMUP_ENEMY_TEXTURES);
-                        for (i, name) in options.enumerate() {
-                            if ui.button(None, name) {
-                                set_preview_enemy = Some(i);
+                    ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
+                        for texture_id in SHMUP_ENEMY_TEXTURES.into_iter() {
+                            if ui.button(None, texture_id) {
+                                preview_enemy.set_texture(texture_id);
+                                self.cache.texture = texture_id;
                             }
                         }
                     });
@@ -608,17 +629,6 @@ impl ShmupConstructionKit {
                     }		
                 });
                 
-                if let Some(i) = set_preview_enemy {
-                    *preview_enemy = match i == 0 {
-                        true => None,
-                        false => {
-                            let mut e = Enemy::new(0, enemy_position, &self.definitions);
-                            e.set_texture(SHMUP_ENEMY_TEXTURES[i - 1]);
-                            Some(e)
-                        }
-                    }
-                }
-                
                 // Recreate current bullet pattern with updated pattern data 
                 if rebuild {
                     *current_pattern_i = current_i;
@@ -662,6 +672,7 @@ impl ShmupConstructionKit {
                         for texture_id in SHMUP_ENEMY_TEXTURES.into_iter() {
                             if ui.button(None, texture_id) {
                                 enemy.set_texture(texture_id);
+                                self.cache.texture = texture_id;
                             }
                         }
                     });
@@ -1276,7 +1287,15 @@ impl ShmupConstructionKit {
 		}
 		
 		if is_key_pressed(KeyCode::Tab) {
+            match self.state {
+                State::EditEmitters { current_emitter_i, .. } => self.cache.emitter = current_emitter_i,
+                State::EditBulletPatterns { current_pattern_i, .. } => self.cache.pattern = current_pattern_i,
+                State::EditAi { current_ai_i, .. } => self.cache.ai = current_ai_i,
+                State::EditEnemies { current_enemy_i, .. } => self.cache.enemy = current_enemy_i,
+                _ => (),
+            }
 			self.state = State::SelectEditor;
+            self.bullets.clear();
 		}
 		
 		None 
