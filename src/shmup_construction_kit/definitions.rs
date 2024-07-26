@@ -192,18 +192,31 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             aim: Angle(
                 1.5707964,
             ),
-            shot_count: 2,
-            shot_interval: 2.0000002,
-            loop_interval: 2.9999993,
-            sweep_angle: 0.0,
-            bullet_texture: "shmup_bullet_medium",
-            bullet_speed: 90.0,
+            shot_count: 56,
+            shot_interval: 0.059999995,
+            loop_interval: 0.0,
+            sweep_angle: 6.2831855,
+            bullet_texture: "shmup_bullet_large",
+            bullet_speed: 60.0,
             bullet_split: Some(
-                Spread {
-                    count: 7,
-                    angle: 0.43633232,
+                Circle {
+                    count: 3,
+                    radius: 35.432434,
                 },
             ),
+            is_enemy: true,
+        },
+        EmitterData {
+            aim: Angle(
+                1.5707964,
+            ),
+            shot_count: 1,
+            shot_interval: 0.25,
+            loop_interval: 2.0000002,
+            sweep_angle: 0.0,
+            bullet_texture: "shmup_bullet_medium",
+            bullet_speed: 120.0,
+            bullet_split: None,
             is_enemy: true,
         },
     ],
@@ -324,33 +337,25 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             emitter_entries: vec![
                 EmitterEntry {
                     id: 12,
-                    x: 0.0,
-                    y: 20.0,
+                    x: 80.0,
+                    y: 10.0,
                     start_time: 0.0,
                 },
                 EmitterEntry {
                     id: 12,
                     x: -80.0,
                     y: 10.0,
-                    start_time: 0.3,
+                    start_time: 0.0,
                 },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
                 EmitterEntry {
-                    id: 12,
-                    x: 44.0,
-                    y: 17.0,
-                    start_time: 0.6,
-                },
-                EmitterEntry {
-                    id: 12,
-                    x: -44.0,
-                    y: 17.0,
-                    start_time: 0.9000001,
-                },
-                EmitterEntry {
-                    id: 12,
-                    x: 80.0,
-                    y: 10.0,
-                    start_time: 1.2000002,
+                    id: 13,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
                 },
             ],
         },
@@ -625,6 +630,67 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 },
             ],
         },
+        AiData {
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        70.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 120.0,
+                },
+                FireBulletPattern(
+                    4,
+                ),
+                PauseMovement(
+                    1.0,
+                ),
+                MoveToDestination {
+                    destination: (
+                        -115.0,
+                        70.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 120.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        115.0,
+                        70.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 120.0,
+                },
+                Loop {
+                    jump_i: 3,
+                    count: None,
+                },
+            ],
+        },
+        AiData {
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        80.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 60.0,
+                },
+                FireBulletPattern(
+                    5,
+                ),
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        299.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 30.0,
+                },
+            ],
+        },
     ],
     enemy_data: vec![
         EnemyData {
@@ -651,92 +717,204 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             hitboxes: vec![
                 Rect {
                     x: 0.0,
-                    y: -3.0,
+                    y: -1.0,
                     w: 25.0,
-                    h: 73.0,
+                    h: 80.0,
                 },
                 Rect {
                     x: 53.0,
-                    y: -5.0,
+                    y: -1.0,
                     w: 80.0,
-                    h: 40.0,
+                    h: 50.0,
                 },
                 Rect {
                     x: -53.0,
-                    y: -5.0,
+                    y: -1.0,
                     w: 80.0,
-                    h: 40.0,
+                    h: 50.0,
                 },
             ],
             ai_id: 1,
             health: 10,
         },
+        EnemyData {
+            texture_id: "shmup_enemy_00",
+            hitboxes: vec![
+                Rect {
+                    x: 0.0,
+                    y: 5.0,
+                    w: 36.0,
+                    h: 19.0,
+                },
+                Rect {
+                    x: 0.0,
+                    y: -10.0,
+                    w: 18.0,
+                    h: 11.0,
+                },
+            ],
+            ai_id: 4,
+            health: 10,
+        },
+        EnemyData {
+            texture_id: "shmup_enemy_04",
+            hitboxes: vec![
+                Rect {
+                    x: 0.0,
+                    y: 5.0,
+                    w: 40.0,
+                    h: 20.0,
+                },
+                Rect {
+                    x: 0.0,
+                    y: -10.0,
+                    w: 18.0,
+                    h: 11.0,
+                },
+            ],
+            ai_id: 0,
+            health: 10,
+        },
+        EnemyData {
+            texture_id: "shmup_enemy_05",
+            hitboxes: vec![
+                Rect {
+                    x: 0.0,
+                    y: 7.0,
+                    w: 56.0,
+                    h: 20.0,
+                },
+                Rect {
+                    x: 0.0,
+                    y: -10.0,
+                    w: 17.0,
+                    h: 14.0,
+                },
+            ],
+            ai_id: 0,
+            health: 10,
+        },
+        EnemyData {
+            texture_id: "shmup_enemy_06",
+            hitboxes: vec![
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 16.0,
+                    h: 42.0,
+                },
+                Rect {
+                    x: 17.0,
+                    y: 2.0,
+                    w: 18.0,
+                    h: 18.0,
+                },
+                Rect {
+                    x: -17.0,
+                    y: 2.0,
+                    w: 18.0,
+                    h: 18.0,
+                },
+            ],
+            ai_id: 0,
+            health: 10,
+        },
+        EnemyData {
+            texture_id: "shmup_enemy_07",
+            hitboxes: vec![
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 16.0,
+                    h: 42.0,
+                },
+                Rect {
+                    x: 19.0,
+                    y: 2.0,
+                    w: 22.0,
+                    h: 25.0,
+                },
+                Rect {
+                    x: -19.0,
+                    y: 2.0,
+                    w: 22.0,
+                    h: 25.0,
+                },
+            ],
+            ai_id: 0,
+            health: 10,
+        },
+        EnemyData {
+            texture_id: "shmup_enemy_09",
+            hitboxes: vec![
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: 18.0,
+                    h: 42.0,
+                },
+                Rect {
+                    x: 20.0,
+                    y: -3.0,
+                    w: 22.0,
+                    h: 32.0,
+                },
+                Rect {
+                    x: -20.0,
+                    y: -3.0,
+                    w: 22.0,
+                    h: 32.0,
+                },
+            ],
+            ai_id: 0,
+            health: 10,
+        },
     ],
     schedule_data: vec![
         ScheduleData {
-            enemy_id: 0,
-            x: 193.0,
-            y: 15.0,
+            enemy_id: 2,
+            x: 202.0,
+            y: -220.0,
         },
         ScheduleData {
-            enemy_id: 0,
-            x: 308.0,
-            y: -233.0,
+            enemy_id: 2,
+            x: 242.0,
+            y: -180.0,
         },
         ScheduleData {
-            enemy_id: 0,
-            x: 209.0,
-            y: -230.0,
+            enemy_id: 2,
+            x: 282.0,
+            y: -140.0,
         },
         ScheduleData {
-            enemy_id: 0,
-            x: 87.0,
-            y: -229.0,
+            enemy_id: 2,
+            x: 162.0,
+            y: -180.0,
         },
         ScheduleData {
-            enemy_id: 0,
-            x: 123.0,
-            y: 15.0,
+            enemy_id: 2,
+            x: 202.0,
+            y: -140.0,
         },
         ScheduleData {
-            enemy_id: 0,
-            x: 270.0,
-            y: 12.0,
+            enemy_id: 2,
+            x: 242.0,
+            y: -100.0,
         },
         ScheduleData {
-            enemy_id: 0,
-            x: 156.0,
-            y: -56.0,
+            enemy_id: 2,
+            x: 122.0,
+            y: -140.0,
         },
         ScheduleData {
-            enemy_id: 0,
-            x: 232.0,
-            y: -57.0,
+            enemy_id: 2,
+            x: 162.0,
+            y: -100.0,
         },
         ScheduleData {
-            enemy_id: 0,
-            x: 156.0,
-            y: -12.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 232.0,
-            y: -13.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 196.0,
-            y: -30.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 51.0,
-            y: -13.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 335.0,
-            y: -20.0,
+            enemy_id: 2,
+            x: 202.0,
+            y: -60.0,
         },
     ],
 } }

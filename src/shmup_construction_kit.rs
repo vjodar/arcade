@@ -777,11 +777,13 @@ impl ShmupConstructionKit {
                                         ui.same_line(0.);
                                         if ui.button(None, " < ") && *pattern_id > 0 {
                                             *pattern_id -= 1;
+                                            rebuild = true;
                                         }
                                         ui.same_line(0.);
                                         let max = self.definitions.pattern_data.len() - 1;
                                         if ui.button(None, " > ") && *pattern_id < max {
                                             *pattern_id += 1;
+                                            rebuild = true;
                                         }
 									},
 									AiAction::StopFiring => {
@@ -1125,7 +1127,7 @@ impl ShmupConstructionKit {
                             if is_key_pressed(KeyCode::A) && stamp_grid.w > 1 { stamp_grid.w -= 1 } 
                             if is_key_pressed(KeyCode::D) { stamp_grid.w += 1 }
                             if is_key_pressed(KeyCode::W) && stamp_grid.h > 1 { stamp_grid.h -= 1 } 
-                            if is_key_pressed(KeyCode::S) { stamp_grid.h += 1 }
+                            if is_key_pressed(KeyCode::S) && !is_key_down(KeyCode::LeftShift) { stamp_grid.h += 1 }
                             
                             let inc = if is_key_down(KeyCode::LeftShift) { 50.0 } else { 10.0 };
                             if is_key_pressed(KeyCode::Left) { stamp_grid.x_scale -= inc }
@@ -1254,19 +1256,8 @@ impl ShmupConstructionKit {
                 enemies.append(&mut scheduler.update());
                 enemies.retain_mut(|e| e.update(target, &self.definitions, &mut self.bullets));
                 
-                // TODO
-                // // Update all enemies' movement, remove enemy when it's movement is complete
-                // enemies.retain_mut(|e| match e.ai.update(&e.body.center(), &target, &mut self.bullets) {
-                    // Some(delta) => {
-                        // let body = &mut e.body;
-                        // body.move_to(body.point() + delta);
-                        // true
-                    // },
-                    // None => false,
-                // });
-                
                 for Enemy { ref texture, ref body, .. } in enemies.iter() {
-                    canvas_image(texture, &body.offset(CANVAS.point()), true, &mut draw_counter);
+                    canvas_image(texture, body, true, &mut draw_counter);
                 }
 				
 				*scroll -= Scheduler::SCROLL_SPEED * get_frame_time();

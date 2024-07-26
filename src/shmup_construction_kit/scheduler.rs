@@ -20,7 +20,8 @@ pub struct ScheduleData {
 // the enemies vec from where it will be updated and drawn to the screen.
 pub struct Scheduler(pub Vec<Option<(Enemy, Timer)>>);
 impl Scheduler {
-    pub const SCROLL_SPEED: f32 = 10.0; // Speed (px/sec) at which the screen scrolls
+    pub const SCROLL_SPEED: f32 = 30.0; // Speed (px/sec) at which the screen scrolls
+    pub const START_DELAY: f32 = 0.0; 
     
     pub fn new(definitions: &ShmupDefinitions) -> Self {
         let to_schedule_entry = |d: &ScheduleData| {
@@ -29,7 +30,7 @@ impl Scheduler {
             enemy.body.y -= enemy.body.y - enemy.body.h * 0.5;
             
             // Create Spawn Timer using the SpawnData.y and SCROLL_SPEED
-            let spawn_timer = Timer::new(d.y / -Self::SCROLL_SPEED, true);
+            let spawn_timer = Timer::new((d.y / -Self::SCROLL_SPEED) + Self::START_DELAY, true);
             
             Some((enemy, spawn_timer))
         };
