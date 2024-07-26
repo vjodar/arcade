@@ -13,7 +13,7 @@ mod breakout;
 mod pong_ecs;
 mod roguelike;
 mod match3;
-// mod shmup;
+mod shmup;
 
 use macroquad::prelude::*;
 use crate::{
@@ -27,7 +27,7 @@ use crate::{
 	breakout::Breakout,
 	roguelike::Roguelike,
 	match3::Match3,
-	// shmup::Shmup,
+	shmup::Shmup,
 };
 
 const FRAMERATE: f32 = 60.0;
@@ -63,9 +63,9 @@ impl MainMenu {
 			return Some("Roguelike");
 		}
 		
-		// if is_key_pressed(KeyCode::Key6) {
-			// return Some("Shmup");
-		// } 
+		if is_key_pressed(KeyCode::Key6) {
+			return Some("Shmup");
+		} 
 		
 		text("Main Menu", 200.0, 150.0, 50);
 		
@@ -80,7 +80,7 @@ enum App {
 	BreakoutApp(Breakout),
 	RoguelikeApp(Roguelike),
 	Match3App(Match3),
-	// ShmupApp(Shmup),
+	ShmupApp(Shmup),
 	// SpriteEditorApp(SpriteEditor),
 	ShmupConstructionKitApp(ShmupConstructionKit),
 }
@@ -96,7 +96,7 @@ impl App {
 			"Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new()),
-			// "Shmup" => ShmupApp(Shmup::new()),
+			"Shmup" => ShmupApp(Shmup::new()),
 			// "SpriteEditor" => SpriteEditorApp(SpriteEditor::new()),
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new()),
 			
@@ -114,7 +114,7 @@ impl App {
 			BreakoutApp(app) => app.update(),
 			RoguelikeApp(app) => app.update(),
 			Match3App(app) => app.update(),
-			// ShmupApp(app) => app.update(),
+			ShmupApp(app) => app.update(),
 			// SpriteEditorApp(app) => app.update(),
 			ShmupConstructionKitApp(app) => app.update(),
 		}

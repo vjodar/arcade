@@ -1,11 +1,11 @@
-mod bullet;
-mod emitter;
-mod bullet_pattern;
-mod movement_pattern;
-mod ai;
-mod enemy;
-mod scheduler;
-mod definitions;
+pub mod bullet;
+pub mod emitter;
+pub mod bullet_pattern;
+pub mod movement_pattern;
+pub mod ai;
+pub mod enemy;
+pub mod scheduler;
+pub mod definitions;
 
 use std::{ io, fs };
 use macroquad::{
@@ -159,11 +159,6 @@ enum State {
         scroll: f32,
         enemies: Vec<Enemy>,
     },
-    Preview {
-        enemies: Vec<Enemy>,
-        scheduler: Scheduler,
-		scroll: f32,
-    },
 }
 
 // Just used to save index of currently selected emitter/bullet pattern/etc. 
@@ -221,7 +216,7 @@ impl ShmupConstructionKit {
 		let canvas_clicked = || mouse_clicked() && CANVAS.contains(mouse);
         
 		match self.state {	
-            State::SelectEditor => {                
+            State::SelectEditor => {
 				root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
                     text_ex("Select Editor", TextParams { x: 200., y: 150., size: 32, ..Default::default() });
                     
@@ -286,14 +281,6 @@ impl ShmupConstructionKit {
 							enemies: self.definitions.schedule_data.iter().map(canvas_enemy).collect(),
 						};
 					}
-					
-                    if ui.button(None, "Preview Game") {
-                        self.state = State::Preview {
-                            enemies: Vec::new(),
-                            scheduler: Scheduler::new(&self.definitions),
-							scroll: 0.0,
-                        }
-                    }
 				});
 			},
         
@@ -1250,22 +1237,6 @@ impl ShmupConstructionKit {
 					enemies.extend(self.definitions.schedule_data.iter().map(canvas_enemy));
 				}
             },
-		
-            State::Preview { ref mut enemies, ref mut scheduler, ref mut scroll } => {
-                // Update scheduler, move any spawned enemies into enemies vec 
-                enemies.append(&mut scheduler.update());
-                enemies.retain_mut(|e| e.update(target, &self.definitions, &mut self.bullets));
-                
-                for Enemy { ref texture, ref body, .. } in enemies.iter() {
-                    canvas_image(texture, body, true, &mut draw_counter);
-                }
-				
-				*scroll -= Scheduler::SCROLL_SPEED * get_frame_time();
-				
-				root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
-					ui.label(None, &format!("Scroll: {scroll}"));
-				});
-            }
         }
  
         // Update and draw bullets 
@@ -1289,7 +1260,10 @@ impl ShmupConstructionKit {
             self.bullets.clear();
 		}
 		
-		None 
+		match is_key_pressed(KeyCode::Backspace) {
+            true => Some("Shmup"),
+            false => None,
+        }
 	}
     
     fn move_bullets(&mut self) {
