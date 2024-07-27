@@ -1,10 +1,8 @@
 use macroquad::prelude::*;
 use crate::{
+    context::Context,
     utils::{ Timer, TimerResult },
-    shmup_construction_kit::{
-        ShmupDefinitions,
-        enemy::Enemy,
-    }
+    shmup_construction_kit::enemy::Enemy,
 };
 
 #[derive(Debug, Clone)]
@@ -23,10 +21,10 @@ impl Scheduler {
     pub const SCROLL_SPEED: f32 = 30.0; // Speed (px/sec) at which the screen scrolls
     pub const START_DELAY: f32 = 0.0; 
     
-    pub fn new(definitions: &ShmupDefinitions) -> Self {
+    pub fn new(ctx: &Context) -> Self {
         let to_schedule_entry = |d: &ScheduleData| {
             // Create Enemy, position it just above screen
-            let mut enemy = Enemy::new(d.enemy_id, vec2(d.x, 0.0), definitions);
+            let mut enemy = Enemy::new(d.enemy_id, vec2(d.x, 0.0), ctx);
             enemy.body.y -= enemy.body.y - enemy.body.h * 0.5;
             
             // Create Spawn Timer using the SpawnData.y and SCROLL_SPEED
@@ -35,7 +33,7 @@ impl Scheduler {
             Some((enemy, spawn_timer))
         };
         
-        Self(definitions.schedule_data.iter().map(to_schedule_entry).collect())
+        Self(ctx.shmup_definitions.schedule_data.iter().map(to_schedule_entry).collect())
     }
     
     pub fn update(&mut self) -> Vec<Enemy> {

@@ -210,7 +210,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             aim: Angle(
                 1.5707964,
             ),
-            shot_count: 1,
+            shot_count: 3,
             shot_interval: 0.25,
             loop_interval: 2.0000002,
             sweep_angle: 0.0,
@@ -915,6 +915,66 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             enemy_id: 2,
             x: 202.0,
             y: -60.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 82.0,
+            y: -235.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 102.0,
+            y: -235.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 122.0,
+            y: -235.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 62.0,
+            y: -195.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 82.0,
+            y: -195.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 102.0,
+            y: -195.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 279.0,
+            y: -241.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 299.0,
+            y: -241.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 319.0,
+            y: -241.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 299.0,
+            y: -201.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 319.0,
+            y: -201.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 339.0,
+            y: -201.0,
         },
     ],
 } }

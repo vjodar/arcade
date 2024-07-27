@@ -13,9 +13,10 @@ use macroquad::{
 	ui::{ root_ui, hash, Ui },
 };
 use crate::{
-    SCREEN_RECT,
-    assets::*,
+    context::Context,
+    assets::{ SHMUP_ENEMY_TEXTURES, SHMUP_BULLET_TEXTURES },
     utils::{ text_ex, TextParams },
+    SCREEN_RECT,
 	shmup_construction_kit::{
         definitions::get_definitions,
 		bullet::{ Bullet, BulletSize },
@@ -43,7 +44,7 @@ pub struct ShmupDefinitions {
 }
 
 impl ShmupDefinitions {
-    fn new() -> Self {  
+    pub fn new() -> Self {  
         let mut definitions = get_definitions();
         
         if definitions.emitter_data.is_empty() {
@@ -174,7 +175,6 @@ struct Cache {
 pub struct ShmupConstructionKit {
 	state: State,
 	bullets: Vec<Bullet>,
-	definitions: ShmupDefinitions,
     cache: Cache,
 }
 
@@ -186,7 +186,6 @@ impl ShmupConstructionKit {
 		Self {
 			state: State::SelectEditor,
 			bullets: Vec::new(),
-			definitions: ShmupDefinitions::new(),
             cache: Cache {
                 emitter: 0,
                 pattern: 0,
@@ -197,7 +196,7 @@ impl ShmupConstructionKit {
 		}
 	}
 	
-	pub fn update(&mut self) -> Option<&str> {
+	pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {
         // Wrapper for hash!() to be used when creating UI elements that need id in a loop.
 		// Otherwise, programatically creating tree_node() will have one node affect multiple.
 		let mut id_counter = 0;
@@ -224,18 +223,18 @@ impl ShmupConstructionKit {
                         let i = self.cache.emitter;
 						self.state = State::EditEmitters {
 							current_emitter_i: i,
-							emitter: Emitter::new(i, &self.definitions),
+							emitter: Emitter::new(i, ctx),
 						};
 					}
 					
 					if ui.button(None, "Edit Bullet Patterns") {
                         let i = self.cache.pattern;
                         let pos = enemy_position - vec2(0.0, CANVAS.h * 0.25);
-                        let mut preview_enemy = Enemy::new(0, pos, &self.definitions);
-                        preview_enemy.set_texture(self.cache.texture);
+                        let mut preview_enemy = Enemy::new(0, pos, ctx);
+                        preview_enemy.set_texture(ctx.assets.get_texture(self.cache.texture));
 						self.state = State::EditBulletPatterns {
 							current_pattern_i: i,
-							pattern: BulletPattern::new(i, &self.definitions),
+							pattern: BulletPattern::new(i, ctx),
 							preview_enemy,
 						};
 					}
@@ -243,9 +242,9 @@ impl ShmupConstructionKit {
                     if ui.button(None, "Edit AI") {
                         let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
                         let i = self.cache.ai;
-                        let mut enemy = Enemy::new(0, spawn_pos, &self.definitions);
-                        enemy.set_texture(self.cache.texture);
-                        enemy.ai = Ai::new(i, spawn_pos, &self.definitions);
+                        let mut enemy = Enemy::new(0, spawn_pos, ctx);
+                        enemy.set_texture(ctx.assets.get_texture(self.cache.texture));
+                        enemy.ai = Ai::new(i, spawn_pos, ctx);
                         let movement_lines = enemy.ai.movement_lines();
                         
                         self.state = State::EditAi {
@@ -261,24 +260,25 @@ impl ShmupConstructionKit {
                         let i = self.cache.enemy;
 						self.state = State::EditEnemies {
 							current_enemy_i: i,
-							enemy: Enemy::new(i, enemy_position, &self.definitions),
+							enemy: Enemy::new(i, enemy_position, ctx),
 							show_pattern: false,
 							show_hitboxes: true,
 						};
 					}
 					
 					if ui.button(None, "Edit Enemy Schedule") {
+                        let scroll = 300.0;
 						let canvas_enemy = |d: &ScheduleData| Enemy::new(
-							d.enemy_id, vec2(d.x + CANVAS.x, d.y), &self.definitions
+							d.enemy_id, vec2(d.x + CANVAS.x, d.y + scroll), ctx
 						);
 						
-                        let mut preview_enemy = Enemy::new(0, Vec2::ZERO, &self.definitions);
-                        preview_enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
+                        let mut preview_enemy = Enemy::new(0, Vec2::ZERO, ctx);
+                        preview_enemy.set_texture(ctx.assets.get_texture(SHMUP_ENEMY_TEXTURES[0]));
 						
 						self.state = State::EditSchedule {
 							substate: EditScheduleState::Stamp(0, preview_enemy, StampGrid::new()),
-							scroll: 0.0,
-							enemies: self.definitions.schedule_data.iter().map(canvas_enemy).collect(),
+							scroll,
+							enemies: ctx.shmup_definitions.schedule_data.iter().map(canvas_enemy).collect(),
 						};
 					}
 				});
@@ -288,7 +288,7 @@ impl ShmupConstructionKit {
                 ref mut current_emitter_i,
                 ref mut emitter,
             } => {
-                let emitter_data = &mut self.definitions.emitter_data;
+                let emitter_data = &mut ctx.shmup_definitions.emitter_data;
                 let mut current_i = *current_emitter_i;
                 let mut rebuild = false;
                 
@@ -502,7 +502,7 @@ impl ShmupConstructionKit {
                 
                 if rebuild {
                     *current_emitter_i = current_i;
-                    *emitter = Emitter::new(current_i, &self.definitions);
+                    *emitter = Emitter::new(current_i, ctx);
                     self.bullets.clear();
                 }
             },
@@ -513,7 +513,7 @@ impl ShmupConstructionKit {
                 ref mut preview_enemy,
             } => { 
                 let enemy_position = enemy_position - vec2(0.0, CANVAS.h * 0.25);
-                let pattern_data = &mut self.definitions.pattern_data;
+                let pattern_data = &mut ctx.shmup_definitions.pattern_data;
 				let mut current_i = *current_pattern_i;
 				let mut rebuild = false;
 				
@@ -547,7 +547,7 @@ impl ShmupConstructionKit {
                     ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
                         for texture_id in SHMUP_ENEMY_TEXTURES.into_iter() {
                             if ui.button(None, texture_id) {
-                                preview_enemy.set_texture(texture_id);
+                                preview_enemy.set_texture(ctx.assets.get_texture(texture_id));
                                 self.cache.texture = texture_id;
                             }
                         }
@@ -575,7 +575,7 @@ impl ShmupConstructionKit {
                         
                         let eid = emitter.id;
                         let inc = inc as usize;
-                        let last_id = self.definitions.emitter_data.len() - 1;
+                        let last_id = ctx.shmup_definitions.emitter_data.len() - 1;
                         ui.label(None, &format!("id: {eid:2}"));
                         ui.same_line(0.);
                         if ui.button(None, "<<") { emitter.id = 0 }
@@ -619,7 +619,7 @@ impl ShmupConstructionKit {
                 // Recreate current bullet pattern with updated pattern data 
                 if rebuild {
                     *current_pattern_i = current_i;
-                    *pattern = BulletPattern::new(current_i, &self.definitions);
+                    *pattern = BulletPattern::new(current_i, ctx);
                     self.bullets.clear();
                 }
 			},
@@ -633,9 +633,9 @@ impl ShmupConstructionKit {
             } => {                
                 movement_lines.iter().for_each(|(v1, v2)| root_ui().canvas().line(*v1, *v2, LIME));
                 canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
-                enemy.update(target, &self.definitions, &mut self.bullets);
+                enemy.update(target, ctx, &mut self.bullets);
                 
-                let ai_data =  &mut self.definitions.ai_data;
+                let ai_data =  &mut ctx.shmup_definitions.ai_data;
                 let mut current_i = *current_ai_i;
                 let mut rebuild = false;
                 
@@ -658,7 +658,7 @@ impl ShmupConstructionKit {
                     ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
                         for texture_id in SHMUP_ENEMY_TEXTURES.into_iter() {
                             if ui.button(None, texture_id) {
-                                enemy.set_texture(texture_id);
+                                enemy.set_texture(ctx.assets.get_texture(texture_id));
                                 self.cache.texture = texture_id;
                             }
                         }
@@ -767,7 +767,7 @@ impl ShmupConstructionKit {
                                             rebuild = true;
                                         }
                                         ui.same_line(0.);
-                                        let max = self.definitions.pattern_data.len() - 1;
+                                        let max = ctx.shmup_definitions.pattern_data.len() - 1;
                                         if ui.button(None, " > ") && *pattern_id < max {
                                             *pattern_id += 1;
                                             rebuild = true;
@@ -920,7 +920,7 @@ impl ShmupConstructionKit {
                 if rebuild {
                     *current_ai_i = current_i;
                     enemy.body.move_to(*spawn_pos - enemy.body.size() * 0.5);
-                    enemy.ai = Ai::new(current_i, *spawn_pos, &self.definitions);
+                    enemy.ai = Ai::new(current_i, *spawn_pos, ctx);
                     *movement_lines = enemy.ai.movement_lines();
                     self.bullets.clear();
                 }
@@ -932,7 +932,7 @@ impl ShmupConstructionKit {
                 ref mut show_pattern,
                 ref mut show_hitboxes,
             } => {
-                let enemy_data = &mut self.definitions.enemy_data;
+                let enemy_data = &mut ctx.shmup_definitions.enemy_data;
                 let mut current_i = *current_enemy_i;
                 let mut rebuild = false;
                 
@@ -994,7 +994,7 @@ impl ShmupConstructionKit {
                     });
                     
                     ui.tree_node(hash!(), &format!("ai_id: {}", data.ai_id), |ui| {
-                        for i in 0..self.definitions.ai_data.len() {
+                        for i in 0..ctx.shmup_definitions.ai_data.len() {
                             if ui.button(None, format!("AI: {}", i)) {
                                 data.ai_id = i;
                                 rebuild = true;
@@ -1053,7 +1053,7 @@ impl ShmupConstructionKit {
                 
                 if rebuild {
                     *current_enemy_i = current_i;
-                    *enemy = Enemy::new(current_i, enemy_position, &self.definitions);
+                    *enemy = Enemy::new(current_i, enemy_position, ctx);
                     self.bullets.clear();
                 }
             }
@@ -1081,8 +1081,8 @@ impl ShmupConstructionKit {
 					ui.label(None, &format!("Enemy Count: {}", enemies.len()));
 					
 					if ui.button(None, "Stamp Tool") {
-                        let mut preview_enemy = Enemy::new(0, Vec2::ZERO, &self.definitions);
-                        preview_enemy.set_texture(SHMUP_ENEMY_TEXTURES[0]);
+                        let mut preview_enemy = Enemy::new(0, Vec2::ZERO, ctx);
+                        preview_enemy.set_texture(ctx.assets.get_texture(SHMUP_ENEMY_TEXTURES[0]));
 						*substate = EditScheduleState::Stamp(0, preview_enemy, StampGrid::new());
 					}
 					
@@ -1132,14 +1132,14 @@ impl ShmupConstructionKit {
                                 stamp_grid.rebuild();
                             }
                             
-                            let enemy_data = &mut self.definitions.enemy_data;
+                            let enemy_data = &mut ctx.shmup_definitions.enemy_data;
                             
 							ui.label(None, "Select Enemy to Add");
 							for i in 0..enemy_data.len() {
 								let checkbox = if i == *enemy_i { "|X|" } else { "| |" };
 								if ui.button(None, format!("{checkbox} Enemy ID: {i}")) {
 									*enemy_i = i;
-                                    preview_enemy.set_texture(enemy_data[i].texture_id);
+                                    preview_enemy.set_texture(ctx.assets.get_texture(enemy_data[i].texture_id));
 								}
 							}
 							
@@ -1150,7 +1150,7 @@ impl ShmupConstructionKit {
                                         x: mx - CANVAS.x + ox,
                                         y: my - *scroll + oy,
                                     };                                    
-                                    self.definitions.schedule_data.push(new_entry);
+                                    ctx.shmup_definitions.schedule_data.push(new_entry);
                                 }
 								rebuild = true;
 							}							
@@ -1209,7 +1209,7 @@ impl ShmupConstructionKit {
 						}
 						
 						root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
-                            let schedule_data = &mut self.definitions.schedule_data;
+                            let schedule_data = &mut ctx.shmup_definitions.schedule_data;
                             
 							for i in selected.iter() {
 								let ScheduleData { enemy_id, x, y } = schedule_data[*i];
@@ -1231,10 +1231,10 @@ impl ShmupConstructionKit {
 				
 				if rebuild {
 					let canvas_enemy = |d: &ScheduleData| Enemy::new(
-						d.enemy_id, vec2(d.x + CANVAS.x, d.y + *scroll), &self.definitions
+						d.enemy_id, vec2(d.x + CANVAS.x, d.y + *scroll), ctx
 					);
 					enemies.clear();
-					enemies.extend(self.definitions.schedule_data.iter().map(canvas_enemy));
+					enemies.extend(ctx.shmup_definitions.schedule_data.iter().map(canvas_enemy));
 				}
             },
         }
@@ -1245,7 +1245,7 @@ impl ShmupConstructionKit {
         self.draw_bullets(&mut draw_counter);
         
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
-			if let Err(e) = export_definitions(self) { panic!("{e}") }
+			if let Err(e) = export_definitions(ctx) { panic!("{e}") }
 		}
 		
 		if is_key_pressed(KeyCode::Tab) {
@@ -1376,8 +1376,8 @@ fn adjust_radius(ui: &mut Ui, id: u64, radius: f32) -> Option<f32> {
 	}
 }
 
-fn export_definitions(app: &ShmupConstructionKit) -> io::Result<()> {    
-    let defs = &app.definitions;
+fn export_definitions(ctx: &Context) -> io::Result<()> {    
+    let defs = &ctx.shmup_definitions;
 	let mut contents = format!(
 "use macroquad::prelude::Rect;
 use crate::shmup_construction_kit::{{

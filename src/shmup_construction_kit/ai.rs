@@ -1,8 +1,8 @@
 use macroquad::prelude::{ Vec2, vec2, Rect };
-use crate::{
+use crate::{    
     utils::{ Timer, TimerResult },
+    context::Context,
     shmup_construction_kit::{
-        ShmupDefinitions,
         movement_pattern::MovementPattern,
         bullet::Bullet,
         bullet_pattern::BulletPattern,
@@ -79,8 +79,8 @@ pub struct Ai {
 }
 
 impl Ai {
-    pub fn new(id: usize, spawn: Vec2, definitions: &ShmupDefinitions) -> Self {
-        let sequence: Vec<_> = definitions.ai_data[id].sequence.clone();
+    pub fn new(id: usize, spawn: Vec2, ctx: &Context) -> Self {
+        let sequence: Vec<_> = ctx.shmup_definitions.ai_data[id].sequence.clone();
         let current_i = 0;
         let state = sequence.get(current_i).map(|a| AiState::from(a, spawn, spawn)).unwrap();
         
@@ -98,7 +98,7 @@ impl Ai {
         &mut self, 
         body: &mut Rect, 
         player_position: Vec2,
-        definitions: &ShmupDefinitions,
+        ctx: &Context,
         bullets_vec: &mut Vec<Bullet>
     ) {
         let current_position = body.center();
@@ -120,7 +120,7 @@ impl Ai {
                 }
             },
             AiState::FireBulletPattern(pattern_id) => { 
-                self.bullet_pattern = Some(BulletPattern::new(pattern_id, definitions));
+                self.bullet_pattern = Some(BulletPattern::new(pattern_id, ctx));
                 self.state = self.get_next_state(current_position, None);
             },
             AiState::StopFiring => { 

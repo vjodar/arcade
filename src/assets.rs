@@ -22,43 +22,37 @@ pub const SHMUP_ENEMY_TEXTURES: [&'static str; 12] = [
 	"shmup_boss",
 ];
 
-static mut ASSETS: Option<Assets> = None;
-
-struct Assets {
+pub struct Assets {
 	textures: HashMap<&'static str, Texture2D>,
 	// sounds: HashMap<&'static str, Sound>,
 }
 
-pub async fn init_assets() {
-	let names = [
-		"shmup_player",
-	];
-	
-	let texture_iter = {
-		names
-			.into_iter()
-			.chain(SHMUP_BULLET_TEXTURES)
-			.chain(SHMUP_ENEMY_TEXTURES)
-	};
-	
-	let mut textures = HashMap::new();
-	for name in texture_iter {
-		let t = load_texture(&format!("assets/{name}.png")).await.unwrap();
-		t.set_filter(FilterMode::Nearest);
-		textures.insert(name, t);
-	}
-	
-	unsafe {
-		ASSETS = Some(Assets { textures	});
-	}
-}
-
-fn get_assets() -> &'static Assets {
-	unsafe {
-		ASSETS.as_ref().unwrap()
-	}
-}
-
-pub fn get_texture(name: &str) -> Texture2D {
-	get_assets().textures[name].weak_clone()
+impl Assets {
+    pub async fn new() -> Self {
+        let names = [
+            "shmup_player",
+        ];
+        
+        let texture_iter = {
+            names
+                .into_iter()
+                .chain(SHMUP_BULLET_TEXTURES)
+                .chain(SHMUP_ENEMY_TEXTURES)
+        };
+        
+        let mut textures = HashMap::new();
+        for name in texture_iter {
+            let t = load_texture(&format!("assets/{name}.png")).await.unwrap();
+            t.set_filter(FilterMode::Nearest);
+            textures.insert(name, t);
+        }
+        
+        Self {
+            textures,
+        }
+    }
+    
+    pub fn get_texture(&self, name: &str) -> Texture2D {
+        self.textures[name].weak_clone()
+    }
 }

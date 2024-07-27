@@ -1,12 +1,9 @@
 use std::f32::consts::PI;
 use macroquad::prelude::*;
 use crate::{
+    context::Context,
 	utils::{ Timer, TimerResult },
-	get_texture,
-	shmup_construction_kit::{
-		bullet::{ Bullet, BulletSize },
-        ShmupDefinitions,
-	}
+	shmup_construction_kit::bullet::{ Bullet, BulletSize },
 };
 
 #[derive(Copy, Clone, Debug)]
@@ -171,8 +168,8 @@ pub struct Emitter {
 }
 
 impl Emitter {	
-	pub fn new(id: usize, definitions: &ShmupDefinitions) -> Self {
-        let data = &definitions.emitter_data[id];
+	pub fn new(id: usize, ctx: &Context) -> Self {
+        let data = &ctx.shmup_definitions.emitter_data[id];
         
 		let mut cooldown_timer = Timer::new(data.loop_interval, true);
 		cooldown_timer.elapse(); // Immediately elapse timer upon start
@@ -181,7 +178,7 @@ impl Emitter {
 			state: EmitterState::Cooldown,
 			aim: data.aim,
 			cooldown_timer,
-			bullet_texture: get_texture(data.bullet_texture),  
+			bullet_texture: ctx.assets.get_texture(data.bullet_texture), 
             bullet_size: match data.bullet_texture {
                 "shmup_bullet_small" => BulletSize::Small,
                 "shmup_bullet_medium" => BulletSize::Medium,

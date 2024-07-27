@@ -2,9 +2,8 @@ use macroquad::prelude::*;
 use crate::{
     assets::SHMUP_ENEMY_TEXTURES,
     TEXTURE_SCALE,
-    get_texture,
+    context::Context,
     shmup_construction_kit::{
-        ShmupDefinitions,
         ai::{ Ai, AiState },
         bullet::Bullet,
     },
@@ -44,16 +43,17 @@ pub struct Enemy {
 }
 
 impl Enemy {
-	pub fn new(id: usize, position: Vec2, definitions: &ShmupDefinitions) -> Self {
-        let data = &definitions.enemy_data[id];
-        let (texture, body) = create_texture_body(data.texture_id, position);
+	pub fn new(id: usize, position: Vec2, ctx: &Context) -> Self {
+        let data = &ctx.shmup_definitions.enemy_data[id];
+        let texture = ctx.assets.get_texture(data.texture_id);        
+        let body = create_texture_body(&texture, position);
 		
 		Self {
 			texture,
 			body,
 			velocity: vec2(0.0, 0.0),			
             hitboxes: data.hitboxes.iter().map(|r| r.offset(r.size() * -0.5)).collect(),
-            ai: Ai::new(data.ai_id, position, definitions),
+            ai: Ai::new(data.ai_id, position, ctx),
 			health: data.health,
 		}
 	}
@@ -61,10 +61,10 @@ impl Enemy {
     pub fn update(
         &mut self, 
         player_position: Vec2,
-        definitions: &ShmupDefinitions,
+        ctx: &Context,
         bullets_vec: &mut Vec<Bullet>
     ) -> bool {
-        self.ai.update(&mut self.body, player_position, definitions, bullets_vec);
+        self.ai.update(&mut self.body, player_position, ctx, bullets_vec);
         match self.ai.state {
             AiState::Complete => false,
             _ => true,
@@ -72,16 +72,15 @@ impl Enemy {
     }
     
     // Used to change texture in shmup_construction_kit
-    pub fn set_texture(&mut self, texture_id: &'static str) {
-        (self.texture, self.body) = create_texture_body(texture_id, self.body.center());
+    pub fn set_texture(&mut self, texture: Texture2D) {
+        self.body = create_texture_body(&texture, self.body.center());
+        self.texture = texture;
     }
 }
 
 // Returns a texture and a scaled target rect centered on given position 
-fn create_texture_body(texture_id: &'static str, position: Vec2) -> (Texture2D, Rect) {
-    let texture = get_texture(texture_id);
+fn create_texture_body(texture: &Texture2D, position: Vec2) -> Rect {
     let Vec2 { x, y } = position;
     let Vec2 { x: w, y: h } = texture.size() * TEXTURE_SCALE;
-    let body = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
-    (texture, body)
+    Rect::new(x - w * 0.5, y - h * 0.5, w, h)
 }

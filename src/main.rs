@@ -1,6 +1,26 @@
 mod assets;
 mod utils;
 
+mod context {
+    use crate::{
+        shmup_construction_kit::ShmupDefinitions,
+        assets::Assets,
+    };
+    
+    pub struct Context {
+        pub assets: Assets,
+        pub shmup_definitions: ShmupDefinitions,        
+    }
+    
+    impl Context {
+        pub async fn new() -> Self {
+            Self {
+                assets: Assets::new().await,
+                shmup_definitions: ShmupDefinitions::new(),
+            }
+        }
+    }
+}
 mod collision;
 mod grid;
 mod generational_array;
@@ -17,7 +37,7 @@ mod shmup;
 
 use macroquad::prelude::*;
 use crate::{
-	assets::*,
+	context::Context,
 	utils::text,
 	// sprite_editor::SpriteEditor,
 	shmup_construction_kit::ShmupConstructionKit,
@@ -86,7 +106,7 @@ enum App {
 }
 
 impl App {
-	fn new(name: &str) -> Self {		
+	fn new(name: &str, ctx: &mut Context) -> Self {		
 		use App::*;
 		
 		match name {
@@ -96,7 +116,7 @@ impl App {
 			"Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new()),
-			"Shmup" => ShmupApp(Shmup::new()),
+			"Shmup" => ShmupApp(Shmup::new(ctx)),
 			// "SpriteEditor" => SpriteEditorApp(SpriteEditor::new()),
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new()),
 			
@@ -104,7 +124,7 @@ impl App {
 		}
 	}
 	
-	fn update(&mut self) -> Option<&str> {		
+	fn update(&mut self, ctx: &mut Context) -> Option<&str> {		
 		use App::*;
 		
 		match self {
@@ -114,9 +134,9 @@ impl App {
 			BreakoutApp(app) => app.update(),
 			RoguelikeApp(app) => app.update(),
 			Match3App(app) => app.update(),
-			ShmupApp(app) => app.update(),
+			ShmupApp(app) => app.update(ctx),
 			// SpriteEditorApp(app) => app.update(),
-			ShmupConstructionKitApp(app) => app.update(),
+			ShmupConstructionKitApp(app) => app.update(ctx),
 		}
 	}
 }
@@ -148,8 +168,6 @@ fn get_virtual_mouse() -> (f32, f32) {
 
 #[macroquad::main(window_conf)]
 async fn main() {
-	init_assets().await;
-	
 	// Seed RNG
 	rand::srand(miniquad::date::now() as u64);
 	
@@ -162,7 +180,9 @@ async fn main() {
 		Rect::new(0., 0., WINDOW_WIDTH, WINDOW_HEIGHT)
 	);
     render_target_cam.render_target = Some(render_target);
-	let mut app = App::new("MainMenu");
+    
+    let mut ctx = Context::new().await;
+	let mut app = App::new("MainMenu", &mut ctx);
 	
 	loop {
 		// Close program
@@ -179,8 +199,8 @@ async fn main() {
 		clear_background(BLACK);
 		
 		// Run app. If update returns Some(app_name), switch to that app 
-		if let Some(app_name) = app.update() {
-			app = App::new(app_name);
+		if let Some(app_name) = app.update(&mut ctx) {
+			app = App::new(app_name, &mut ctx);
 		}
 
         // ------------------------------------------------------------------------

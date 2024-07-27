@@ -3,7 +3,7 @@ use std::f32::consts::PI;
 use crate::{
     TEXTURE_SCALE,
 	utils::*,
-    assets::get_texture,
+    context::Context,
 };
 
 const SPAWN_POSITION: Vec2 = vec2(200.0, 250.0);
@@ -36,8 +36,8 @@ impl Player {
 	pub const BEAM_WIDTH: f32 = 20.0;
 	pub const BEAM_DAMAGE: i32 = 2;
 	
-	pub fn new() -> Self {
-        let texture = get_texture("shmup_player");
+	pub fn new(ctx: &Context) -> Self {
+        let texture = ctx.assets.get_texture("shmup_player");
         let Vec2 { x, y } = SPAWN_POSITION;
         let [w, h] = (texture.size() * TEXTURE_SCALE).to_array();
         let body = Rect::new(x - w * 0.5, y - h * 0.5, w, h);

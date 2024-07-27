@@ -3,11 +3,10 @@ mod player;
 use std::iter::once;
 use macroquad::prelude::*;
 use crate::{
+    context::Context,
     // collision,
     shmup::player::*,
 	shmup_construction_kit::{
-        ShmupDefinitions,
-        definitions::get_definitions,
 		bullet::{ Bullet, BulletSize },
         enemy::*,
         scheduler::*,
@@ -22,7 +21,6 @@ enum GameState {
 }
 
 pub struct Shmup {
-    definitions: ShmupDefinitions,
 	state: GameState,
 	player: Player,
 	bullets: Vec<Bullet>,
@@ -31,26 +29,24 @@ pub struct Shmup {
 }
 
 impl Shmup {	
-	pub fn new() -> Self {
-        let definitions = get_definitions();
-        let scheduler = Scheduler::new(&definitions);
+	pub fn new(ctx: &Context) -> Self {
+        let scheduler = Scheduler::new(ctx);
         
 		Self {
-            definitions,
 			state: GameState::Play,
-			player: Player::new(),
+			player: Player::new(ctx),
 			enemies: Vec::new(),
 			bullets: Vec::new(),
             scheduler,
 		}
 	}
 	
-	pub fn update(&mut self) -> Option<&str> {
+	pub fn update(&mut self, ctx: &Context) -> Option<&str> {
 		match self.state { 
 			GameState::Play => {
 				self.enemies.append(&mut self.scheduler.update());
                 self.enemies.retain_mut(|e| {
-                    e.update(self.player.body.center(), &self.definitions, &mut self.bullets)
+                    e.update(self.player.body.center(), ctx, &mut self.bullets)
                 });
                 self.bullets.retain(|e| SCREEN_RECT.overlaps(&e.body));                
                 self.control_player();
