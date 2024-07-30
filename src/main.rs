@@ -54,7 +54,6 @@ const FRAMERATE: f32 = 60.0;
 const WINDOW_WIDTH: f32 = 400.0;
 const WINDOW_HEIGHT: f32 = 300.0;
 const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIGHT };
-const TEXTURE_SCALE: Vec2 = Vec2 { x: 2.0, y: 2.0 };
 
 struct MainMenu; 
 impl MainMenu {	

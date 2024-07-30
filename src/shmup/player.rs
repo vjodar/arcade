@@ -1,9 +1,9 @@
 use macroquad::prelude::*;
 use std::f32::consts::PI;
 use crate::{
-    TEXTURE_SCALE,
 	utils::*,
     context::Context,
+    assets::Sprite,
 };
 
 const SPAWN_POSITION: Vec2 = vec2(200.0, 250.0);
@@ -14,7 +14,7 @@ pub enum FiringMode {
 }
 
 pub struct Player {
-	pub texture: Texture2D,
+	pub sprite: Sprite,
 	pub body: Rect,
 	pub velocity: Vec2,
 	pub firing_mode: FiringMode,
@@ -37,13 +37,13 @@ impl Player {
 	pub const BEAM_DAMAGE: i32 = 2;
 	
 	pub fn new(ctx: &Context) -> Self {
-        let texture = ctx.assets.get_texture("shmup_player");
+        let sprite = ctx.assets.get_sprite("shmup_player");
         let Vec2 { x, y } = SPAWN_POSITION;
-        let [w, h] = (texture.size() * TEXTURE_SCALE).to_array();
+        let [w, h] = sprite.size().to_array();
         let body = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
         
 		Self {
-			texture,
+			sprite,
             body,
 			velocity: Vec2::ZERO,
 			

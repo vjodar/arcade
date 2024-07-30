@@ -51,7 +51,8 @@ impl Shmup {
                 self.bullets.retain(|e| SCREEN_RECT.overlaps(&e.body));                
                 self.control_player();
                 self.move_entities();
-                self.draw_entities();
+                self.update_sprites();
+                self.draw_sprites();
 			}
 		}
 		
@@ -72,23 +73,26 @@ impl Shmup {
         }
     }
     
-    fn draw_entities(&self) {        
-        let enemies = self.enemies.iter().map(|e| (&e.texture, &e.body, true));
-        let player = once((&self.player.texture, &self.player.body, false));
+    fn update_sprites(&mut self) {
+        let player = once(&mut self.player.sprite);
+        let query = player;
+        
+        for sprite in query {
+            sprite.update();
+        }
+    }
+    
+    fn draw_sprites(&self) { 
+        let enemies = self.enemies.iter().map(|e| (&e.sprite, &e.body, true));
+        let player = once((&self.player.sprite, &self.player.body, false));
         let l = self.bullets.iter().filter(|e| e.size == BulletSize::Large);
         let m = self.bullets.iter().filter(|e| e.size == BulletSize::Medium);
         let s = self.bullets.iter().filter(|e| e.size == BulletSize::Small);
-        let bullets = l.chain(m).chain(s).map(|e| (&e.texture, &e.body, false));
+        let bullets = l.chain(m).chain(s).map(|e| (&e.sprite, &e.body, false));
         let query = enemies.chain(player).chain(bullets);
         
-        for (texture, body, flip_y) in query {
-            let Vec2 { x, y } = body.point();
-            let params = DrawTextureParams { 
-                dest_size: Some(body.size()), 
-                flip_y,
-                ..Default::default() 
-            };
-            draw_texture_ex(texture, x, y, WHITE, params);
+        for (sprite, body, flip_y) in query {
+            sprite.draw(body.center(), flip_y);
         }
     }
 	

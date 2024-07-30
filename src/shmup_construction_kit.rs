@@ -14,7 +14,6 @@ use macroquad::{
 };
 use crate::{
     context::Context,
-    assets::{ SHMUP_ENEMY_TEXTURES, SHMUP_BULLET_TEXTURES },
     utils::{ text_ex, TextParams },
     SCREEN_RECT,
 	shmup_construction_kit::{
@@ -28,10 +27,8 @@ use crate::{
 	},
 };
 
-const MAX_TEXTURE_DRAWS: u16 = 832; // workaround for issue #724
-
 const LEFT_MENU: Rect = Rect { x: 0., y: 0., w: 200., h: 300. };
-const CANVAS: Rect = Rect { x: 200., y: 0., w: SCREEN_RECT.w, h: SCREEN_RECT.h };
+const CANVAS: Rect = Rect { x: 0., y: 0., w: SCREEN_RECT.w, h: SCREEN_RECT.h };
 const RIGHT_MENU: Rect = Rect { x: 600., y: 0., w: 200., h: 300. };
 
 #[derive(Debug)]
@@ -163,13 +160,13 @@ enum State {
 }
 
 // Just used to save index of currently selected emitter/bullet pattern/etc. 
-// and preview enemy texture between editors
+// and preview enemy sprite between editors
 struct Cache {
     emitter: usize,
     pattern: usize,
     ai: usize,
     enemy: usize,
-    texture: &'static str,
+    sprite: &'static str,
 }
 
 pub struct ShmupConstructionKit {
@@ -191,7 +188,7 @@ impl ShmupConstructionKit {
                 pattern: 0,
                 ai: 0,
                 enemy: 0,
-                texture: SHMUP_ENEMY_TEXTURES[0],
+                sprite: "shmup_enemy_00",
             }
 		}
 	}
@@ -209,7 +206,6 @@ impl ShmupConstructionKit {
         let mouse = vec2(mx, my);
         let enemy_position = CANVAS.center();
         let target = mouse;
-        let mut draw_counter = 0; // issue #724 
 		
 		let mouse_clicked = || is_mouse_button_pressed(MouseButton::Left);
 		let canvas_clicked = || mouse_clicked() && CANVAS.contains(mouse);
@@ -231,7 +227,7 @@ impl ShmupConstructionKit {
                         let i = self.cache.pattern;
                         let pos = enemy_position - vec2(0.0, CANVAS.h * 0.25);
                         let mut preview_enemy = Enemy::new(0, pos, ctx);
-                        preview_enemy.set_texture(ctx.assets.get_texture(self.cache.texture));
+                        preview_enemy.set_sprite(ctx.assets.get_sprite(self.cache.sprite));
 						self.state = State::EditBulletPatterns {
 							current_pattern_i: i,
 							pattern: BulletPattern::new(i, ctx),
@@ -243,7 +239,7 @@ impl ShmupConstructionKit {
                         let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
                         let i = self.cache.ai;
                         let mut enemy = Enemy::new(0, spawn_pos, ctx);
-                        enemy.set_texture(ctx.assets.get_texture(self.cache.texture));
+                        enemy.set_sprite(ctx.assets.get_sprite(self.cache.sprite));
                         enemy.ai = Ai::new(i, spawn_pos, ctx);
                         let movement_lines = enemy.ai.movement_lines();
                         
@@ -273,7 +269,7 @@ impl ShmupConstructionKit {
 						);
 						
                         let mut preview_enemy = Enemy::new(0, Vec2::ZERO, ctx);
-                        preview_enemy.set_texture(ctx.assets.get_texture(SHMUP_ENEMY_TEXTURES[0]));
+                        preview_enemy.set_sprite(ctx.assets.get_sprite("shmup_enemy_00"));
 						
 						self.state = State::EditSchedule {
 							substate: EditScheduleState::Stamp(0, preview_enemy, StampGrid::new()),
@@ -405,12 +401,13 @@ impl ShmupConstructionKit {
                     });
                     
                     ui.tree_node(id(), "Bullet Texture", |ui| { 
-                        ui.label(None, data.bullet_texture);
+                        ui.label(None, data.bullet_sprite);
                         ui.separator();
                         ui.group(id(), vec2(150., 70.), |ui| {
-                            for (i, name) in SHMUP_BULLET_TEXTURES.into_iter().enumerate() {
-                                if ui.button(None, name) {
-                                    data.bullet_texture = SHMUP_BULLET_TEXTURES[i];
+                            let bullet_sprites = ctx.assets.get_sprite_names("shmup_bullet");
+                            for (i, name) in bullet_sprites.into_iter().enumerate() {
+                                if ui.button(None, *name) {
+                                    data.bullet_sprite = bullet_sprites[i];
                                     rebuild = true;
                                 }
                             }
@@ -519,7 +516,7 @@ impl ShmupConstructionKit {
 				
 				// Update currently selected bullet pattern and all bullets 
                 pattern.update(&enemy_position, &target, &mut self.bullets);
-                canvas_image(&preview_enemy.texture, &preview_enemy.body, true, &mut draw_counter);
+                preview_enemy.sprite.draw(preview_enemy.body.center(), true);
 				draw_pattern_trajectory(pattern, enemy_position, target);
 				
 				// Left panel: General info, Select or Add Bullet Pattern
@@ -545,10 +542,10 @@ impl ShmupConstructionKit {
 					}
                     
                     ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
-                        for texture_id in SHMUP_ENEMY_TEXTURES.into_iter() {
-                            if ui.button(None, texture_id) {
-                                preview_enemy.set_texture(ctx.assets.get_texture(texture_id));
-                                self.cache.texture = texture_id;
+                        for spr in ctx.assets.get_sprite_names("shmup_enemy").into_iter() {
+                            if ui.button(None, *spr) {
+                                preview_enemy.set_sprite(ctx.assets.get_sprite(spr));
+                                self.cache.sprite = spr;
                             }
                         }
                     });
@@ -631,9 +628,9 @@ impl ShmupConstructionKit {
                 ref mut movement_lines,
                 ref mut substate,
             } => {                
-                movement_lines.iter().for_each(|(v1, v2)| root_ui().canvas().line(*v1, *v2, LIME));
-                canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
+                movement_lines.iter().for_each(|(v1, v2)| draw_line(v1.x, v1.y, v2.x, v2.y, 1.0, LIME));
                 enemy.update(target, ctx, &mut self.bullets);
+                enemy.sprite.draw(enemy.body.center(), true);
                 
                 let ai_data =  &mut ctx.shmup_definitions.ai_data;
                 let mut current_i = *current_ai_i;
@@ -656,10 +653,10 @@ impl ShmupConstructionKit {
                     }
                     
                     ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
-                        for texture_id in SHMUP_ENEMY_TEXTURES.into_iter() {
-                            if ui.button(None, texture_id) {
-                                enemy.set_texture(ctx.assets.get_texture(texture_id));
-                                self.cache.texture = texture_id;
+                        for spr in ctx.assets.get_sprite_names("shmup_enemy").into_iter() {
+                            if ui.button(None, *spr) {
+                                enemy.set_sprite(ctx.assets.get_sprite(spr));
+                                self.cache.sprite = spr;
                             }
                         }
                     });
@@ -936,7 +933,7 @@ impl ShmupConstructionKit {
                 let mut current_i = *current_enemy_i;
                 let mut rebuild = false;
                 
-                canvas_image(&enemy.texture, &enemy.body, true, &mut draw_counter);
+                enemy.sprite.draw(enemy.body.center(), true);
                 if *show_hitboxes {
                     for r in enemy.hitboxes.iter() {
                         let mut c = RED;
@@ -984,10 +981,11 @@ impl ShmupConstructionKit {
                 root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
                     let data = &mut enemy_data[current_i];
                     
-                    ui.tree_node(hash!(), &format!("texture_id: {}", data.texture_id), |ui| { 
-                        for (i, name) in SHMUP_ENEMY_TEXTURES.iter().enumerate() {
+                    ui.tree_node(hash!(), &format!("sprite_id: {}", data.sprite_id), |ui| { 
+                        let enemy_sprites = ctx.assets.get_sprite_names("shmup_enemy");
+                        for (i, name) in enemy_sprites.iter().enumerate() {
                             if ui.button(None, *name) {
-                                data.texture_id = SHMUP_ENEMY_TEXTURES[i];
+                                data.sprite_id = enemy_sprites[i];
                                 rebuild = true;
                             }
                         }
@@ -1071,9 +1069,9 @@ impl ShmupConstructionKit {
 				
 				let mut rebuild = false;
                 
-                for Enemy { ref texture, ref mut body, .. } in enemies.iter_mut() {
+                for Enemy { ref sprite, ref mut body, .. } in enemies.iter_mut() {
                     body.y += scroll_y;
-                    canvas_image(texture, body, true, &mut draw_counter);
+                    sprite.draw(body.center(), true);
                 } 
                 
                 root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
@@ -1082,7 +1080,7 @@ impl ShmupConstructionKit {
 					
 					if ui.button(None, "Stamp Tool") {
                         let mut preview_enemy = Enemy::new(0, Vec2::ZERO, ctx);
-                        preview_enemy.set_texture(ctx.assets.get_texture(SHMUP_ENEMY_TEXTURES[0]));
+                        preview_enemy.set_sprite(ctx.assets.get_sprite("shmup_enemy_00"));
 						*substate = EditScheduleState::Stamp(0, preview_enemy, StampGrid::new());
 					}
 					
@@ -1097,10 +1095,10 @@ impl ShmupConstructionKit {
                             let b = &mut preview_enemy.body;
                             b.move_to(mouse - b.size() * 0.5);
                         }
-                        let texture = &preview_enemy.texture;
+                        let sprite = &preview_enemy.sprite;
                         for offset in stamp_grid.array.iter() {
                             let rect = &preview_enemy.body.offset(*offset);
-                            canvas_image(texture, rect, true, &mut draw_counter);                            
+                            sprite.draw(rect.center(), true);
                         }
 						
 						root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
@@ -1139,7 +1137,7 @@ impl ShmupConstructionKit {
 								let checkbox = if i == *enemy_i { "|X|" } else { "| |" };
 								if ui.button(None, format!("{checkbox} Enemy ID: {i}")) {
 									*enemy_i = i;
-                                    preview_enemy.set_texture(ctx.assets.get_texture(enemy_data[i].texture_id));
+                                    preview_enemy.set_sprite(ctx.assets.get_sprite(enemy_data[i].sprite_id));
 								}
 							}
 							
@@ -1242,10 +1240,10 @@ impl ShmupConstructionKit {
         // Update and draw bullets 
         self.move_bullets(); 
         self.bullets.retain(|b| CANVAS.overlaps(&b.body)); 
-        self.draw_bullets(&mut draw_counter);
+        self.draw_bullets();
         
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
-			if let Err(e) = export_definitions(ctx) { panic!("{e}") }
+			if let Err(e) = export_definitions(&ctx.shmup_definitions) { panic!("{e}") }
 		}
 		
 		if is_key_pressed(KeyCode::Tab) {
@@ -1274,31 +1272,15 @@ impl ShmupConstructionKit {
         }
     }
     
-    fn draw_bullets(&self, draw_counter: &mut u16) {
+    fn draw_bullets(&self) {
         let large = self.bullets.iter().filter(|e| e.size == BulletSize::Large);
         let medium = self.bullets.iter().filter(|e| e.size == BulletSize::Medium);
         let small = self.bullets.iter().filter(|e| e.size == BulletSize::Small);
-        let query = large.chain(medium).chain(small);
+        let query = large.chain(medium).chain(small).map(|e| (&e.sprite, e.body.center()));
         
-        for Bullet { ref texture, ref body, .. } in query {
-            canvas_image(texture, body, false, draw_counter);
+        for (sprite, position) in query {
+            sprite.draw(position, false);
         }
-    }
-}
-
-fn canvas_image(t: &Texture2D, bounds: &Rect, flip_y: bool, draw_counter: &mut u16) {
-    let mut rect = *bounds;
-    if flip_y {
-        rect.y += rect.h;
-        rect.h *= -1.0;
-    }
-    root_ui().canvas().image(rect, t);
-    
-    // issue #724 workaround 
-    *draw_counter += 1;
-    if *draw_counter > MAX_TEXTURE_DRAWS {
-        root_ui().canvas().rect(Rect::new(0., 0., 0., 0.), None, None);
-        *draw_counter = 0;
     }
 }
 
@@ -1319,7 +1301,7 @@ fn draw_bullet_trajectory(
 		let Vec2 { x, y } = enemy_position + emitter_position + *b_pos;
 		let x2 = x + (aim_angle + b_angle).cos() * dist;
 		let y2 = y + (aim_angle + b_angle).sin() * dist;
-		root_ui().canvas().line(vec2(x, y), vec2(x2, y2), Color::new(0.00, 0.62, 0.18, 0.3));
+        draw_line(x, y, x2, y2, 1.0, Color::new(0.00, 0.62, 0.18, 0.3));
 	}
 }
 
@@ -1376,8 +1358,7 @@ fn adjust_radius(ui: &mut Ui, id: u64, radius: f32) -> Option<f32> {
 	}
 }
 
-fn export_definitions(ctx: &Context) -> io::Result<()> {    
-    let defs = &ctx.shmup_definitions;
+fn export_definitions(defs: &ShmupDefinitions) -> io::Result<()> {    
 	let mut contents = format!(
 "use macroquad::prelude::Rect;
 use crate::shmup_construction_kit::{{

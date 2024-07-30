@@ -2,6 +2,7 @@ use std::f32::consts::PI;
 use macroquad::prelude::*;
 use crate::{
     context::Context,
+    assets::Sprite,
 	utils::{ Timer, TimerResult },
 	shmup_construction_kit::bullet::{ Bullet, BulletSize },
 };
@@ -55,7 +56,7 @@ pub struct EmitterData {
 	pub shot_interval: f32, 				// Time (sec) between shots
 	pub loop_interval: f32,					// Time (sec) between pattern repeats 
 	pub sweep_angle: f32,					// Angle which the shots will sweep across
-	pub bullet_texture: &'static str, 		// Name of bullet's texture 
+	pub bullet_sprite: &'static str, 		// Name of bullet's sprite 
 	pub bullet_speed: f32,					// Bullet's movespeed 
 	pub bullet_split: Option<BulletSplit>,	// Bullet modifiers
 	pub is_enemy: bool,						// Bullet fired from enemy (false if from player)
@@ -69,7 +70,7 @@ impl EmitterData {
 			shot_interval: 0.25,
 			loop_interval: 1.0,
 			sweep_angle: 0.0,
-			bullet_texture: "shmup_bullet_small",
+			bullet_sprite: "shmup_bullet_small",
 			bullet_speed: 60.0,
 			bullet_split: None,
 			is_enemy: true,
@@ -160,7 +161,7 @@ pub struct Emitter {
 	pub state: EmitterState,
 	pub aim: Aim,
 	pub cooldown_timer: Timer,
-	pub bullet_texture: Texture2D,
+	pub bullet_sprite: Sprite,
     pub bullet_size: BulletSize,
 	pub bullet_speed: Vec2,
 	pub is_enemy: bool,
@@ -178,8 +179,8 @@ impl Emitter {
 			state: EmitterState::Cooldown,
 			aim: data.aim,
 			cooldown_timer,
-			bullet_texture: ctx.assets.get_texture(data.bullet_texture), 
-            bullet_size: match data.bullet_texture {
+			bullet_sprite: ctx.assets.get_sprite(data.bullet_sprite), 
+            bullet_size: match data.bullet_sprite {
                 "shmup_bullet_small" => BulletSize::Small,
                 "shmup_bullet_medium" => BulletSize::Medium,
                 "shmup_bullet_large" => BulletSize::Large,
@@ -199,10 +200,10 @@ impl Emitter {
                     .filter_map(|(timer, pos, angle)| match timer.update() {
                         TimerResult::Elapsed => {
                             timer.stop();
-                            let texture = self.bullet_texture.weak_clone();
+                            let sprite = self.bullet_sprite.clone_sprite();
                             let size = self.bullet_size;
                             let vel = Vec2::from_angle(emit_angle + *angle) * self.bullet_speed;
-                            Some(Bullet::new(texture, size, *position + *pos, vel, self.is_enemy))
+                            Some(Bullet::new(sprite, size, *position + *pos, vel, self.is_enemy))
                         },
                         _ => None,
                     });

@@ -1,5 +1,5 @@
 use macroquad::prelude::*;
-use crate::TEXTURE_SCALE;
+use crate::assets::Sprite;
 
 #[derive(Copy, Clone, PartialEq)]
 pub enum BulletSize {
@@ -9,7 +9,7 @@ pub enum BulletSize {
 }
 
 pub struct Bullet {
-	pub texture: Texture2D,
+	pub sprite: Sprite,
     pub size: BulletSize,
 	pub body: Rect,
 	pub velocity: Vec2,	
@@ -19,18 +19,18 @@ pub struct Bullet {
 
 impl Bullet {
 	pub fn new(
-        texture: Texture2D,
+        sprite: Sprite,
         size: BulletSize,
         position: Vec2, 
         velocity: Vec2, 
         is_enemy: bool
     ) -> Self {
 		let Vec2 { x, y } = position;
-		let Vec2 { x: w, y: h } = texture.size() * TEXTURE_SCALE;
+		let [w, h] = sprite.size().to_array();
 		let body = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
 		
 		Self {
-			texture,
+			sprite,
             size,
 			body,
 			velocity,

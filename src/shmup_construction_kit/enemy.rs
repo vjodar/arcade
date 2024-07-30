@@ -1,7 +1,6 @@
 use macroquad::prelude::*;
 use crate::{
-    assets::SHMUP_ENEMY_TEXTURES,
-    TEXTURE_SCALE,
+    assets::Sprite,
     context::Context,
     shmup_construction_kit::{
         ai::{ Ai, AiState },
@@ -11,7 +10,7 @@ use crate::{
 
 #[derive(Debug, Clone)]
 pub struct EnemyData {
-    pub texture_id: &'static str,
+    pub sprite_id: &'static str,
     pub hitboxes: Vec<Rect>,
     pub ai_id: usize,
     pub health: i32,
@@ -20,7 +19,7 @@ pub struct EnemyData {
 impl EnemyData {
     pub fn new() -> Self {        
         Self {
-            texture_id: SHMUP_ENEMY_TEXTURES[0],
+            sprite_id: "shmup_enemy_00",
             hitboxes: vec![Self::new_hitbox()],
             ai_id: 0,
             health: 10,
@@ -28,13 +27,12 @@ impl EnemyData {
     }
     
     pub fn new_hitbox() -> Rect {
-        let Vec2 { x: w, y: h } = 10.0 * TEXTURE_SCALE;
-        Rect::new(0.0, 0.0, w, h)
+        Rect::new(0.0, 0.0, 20.0, 20.0)
     }
 }
 
 pub struct Enemy {
-	pub texture: Texture2D,	
+	pub sprite: Sprite,	
 	pub body: Rect,
 	pub velocity: Vec2,	
     pub hitboxes: Vec<Rect>,
@@ -45,11 +43,11 @@ pub struct Enemy {
 impl Enemy {
 	pub fn new(id: usize, position: Vec2, ctx: &Context) -> Self {
         let data = &ctx.shmup_definitions.enemy_data[id];
-        let texture = ctx.assets.get_texture(data.texture_id);        
-        let body = create_texture_body(&texture, position);
+        let sprite = ctx.assets.get_sprite(data.sprite_id);        
+        let body = create_sprite_body(&sprite, position);
 		
 		Self {
-			texture,
+			sprite,
 			body,
 			velocity: vec2(0.0, 0.0),			
             hitboxes: data.hitboxes.iter().map(|r| r.offset(r.size() * -0.5)).collect(),
@@ -71,16 +69,15 @@ impl Enemy {
         }
     }
     
-    // Used to change texture in shmup_construction_kit
-    pub fn set_texture(&mut self, texture: Texture2D) {
-        self.body = create_texture_body(&texture, self.body.center());
-        self.texture = texture;
+    // Used to change sprites in shmup_construction_kit
+    pub fn set_sprite(&mut self, sprite: Sprite) {
+        self.body = create_sprite_body(&sprite, self.body.center());
+        self.sprite = sprite;
     }
 }
 
-// Returns a texture and a scaled target rect centered on given position 
-fn create_texture_body(texture: &Texture2D, position: Vec2) -> Rect {
+fn create_sprite_body(sprite: &Sprite, position: Vec2) -> Rect {
     let Vec2 { x, y } = position;
-    let Vec2 { x: w, y: h } = texture.size() * TEXTURE_SCALE;
+    let [w, h] = sprite.size().to_array();
     Rect::new(x - w * 0.5, y - h * 0.5, w, h)
 }

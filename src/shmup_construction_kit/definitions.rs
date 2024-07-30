@@ -18,7 +18,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.050000004,
             loop_interval: 0.4999999,
             sweep_angle: 1.5707961,
-            bullet_texture: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_large",
             bullet_speed: 60.0,
             bullet_split: None,
             is_enemy: false,
@@ -29,7 +29,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.050000012,
             loop_interval: 1.5000001,
             sweep_angle: 0.0,
-            bullet_texture: "shmup_bullet_medium",
+            bullet_sprite: "shmup_bullet_medium",
             bullet_speed: 200.0,
             bullet_split: None,
             is_enemy: true,
@@ -42,7 +42,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 1.5000001,
             loop_interval: 0.0,
             sweep_angle: 6.2831845,
-            bullet_texture: "shmup_bullet_small",
+            bullet_sprite: "shmup_bullet_small",
             bullet_speed: 25.0,
             bullet_split: Some(
                 Spread {
@@ -60,7 +60,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.5,
             loop_interval: 0.5,
             sweep_angle: 6.1086516,
-            bullet_texture: "shmup_bullet_medium",
+            bullet_sprite: "shmup_bullet_medium",
             bullet_speed: 100.0,
             bullet_split: Some(
                 Spread {
@@ -78,7 +78,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.5,
             loop_interval: 0.5,
             sweep_angle: -6.1086516,
-            bullet_texture: "shmup_bullet_medium",
+            bullet_sprite: "shmup_bullet_medium",
             bullet_speed: 100.0,
             bullet_split: Some(
                 Spread {
@@ -96,7 +96,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.0,
             loop_interval: 0.060000025,
             sweep_angle: 0.0,
-            bullet_texture: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_large",
             bullet_speed: 150.0,
             bullet_split: None,
             is_enemy: true,
@@ -107,7 +107,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.09999997,
             loop_interval: 2.0000002,
             sweep_angle: 1.2217304,
-            bullet_texture: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_large",
             bullet_speed: 150.0,
             bullet_split: Some(
                 Spread {
@@ -123,7 +123,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.09999997,
             loop_interval: 2.0000002,
             sweep_angle: -1.2217304,
-            bullet_texture: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_large",
             bullet_speed: 150.0,
             bullet_split: Some(
                 Spread {
@@ -139,7 +139,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.2,
             loop_interval: 2.4999998,
             sweep_angle: 0.5235988,
-            bullet_texture: "shmup_bullet_medium",
+            bullet_sprite: "shmup_bullet_medium",
             bullet_speed: 150.0,
             bullet_split: Some(
                 Circle {
@@ -157,7 +157,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.030000014,
             loop_interval: 100.0,
             sweep_angle: 3.1415923,
-            bullet_texture: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_large",
             bullet_speed: 150.0,
             bullet_split: None,
             is_enemy: true,
@@ -170,7 +170,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.030000014,
             loop_interval: 100.0,
             sweep_angle: -3.1415923,
-            bullet_texture: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_large",
             bullet_speed: 150.0,
             bullet_split: None,
             is_enemy: true,
@@ -183,7 +183,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.0,
             loop_interval: 0.060000025,
             sweep_angle: 0.0,
-            bullet_texture: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_large",
             bullet_speed: 150.0,
             bullet_split: None,
             is_enemy: true,
@@ -196,7 +196,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.059999995,
             loop_interval: 0.0,
             sweep_angle: 6.2831855,
-            bullet_texture: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_large",
             bullet_speed: 60.0,
             bullet_split: Some(
                 Circle {
@@ -214,7 +214,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.25,
             loop_interval: 2.0000002,
             sweep_angle: 0.0,
-            bullet_texture: "shmup_bullet_medium",
+            bullet_sprite: "shmup_bullet_medium",
             bullet_speed: 120.0,
             bullet_split: None,
             is_enemy: true,
@@ -694,7 +694,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
     ],
     enemy_data: vec![
         EnemyData {
-            texture_id: "shmup_enemy_00",
+            sprite_id: "shmup_enemy_00",
             hitboxes: vec![
                 Rect {
                     x: 20.0,
@@ -713,7 +713,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             health: 10,
         },
         EnemyData {
-            texture_id: "shmup_boss",
+            sprite_id: "shmup_boss",
             hitboxes: vec![
                 Rect {
                     x: 0.0,
@@ -738,7 +738,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             health: 10,
         },
         EnemyData {
-            texture_id: "shmup_enemy_00",
+            sprite_id: "shmup_enemy_00",
             hitboxes: vec![
                 Rect {
                     x: 0.0,
@@ -757,7 +757,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             health: 10,
         },
         EnemyData {
-            texture_id: "shmup_enemy_04",
+            sprite_id: "shmup_enemy_04",
             hitboxes: vec![
                 Rect {
                     x: 0.0,
@@ -776,7 +776,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             health: 10,
         },
         EnemyData {
-            texture_id: "shmup_enemy_05",
+            sprite_id: "shmup_enemy_05",
             hitboxes: vec![
                 Rect {
                     x: 0.0,
@@ -795,7 +795,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             health: 10,
         },
         EnemyData {
-            texture_id: "shmup_enemy_06",
+            sprite_id: "shmup_enemy_06",
             hitboxes: vec![
                 Rect {
                     x: 0.0,
@@ -820,7 +820,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             health: 10,
         },
         EnemyData {
-            texture_id: "shmup_enemy_07",
+            sprite_id: "shmup_enemy_07",
             hitboxes: vec![
                 Rect {
                     x: 0.0,
@@ -845,7 +845,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             health: 10,
         },
         EnemyData {
-            texture_id: "shmup_enemy_09",
+            sprite_id: "shmup_enemy_09",
             hitboxes: vec![
                 Rect {
                     x: 0.0,
