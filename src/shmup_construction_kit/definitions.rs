@@ -718,17 +718,17 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 Rect {
                     x: 0.0,
                     y: -1.0,
-                    w: 25.0,
+                    w: 24.0,
                     h: 80.0,
                 },
                 Rect {
-                    x: 53.0,
+                    x: 52.0,
                     y: -1.0,
                     w: 80.0,
                     h: 50.0,
                 },
                 Rect {
-                    x: -53.0,
+                    x: -52.0,
                     y: -1.0,
                     w: 80.0,
                     h: 50.0,

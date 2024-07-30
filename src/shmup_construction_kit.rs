@@ -16,6 +16,7 @@ use crate::{
     context::Context,
     utils::{ text_ex, TextParams },
     SCREEN_RECT,
+    get_virtual_mouse,
 	shmup_construction_kit::{
         definitions::get_definitions,
 		bullet::{ Bullet, BulletSize },
@@ -202,7 +203,7 @@ impl ShmupConstructionKit {
             hash!(id_counter)
         };
         
-        let (mx, my) = mouse_position();
+        let (mx, my) = get_virtual_mouse();
         let mouse = vec2(mx, my);
         let enemy_position = CANVAS.center();
         let target = mouse;
@@ -678,9 +679,9 @@ impl ShmupConstructionKit {
 							let c = Color::new(r, g, b, 0.5);
 							
 							let (d_x, d_y) = *destination;
-							let dest_rect = Rect::new(x + d_x, y + d_y, w, h).offset(off);
-							root_ui().canvas().rect(dest_rect, None, c);
-							if mouse_clicked() && dest_rect.contains(mouse) {
+							let r = Rect::new(x + d_x, y + d_y, w, h).offset(off);
+                            draw_rectangle(r.x, r.y, r.w, r.h, c);
+							if mouse_clicked() && r.contains(mouse) {
                                 *substate = EditAiState::MoveWaypoint { 
                                     action_i: i,
                                     waypoint_part: "destination",
@@ -688,9 +689,9 @@ impl ShmupConstructionKit {
 							}
 							
 							if let Some((h_x, h_y)) = *curve_handle {
-								let handle_rect = Rect::new(x + h_x, y + h_y, w, h).offset(off);
-								root_ui().canvas().rect(handle_rect, None, c);
-								if mouse_clicked() && handle_rect.contains(mouse) {
+								let r = Rect::new(x + h_x, y + h_y, w, h).offset(off);
+                                draw_rectangle(r.x, r.y, r.w, r.h, c);
+								if mouse_clicked() && r.contains(mouse) {
                                     *substate = EditAiState::MoveWaypoint { 
                                         action_i: i,
                                         waypoint_part: "curve_handle",
@@ -938,7 +939,8 @@ impl ShmupConstructionKit {
                     for r in enemy.hitboxes.iter() {
                         let mut c = RED;
                         c.a = 0.5;
-                        root_ui().canvas().rect(r.offset(CANVAS.center()), RED, c);
+                        let Rect { x, y, w, h } = r.offset(CANVAS.center());
+                        draw_rectangle(x, y, w, h, c);
                     }                    
                 }
                 if *show_pattern {
@@ -1172,7 +1174,7 @@ impl ShmupConstructionKit {
 						}
 						
 						if let Some(ref mut r) = *selection_rect {
-							root_ui().canvas().rect(*r, Some(LIME), None);
+                            draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.5, LIME);
 							
 							if is_mouse_button_down(MouseButton::Left) {
 								let Vec2 { x: w, y: h } = mouse - r.point();
@@ -1202,8 +1204,8 @@ impl ShmupConstructionKit {
 						}
 						
 						// Highlight all selected enemies 
-						for body in selected.iter().map(|i| enemies[*i].body) {
-							root_ui().canvas().rect(body, Some(LIME), None);
+						for Rect { x, y, w, h } in selected.iter().map(|i| enemies[*i].body) {
+                            draw_rectangle_lines(x, y, w, h, 1.5, LIME);
 						}
 						
 						root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
