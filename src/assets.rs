@@ -94,6 +94,18 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
                 ], true
             )
         )),
+        ("shmup_bullet_player", Some(
+            AnimatedSprite::new(
+                8, 8, &[
+                    Animation {
+                        name: String::new(),
+                        row: 0,
+                        frames: 2,
+                        fps: 12,
+                    }
+                ], true
+            )
+        )),
     ]);
     
     defs.insert("shmup_enemy", vec![
@@ -113,18 +125,6 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     
     defs.insert("shmup_player", vec![
         ("shmup_player", None),
-        ("shmup_player_bullet", Some(
-            AnimatedSprite::new(
-                8, 8, &[
-                    Animation {
-                        name: String::new(),
-                        row: 0,
-                        frames: 2,
-                        fps: 12,
-                    }
-                ], true
-            )
-        )),
     ]); 
     
     let mut sprites: SpriteMap = HashMap::new();
@@ -165,7 +165,10 @@ impl Assets {
     }
     
     pub fn get_sprite(&self, name: &str) -> Sprite {
-        self.sprites[name].clone_sprite()
+        match self.sprites.get(name) {
+            Some(ref spr) => spr.clone_sprite(),
+            None => panic!("No entry found for key {name}"),
+        }
     }
     
     pub fn get_sprite_names(&self, category: &str) -> &[&'static str] {

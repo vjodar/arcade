@@ -34,7 +34,6 @@ impl EnemyData {
 pub struct Enemy {
 	pub sprite: Sprite,	
 	pub body: Rect,
-	pub velocity: Vec2,	
     pub hitboxes: Vec<Rect>,
     pub ai: Ai,
 	pub health: i32,
@@ -48,9 +47,9 @@ impl Enemy {
 		
 		Self {
 			sprite,
-			body,
-			velocity: vec2(0.0, 0.0),			
-            hitboxes: data.hitboxes.iter().map(|r| r.offset(r.size() * -0.5)).collect(),
+			body,			
+            // hitboxes: data.hitboxes.iter().map(|r| r.offset(r.size() * -0.5)).collect(),
+            hitboxes: data.hitboxes.clone(),
             ai: Ai::new(data.ai_id, position, ctx),
 			health: data.health,
 		}

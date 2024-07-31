@@ -525,6 +525,7 @@ impl ShmupConstructionKit {
 					ui.label(None, &format!("Pattern ID: {}", current_i));
 					ui.label(None, &format!("FPS: {}", get_fps()));
 					ui.label(None, &format!("Bullets: {}", self.bullets.len()));
+					ui.label(None, &format!("Bullets: {}", self.bullets.len()));
 					
 					ui.label(None, "Select Pattern");
 					ui.group(id(), vec2(85., 100.), |ui| {
@@ -939,7 +940,7 @@ impl ShmupConstructionKit {
                     for r in enemy.hitboxes.iter() {
                         let mut c = RED;
                         c.a = 0.5;
-                        let Rect { x, y, w, h } = r.offset(CANVAS.center());
+                        let Rect { x, y, w, h } = r.offset(enemy_position + r.point() - r.size() * 0.5);
                         draw_rectangle(x, y, w, h, c);
                     }                    
                 }
@@ -1242,7 +1243,8 @@ impl ShmupConstructionKit {
         // Update and draw bullets 
         self.move_bullets(); 
         self.bullets.retain(|b| CANVAS.overlaps(&b.body)); 
-        self.draw_bullets();
+        self.bullets.iter_mut().for_each(|e| e.sprite.update());
+        if !is_key_down(KeyCode::LeftAlt) { self.draw_bullets(); }
         
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export_definitions(&ctx.shmup_definitions) { panic!("{e}") }
@@ -1275,10 +1277,11 @@ impl ShmupConstructionKit {
     }
     
     fn draw_bullets(&self) {
-        let large = self.bullets.iter().filter(|e| e.size == BulletSize::Large);
-        let medium = self.bullets.iter().filter(|e| e.size == BulletSize::Medium);
-        let small = self.bullets.iter().filter(|e| e.size == BulletSize::Small);
-        let query = large.chain(medium).chain(small).map(|e| (&e.sprite, e.body.center()));
+        let p = self.bullets.iter().filter(|e| e.size == BulletSize::Player);
+        let l = self.bullets.iter().filter(|e| e.size == BulletSize::Large);
+        let m = self.bullets.iter().filter(|e| e.size == BulletSize::Medium);
+        let s = self.bullets.iter().filter(|e| e.size == BulletSize::Small);
+        let query = p.chain(l).chain(m).chain(s).map(|e| (&e.sprite, e.body.center()));
         
         for (sprite, position) in query {
             sprite.draw(position, false);

@@ -184,6 +184,7 @@ impl Emitter {
                 "shmup_bullet_small" => BulletSize::Small,
                 "shmup_bullet_medium" => BulletSize::Medium,
                 "shmup_bullet_large" => BulletSize::Large,
+                "shmup_bullet_player" => BulletSize::Player,
                 _ => panic!(),
             },
 			bullet_speed: Vec2::splat(data.bullet_speed),

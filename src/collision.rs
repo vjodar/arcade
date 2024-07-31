@@ -55,7 +55,7 @@ pub fn check<'a>(rect: &Rect, dest: Vec2, others: impl Iterator<Item=&'a Rect>) 
 	
 	if broadphase.is_empty() { return None; }
 	
-	for point in bresenham(rect.x, rect.y, x, y) {
+	for position in bresenham(rect.x, rect.y, x, y) {
 		for (i, other) in broadphase.iter() {
 			let minkowsky = Rect {
 				x: other.x - rect.w, 
@@ -64,8 +64,7 @@ pub fn check<'a>(rect: &Rect, dest: Vec2, others: impl Iterator<Item=&'a Rect>) 
 				h: other.h + rect.h 
 			};
 			
-			if minkowsky.contains(point) {
-				let position = vec2(point.x, point.y);
+			if minkowsky.contains(position) {
 				return Some(CheckResult { position, minkowsky, index: *i });
 			}
 		}
