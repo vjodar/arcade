@@ -65,7 +65,7 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
                         name: String::new(),
                         row: 0,
                         frames: 2,
-                        fps: 1,
+                        fps: 12,
                     }
                 ], true
             )
@@ -77,7 +77,7 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
                         name: String::new(),
                         row: 0,
                         frames: 2,
-                        fps: 1,
+                        fps: 12,
                     }
                 ], true
             )
@@ -89,7 +89,7 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
                         name: String::new(),
                         row: 0,
                         frames: 2,
-                        fps: 1,
+                        fps: 12,
                     }
                 ], true
             )
@@ -113,6 +113,18 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     
     defs.insert("shmup_player", vec![
         ("shmup_player", None),
+        ("shmup_player_bullet", Some(
+            AnimatedSprite::new(
+                8, 8, &[
+                    Animation {
+                        name: String::new(),
+                        row: 0,
+                        frames: 2,
+                        fps: 12,
+                    }
+                ], true
+            )
+        )),
     ]); 
     
     let mut sprites: SpriteMap = HashMap::new();
