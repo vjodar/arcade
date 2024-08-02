@@ -1,5 +1,8 @@
 use macroquad::prelude::*;
-use crate::assets::Sprite;
+use crate::{
+    utils::rect_centered,
+    assets::Sprite,
+};
 
 #[derive(Copy, Clone, PartialEq)]
 pub enum BulletSize {
@@ -27,14 +30,12 @@ impl Bullet {
         velocity: Vec2, 
         is_enemy: bool
     ) -> Self {
-		let Vec2 { x, y } = position;
-		let [w, h] = sprite.size().to_array();
-		let body = Rect::new(x - w * 0.5, y - h * 0.5, w, h);
+		let body = rect_centered(position, vec2(3.0, 3.0), None);
         let hitbox = match size {
-            BulletSize::Small => Rect::new(0.0, 0.0, 3.0, 3.0),
-            BulletSize::Medium => Rect::new(0.0, 0.0, 5.0, 5.0),
-            BulletSize::Large => Rect::new(0.0, 0.0, 6.0, 6.0),
-            BulletSize::Player => Rect::new(0.0, 0.0, 6.0, 6.0),
+            BulletSize::Small => rect_centered(position, vec2(3.0, 3.0), None),
+            BulletSize::Medium => rect_centered(position, vec2(5.0, 5.0), None),
+            BulletSize::Large => rect_centered(position, vec2(6.0, 6.0), None),
+            BulletSize::Player => rect_centered(position, vec2(6.0, 6.0), None),
         };
 		
 		Self {

@@ -14,7 +14,7 @@ use macroquad::{
 };
 use crate::{
     context::Context,
-    utils::{ text_ex, TextParams },
+    utils::{ text_ex, TextParams, rect_centered },
     SCREEN_RECT,
     get_virtual_mouse,
 	shmup_construction_kit::{
@@ -937,10 +937,10 @@ impl ShmupConstructionKit {
                 
                 enemy.sprite.draw(enemy.body.center(), true);
                 if *show_hitboxes {
-                    for r in enemy.hitboxes.iter() {
+                    for r in enemy_data[current_i].hitboxes.iter() {
                         let mut c = RED;
                         c.a = 0.5;
-                        let Rect { x, y, w, h } = r.offset(enemy_position + r.point() - r.size() * 0.5);
+                        let Rect { x, y, w, h } = rect_centered(enemy_position, r.size(), Some(r.point()));
                         draw_rectangle(x, y, w, h, c);
                     }                    
                 }

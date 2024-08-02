@@ -4,7 +4,7 @@ use std::iter::once;
 use macroquad::prelude::*;
 use crate::{
     context::Context,
-    // collision,
+    collision,
     utils::TimerResult,
     shmup::player::*,
 	shmup_construction_kit::{
@@ -47,9 +47,7 @@ impl Shmup {
 		match self.state { 
 			GameState::Play => {
 				self.enemies.append(&mut self.scheduler.update());
-                self.enemies.retain_mut(|e| {
-                    e.health > 0 && e.update(self.player.body.center(), ctx, &mut self.bullets)
-                });
+                self.update_enemy_ai(ctx);
                 self.bullets.retain(|e| SCREEN_RECT.overlaps(&e.body) && !e.is_dead);
                 self.control_player();
                 self.update_player_attack();
@@ -69,25 +67,37 @@ impl Shmup {
 	}
     
     fn _debug_draw(&self) {
-        let player = once((self.player.body.center(), self.player.hitbox));
-        let bullets = self.bullets.iter().map(|e| (e.body.center(), e.hitbox));
-        let enemies = self.enemies.iter().flat_map(|e| e.hitboxes.iter().map(|h| (e.body.center(), *h)));
+        let player = once(self.player.hitbox);
+        let bullets = self.bullets.iter().map(|e| e.hitbox);
+        let enemies = self.enemies.iter().flat_map(|e| e.hitboxes.iter().map(|h| *h));
         let query = player.chain(bullets).chain(enemies);
         
-        for (pos, hitbox) in query {
-            let Rect { x, y, w, h } = hitbox.offset(pos + hitbox.point() - hitbox.size() * 0.5);
-            draw_rectangle_lines(x, y, w, h, 1.5, LIME);
+        for hitbox in query {
+            let Rect { x, y, w, h } = hitbox;
+            draw_rectangle_lines(x, y, w, h, 2.0, LIME);
         }
     }
     
+    fn update_enemy_ai(&mut self, ctx: &Context) {
+        self.enemies.retain_mut(|e| {
+            let prev_pos = e.body.center();
+            let retain = e.health > 0 && e.update(self.player.hitbox.center(), ctx, &mut self.bullets);
+            let delta = e.body.center() - prev_pos;
+            e.hitboxes.iter_mut().for_each(|h| h.move_to(h.point() + delta));
+            // println!("body: {}, hitbox: {}", e.body.center(), e.hitboxes[0].center());
+            retain
+        });
+    }
+    
     fn move_entities(&mut self) {
-        let player = once((&mut self.player.body, &self.player.velocity));
-        let bullets = self.bullets.iter_mut().map(|e| (&mut e.body, &e.velocity));
+        let player = once((&mut self.player.body, &self.player.velocity, &mut self.player.hitbox));
+        let bullets = self.bullets.iter_mut().map(|e| (&mut e.body, &e.velocity, &mut e.hitbox));
         let query = player.chain(bullets);
         
-        for (body, velocity) in query {
-            let pos = body.point() + *velocity * get_frame_time();
-            body.move_to(pos);
+        for (body, velocity, hitbox) in query {
+            let delta = *velocity * get_frame_time();
+            body.move_to(body.point() + delta);
+            hitbox.move_to(hitbox.point() + delta);
         }
     }
     
@@ -202,20 +212,20 @@ impl Shmup {
 			FiringMode::Beam(ref mut beam_rect) => {
 				let beam_w = Player::BEAM_WIDTH;
 				let x = self.player.body.center().x - beam_w * 0.5;
-				let bottom = self.player.body.y;
+				let bottom = self.player.body.top();
 				let mut top = 0.0;
 				
-				// // Use collision::check() to get the first enemy contacting beam, if any 
-				// let enemy_bodies: Vec<_> = self.enemies.iter().map(|e| &e.body).collect();
-				// let beam = Rect::new(x, bottom, beam_w, 1.0);
-				// if let Some(result) = collision::check(&beam, vec2(x, 0.0), &enemy_bodies) {
-					// let beamed_enemy = &mut self.enemies[result.index];
-					// top = beamed_enemy.body.bottom();
+				// Use collision::check_multi() to get the first enemy contacting beam, if any 
+				let beam = Rect::new(x, bottom, beam_w, 1.0);
+				let enemy_hitboxes = self.enemies.iter().map(|e| e.hitboxes.as_slice());
+				if let Some(result) = collision::check_multi(&beam, vec2(x, 0.0), enemy_hitboxes) {
+					let beamed_enemy = &mut self.enemies[result.entity_index];
+					top = beamed_enemy.hitboxes[result.rect_index].bottom();
 					
-					// if let TimerResult::Elapsed = self.player.shot_timer.update() {
-						// beamed_enemy.health -= Player::BEAM_DAMAGE;
-					// }					
-				// }
+					if let TimerResult::Elapsed = self.player.beam_damage_timer.update() {
+						beamed_enemy.health -= Player::BEAM_DAMAGE;
+					}
+                }
 				
 				// Update beam_rect for drawing 
 				*beam_rect = Rect::new(x, top, beam_w, bottom - top);

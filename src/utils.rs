@@ -74,6 +74,12 @@ pub fn rnd_sign() -> f32 {
 	return if rng_check(50) { 1.0 } else { -1.0 };
 }
 
+pub fn rect_centered(position: Vec2, size: Vec2, offset: Option<Vec2>) -> Rect {
+    let [x, y] = position.to_array();
+    let [w, h] = size.to_array();
+    Rect::new(x, y, w, h).offset(offset.unwrap_or(Vec2::ZERO) + size * -0.5)
+}
+
 pub enum TimerResult {
 	Running,
 	Stopped,

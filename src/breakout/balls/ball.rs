@@ -1,5 +1,8 @@
 use macroquad::prelude::*;
-use std::f32::consts::PI;
+use std::{
+    f32::consts::PI,
+    iter::once,
+};
 use crate::{
 	WINDOW_WIDTH, WINDOW_HEIGHT, FRAMERATE,
 	collision::{self, *},
@@ -124,8 +127,7 @@ impl Ball {
 		let dest = self.collider.point() + self.velocity * dt;
 		
 		// Resolve collision with paddle 
-        let paddle_collider = [paddle.collider()].into_iter();
-		if let Some(result) = collision::resolve(&self.collider, dest, paddle_collider) {
+		if let Some(result) = collision::resolve(&self.collider, dest, once(paddle.collider())) {
 			self.collider.move_to(result.position);
 			self.bounce(result.direction);
 			
@@ -158,7 +160,7 @@ impl Ball {
 			}
 			
 			let damage = if size >= MAX_SIZE - SIZE_INCREMENT { 2 } else { 1 };
-			bricks.grid.get_mut(result.index).unwrap().take_damage(damage);
+			bricks.grid[result.index].take_damage(damage);
 			
 			return;
 		} 

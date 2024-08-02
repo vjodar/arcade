@@ -704,13 +704,13 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     h: 80.0,
                 },
                 Rect {
-                    x: 26.0,
+                    x: 52.0,
                     y: -1.0,
                     w: 80.0,
                     h: 50.0,
                 },
                 Rect {
-                    x: -26.0,
+                    x: -52.0,
                     y: -1.0,
                     w: 80.0,
                     h: 50.0,
@@ -724,15 +724,15 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             hitboxes: vec![
                 Rect {
                     x: 0.0,
-                    y: 3.0,
+                    y: 6.0,
                     w: 34.0,
                     h: 18.0,
                 },
                 Rect {
                     x: 0.0,
-                    y: -5.0,
+                    y: -9.0,
                     w: 18.0,
-                    h: 13.0,
+                    h: 12.0,
                 },
             ],
             ai_id: 4,
@@ -957,6 +957,16 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             enemy_id: 0,
             x: 339.0,
             y: -201.0,
+        },
+        ScheduleData {
+            enemy_id: 0,
+            x: 202.0,
+            y: -4.0,
+        },
+        ScheduleData {
+            enemy_id: 1,
+            x: 128.0,
+            y: -23.0,
         },
     ],
 } }

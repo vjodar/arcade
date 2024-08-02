@@ -2,6 +2,7 @@ use macroquad::prelude::*;
 use crate::{
     assets::Sprite,
     context::Context,
+    utils::rect_centered,
     shmup_construction_kit::{
         ai::{ Ai, AiState },
         bullet::Bullet,
@@ -43,13 +44,13 @@ impl Enemy {
 	pub fn new(id: usize, position: Vec2, ctx: &Context) -> Self {
         let data = &ctx.shmup_definitions.enemy_data[id];
         let sprite = ctx.assets.get_sprite(data.sprite_id);        
-        let body = create_sprite_body(&sprite, position);
+        let body = rect_centered(position, sprite.size(), None);
+        let hitbox_mapping = |h: &Rect| rect_centered(position, h.size(), Some(h.point()));
 		
 		Self {
 			sprite,
-			body,			
-            // hitboxes: data.hitboxes.iter().map(|r| r.offset(r.size() * -0.5)).collect(),
-            hitboxes: data.hitboxes.clone(),
+			body,
+            hitboxes: data.hitboxes.iter().map(hitbox_mapping).collect(),
             ai: Ai::new(data.ai_id, position, ctx),
 			health: data.health,
 		}
@@ -70,13 +71,7 @@ impl Enemy {
     
     // Used to change sprites in shmup_construction_kit
     pub fn set_sprite(&mut self, sprite: Sprite) {
-        self.body = create_sprite_body(&sprite, self.body.center());
+        self.body = rect_centered(self.body.center(), sprite.size(), None);
         self.sprite = sprite;
     }
-}
-
-fn create_sprite_body(sprite: &Sprite, position: Vec2) -> Rect {
-    let Vec2 { x, y } = position;
-    let [w, h] = sprite.size().to_array();
-    Rect::new(x - w * 0.5, y - h * 0.5, w, h)
 }

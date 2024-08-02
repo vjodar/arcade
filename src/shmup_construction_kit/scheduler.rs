@@ -22,14 +22,10 @@ impl Scheduler {
     pub const START_DELAY: f32 = 0.0; 
     
     pub fn new(ctx: &Context) -> Self {
-        let to_schedule_entry = |d: &ScheduleData| {
-            // Create Enemy, position it just above screen
-            let mut enemy = Enemy::new(d.enemy_id, vec2(d.x, 0.0), ctx);
-            enemy.body.y -= enemy.body.y - enemy.body.h * 0.5;
-            
+        let to_schedule_entry = |d: &ScheduleData| {            
             // Create Spawn Timer using the SpawnData.y and SCROLL_SPEED
             let spawn_timer = Timer::new((d.y / -Self::SCROLL_SPEED) + Self::START_DELAY, true);
-            
+            let enemy = Enemy::new(d.enemy_id, vec2(d.x, 0.0), ctx);            
             Some((enemy, spawn_timer))
         };
         

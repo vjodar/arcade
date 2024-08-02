@@ -16,7 +16,11 @@ pub struct ResolutionResult {
 	pub index: usize,			// Index of the 'other' that collision resolved from 
 }
 
-pub fn resolve<'a>(rect: &Rect, dest: Vec2, others: impl Iterator<Item=&'a Rect>) -> Option<ResolutionResult> {	
+pub fn resolve<'a>(
+    rect: &Rect, 
+    dest: Vec2, 
+    others: impl Iterator<Item=&'a Rect>
+) -> Option<ResolutionResult> {	
     if let Some(CheckResult { position, minkowsky, index }) = check(rect, dest, others) {
 		let Vec2 { x, y } = position;
 		let dl = minkowsky.left() - x;
@@ -47,7 +51,11 @@ pub struct CheckResult {
 	minkowsky: Rect,	// Minkowsky sum of 'rect' and the 'other' that collision occured in
 }
 
-pub fn check<'a>(rect: &Rect, dest: Vec2, others: impl Iterator<Item=&'a Rect>) -> Option<CheckResult> {
+pub fn check<'a>(
+    rect: &Rect, 
+    dest: Vec2, 
+    others: impl Iterator<Item=&'a Rect>
+) -> Option<CheckResult> {
 	let Vec2 { x, y } = dest;
 	let broadphase_area = rect.combine_with(Rect::new(x, y, rect.w, rect.h));
 	let f = |(_, r): &(usize, &Rect)| broadphase_area.overlaps(r);
@@ -71,6 +79,50 @@ pub fn check<'a>(rect: &Rect, dest: Vec2, others: impl Iterator<Item=&'a Rect>) 
 	}
 	
 	None
+}
+
+pub struct CheckMultiResult {
+    pub position: Vec2,         // Point of collision 
+    pub entity_index: usize,    // Index of entity whose hitbox produce the collision 
+    pub rect_index: usize,      // Index of exact hitbox that produced the collision 
+}
+
+pub fn check_multi<'a>(
+    rect: &Rect,
+    dest: Vec2,
+    others: impl Iterator<Item=&'a [Rect]>
+) -> Option<CheckMultiResult> {
+    let Vec2 { x, y } = dest;
+	let broadphase_area = rect.combine_with(Rect::new(x, y, rect.w, rect.h));    
+    let mut broadphase = Vec::new();
+    
+    for (entity_i, hitboxes) in others.enumerate() {
+        for (rect_i, r) in hitboxes.iter().enumerate() {
+            if broadphase_area.overlaps(r) {
+                broadphase.push((entity_i, rect_i, r));
+            }
+        }
+    }
+    
+    if broadphase.is_empty() { return None; }
+	
+	for position in bresenham(rect.x, rect.y, x, y) {
+		for (e_i, r_i, other) in broadphase.iter() {
+			let minkowsky = Rect {
+				x: other.x - rect.w, 
+				y: other.y - rect.h, 
+				w: other.w + rect.w, 
+				h: other.h + rect.h 
+			};
+			
+			if minkowsky.contains(position) {
+                let (entity_index, rect_index) = (*e_i, *r_i);
+				return Some(CheckMultiResult { position, entity_index, rect_index });
+			}
+		}
+	}
+    
+    None
 }
 
 // Bresenham's line rasterization algorithm. Returns an iterator of points that make up the
