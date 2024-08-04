@@ -96,12 +96,12 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
         )),
         ("shmup_bullet_player", Some(
             AnimatedSprite::new(
-                8, 8, &[
+                9, 17, &[
                     Animation {
                         name: String::new(),
                         row: 0,
                         frames: 2,
-                        fps: 12,
+                        fps: 60,
                     }
                 ], true
             )

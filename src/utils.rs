@@ -138,4 +138,9 @@ impl Timer {
 	pub fn reset(&mut self) {
 		self.current = 0.0;
 	}
+	
+	pub fn restart(&mut self) {
+		self.reset();
+		self.start();
+	}
 }
