@@ -10,45 +10,16 @@ pub enum Direction {
 	Down,
 }
 
-pub struct ResolutionResult {
-	pub position: Vec2,			// Point where the collision resolved to 
-	pub direction: Direction,	// Direction of resolution from point of collision
-	pub index: usize,			// Index of the 'other' that collision resolved from 
-}
-
-pub fn resolve<'a>(
-    rect: &Rect, 
-    dest: Vec2, 
-    others: impl Iterator<Item=&'a Rect>
-) -> Option<ResolutionResult> {	
-    if let Some(CheckResult { position, minkowsky, index }) = check(rect, dest, others) {
-		let Vec2 { x, y } = position;
-		let dl = minkowsky.left() - x;
-		let dr = minkowsky.right() - x;
-		let dt = minkowsky.top() - y;
-		let db = minkowsky.bottom() - y;
-		let smallest = [dr, dt, db].iter().fold(dl, |s, &e| if e.abs() < s.abs() {e} else {s});
-		
-		let (position, direction) = if smallest == dl {
-			(vec2(x + smallest - ERROR_MARGIN, y), Direction::Left)
-		} else if smallest == dr {
-			(vec2(x + smallest + ERROR_MARGIN, y), Direction::Right)			
-		} else if smallest == dt {
-			(vec2(x, y + smallest - ERROR_MARGIN), Direction::Up)			
-		} else {
-			(vec2(x, y + smallest + ERROR_MARGIN), Direction::Down)			
-		};
-		
-		return Some(ResolutionResult { position, direction, index });
-	} 
-	
-	None
-}
-
 pub struct CheckResult {
 	pub position: Vec2,	// Point where the collision occured
 	pub index: usize,	// Index of the 'other' that collision occured in 
 	minkowsky: Rect,	// Minkowsky sum of 'rect' and the 'other' that collision occured in
+}
+
+pub struct ResolutionResult {
+	pub position: Vec2,			// Point where the collision resolved to 
+	pub direction: Direction,	// Direction of resolution from point of collision
+	pub index: usize,			// Index of the 'other' that collision resolved from 
 }
 
 pub fn check<'a>(
@@ -81,48 +52,33 @@ pub fn check<'a>(
 	None
 }
 
-pub struct CheckMultiResult {
-    pub position: Vec2,         // Point of collision 
-    pub entity_index: usize,    // Index of entity whose hitbox produce the collision 
-    pub rect_index: usize,      // Index of exact hitbox that produced the collision 
-}
-
-pub fn check_multi<'a>(
-    rect: &Rect,
-    dest: Vec2,
-    others: impl Iterator<Item=&'a [Rect]>
-) -> Option<CheckMultiResult> {
-    let Vec2 { x, y } = dest;
-	let broadphase_area = rect.combine_with(Rect::new(x, y, rect.w, rect.h));    
-    let mut broadphase = Vec::new();
-    
-    for (entity_i, hitboxes) in others.enumerate() {
-        for (rect_i, r) in hitboxes.iter().enumerate() {
-            if broadphase_area.overlaps(r) {
-                broadphase.push((entity_i, rect_i, r));
-            }
-        }
-    }
-    
-    if broadphase.is_empty() { return None; }
+pub fn resolve<'a>(
+    rect: &Rect, 
+    dest: Vec2, 
+    others: impl Iterator<Item=&'a Rect>
+) -> Option<ResolutionResult> {	
+    if let Some(CheckResult { position, minkowsky, index }) = check(rect, dest, others) {
+		let Vec2 { x, y } = position;
+		let dl = minkowsky.left() - x;
+		let dr = minkowsky.right() - x;
+		let dt = minkowsky.top() - y;
+		let db = minkowsky.bottom() - y;
+		let smallest = [dr, dt, db].iter().fold(dl, |s, &e| if e.abs() < s.abs() {e} else {s});
+		
+		let (position, direction) = if smallest == dl {
+			(vec2(x + smallest - ERROR_MARGIN, y), Direction::Left)
+		} else if smallest == dr {
+			(vec2(x + smallest + ERROR_MARGIN, y), Direction::Right)			
+		} else if smallest == dt {
+			(vec2(x, y + smallest - ERROR_MARGIN), Direction::Up)			
+		} else {
+			(vec2(x, y + smallest + ERROR_MARGIN), Direction::Down)			
+		};
+		
+		return Some(ResolutionResult { position, direction, index });
+	} 
 	
-	for position in bresenham(rect.x, rect.y, x, y) {
-		for (e_i, r_i, other) in broadphase.iter() {
-			let minkowsky = Rect {
-				x: other.x - rect.w, 
-				y: other.y - rect.h, 
-				w: other.w + rect.w, 
-				h: other.h + rect.h 
-			};
-			
-			if minkowsky.contains(position) {
-                let (entity_index, rect_index) = (*e_i, *r_i);
-				return Some(CheckMultiResult { position, entity_index, rect_index });
-			}
-		}
-	}
-    
-    None
+	None
 }
 
 // Bresenham's line rasterization algorithm. Returns an iterator of points that make up the

@@ -14,7 +14,7 @@ use macroquad::{
 };
 use crate::{
     context::Context,
-    utils::{ text_ex, TextParams, rect_centered },
+    utils::{ text_ex, TextParams },
     SCREEN_RECT,
     get_virtual_mouse,
 	shmup_construction_kit::{
@@ -150,8 +150,6 @@ enum State {
     EditEnemies {
         current_enemy_i: usize,
         enemy: Enemy,
-        show_pattern: bool,
-        show_hitboxes: bool,
     },
     EditSchedule {
 		substate: EditScheduleState,
@@ -258,8 +256,6 @@ impl ShmupConstructionKit {
 						self.state = State::EditEnemies {
 							current_enemy_i: i,
 							enemy: Enemy::new(i, enemy_position, ctx),
-							show_pattern: false,
-							show_hitboxes: true,
 						};
 					}
 					
@@ -928,25 +924,15 @@ impl ShmupConstructionKit {
 			State::EditEnemies {
                 ref mut current_enemy_i,
                 ref mut enemy,
-                ref mut show_pattern,
-                ref mut show_hitboxes,
             } => {
                 let enemy_data = &mut ctx.shmup_definitions.enemy_data;
                 let mut current_i = *current_enemy_i;
                 let mut rebuild = false;
                 
                 enemy.sprite.draw(enemy.body.center(), true);
-                if *show_hitboxes {
-                    for r in enemy_data[current_i].hitboxes.iter() {
-                        let mut c = RED;
-                        c.a = 0.5;
-                        let Rect { x, y, w, h } = rect_centered(enemy_position, r.size(), Some(r.point()));
-                        draw_rectangle(x, y, w, h, c);
-                    }                    
-                }
-                if *show_pattern {
-                    // enemy.ai.update(&enemy_position, &target, &mut self.bullets); TODO
-                }
+                let Rect { x, y, w, h } = enemy.hitbox;
+                let Color { r, g, b, .. } = RED;
+                draw_rectangle(x, y, w, h, Color::new(r, g, b, 0.5));
                 
                 root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| { 
                     ui.label(None, &format!("Current Enemy ID: {current_i}"));
@@ -964,20 +950,6 @@ impl ShmupConstructionKit {
                         enemy_data.push(EnemyData::new());
                         current_i = enemy_data.len() - 1;
                         rebuild = true;
-                    }
-                    
-                    let show = *show_pattern;
-                    let label = format!("Show Bullet Pattern |{}|", if show { "X" } else { " " });
-                    if ui.button(None, label) {
-                        *show_pattern = !show;
-                        self.bullets.clear();
-                        rebuild = true;
-                    }
-                    
-                    let show = *show_hitboxes;
-                    let label = format!("Show Hitboxes |{}|", if show { "X" } else { " " });
-                    if ui.button(None, label) {
-                        *show_hitboxes = !show;
                     }
                 });
                 
@@ -1003,12 +975,11 @@ impl ShmupConstructionKit {
                         }
                     });
                     
-                    let Vec2 { x: max_w, y: max_h } = enemy.body.size();
-                    let mut delete_i = None;
-                    let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
-                    for (i, r) in data.hitboxes.iter_mut().enumerate() {
+                    ui.tree_node(hash!(), "hitbox", |ui| {
+                        let Vec2 { x: max_w, y: max_h } = enemy.body.size();
+                        let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
+                        let r = &mut data.hitbox;
                         let Rect { x, y, w, h } = *r;
-                        ui.label(None, &format!("hitbox #{i} ------------"));
                         ui.label(None, &format!("x/y: ({x:3},{y:3})"));
                         ui.same_line(0.);
                         if ui.button(None, "-x") { r.x = (r.x - inc).max(-max_w) }
@@ -1029,27 +1000,10 @@ impl ShmupConstructionKit {
                         ui.same_line(0.);
                         if ui.button(None, "+h") { r.h = (r.h + inc).min(max_h) }
                         
-                        if ui.button(None, "Delete") {
-                            delete_i = Some(i);
-                            break;
-                        }
-                        
                         if r.w != w || r.h != h || r.x != x || r.y != y {
                             rebuild = true;
-                            break;
-                        }
-                    }
-                    
-                    if let Some(i) = delete_i {
-                        data.hitboxes.remove(i);
-                        rebuild = true;
-                    }
-                    
-                    ui.separator();
-                    if ui.button(None, "Add Hitbox") {
-                        data.hitboxes.push(EnemyData::new_hitbox());
-                        rebuild = true;
-                    }  
+                        }                        
+                    });
                 });
                 
                 if rebuild {

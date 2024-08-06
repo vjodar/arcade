@@ -21,7 +21,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             bullet_sprite: "shmup_bullet_player",
             bullet_speed: 1000.0,
             bullet_split: None,
-            is_enemy: true,
+            is_enemy: false,
         },
         EmitterData {
             aim: Target,
@@ -683,172 +683,35 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
     enemy_data: vec![
         EnemyData {
             sprite_id: "shmup_enemy_00",
-            hitboxes: vec![
-                Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 36.0,
-                    h: 30.0,
-                },
-            ],
+            hitbox: Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 36.0,
+                h: 30.0,
+            },
             ai_id: 0,
             health: 10,
         },
         EnemyData {
             sprite_id: "shmup_boss",
-            hitboxes: vec![
-                Rect {
-                    x: 0.0,
-                    y: -1.0,
-                    w: 24.0,
-                    h: 80.0,
-                },
-                Rect {
-                    x: 52.0,
-                    y: -1.0,
-                    w: 80.0,
-                    h: 50.0,
-                },
-                Rect {
-                    x: -52.0,
-                    y: -1.0,
-                    w: 80.0,
-                    h: 50.0,
-                },
-            ],
+            hitbox: Rect {
+                x: 0.0,
+                y: -1.0,
+                w: 24.0,
+                h: 80.0,
+            },
             ai_id: 1,
             health: 10,
         },
         EnemyData {
             sprite_id: "shmup_enemy_00",
-            hitboxes: vec![
-                Rect {
-                    x: 0.0,
-                    y: 6.0,
-                    w: 34.0,
-                    h: 18.0,
-                },
-                Rect {
-                    x: 0.0,
-                    y: -9.0,
-                    w: 18.0,
-                    h: 12.0,
-                },
-            ],
+            hitbox: Rect {
+                x: 0.0,
+                y: 6.0,
+                w: 34.0,
+                h: 18.0,
+            },
             ai_id: 4,
-            health: 10,
-        },
-        EnemyData {
-            sprite_id: "shmup_enemy_04",
-            hitboxes: vec![
-                Rect {
-                    x: 0.0,
-                    y: 2.0,
-                    w: 40.0,
-                    h: 21.0,
-                },
-                Rect {
-                    x: 0.0,
-                    y: -6.0,
-                    w: 18.0,
-                    h: 11.0,
-                },
-            ],
-            ai_id: 0,
-            health: 10,
-        },
-        EnemyData {
-            sprite_id: "shmup_enemy_05",
-            hitboxes: vec![
-                Rect {
-                    x: 0.0,
-                    y: 4.0,
-                    w: 56.0,
-                    h: 20.0,
-                },
-                Rect {
-                    x: 0.0,
-                    y: -5.0,
-                    w: 17.0,
-                    h: 15.0,
-                },
-            ],
-            ai_id: 0,
-            health: 10,
-        },
-        EnemyData {
-            sprite_id: "shmup_enemy_06",
-            hitboxes: vec![
-                Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 14.0,
-                    h: 42.0,
-                },
-                Rect {
-                    x: 8.0,
-                    y: 1.0,
-                    w: 18.0,
-                    h: 18.0,
-                },
-                Rect {
-                    x: -8.0,
-                    y: 1.0,
-                    w: 18.0,
-                    h: 18.0,
-                },
-            ],
-            ai_id: 0,
-            health: 10,
-        },
-        EnemyData {
-            sprite_id: "shmup_enemy_07",
-            hitboxes: vec![
-                Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 17.0,
-                    h: 42.0,
-                },
-                Rect {
-                    x: 10.0,
-                    y: 0.0,
-                    w: 23.0,
-                    h: 25.0,
-                },
-                Rect {
-                    x: -10.0,
-                    y: 0.0,
-                    w: 23.0,
-                    h: 25.0,
-                },
-            ],
-            ai_id: 0,
-            health: 10,
-        },
-        EnemyData {
-            sprite_id: "shmup_enemy_09",
-            hitboxes: vec![
-                Rect {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 18.0,
-                    h: 42.0,
-                },
-                Rect {
-                    x: 10.0,
-                    y: -1.0,
-                    w: 22.0,
-                    h: 30.0,
-                },
-                Rect {
-                    x: -10.0,
-                    y: -1.0,
-                    w: 22.0,
-                    h: 30.0,
-                },
-            ],
-            ai_id: 0,
             health: 10,
         },
     ],

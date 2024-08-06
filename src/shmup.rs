@@ -55,6 +55,8 @@ impl Shmup {
                 self.update_enemy_ai(ctx);
                 self.move_entities();
                 self.clamp_player_to_screen();
+                self.update_player_bullets();
+                self.collide_bullets_with_player();
                 self.bullets.retain(|e| SCREEN_RECT.overlaps(&e.body) && !e.is_dead);
                 self.update_sprites();
                 
@@ -72,7 +74,7 @@ impl Shmup {
     fn _debug_draw(&self) {
         let player = once(self.player.hitbox);
         let bullets = self.bullets.iter().map(|e| e.hitbox);
-        let enemies = self.enemies.iter().flat_map(|e| e.hitboxes.iter().map(|h| *h));
+        let enemies = self.enemies.iter().map(|e| e.hitbox);
         let query = player.chain(bullets).chain(enemies);
         
         for hitbox in query {
@@ -86,15 +88,18 @@ impl Shmup {
             let prev_pos = e.body.center();
             let retain = e.health > 0 && e.update(self.player.hitbox.center(), ctx, &mut self.bullets);
             let delta = e.body.center() - prev_pos;
-            e.hitboxes.iter_mut().for_each(|h| h.move_to(h.point() + delta));
+            e.hitbox.move_to(e.hitbox.point() + delta);
             retain
         });
     }
     
     fn move_entities(&mut self) {
         let player = once((&mut self.player.body, &self.player.velocity, &mut self.player.hitbox));
-        let bullets = self.bullets.iter_mut().map(|e| (&mut e.body, &e.velocity, &mut e.hitbox));
-        let query = player.chain(bullets);
+        let enemy_bullets = self.bullets
+            .iter_mut()
+            .filter(|e| e.is_enemy)
+            .map(|e| (&mut e.body, &e.velocity, &mut e.hitbox));
+        let query = player.chain(enemy_bullets);
         
         for (body, velocity, hitbox) in query {
             let delta = *velocity * get_frame_time();
@@ -193,12 +198,12 @@ impl Shmup {
 				let bottom = self.player.body.top();
 				let mut top = 0.0;
 				
-				// Use collision::check_multi() to get the first enemy contacting beam, if any 
+				// Use collision::check() to get the first enemy contacting beam, if any 
 				let beam = Rect::new(x, bottom, beam_w, 1.0);
-				let enemy_hitboxes = self.enemies.iter().map(|e| e.hitboxes.as_slice());
-				if let Some(result) = collision::check_multi(&beam, vec2(x, 0.0), enemy_hitboxes) {
-					let beamed_enemy = &mut self.enemies[result.entity_index];
-					top = beamed_enemy.hitboxes[result.rect_index].bottom();
+				let enemy_hitboxes = self.enemies.iter().map(|e| &e.hitbox);
+				if let Some(result) = collision::check(&beam, vec2(x, 0.0), enemy_hitboxes) {
+					let beamed_enemy = &mut self.enemies[result.index];
+					top = beamed_enemy.hitbox.bottom();
 					
 					if let TimerResult::Elapsed = self.player.beam_damage_timer.update() {
 						beamed_enemy.health -= Player::BEAM_DAMAGE;
@@ -211,54 +216,64 @@ impl Shmup {
 		}
 	}
 	
-	// // Applies velocity player bullets and handles collisions with any enemies.
-	// // Uses Collision module to prevent tunneling.
-	// fn update_player_bullets(&mut self) {
-		// let dt = Vec2::splat(get_frame_time());
-		// let enemy_bodies: Vec<_> = self.enemies.iter().map(|e| &e.body).collect();
-		// let query = self.bullets
-			// .iter_mut()
-			// .filter(|e| e.class == Class::Player)
-			// .map(|e| (&mut e.body, &e.velocity, &mut e.is_dead));
-		
-		// let mut damaged_enemies = Vec::new();
-		// for (p_body, p_vel, p_is_dead) in query {
-			// let dest = p_body.point() + *p_vel * dt;
-			// match collision::check(p_body, dest, &enemy_bodies) {
-				// None => p_body.move_to(dest),
-				// Some(result) => {
-					// *p_is_dead = true;
+	// Applies velocity to player bullets and handles collisions with any enemies.
+	// Uses Collision module to prevent tunneling.
+	fn update_player_bullets(&mut self) {
+		let mut damaged_enemies = Vec::new();
+		let query = self.bullets
+			.iter_mut()
+			.filter(|e| !e.is_enemy)
+			.map(|e| (&mut e.body, &mut e.hitbox, &e.velocity, &mut e.is_dead));
+        
+		for (b_body, b_hitbox, b_velocity, b_is_dead) in query {
+			let delta = *b_velocity * get_frame_time();
+            let dest = b_hitbox.point() + delta;
+            let enemy_hitboxes = self.enemies.iter().map(|e| &e.hitbox);
+            
+			match collision::check(b_hitbox, dest, enemy_hitboxes) {
+				None => {
+                    b_body.move_to(b_body.point() + delta);
+                    b_hitbox.move_to(dest);
+                },
+				Some(result) => {
+					*b_is_dead = true;
 					
-					// println!("Hit enemy #{}", result.index); // TODO
-					// damaged_enemies.push(result.index);
-				// },
-			// }
-		// }
+					println!("Hit enemy #{}", result.index); // TODO
+					damaged_enemies.push(result.index);
+				},
+			}
+		}
 		
-		// for enemy_i in damaged_enemies {
-			// let enemy_hp = &mut self.enemies[enemy_i].health;
-			// *enemy_hp -= Player::SHOT_DAMAGE;
-		// }
-	// }
+		for enemy_i in damaged_enemies {
+			let enemy_hp = &mut self.enemies[enemy_i].health;
+			*enemy_hp -= Player::SHOT_DAMAGE;
+		}
+	}
 	
-	// fn bullet_player_collisions(&mut self) {
-		// let player_body = &self.player.body;
-		// let query = self.bullets
-			// .iter_mut()
-			// .filter(|e| e.class == Class::Enemy)
-			// .map(|e| (&mut e.body, &mut e.is_dead));
+	fn collide_bullets_with_player(&mut self) {
+		let player_hitbox = &self.player.hitbox;
+		let query = self.bullets
+			.iter_mut()
+			.filter(|e| e.is_enemy)
+			.map(|e| (&mut e.hitbox, &mut e.is_dead));
 		
-		// for (proj_body, proj_is_dead) in query {
-			// if player_body.overlaps(proj_body) {
-				// println!("Hit player!"); // TODO: kill player
-				// *proj_is_dead = true;
-			// }
-		// }
-	// }
+		for (bullet_hitbox, bullet_is_dead) in query {
+			if player_hitbox.overlaps(bullet_hitbox) {
+				println!("Hit player!"); // TODO: kill player
+				*bullet_is_dead = true;
+			}
+		}
+	}
 	
 	fn clamp_player_to_screen(&mut self) {
-		let body = &mut self.player.body;
-		body.x = body.x.clamp(SCREEN_RECT.left(), SCREEN_RECT.right() - body.w);
-		body.y = body.y.clamp(SCREEN_RECT.top(), SCREEN_RECT.bottom() - body.h);
+        let (body, hitbox) = (&mut self.player.body, &mut self.player.hitbox);
+		let Rect { x, y, w, h } = *body;
+        let min = SCREEN_RECT.point();
+        let max = vec2(SCREEN_RECT.right() - w, SCREEN_RECT.bottom() - h);
+        let old = vec2(x, y);
+        let new = old.clamp(min, max);
+        let delta = new - old;
+        body.move_to(body.point() + delta);
+        hitbox.move_to(hitbox.point() + delta);
 	}
 }

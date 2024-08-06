@@ -41,7 +41,7 @@ impl Sprite {
     pub fn size(&self) -> Vec2 {
         let size = match self {
             Self::Static(ref t) => t.size(),
-            Self::Animated(ref t, _) => t.size(),
+            Self::Animated(_, ref a) => a.frame().dest_size,
         };
         
         size * Self::TEXTURE_SCALE 
