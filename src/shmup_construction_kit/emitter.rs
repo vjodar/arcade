@@ -33,20 +33,28 @@ pub enum BulletSplit {
 	
 	// Splits each bullet into a Buckshot, randomly distributed within given radius.
 	Burst { count: i32, radius: f32 },
+    
+    // Splits each bullet into a Line of bullets, distributed along given length.
+    Line { count: i32, length: f32 },
 }
 
 impl BulletSplit {
-	pub fn new_spread() -> Self {
-		Self::Spread { count: 3, angle: PI * 0.25 }
-	}
-	
-	pub fn new_circle() -> Self {
-		Self::Circle { count: 5, radius: 30.0 }
-	}
-	
-	pub fn new_burst() -> Self {
-		Self::Burst { count: 5, radius: 30.0 }
-	}
+    pub const NAMES: [&'static str; 4] = [
+        "Spread", 
+        "Circle", 
+        "Burst", 
+        "Line", 
+    ];
+    
+    pub fn new(name: &str) -> Self {
+        match name {
+            "Spread" => Self::Spread { count: 3, angle: PI * 0.25 },
+            "Circle" => Self::Circle { count: 5, radius: 30.0 },
+            "Burst" => Self::Burst { count: 5, radius: 30.0 },
+            "Line" => Self::Line { count: 5, length: 20.0 },
+            _ => panic!(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -124,7 +132,7 @@ impl EmitterData {
 				for (timer, pos, b_angle) in data.iter() {
 					for i in 0..count {
 						let a = *b_angle + initial_angle + angle_increment * i as f32;
-						let offset = Vec2::from_angle(a) * Vec2::splat(radius);
+						let offset = Vec2::from_angle(a) * radius;
 						new_data.push((*timer, *pos + offset, *b_angle));
 					}
 				}
@@ -142,12 +150,33 @@ impl EmitterData {
 					for _ in 0..count {
 						let dist = rand::gen_range(-radius, radius);
 						let angle = rand::gen_range(0.0, 2.0 * PI);
-						let offset = Vec2::from_angle(angle) * Vec2::splat(dist);
+						let offset = Vec2::from_angle(angle) * dist;
 						new_data.push((*timer, *pos + offset, *b_angle));
 					}
 				}				
 				new_data
 			},
+            
+            Some(BulletSplit::Line { count, length }) => {
+                if count < 2 { return data }
+                
+				let mut new_data = Vec::with_capacity(data.len() * count as usize);	
+                for (timer, pos, b_angle) in data.iter() {
+                    let aim_angle = *b_angle + match self.aim {
+                        Aim::Angle(a) => a,
+                        Aim::Target => 0.0,
+                    };
+                    let perp = Vec2::from_angle(aim_angle).perp(); 
+                    let inc = length / (count - 1) as f32;
+                    let l = length * -0.5;
+                    for i in 0..count {
+                        let pos = *pos + perp * (l + inc * i as f32);
+                        new_data.push((*timer, pos, *b_angle));
+                    }
+                } 
+                
+                new_data
+            },
 		}
 	}
 }

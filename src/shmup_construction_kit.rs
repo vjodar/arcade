@@ -424,22 +424,15 @@ impl ShmupConstructionKit {
                     });
                     
                     ui.tree_node(id(), "Bullet Split", |ui| { 
-                        let options = ["None", "Spread", "Circle", "Burst"];
-                        ui.separator();
-                        ui.group(id(), vec2(90., 90.), |ui| {
-                            for (i, split) in options.into_iter().enumerate() {
-                                if ui.button(None, split) {
-                                    data.bullet_split = match i {
-                                        0 => None,
-                                        1 => Some(BulletSplit::new_spread()),
-                                        2 => Some(BulletSplit::new_circle()),
-                                        3 => Some(BulletSplit::new_burst()),
-                                        _ => panic!(),
-                                    };
-                                    rebuild = true;
-                                }
+                        for split_name in BulletSplit::NAMES {
+                            if ui.button(None, split_name) {
+                                data.bullet_split = match split_name {
+                                    "None" => None,
+                                    name => Some(BulletSplit::new(name)),
+                                };
+                                rebuild = true;
                             }
-                        });
+                        }
                         
                         if let Some(ref mut bullet_split) = data.bullet_split {
                             match bullet_split {
@@ -474,6 +467,24 @@ impl ShmupConstructionKit {
                                     if let Some(new_val) = adjust_radius(ui, id(), *radius) {
                                         *radius = new_val;
                                         rebuild =  true;
+                                    }
+                                },
+                                BulletSplit::Line { ref mut count, ref mut length } => {
+                                    if let Some(new_val) = adjust_count(ui, *count) {
+                                        *count = new_val;
+                                        rebuild = true;
+                                    }
+                                    
+                                    let inc = if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
+                                    let mut l = *length;
+                                    ui.label(None, &format!("Length: {l}"));	
+                                    ui.same_line(0.);
+                                    if ui.button(None, "-") { l -= inc }
+                                    ui.same_line(0.);
+                                    if ui.button(None, "+") { l += inc }
+                                    if length != &l {
+                                        *length = l;
+                                        rebuild = true;
                                     }
                                 },
                             }
