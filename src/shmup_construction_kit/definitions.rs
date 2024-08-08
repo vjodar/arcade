@@ -18,7 +18,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.0,
             loop_interval: 0.1499999,
             sweep_angle: 0.78539824,
-            bullet_sprite: "shmup_bullet_small",
+            bullet_sprite: "shmup_bullet_player",
             bullet_speed: 1000.0,
             bullet_split: None,
             is_enemy: false,
@@ -700,12 +700,12 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
     ],
     enemy_data: vec![
         EnemyData {
-            sprite_id: "shmup_enemy_00",
+            sprite_id: "shmup_enemy_02",
             hitbox: Rect {
-                x: 0.0,
+                x: 1.0,
                 y: 0.0,
-                w: 36.0,
-                h: 30.0,
+                w: 28.0,
+                h: 19.0,
             },
             ai_id: 0,
             health: 10,

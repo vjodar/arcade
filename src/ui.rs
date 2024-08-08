@@ -14,8 +14,8 @@ pub struct Ui {
 impl Ui {    
     pub fn new() -> Self {
         let text_params = TextParams { align: TextAlign::TopLeft, ..Default::default() };
-        let TextDimensions { height, .. } = measure_text("TEXT", None, text_params.size, 1.0);
-        let height_increment = height + 2.0;
+        let TextDimensions { height, .. } = measure_text("|", None, text_params.size, 1.0);
+        let height_increment = height + 1.0;
         let tab_width = height_increment;
         
         Self {
@@ -32,6 +32,11 @@ impl Ui {
         self.cursor.y += self.height_increment;
     }
     
+    pub fn button(&mut self, key: KeyCode, text: &str) -> bool {
+        self.label(&format!("[{key:?}]{text}"));
+        is_key_pressed(key)
+    }
+    
     pub fn tree<F: FnOnce(&mut Self)>(&mut self, title: &str, f: F) {
         self.label(title);
         let tab_width = self.tab_width;
@@ -40,7 +45,7 @@ impl Ui {
         self.cursor.x -= tab_width;
     }
     
-    /// Draws all elements then clears the labels vec.
+    /// Draws all elements then clears the labels vec and reset's cursor for next render pass.
     pub fn draw(&mut self) {
         for (position, text) in self.labels.iter() {
             let Vec2 { x, y } = *position;

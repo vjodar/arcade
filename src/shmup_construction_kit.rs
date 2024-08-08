@@ -130,6 +130,13 @@ enum EditAiState {
     NewAction(NewAction),
 }
 
+enum EditEnemyState {
+    SelectEnemy,
+    EditSpriteId,
+    EditAiId,
+    EditHitbox,
+}
+
 enum State {
     SelectEditor,
     EditEmitters {
@@ -149,6 +156,7 @@ enum State {
         substate: EditAiState,
     },
     EditEnemies {
+        substate: EditEnemyState,
         current_enemy_i: usize,
         enemy: Enemy,
     },
@@ -212,87 +220,66 @@ impl ShmupConstructionKit {
 		let mouse_clicked = || is_mouse_button_pressed(MouseButton::Left);
 		let canvas_clicked = || mouse_clicked() && CANVAS.contains(mouse);
         
+        use KeyCode as K;
+        
 		match self.state {	
             State::SelectEditor => {
                 let ui = &mut self.ui;
-                for i in 0..2 {
-                    ui.tree(&format!("Tree {i}"), |ui| {
-                        for i in 0..2 {
-                            ui.label(&format!("Text #{i}"));
-                        }
-                        ui.tree("Subtree", |ui| {
-                            for i in 0..2 {
-                                ui.label(&format!("Subtext {i}"));
-                            }
-                        });
-                    });
-                }
-                ui.draw();
+                text_ex("Select Editor", TextParams { x: 200., y: 150., size: 32, ..Default::default() });
                 
-				root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
-                    text_ex("Select Editor", TextParams { x: 200., y: 150., size: 32, ..Default::default() });
+                if ui.button(K::Key1, "Edit Emitters") {
+                    let i = self.cache.emitter;
+                    self.state = State::EditEmitters {
+                        current_emitter_i: i,
+                        emitter: Emitter::new(i, ctx),
+                    };
+                } else if ui.button(K::Key2, "Edit Bullet Patterns") {
+                    let i = self.cache.pattern;
+                    let pos = enemy_position - vec2(0.0, CANVAS.h * 0.25);
+                    let mut preview_enemy = Enemy::new(0, pos, ctx);
+                    preview_enemy.set_sprite(ctx.assets.get_sprite(self.cache.sprite));
+                    self.state = State::EditBulletPatterns {
+                        current_pattern_i: i,
+                        pattern: BulletPattern::new(i, ctx),
+                        preview_enemy,
+                    };
+                } else if ui.button(K::Key3, "Edit AI") {
+                    let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
+                    let i = self.cache.ai;
+                    let mut enemy = Enemy::new(0, spawn_pos, ctx);
+                    enemy.set_sprite(ctx.assets.get_sprite(self.cache.sprite));
+                    enemy.ai = Ai::new(i, spawn_pos, ctx);
+                    let movement_lines = enemy.ai.movement_lines();
                     
-					if ui.button(None, "Edit Emitters") {
-                        let i = self.cache.emitter;
-						self.state = State::EditEmitters {
-							current_emitter_i: i,
-							emitter: Emitter::new(i, ctx),
-						};
-					}
-					
-					if ui.button(None, "Edit Bullet Patterns") {
-                        let i = self.cache.pattern;
-                        let pos = enemy_position - vec2(0.0, CANVAS.h * 0.25);
-                        let mut preview_enemy = Enemy::new(0, pos, ctx);
-                        preview_enemy.set_sprite(ctx.assets.get_sprite(self.cache.sprite));
-						self.state = State::EditBulletPatterns {
-							current_pattern_i: i,
-							pattern: BulletPattern::new(i, ctx),
-							preview_enemy,
-						};
-					}
-                    
-                    if ui.button(None, "Edit AI") {
-                        let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
-                        let i = self.cache.ai;
-                        let mut enemy = Enemy::new(0, spawn_pos, ctx);
-                        enemy.set_sprite(ctx.assets.get_sprite(self.cache.sprite));
-                        enemy.ai = Ai::new(i, spawn_pos, ctx);
-                        let movement_lines = enemy.ai.movement_lines();
-                        
-                        self.state = State::EditAi {
-                            current_ai_i: i,
-                            enemy,
-                            spawn_pos,
-                            movement_lines,
-                            substate: EditAiState::Edit,
-                        }
+                    self.state = State::EditAi {
+                        current_ai_i: i,
+                        enemy,
+                        spawn_pos,
+                        movement_lines,
+                        substate: EditAiState::Edit,
                     }
-					
-					if ui.button(None, "Edit Enemies") {
-                        let i = self.cache.enemy;
-						self.state = State::EditEnemies {
-							current_enemy_i: i,
-							enemy: Enemy::new(i, enemy_position, ctx),
-						};
-					}
-					
-					if ui.button(None, "Edit Enemy Schedule") {
-                        let scroll = 300.0;
-						let canvas_enemy = |d: &ScheduleData| Enemy::new(
-							d.enemy_id, vec2(d.x + CANVAS.x, d.y + scroll), ctx
-						);
-						
-                        let mut preview_enemy = Enemy::new(0, Vec2::ZERO, ctx);
-                        preview_enemy.set_sprite(ctx.assets.get_sprite("shmup_enemy_00"));
-						
-						self.state = State::EditSchedule {
-							substate: EditScheduleState::Stamp(0, preview_enemy, StampGrid::new()),
-							scroll,
-							enemies: ctx.shmup_definitions.schedule_data.iter().map(canvas_enemy).collect(),
-						};
-					}
-				});
+                } else if ui.button(K::Key4, "Edit Enemies") {
+                    let i = self.cache.enemy;
+                    self.state = State::EditEnemies {
+                        substate: EditEnemyState::SelectEnemy,
+                        current_enemy_i: i,
+                        enemy: Enemy::new(i, enemy_position, ctx),
+                    };
+                } else if ui.button(K::Key5, "Edit Enemy Schedule") {
+                    let scroll = 300.0;
+                    let canvas_enemy = |d: &ScheduleData| Enemy::new(
+                        d.enemy_id, vec2(d.x + CANVAS.x, d.y + scroll), ctx
+                    );
+                    
+                    let mut preview_enemy = Enemy::new(0, Vec2::ZERO, ctx);
+                    preview_enemy.set_sprite(ctx.assets.get_sprite("shmup_enemy_00"));
+                    
+                    self.state = State::EditSchedule {
+                        substate: EditScheduleState::Stamp(0, preview_enemy, StampGrid::new()),
+                        scroll,
+                        enemies: ctx.shmup_definitions.schedule_data.iter().map(canvas_enemy).collect(),
+                    };
+                }
 			},
         
             State::EditEmitters {
@@ -951,6 +938,7 @@ impl ShmupConstructionKit {
             }
 			
 			State::EditEnemies {
+                ref mut substate,
                 ref mut current_enemy_i,
                 ref mut enemy,
             } => {
@@ -963,77 +951,86 @@ impl ShmupConstructionKit {
                 let Color { r, g, b, .. } = RED;
                 draw_rectangle(x, y, w, h, Color::new(r, g, b, 0.5));
                 
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| { 
-                    ui.label(None, &format!("Current Enemy ID: {current_i}"));
-                    ui.label(None, "Select Enemy:");
-					ui.group(id(), vec2(85., 100.), |ui| {
-						for i in 0..enemy_data.len() {
-							if ui.button(None, format!("Enemy {i}")) && i != current_i {
-                                current_i = i;
-                                rebuild = true;
-							}
-						}
-					});
-                    
-                    if ui.button(None, "New Enemy") {
-                        enemy_data.push(EnemyData::new());
-                        current_i = enemy_data.len() - 1;
-                        rebuild = true;
-                    }
-                });
-                
-                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
-                    let data = &mut enemy_data[current_i];
-                    
-                    ui.tree_node(hash!(), &format!("sprite_id: {}", data.sprite_id), |ui| { 
-                        let enemy_sprites = ctx.assets.get_sprite_names("shmup_enemy");
-                        for (i, name) in enemy_sprites.iter().enumerate() {
-                            if ui.button(None, *name) {
-                                data.sprite_id = enemy_sprites[i];
+                let ui = &mut self.ui;
+                use EditEnemyState as S;
+                match substate {
+                    S::SelectEnemy => {
+                        ui.tree(&format!("Edit Enemy #{current_i}"), |ui| {
+                            if ui.button(K::Key1, "Edit sprite_id") { *substate = S::EditSpriteId }
+                            if ui.button(K::Key2, "Edit ai_id") { *substate = S::EditAiId }
+                            if ui.button(K::Key3, "Edit hitbox") { *substate = S::EditHitbox }
+                        });
+                        ui.tree("Change Enemy", |ui| {
+                            let max_i = enemy_data.len() - 1;
+                            let mut new_i = current_i;
+                            if ui.button(K::Up, "First Enemy") { new_i = 0 } 
+                            if ui.button(K::Down, "Last Enemy") { new_i = max_i } 
+                            if ui.button(K::Left, "Prev Enemy") && current_i > 0 { new_i -= 1 }
+                            if ui.button(K::Right, "Next Enemy") && current_i < max_i { new_i += 1}
+                            if current_i != new_i {
+                                current_i = new_i;
                                 rebuild = true;
                             }
+                        });
+                        if ui.button(K::N, "Create New Enemy") {
+                            enemy_data.push(EnemyData::new());
+                            current_i = enemy_data.len() - 1;
+                            rebuild = true;
                         }
-                    });
-                    
-                    ui.tree_node(hash!(), &format!("ai_id: {}", data.ai_id), |ui| {
-                        for i in 0..ctx.shmup_definitions.ai_data.len() {
-                            if ui.button(None, format!("AI: {}", i)) {
-                                data.ai_id = i;
+                    },              
+                    S::EditSpriteId => {
+                        let sprite_id = &mut enemy_data[current_i].sprite_id;
+                        ui.tree(&format!("Current sprite_id: {sprite_id}"), |ui| {
+                            let sprite_names = ctx.assets.get_sprite_names("shmup_enemy");
+                            let max_i = sprite_names.len() - 1;
+                            let spr_i = sprite_names.iter().position(|id| id == sprite_id).unwrap();
+                            let mut new_i = spr_i;
+                            if ui.button(K::Up, "First Enemy") { new_i = 0 } 
+                            if ui.button(K::Down, "Last Enemy") { new_i = max_i } 
+                            if ui.button(K::Left, "Prev Enemy") && spr_i > 0 { new_i -= 1 }
+                            if ui.button(K::Right, "Next Enemy") && spr_i < max_i { new_i += 1}
+                            if spr_i != new_i {
+                                *sprite_id = sprite_names[new_i];
                                 rebuild = true;
-                            }
-                        }
-                    });
-                    
-                    ui.tree_node(hash!(), "hitbox", |ui| {
+                            }                            
+                        });
+                        if ui.button(K::Enter, "Back") { *substate = S::SelectEnemy }
+                    },              
+                    S::EditAiId => {
+                        let ai_id = &mut enemy_data[current_i].ai_id;
+                        ui.tree(&format!("Current ai_id: {ai_id}"), |ui| {
+                            let max_i = ctx.shmup_definitions.ai_data.len() - 1;
+                            let mut new_i = *ai_id;
+                            if ui.button(K::Up, "First Enemy") { new_i = 0 } 
+                            if ui.button(K::Down, "Last Enemy") { new_i = max_i } 
+                            if ui.button(K::Left, "Prev Enemy") && *ai_id > 0 { new_i -= 1 }
+                            if ui.button(K::Right, "Next Enemy") && *ai_id < max_i { new_i += 1}
+                            if *ai_id != new_i {
+                                *ai_id = new_i;
+                                rebuild = true;
+                            }           
+                        });
+                        if ui.button(K::Enter, "Back") { *substate = S::SelectEnemy }
+                    },                    
+                    S::EditHitbox => {
                         let Vec2 { x: max_w, y: max_h } = enemy.body.size();
                         let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
-                        let r = &mut data.hitbox;
-                        let Rect { x, y, w, h } = *r;
-                        ui.label(None, &format!("x/y: ({x:3},{y:3})"));
-                        ui.same_line(0.);
-                        if ui.button(None, "-x") { r.x = (r.x - inc).max(-max_w) }
-                        ui.same_line(0.);
-                        if ui.button(None, "+x") { r.x = (r.x + inc).min(max_w) }
-                        ui.same_line(0.);
-                        if ui.button(None, "-y") { r.y = (r.y - inc).max(-max_h) }
-                        ui.same_line(0.);
-                        if ui.button(None, "+y") { r.y = (r.y + inc).min(max_h) }
-                        
-                        ui.label(None, &format!("w/h: ({w:3},{h:3})"));
-                        ui.same_line(0.);
-                        if ui.button(None, "-w") { r.w = (r.w - inc).max(1.0) }
-                        ui.same_line(0.);
-                        if ui.button(None, "+w") { r.w = (r.w + inc).min(max_w) }
-                        ui.same_line(0.);
-                        if ui.button(None, "-h") { r.h = (r.h - inc).max(1.0) }
-                        ui.same_line(0.);
-                        if ui.button(None, "+h") { r.h = (r.h + inc).min(max_h) }
-                        
-                        if r.w != w || r.h != h || r.x != x || r.y != y {
-                            rebuild = true;
-                        }                        
-                    });
-                });
+                        let r = &mut enemy_data[current_i].hitbox;
+                        let old = *r;
+                        ui.tree(&format!("Hitbox: {r:?}"), |ui| {
+                            if ui.button(K::Left, "-x") { r.x = (r.x - inc).max(-max_w) }
+                            if ui.button(K::Right, "+x") { r.x = (r.x + inc).min(max_w) }
+                            if ui.button(K::Up, "-y") { r.y = (r.y - inc).max(-max_h) }
+                            if ui.button(K::Down, "+y") { r.y = (r.y + inc).min(max_h) }
+                            if ui.button(K::A, "-w") { r.w = (r.w - inc).max(1.0) }
+                            if ui.button(K::D, "+w") { r.w = (r.w + inc).min(max_w) }
+                            if ui.button(K::W, "-h") { r.h = (r.h - inc).max(1.0) }
+                            if ui.button(K::S, "+h") { r.h = (r.h + inc).min(max_h) }
+                            if *r != old { rebuild = true }
+                        });
+                        if ui.button(K::Enter, "Back") { *substate = S::SelectEnemy }
+                    },
+                }
                 
                 if rebuild {
                     *current_enemy_i = current_i;
@@ -1244,6 +1241,9 @@ impl ShmupConstructionKit {
 			self.state = State::SelectEditor;
             self.bullets.clear();
 		}
+        
+        // Draw UI 
+        self.ui.draw();
 		
 		match is_key_pressed(KeyCode::Backspace) {
             true => Some("Shmup"),
