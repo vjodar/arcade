@@ -10,11 +10,12 @@ pub mod definitions;
 use std::{ io, fs };
 use macroquad::{
 	prelude::*,
-	ui::{ root_ui, hash, Ui },
+	ui::{ root_ui, hash, Ui as MacroUi },
 };
 use crate::{
     context::Context,
     utils::{ text_ex, TextParams },
+    ui::Ui,
     SCREEN_RECT,
     get_virtual_mouse,
 	shmup_construction_kit::{
@@ -170,6 +171,7 @@ struct Cache {
 
 pub struct ShmupConstructionKit {
 	state: State,
+    ui: Ui,
 	bullets: Vec<Bullet>,
     cache: Cache,
 }
@@ -181,6 +183,7 @@ impl ShmupConstructionKit {
 		
 		Self {
 			state: State::SelectEditor,
+            ui: Ui::new(),
 			bullets: Vec::new(),
             cache: Cache {
                 emitter: 0,
@@ -211,6 +214,21 @@ impl ShmupConstructionKit {
         
 		match self.state {	
             State::SelectEditor => {
+                let ui = &mut self.ui;
+                for i in 0..2 {
+                    ui.tree(&format!("Tree {i}"), |ui| {
+                        for i in 0..2 {
+                            ui.label(&format!("Text #{i}"));
+                        }
+                        ui.tree("Subtree", |ui| {
+                            for i in 0..2 {
+                                ui.label(&format!("Subtext {i}"));
+                            }
+                        });
+                    });
+                }
+                ui.draw();
+                
 				root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
                     text_ex("Select Editor", TextParams { x: 200., y: 150., size: 32, ..Default::default() });
                     
@@ -1284,7 +1302,7 @@ fn draw_pattern_trajectory(pattern: &BulletPattern, enemy_position: Vec2, target
 }
 
 // Helper function to increase the count for shot_count and BulletSplit variants
-fn adjust_count(ui: &mut Ui, count: i32) -> Option<i32> {
+fn adjust_count(ui: &mut MacroUi, count: i32) -> Option<i32> {
 	let mut new_val = count;
 	
 	ui.label(None, &format!("Count: {}", count));	
@@ -1304,7 +1322,7 @@ fn adjust_count(ui: &mut Ui, count: i32) -> Option<i32> {
 }
 
 // Helper function to adjust the angle for sweep_angle and BulletSplit::Spread
-fn adjust_angle(ui: &mut Ui, angle: f32) -> Option<f32> {
+fn adjust_angle(ui: &mut MacroUi, angle: f32) -> Option<f32> {
     ui.label(None, &format!("Angle: {:4.0}°", angle.to_degrees()));
     ui.same_line(0.);
     let inc = f32::to_radians(if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 });
@@ -1317,7 +1335,7 @@ fn adjust_angle(ui: &mut Ui, angle: f32) -> Option<f32> {
 }
 
 // Helper funciton to adjust the radius for BulletSplit::Circle, BulletSplit::Burst
-fn adjust_radius(ui: &mut Ui, id: u64, radius: f32) -> Option<f32> {
+fn adjust_radius(ui: &mut MacroUi, id: u64, radius: f32) -> Option<f32> {
 	let mut new_val = radius;
 	ui.label(None, &format!("Radius: {}", radius));
 	ui.slider(id, "[1 .. 50]", 1.0..50.0, &mut new_val);

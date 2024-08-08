@@ -1,0 +1,53 @@
+//! Mininal, stateless, text-only Immediate Mode UI module because macroquad::ui is buggy
+
+use macroquad::prelude::*;
+use crate::utils::{ TextParams, TextAlign, text_ex };
+
+pub struct Ui {
+    cursor: Vec2,
+    labels: Vec<(Vec2, String)>,    
+    text_params: TextParams,
+    height_increment: f32,
+    tab_width: f32,
+}
+
+impl Ui {    
+    pub fn new() -> Self {
+        let text_params = TextParams { align: TextAlign::TopLeft, ..Default::default() };
+        let TextDimensions { height, .. } = measure_text("TEXT", None, text_params.size, 1.0);
+        let height_increment = height + 2.0;
+        let tab_width = height_increment;
+        
+        Self {
+            cursor: Vec2::ZERO,
+            labels: Vec::new(),
+            text_params,
+            height_increment,
+            tab_width,
+        }
+    }
+    
+    pub fn label(&mut self, text: &str) {
+        self.labels.push((self.cursor, text.to_owned()));
+        self.cursor.y += self.height_increment;
+    }
+    
+    pub fn tree<F: FnOnce(&mut Self)>(&mut self, title: &str, f: F) {
+        self.label(title);
+        let tab_width = self.tab_width;
+        self.cursor.x += tab_width;
+        f(self);
+        self.cursor.x -= tab_width;
+    }
+    
+    /// Draws all elements then clears the labels vec.
+    pub fn draw(&mut self) {
+        for (position, text) in self.labels.iter() {
+            let Vec2 { x, y } = *position;
+            text_ex(text, TextParams { x, y, ..self.text_params });
+        }
+        
+        self.labels.clear();
+        self.cursor = Vec2::ZERO;
+    }
+}

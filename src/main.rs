@@ -35,6 +35,8 @@ mod roguelike;
 mod match3;
 mod shmup;
 
+mod ui;
+
 use macroquad::prelude::*;
 use crate::{
 	context::Context,
