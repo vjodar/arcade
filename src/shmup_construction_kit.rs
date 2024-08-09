@@ -121,13 +121,20 @@ enum NewAction {
     Append,
 }
 
+enum EditEmitterEntryState {
+	Select,
+	EditId,
+	EditPosition,
+	EditStartTime,
+}
+
 enum EditPatternState {
     SelectPattern,
     EditEnemySprite,
-    SelectEntry(usize),
-    EditEntryId(usize),
-    EditEntryPosition(usize),
-    EditEntryStartTime(usize),
+	EditEmitters {
+		entry_i: usize,
+		edit_emitter_entry_state: EditEmitterEntryState,
+	}
 }
 
 enum EditAiState {
@@ -548,7 +555,10 @@ impl ShmupConstructionKit {
                 match substate {
                     S::SelectPattern => {
                         if ui.button(K::Enter, &format!("Edit Bullet Pattern #{current_i}")) { 
-                            *substate = S::SelectEntry(0); 
+                            *substate = S::EditEmitters {
+								entry_i: 0,
+								edit_emitter_entry_state: EditEmitterEntryState::Select,
+							}; 
                         }
                         ui.tree("Select Bullet Pattern", |ui| {
                             let max_i = pattern_data.len() - 1;
@@ -578,114 +588,93 @@ impl ShmupConstructionKit {
                                 *sprite_id = sprite_names[spr_i];
                             }
                         });
+						if ui.button(K::Enter, "Back") { *substate = S::SelectPattern }
                     },
-                    S::SelectEntry(ref mut entry_i) => {
+					S::EditEmitters { ref mut entry_i, ref mut edit_emitter_entry_state } => {
                         let emitter_entries = &mut pattern_data[current_i].emitter_entries;
-                        
-                        ui.tree(&format!("Entry #{entry_i}"), |ui| {
-                            let max_i = emitter_entries.len() - 1;
-                            if cycle_index(ui, entry_i, max_i) { rebuild = true }
-                        });
-                        let entry_i = *entry_i;
-                        ui.tree("Edit Entry Properties", |ui| {
-                            if ui.button(K::Key1, "Edit id") { 
-                                *substate = S::EditEntryId(entry_i);
-                            }
-                            if ui.button(K::Key1, "Edit x/y") { 
-                                *substate = S::EditEntryPosition(entry_i);
-                            }
-                            if ui.button(K::Key1, "Edit start_time") { 
-                                *substate = S::EditEntryStartTime(entry_i); 
-                            }
-                        });
-                        
-                        if emitter_entries.len() > 1 && ui.button(K::B, "Delete Emitter Entry") {
-                            emitter_entries.remove(entry_i);
-                            rebuild = true;
-                        }
-                        
-                        if ui.button(K::N, "New Emitter Entry") {
-                            emitter_entries.push(EmitterEntry::default());
-                            
-                            rebuild = true;
-                        }
-                        
-                        let entry = &mut emitter_entries[entry_i];
-                        let emitter = &pattern.0[entry_i].0;
+                        let entry = &mut emitter_entries[*entry_i];
+                        let emitter = &pattern.0[*entry_i].0;
                         draw_bullet_trajectory(emitter, vec2(entry.x, entry.y), enemy_position, target);
-                    },
-                    S::EditEntryId(ref mut entry_i) => {
-                        
-                    },
-                    S::EditEntryPosition(ref mut entry_i) => {
-                        
-                    },
-                    S::EditEntryStartTime(ref mut entry_i) => {
-                        
-                    },
+						
+						use EditEmitterEntryState as ES;
+						match edit_emitter_entry_state {
+							ES::Select => {
+								ui.tree(&format!("Entry #{entry_i}"), |ui| {
+									let max_i = emitter_entries.len() - 1;
+									if cycle_index(ui, entry_i, max_i) { rebuild = true }
+								});
+								
+								let e_i = *entry_i;
+								let mut next_state = None;
+								ui.tree("Edit Entry Properties", |ui| {
+									if ui.button(K::Key1, "Edit id") { 
+										next_state = Some(ES::EditId);
+									}
+									if ui.button(K::Key2, "Edit x/y") { 
+										next_state = Some(ES::EditPosition);
+									}
+									if ui.button(K::Key3, "Edit start_time") { 
+										next_state = Some(ES::EditStartTime);
+									}
+								});
+								
+								if emitter_entries.len() > 1 && ui.button(K::B, "Delete Emitter Entry") {
+									emitter_entries.remove(e_i);
+									*entry_i -= 1;
+									rebuild = true;
+								}
+								
+								if ui.button(K::N, "New Emitter Entry") {
+									emitter_entries.push(EmitterEntry::default());
+									*entry_i = emitter_entries.len() - 1;
+									rebuild = true;
+								}
+								
+								if let Some(s) = next_state {
+									*edit_emitter_entry_state = s;
+								}
+								
+								if ui.button(K::Enter, "Back") {
+									*substate = S::SelectPattern;
+								}								
+							},							
+							ES::EditId => {
+								let id = &mut entry.id;
+								ui.tree(&format!("Id: {id}"), |ui| {
+									let max_i = ctx.shmup_definitions.emitter_data.len() - 1;
+									if cycle_index(ui, id, max_i) {
+										rebuild = true;
+									} 				
+								});
+								if ui.button(K::Enter, "Back") { *edit_emitter_entry_state = ES::Select }
+							},
+							ES::EditPosition => {
+								let (x, y) = (entry.x, entry.y);
+								ui.tree(&format!("Position: ({x}, {y})"), |ui| {
+									let inc = if is_key_down(K::LeftShift) { 10. } else { 1.0 };
+									if ui.button(K::Left, "-x") { entry.x -= inc }
+									if ui.button(K::Right, "+x") { entry.x += inc }
+									if ui.button(K::Up, "-y") { entry.y -= inc }
+									if ui.button(K::Down, "+y") { entry.y += inc }
+									if (x, y) != (entry.x, entry.y) { rebuild = true }
+								});
+								if ui.button(K::Enter, "Back") { *edit_emitter_entry_state = ES::Select }
+							},
+							ES::EditStartTime => {
+								let start_time = entry.start_time;
+								ui.tree(&format!("Start Time: {start_time:.1}"), |ui| {									
+									let inc = if is_key_down(K::LeftShift) { 1.0 } else { 0.1 };
+									if ui.button(K::Up, "+") { entry.start_time += inc }
+									if ui.button(K::Down, "-") { 
+										entry.start_time = (start_time - inc).max(0.0);
+									}
+									if start_time != entry.start_time { rebuild = true }
+								});
+								if ui.button(K::Enter, "Back") { *edit_emitter_entry_state = ES::Select }
+							},
+						}						
+					},
                 }
-                
-                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
-                    let emitter_entries = &mut pattern_data[current_i].emitter_entries;
-                    let mut delete_i = None;
-                    
-                    for (i, emitter) in emitter_entries.iter_mut().enumerate() {                        
-                        ui.label(None, &format!("---- Emitter Entry #{i} ----"));
-                        
-                        let (x, y) = (emitter.x, emitter.y);
-                        let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
-                        ui.label(None, &format!("pos:({x:3},{y:3})"));
-                        ui.same_line(0.);
-                        if ui.button(None, "-x") { emitter.x -= inc };
-                        ui.same_line(0.);
-                        if ui.button(None, "+x") { emitter.x += inc };
-                        ui.same_line(0.);
-                        if ui.button(None, "-y") { emitter.y -= inc };
-                        ui.same_line(0.);
-                        if ui.button(None, "+y") { emitter.y += inc };
-                        
-                        let eid = emitter.id;
-                        let inc = inc as usize;
-                        let last_id = ctx.shmup_definitions.emitter_data.len() - 1;
-                        ui.label(None, &format!("id: {eid:2}"));
-                        ui.same_line(0.);
-                        if ui.button(None, "<<") { emitter.id = 0 }
-                        ui.same_line(0.);
-                        if ui.button(None, " < ") { emitter.id = if inc > eid { 0 } else { eid - inc } }
-                        ui.same_line(0.);
-                        if ui.button(None, " > ") { emitter.id = (eid + inc).min(last_id) }
-                        ui.same_line(0.);
-                        if ui.button(None, ">>") { emitter.id = last_id }
-                        
-                        let st = emitter.start_time;
-                        let inc = (inc as f32) * 0.1;
-                        ui.label(None, &format!("delay: {st:.1}"));
-                        ui.same_line(0.);
-                        if ui.button(None, " - ") { emitter.start_time = (st - inc).max(0.) }
-                        ui.same_line(0.);
-                        if ui.button(None, " + ") { emitter.start_time += inc } 
-                        
-                        if emitter.x != x || emitter.y != y || emitter.id != eid || emitter.start_time != st { 
-                            rebuild = true 
-                        }
-                        
-                        if ui.button(None, "Delete") {
-                            delete_i = Some(i);
-                        }
-                        
-                        ui.label(None, &format!("----------------------------")); 
-                    }
-                    
-                    if let Some(i) = delete_i {
-                        emitter_entries.remove(i);
-                        rebuild = true;
-                    }
-                    
-                    if ui.button(None, "Add Emitter") {
-                        emitter_entries.push(EmitterEntry::default());
-                        rebuild = true;
-                    }		
-                });
                 
                 // Recreate current bullet pattern with updated pattern data 
                 if rebuild {

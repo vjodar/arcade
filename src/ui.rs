@@ -13,7 +13,11 @@ pub struct Ui {
 
 impl Ui {    
     pub fn new() -> Self {
-        let text_params = TextParams { align: TextAlign::TopLeft, ..Default::default() };
+        let text_params = TextParams { 
+			align: TextAlign::TopLeft, 
+			bg_color: Some(BLACK),
+			..Default::default() 
+		};
         let TextDimensions { height, .. } = measure_text("|", None, text_params.size, 1.0);
         let height_increment = height + 1.0;
         let tab_width = height_increment;
