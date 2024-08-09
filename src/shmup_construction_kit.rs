@@ -121,6 +121,15 @@ enum NewAction {
     Append,
 }
 
+enum EditPatternState {
+    SelectPattern,
+    EditEnemySprite,
+    SelectEntry(usize),
+    EditEntryId(usize),
+    EditEntryPosition(usize),
+    EditEntryStartTime(usize),
+}
+
 enum EditAiState {
     Edit,
     MoveWaypoint {
@@ -144,6 +153,7 @@ enum State {
         emitter: Emitter,
     },
 	EditBulletPatterns {
+        substate: EditPatternState,
         current_pattern_i: usize,
         pattern: BulletPattern,
         preview_enemy: Enemy,        
@@ -217,10 +227,10 @@ impl ShmupConstructionKit {
         let enemy_position = CANVAS.center();
         let target = mouse;
 		
-		let mouse_clicked = || is_mouse_button_pressed(MouseButton::Left);
-		let canvas_clicked = || mouse_clicked() && CANVAS.contains(mouse);
-        
         use KeyCode as K;
+        
+		let mouse_clicked = || is_mouse_button_pressed(MouseButton::Left);
+		let canvas_clicked = || mouse_clicked() && CANVAS.contains(mouse);    
         
 		match self.state {	
             State::SelectEditor => {
@@ -239,6 +249,7 @@ impl ShmupConstructionKit {
                     let mut preview_enemy = Enemy::new(0, pos, ctx);
                     preview_enemy.set_sprite(ctx.assets.get_sprite(self.cache.sprite));
                     self.state = State::EditBulletPatterns {
+                        substate: EditPatternState::SelectPattern,
                         current_pattern_i: i,
                         pattern: BulletPattern::new(i, ctx),
                         preview_enemy,
@@ -518,6 +529,7 @@ impl ShmupConstructionKit {
             },
         	
             State::EditBulletPatterns {
+                ref mut substate,
                 ref mut current_pattern_i,
                 ref mut pattern,
                 ref mut preview_enemy,
@@ -530,40 +542,88 @@ impl ShmupConstructionKit {
 				// Update currently selected bullet pattern and all bullets 
                 pattern.update(&enemy_position, &target, &mut self.bullets);
                 preview_enemy.sprite.draw(preview_enemy.body.center(), true);
-				draw_pattern_trajectory(pattern, enemy_position, target);
-				
-				// Left panel: General info, Select or Add Bullet Pattern
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {                    
-					ui.label(None, &format!("Pattern ID: {}", current_i));
-					ui.label(None, &format!("FPS: {}", get_fps()));
-					ui.label(None, &format!("Bullets: {}", self.bullets.len()));
-					ui.label(None, &format!("Bullets: {}", self.bullets.len()));
-					
-					ui.label(None, "Select Pattern");
-					ui.group(id(), vec2(85., 100.), |ui| {
-						for i in 0..pattern_data.len() {
-							if ui.button(None, format!("Pattern {i}")) {
-								current_i = i;
-                                rebuild = true;
-							}
-						}
-					});
-					
-					if ui.button(None, "New Pattern") {
-						pattern_data.push(PatternData::new());
-						current_i = pattern_data.len() - 1;
-                        rebuild = true;
-					}
-                    
-                    ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
-                        for spr in ctx.assets.get_sprite_names("shmup_enemy").into_iter() {
-                            if ui.button(None, *spr) {
-                                preview_enemy.set_sprite(ctx.assets.get_sprite(spr));
-                                self.cache.sprite = spr;
-                            }
+                
+                let ui = &mut self.ui;
+                use EditPatternState as S;
+                match substate {
+                    S::SelectPattern => {
+                        if ui.button(K::Enter, &format!("Edit Bullet Pattern #{current_i}")) { 
+                            *substate = S::SelectEntry(0); 
                         }
-                    });
-				});
+                        ui.tree("Select Bullet Pattern", |ui| {
+                            let max_i = pattern_data.len() - 1;
+                            if cycle_index(ui, &mut current_i, max_i) {
+                                rebuild = true;
+                            }
+                        });
+                        if ui.button(K::S, "Change Enemy Sprite") { 
+                            *substate = S::EditEnemySprite;
+                        }
+                        if ui.button(K::N, "Create New Bullet Pattern") {
+                            pattern_data.push(PatternData::new());
+                            current_i = pattern_data.len() - 1;
+                            rebuild = true;
+                        }
+                        
+                        draw_pattern_trajectory(pattern, enemy_position, target);
+                    },
+                    S::EditEnemySprite => { 
+                        let sprite_id = &mut self.cache.sprite;
+                        ui.tree(&format!("Current sprite_id: {sprite_id}"), |ui| {                            
+                            let sprite_names = ctx.assets.get_sprite_names("shmup_enemy");
+                            let mut spr_i = sprite_names.iter().position(|id| id == sprite_id).unwrap();
+                            let max_i = sprite_names.len() - 1;
+                            if cycle_index(ui, &mut spr_i, max_i) {
+                                preview_enemy.set_sprite(ctx.assets.get_sprite(sprite_names[spr_i]));
+                                *sprite_id = sprite_names[spr_i];
+                            }
+                        });
+                    },
+                    S::SelectEntry(ref mut entry_i) => {
+                        let emitter_entries = &mut pattern_data[current_i].emitter_entries;
+                        
+                        ui.tree(&format!("Entry #{entry_i}"), |ui| {
+                            let max_i = emitter_entries.len() - 1;
+                            if cycle_index(ui, entry_i, max_i) { rebuild = true }
+                        });
+                        let entry_i = *entry_i;
+                        ui.tree("Edit Entry Properties", |ui| {
+                            if ui.button(K::Key1, "Edit id") { 
+                                *substate = S::EditEntryId(entry_i);
+                            }
+                            if ui.button(K::Key1, "Edit x/y") { 
+                                *substate = S::EditEntryPosition(entry_i);
+                            }
+                            if ui.button(K::Key1, "Edit start_time") { 
+                                *substate = S::EditEntryStartTime(entry_i); 
+                            }
+                        });
+                        
+                        if emitter_entries.len() > 1 && ui.button(K::B, "Delete Emitter Entry") {
+                            emitter_entries.remove(entry_i);
+                            rebuild = true;
+                        }
+                        
+                        if ui.button(K::N, "New Emitter Entry") {
+                            emitter_entries.push(EmitterEntry::default());
+                            
+                            rebuild = true;
+                        }
+                        
+                        let entry = &mut emitter_entries[entry_i];
+                        let emitter = &pattern.0[entry_i].0;
+                        draw_bullet_trajectory(emitter, vec2(entry.x, entry.y), enemy_position, target);
+                    },
+                    S::EditEntryId(ref mut entry_i) => {
+                        
+                    },
+                    S::EditEntryPosition(ref mut entry_i) => {
+                        
+                    },
+                    S::EditEntryStartTime(ref mut entry_i) => {
+                        
+                    },
+                }
                 
                 root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
                     let emitter_entries = &mut pattern_data[current_i].emitter_entries;
@@ -962,13 +1022,7 @@ impl ShmupConstructionKit {
                         });
                         ui.tree("Change Enemy", |ui| {
                             let max_i = enemy_data.len() - 1;
-                            let mut new_i = current_i;
-                            if ui.button(K::Up, "First Enemy") { new_i = 0 } 
-                            if ui.button(K::Down, "Last Enemy") { new_i = max_i } 
-                            if ui.button(K::Left, "Prev Enemy") && current_i > 0 { new_i -= 1 }
-                            if ui.button(K::Right, "Next Enemy") && current_i < max_i { new_i += 1}
-                            if current_i != new_i {
-                                current_i = new_i;
+                            if cycle_index(ui, &mut current_i, max_i) {
                                 rebuild = true;
                             }
                         });
@@ -980,35 +1034,24 @@ impl ShmupConstructionKit {
                     },              
                     S::EditSpriteId => {
                         let sprite_id = &mut enemy_data[current_i].sprite_id;
-                        ui.tree(&format!("Current sprite_id: {sprite_id}"), |ui| {
+                        ui.tree(&format!("Current sprite_id: {sprite_id}"), |ui| {                            
                             let sprite_names = ctx.assets.get_sprite_names("shmup_enemy");
+                            let mut spr_i = sprite_names.iter().position(|id| id == sprite_id).unwrap();
                             let max_i = sprite_names.len() - 1;
-                            let spr_i = sprite_names.iter().position(|id| id == sprite_id).unwrap();
-                            let mut new_i = spr_i;
-                            if ui.button(K::Up, "First Enemy") { new_i = 0 } 
-                            if ui.button(K::Down, "Last Enemy") { new_i = max_i } 
-                            if ui.button(K::Left, "Prev Enemy") && spr_i > 0 { new_i -= 1 }
-                            if ui.button(K::Right, "Next Enemy") && spr_i < max_i { new_i += 1}
-                            if spr_i != new_i {
-                                *sprite_id = sprite_names[new_i];
+                            if cycle_index(ui, &mut spr_i, max_i) {
+                                *sprite_id = sprite_names[spr_i];
                                 rebuild = true;
-                            }                            
-                        });
+                            }
+                        });                        
                         if ui.button(K::Enter, "Back") { *substate = S::SelectEnemy }
                     },              
                     S::EditAiId => {
                         let ai_id = &mut enemy_data[current_i].ai_id;
                         ui.tree(&format!("Current ai_id: {ai_id}"), |ui| {
                             let max_i = ctx.shmup_definitions.ai_data.len() - 1;
-                            let mut new_i = *ai_id;
-                            if ui.button(K::Up, "First Enemy") { new_i = 0 } 
-                            if ui.button(K::Down, "Last Enemy") { new_i = max_i } 
-                            if ui.button(K::Left, "Prev Enemy") && *ai_id > 0 { new_i -= 1 }
-                            if ui.button(K::Right, "Next Enemy") && *ai_id < max_i { new_i += 1}
-                            if *ai_id != new_i {
-                                *ai_id = new_i;
+                            if cycle_index(ui, ai_id, max_i) {
                                 rebuild = true;
-                            }           
+                            }
                         });
                         if ui.button(K::Enter, "Back") { *substate = S::SelectEnemy }
                     },                    
@@ -1271,6 +1314,22 @@ impl ShmupConstructionKit {
         }
     }
 }
+
+// Helper function to cycle through array indexes given a current and maximum index.
+fn cycle_index(ui: &mut Ui, current_i: &mut usize, max_i: usize) -> bool {
+    let curr_i = *current_i;
+    let mut new_i = curr_i;
+    if ui.button(KeyCode::Up, "First") { new_i = 0 } 
+    if ui.button(KeyCode::Down, "Last") { new_i = max_i } 
+    if ui.button(KeyCode::Left, "Prev") && curr_i > 0 { new_i -= 1 }
+    if ui.button(KeyCode::Right, "Next") && curr_i < max_i { new_i += 1}
+    if curr_i != new_i { 
+        *current_i = new_i;
+        true 
+    } else {
+        false
+    }
+}    
 
 // Draw bullet trajectory of all bullets in Emitter
 fn draw_bullet_trajectory(
