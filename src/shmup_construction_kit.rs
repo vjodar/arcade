@@ -272,32 +272,31 @@ impl ShmupConstructionKit {
                     },
                     S::EditBulletSplit(ref mut edit_bullet_split_state) => {
                         let bullet_split = &mut emitter_data[current_i].bullet_split;
+						ui.label(&format!("bullet_split: {bullet_split:?}"));
                         use EditBulletSplitState as ES;
                         use BulletSplit as BS;
                         match edit_bullet_split_state {
                             ES::SelectSplit => {
-                                ui.tree(&format!("bullet_split: {bullet_split:?}"), |ui| {
-                                    if ui.btn_press(K::Left, "Prev") {
-                                        *bullet_split = match bullet_split {
-                                            None => Some(BS::new("Line")),
-                                            Some(BS::Spread {..}) => None,
-                                            Some(BS::Circle {..}) => Some(BS::new("Spread")),
-                                            Some(BS::Burst {..}) => Some(BS::new("Circle")),
-                                            Some(BS::Line {..}) => Some(BS::new("Burst")),
-                                        };
-                                        rebuild = true;
-                                    }
-                                    if ui.btn_press(K::Right, "Next") {
-                                        *bullet_split = match bullet_split {
-                                            None => Some(BS::new("Spread")),
-                                            Some(BS::Spread {..}) => Some(BS::new("Circle")),
-                                            Some(BS::Circle {..}) => Some(BS::new("Burst")),
-                                            Some(BS::Burst {..}) => Some(BS::new("Line")),
-                                            Some(BS::Line {..}) => None,
-                                        };
-                                        rebuild = true;
-                                    }
-                                });
+								if ui.btn_press(K::Left, "Prev") {
+									*bullet_split = match bullet_split {
+										None => Some(BS::new("Line")),
+										Some(BS::Spread {..}) => None,
+										Some(BS::Circle {..}) => Some(BS::new("Spread")),
+										Some(BS::Burst {..}) => Some(BS::new("Circle")),
+										Some(BS::Line {..}) => Some(BS::new("Burst")),
+									};
+									rebuild = true;
+								}
+								if ui.btn_press(K::Right, "Next") {
+									*bullet_split = match bullet_split {
+										None => Some(BS::new("Spread")),
+										Some(BS::Spread {..}) => Some(BS::new("Circle")),
+										Some(BS::Circle {..}) => Some(BS::new("Burst")),
+										Some(BS::Burst {..}) => Some(BS::new("Line")),
+										Some(BS::Line {..}) => None,
+									};
+									rebuild = true;
+								}
                                 let s = edit_bullet_split_state;
                                 match bullet_split {
                                     Some(BS::Spread {..}) => {
@@ -320,13 +319,39 @@ impl ShmupConstructionKit {
                                 }
                                 if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
                             },
-                            ES::EditCount => {},
+                            ES::EditCount => if let Some(count) = bullet_split.as_mut().map(|b| match b {
+								BS::Spread { ref mut count, .. } => count,
+								BS::Circle { ref mut count, .. } => count,
+								BS::Burst { ref mut count, .. } => count,
+								BS::Line { ref mut count, .. } => count,
+							}) {
+								if adjust_bounded_i32(ui, "count", count, 1, 1) { rebuild = true }
+								if ui.btn_press(K::LeftAlt, "Back") {
+									*substate = S::EditBulletSplit(ES::SelectSplit);
+								} 
+							},
                             ES::EditAngle => if let Some(BS::Spread { ref mut angle, .. }) = bullet_split {
-                                if adjust_angle(ui, "Spread Angle", angle) { rebuild = true }
-                                if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter } 
+                                if adjust_angle(ui, "angle", angle) { rebuild = true }
+                                if ui.btn_press(K::LeftAlt, "Back") {
+									*substate = S::EditBulletSplit(ES::SelectSplit);
+								} 
                             },
-                            ES::EditRadius => {},
-                            ES::EditLength => {},
+                            ES::EditRadius => if let Some(radius) = bullet_split.as_mut().map(|b| match b {
+								BS::Circle { ref mut radius, .. } => radius,
+								BS::Burst { ref mut radius, .. } => radius,
+								_ => panic!(),
+							}) {
+								if adjust_bounded_f32(ui, "radius", radius, 1.0, 1.0) { rebuild = true }
+								if ui.btn_press(K::LeftAlt, "Back") {
+									*substate = S::EditBulletSplit(ES::SelectSplit);
+								} 
+							},
+                            ES::EditLength => if let Some(BS::Line { ref mut length, .. }) = bullet_split {
+								if adjust_bounded_f32(ui, "length", length, 1.0, 1.0) { rebuild = true }
+                                if ui.btn_press(K::LeftAlt, "Back") {
+									*substate = S::EditBulletSplit(ES::SelectSplit);
+								} 
+							},
                         }
                     },
                     S::EditIsEnemy => {
@@ -1106,7 +1131,7 @@ impl ShmupConstructionKit {
         self.move_bullets(); 
         self.bullets.retain(|b| CANVAS.overlaps(&b.body)); 
         self.bullets.iter_mut().for_each(|e| e.sprite.update());
-        if !is_key_down(KeyCode::LeftAlt) { self.draw_bullets(); }
+        self.draw_bullets();
         
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export_definitions(&ctx.shmup_definitions) { panic!("{e}") }
