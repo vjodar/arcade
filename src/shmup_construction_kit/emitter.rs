@@ -38,14 +38,7 @@ pub enum BulletSplit {
     Line { count: i32, length: f32 },
 }
 
-impl BulletSplit {
-    pub const NAMES: [&'static str; 4] = [
-        "Spread", 
-        "Circle", 
-        "Burst", 
-        "Line", 
-    ];
-    
+impl BulletSplit {    
     pub fn new(name: &str) -> Self {
         match name {
             "Spread" => Self::Spread { count: 3, angle: PI * 0.25 },

@@ -13,9 +13,10 @@ pub struct Ui {
 
 impl Ui {    
     pub fn new() -> Self {
+        let Color { r, g, b, .. } = BLACK;
         let text_params = TextParams { 
 			align: TextAlign::TopLeft, 
-			bg_color: Some(BLACK),
+			bg_color: Some(Color::new(r, g, b, 0.7)),
 			..Default::default() 
 		};
         let TextDimensions { height, .. } = measure_text("|", None, text_params.size, 1.0);
@@ -36,9 +37,14 @@ impl Ui {
         self.cursor.y += self.height_increment;
     }
     
-    pub fn button(&mut self, key: KeyCode, text: &str) -> bool {
+    pub fn btn_press(&mut self, key: KeyCode, text: &str) -> bool {
         self.label(&format!("[{key:?}]{text}"));
         is_key_pressed(key)
+    }
+    
+    pub fn btn_down(&mut self, key: KeyCode, text: &str) -> bool {
+        self.label(&format!("[{key:?}]{text}"));
+        is_key_down(key)
     }
     
     pub fn tree<F: FnOnce(&mut Self)>(&mut self, title: &str, f: F) {

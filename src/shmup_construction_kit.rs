@@ -6,11 +6,12 @@ pub mod ai;
 pub mod enemy;
 pub mod scheduler;
 pub mod definitions;
+mod data_define;
 
 use std::{ io, fs };
 use macroquad::{
 	prelude::*,
-	ui::{ root_ui, hash, Ui as MacroUi },
+	ui::{ root_ui, hash },
 };
 use crate::{
     context::Context,
@@ -19,6 +20,7 @@ use crate::{
     SCREEN_RECT,
     get_virtual_mouse,
 	shmup_construction_kit::{
+        data_define::*,
         definitions::get_definitions,
 		bullet::{ Bullet, BulletSize },
 		emitter::*,
@@ -66,124 +68,6 @@ impl ShmupDefinitions {
     }
 }
 
-struct StampGrid {
-    w: usize, 
-    h: usize,    
-    x_scale: f32,
-    y_scale: f32,
-    x_sheer: f32,
-    y_sheer: f32,
-    array: Vec<Vec2>,
-}
-
-impl StampGrid {
-    fn new() -> Self {
-        Self {
-            w: 1, 
-            h: 1,
-            x_scale: 20.0,
-            y_scale: 20.0,
-            x_sheer: 0.0,
-            y_sheer: 0.0,
-            array: vec![Vec2::ZERO],
-        }
-    }
-    
-    fn rebuild(&mut self) {
-        self.array = std::iter::repeat(Vec2::ZERO).take(self.w * self.h).collect();
-        
-        // Apply transforms
-        let h = self.h as f32;
-        let w = self.w as f32;
-        for y in 0..self.h {
-            let y = y as f32;
-            let x_sheer = self.x_sheer * ((h - y) / h);
-            for x in 0..self.w {
-                let x = x as f32;
-                let y_sheer = self.y_sheer * ((w - x) / w);
-                let sheer = vec2(x_sheer, y_sheer);
-                let sheer = sheer - vec2(self.x_sheer, self.y_sheer); // offset to lock top left in grid to mouse.
-                let scale = vec2(self.x_scale * x, self.y_scale * y);
-                self.array[(y * w + x) as usize] += scale + sheer;
-            }
-        }
-    }
-}
-
-enum EditScheduleState {
-	Stamp(usize, Enemy, StampGrid),
-	Select(Option<Rect>, Vec<usize>),
-}
-
-enum NewAction {
-    Replace(usize),
-    Insert(usize),
-    Append,
-}
-
-enum EditEmitterEntryState {
-	Select,
-	EditId,
-	EditPosition,
-	EditStartTime,
-}
-
-enum EditPatternState {
-    SelectPattern,
-    EditEnemySprite,
-	EditEmitters {
-		entry_i: usize,
-		edit_emitter_entry_state: EditEmitterEntryState,
-	}
-}
-
-enum EditAiState {
-    Edit,
-    MoveWaypoint {
-        action_i: usize,
-        waypoint_part: &'static str,
-    },
-    NewAction(NewAction),
-}
-
-enum EditEnemyState {
-    SelectEnemy,
-    EditSpriteId,
-    EditAiId,
-    EditHitbox,
-}
-
-enum State {
-    SelectEditor,
-    EditEmitters {
-        current_emitter_i: usize,
-        emitter: Emitter,
-    },
-	EditBulletPatterns {
-        substate: EditPatternState,
-        current_pattern_i: usize,
-        pattern: BulletPattern,
-        preview_enemy: Enemy,        
-    },
-	EditAi {
-        current_ai_i: usize,
-        enemy: Enemy,
-        spawn_pos: Vec2,
-        movement_lines: Vec<(Vec2, Vec2)>,
-        substate: EditAiState,
-    },
-    EditEnemies {
-        substate: EditEnemyState,
-        current_enemy_i: usize,
-        enemy: Enemy,
-    },
-    EditSchedule {
-		substate: EditScheduleState,
-        scroll: f32,
-        enemies: Vec<Enemy>,
-    },
-}
-
 // Just used to save index of currently selected emitter/bullet pattern/etc. 
 // and preview enemy sprite between editors
 struct Cache {
@@ -220,37 +104,30 @@ impl ShmupConstructionKit {
 		}
 	}
 	
-	pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {
-        // Wrapper for hash!() to be used when creating UI elements that need id in a loop.
-		// Otherwise, programatically creating tree_node() will have one node affect multiple.
-		let mut id_counter = 0;
-        let mut id = || { 
-            id_counter += 1; 
-            hash!(id_counter)
-        };
-        
+	pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {        
         let (mx, my) = get_virtual_mouse();
         let mouse = vec2(mx, my);
         let enemy_position = CANVAS.center();
-        let target = mouse;
-		
-        use KeyCode as K;
+        let target = mouse;		
         
 		let mouse_clicked = || is_mouse_button_pressed(MouseButton::Left);
 		let canvas_clicked = || mouse_clicked() && CANVAS.contains(mouse);    
+        
+        use KeyCode as K;
         
 		match self.state {	
             State::SelectEditor => {
                 let ui = &mut self.ui;
                 text_ex("Select Editor", TextParams { x: 200., y: 150., size: 32, ..Default::default() });
                 
-                if ui.button(K::Key1, "Edit Emitters") {
+                if ui.btn_press(K::Key1, "Edit Emitters") {
                     let i = self.cache.emitter;
                     self.state = State::EditEmitters {
+                        substate: EditEmitterState::SelectEmitter,
                         current_emitter_i: i,
                         emitter: Emitter::new(i, ctx),
                     };
-                } else if ui.button(K::Key2, "Edit Bullet Patterns") {
+                } else if ui.btn_press(K::Key2, "Edit Bullet Patterns") {
                     let i = self.cache.pattern;
                     let pos = enemy_position - vec2(0.0, CANVAS.h * 0.25);
                     let mut preview_enemy = Enemy::new(0, pos, ctx);
@@ -261,7 +138,7 @@ impl ShmupConstructionKit {
                         pattern: BulletPattern::new(i, ctx),
                         preview_enemy,
                     };
-                } else if ui.button(K::Key3, "Edit AI") {
+                } else if ui.btn_press(K::Key3, "Edit AI") {
                     let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
                     let i = self.cache.ai;
                     let mut enemy = Enemy::new(0, spawn_pos, ctx);
@@ -276,14 +153,14 @@ impl ShmupConstructionKit {
                         movement_lines,
                         substate: EditAiState::Edit,
                     }
-                } else if ui.button(K::Key4, "Edit Enemies") {
+                } else if ui.btn_press(K::Key4, "Edit Enemies") {
                     let i = self.cache.enemy;
                     self.state = State::EditEnemies {
                         substate: EditEnemyState::SelectEnemy,
                         current_enemy_i: i,
                         enemy: Enemy::new(i, enemy_position, ctx),
                     };
-                } else if ui.button(K::Key5, "Edit Enemy Schedule") {
+                } else if ui.btn_press(K::Key5, "Edit Enemy Schedule") {
                     let scroll = 300.0;
                     let canvas_enemy = |d: &ScheduleData| Enemy::new(
                         d.enemy_id, vec2(d.x + CANVAS.x, d.y + scroll), ctx
@@ -301,237 +178,210 @@ impl ShmupConstructionKit {
 			},
         
             State::EditEmitters {
+                ref mut substate,
                 ref mut current_emitter_i,
                 ref mut emitter,
             } => {
                 let emitter_data = &mut ctx.shmup_definitions.emitter_data;
                 let mut current_i = *current_emitter_i;
                 let mut rebuild = false;
+                let ui = &mut self.ui;
                 
                 emitter.update(&enemy_position, &target, &mut self.bullets);
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
-                // Left side pane: General info, select emitter to edit 
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {                    
-                    ui.label(None, &format!("Emitter ID: {}", current_i));
-                    ui.label(None, &format!("FPS: {}", get_fps()));
-                    ui.label(None, &format!("Bullets: {}", self.bullets.len().to_string()));
-                    
-                    if ui.button(None, "New Emitter") {
-                        emitter_data.push(EmitterData::new());
-                        current_i = emitter_data.len() - 1;
-                        rebuild = true;
-                    }
-                    
-                    ui.label(None, "Select Emitter");
-                    for i in 0..emitter_data.len() {
-                        if ui.button(None, format!("Emitter {i}")) {
-                            current_i = i;
-                            rebuild = true;
-                        }
-                    } 
-                });
-                
-                // Right side pane: Editable Properties of currently selected emitter
-                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
-                    let data = &mut emitter_data[current_i];
-                    
-                    ui.tree_node(id(), "Aim", |ui| {
-                        let aim = match data.aim {
-                            Aim::Angle(_) => 0,
-                            Aim::Target => 1,
-                        };
-                        
-                        let mut new_val = aim;				
-                        ui.combo_box(id(), "Aim Type", &["Angle", "Target"], &mut new_val);
-                        
-                        if new_val != aim {
-                            data.aim = match new_val {
-                                0 => Aim::Angle(0.0),
-                                1 => Aim::Target,
-                                _ => panic!(),
-                            };					
-                            rebuild = true;
-                        }
-                        
-                        if let Aim::Angle(ref mut a) = data.aim {
-                            ui.label(None, "Click to set:");
-                            ui.same_line(0.);
-                            ui.label(None, &format!("{}°", a.to_degrees()));
-							if canvas_clicked() {
-								let Vec2 { x, y } = enemy_position;
-								*a = f32::atan2(my - y, mx - x);                                    
-								rebuild = true;
-							}
-                        }
-                    });
-                    
-                    ui.tree_node(id(), "Shot Count", |ui| {
-                        if let Some(new_val) = adjust_count(ui, data.shot_count) {
-                            data.shot_count = new_val;
-                            rebuild = true;
-                        }
-                    });
-                    
-                    ui.tree_node(id(), "Shot Interval", |ui| {
-                        let shot_interval = data.shot_interval;
-                        let mut new_val = shot_interval;
-                        
-                        ui.label(None, &format!("{:.2}", shot_interval));
-                        ui.same_line(50.);
-                        if ui.button(None, "-.1") { new_val += -0.1 }
-                        ui.same_line(0.);
-                        if ui.button(None, "-.01") { new_val += -0.01 }
-                        ui.same_line(0.);
-                        if ui.button(None, "+.01") { new_val += 0.01 }
-                        ui.same_line(0.);
-                        if ui.button(None, "+.1") { new_val += 0.1 }
-                        
-                        if new_val != shot_interval {
-                            data.shot_interval = new_val.max(0.0);
-                            rebuild = true;
-                        }
-                    });
-                    
-                    ui.tree_node(id(), "Loop Interval", |ui| {
-                        let loop_interval = data.loop_interval;
-                        let mut new_val = loop_interval;
-                        
-                        ui.label(None, &format!("{:.2}", loop_interval));
-                        ui.same_line(50.);
-                        if ui.button(None, "-.1") { new_val += -0.1 }
-                        ui.same_line(0.);
-                        if ui.button(None, "-.01") { new_val += -0.01 }
-                        ui.same_line(0.);
-                        if ui.button(None, "+.01") { new_val += 0.01 }
-                        ui.same_line(0.);
-                        if ui.button(None, "+.1") { new_val += 0.1 }
-                        
-                        if new_val != loop_interval {
-                            data.loop_interval = new_val.max(0.0);
-                            rebuild = true;
-                        }
-                    });
-                    
-                    ui.tree_node(id(), "Sweep Angle", |ui| {
-                        if let Some(new_val) = adjust_angle(ui, data.sweep_angle) {
-                            data.sweep_angle = new_val;
-                            rebuild = true;
-                        }
-                    });
-                    
-                    ui.tree_node(id(), "Bullet Texture", |ui| { 
-                        ui.label(None, data.bullet_sprite);
-                        ui.separator();
-                        ui.group(id(), vec2(150., 70.), |ui| {
-                            let bullet_sprites = ctx.assets.get_sprite_names("shmup_bullet");
-                            for (i, name) in bullet_sprites.into_iter().enumerate() {
-                                if ui.button(None, *name) {
-                                    data.bullet_sprite = bullet_sprites[i];
-                                    rebuild = true;
-                                }
-                            }
+                use EditEmitterState as S;
+                match substate {
+                    S::SelectEmitter => {
+                        ui.tree("Select Emitter", |ui| {
+                            let max_i = emitter_data.len() - 1;
+                            if cycle_index(ui, &mut current_i, max_i) { rebuild = true }
                         });
-                    });
-                    
-                    ui.tree_node(id(), "Bullet Speed", |ui| {
-                        let bullet_speed = data.bullet_speed;
-                        let mut new_val = bullet_speed;
-                        
-                        ui.slider(id(), "[10 .. 300]", 10.0..300.0, &mut new_val);	
-                        
-                        if new_val != bullet_speed {
-                            data.bullet_speed = new_val;
+                        ui.tree(&format!("Edit Emitter #{current_i}"), |ui| {
+                            if ui.btn_press(K::Key1, "Edit aim") { *substate = S::EditAim }
+                            if ui.btn_press(K::Key2, "Edit shot_count") { *substate = S::EditShotCount }
+                            if ui.btn_press(K::Key3, "Edit shot_interval") { *substate = S::EditShotInterval }                                
+                            if ui.btn_press(K::Key4, "Edit loop_interval") { *substate = S::EditLoopInterval }                                
+                            if ui.btn_press(K::Key5, "Edit sweep_angle") { *substate = S::EditSweepAngle }                                
+                            if ui.btn_press(K::Key7, "Edit bullet_speed") { *substate = S::EditBulletSpeed } 
+                            if ui.btn_press(K::Key6, "Edit bullet_sprite") { *substate = S::EditBulletSprite }
+                            if ui.btn_press(K::Key8, "Edit bullet_split") { 
+                                *substate = S::EditBulletSplit(EditBulletSplitState::SelectSplit);
+                            }
+                            if ui.btn_press(K::Key9, "Edit is_enemy") { *substate = S::EditIsEnemy }
+                        });
+                        if ui.btn_press(K::N, "Create New Emitter") {
+                            emitter_data.push(EmitterData::new());
+                            current_i = emitter_data.len() - 1;
                             rebuild = true;
                         }
-                    });
-                    
-                    ui.tree_node(id(), "Bullet Split", |ui| { 
-                        for split_name in BulletSplit::NAMES {
-                            if ui.button(None, split_name) {
-                                data.bullet_split = match split_name {
-                                    "None" => None,
-                                    name => Some(BulletSplit::new(name)),
+                    },
+                    S::EditAim => {
+                        let aim = &mut emitter_data[current_i].aim;
+                        ui.tree(&format!("aim: {aim:?}"), |ui| {
+                            if ui.btn_press(K::Space, "Toggle Aim Type") {
+                                *aim = match aim {
+                                    Aim::Target => Aim::Angle(0.0),
+                                    Aim::Angle(..) => Aim::Target,
                                 };
                                 rebuild = true;
                             }
+                        });
+                        if let Aim::Angle(ref mut a) = aim {
+                            if adjust_angle(ui, "aim", a) { rebuild = true }
                         }
-                        
-                        if let Some(ref mut bullet_split) = data.bullet_split {
-                            match bullet_split {
-                                BulletSplit::Spread { ref mut count, ref mut angle } => {
-                                    if let Some(new_val) = adjust_count(ui, *count) {
-                                        *count = new_val;
-                                        rebuild = true;
-                                    } 
-                                    
-                                    if let Some(new_val) = adjust_angle(ui, *angle) {
-                                        *angle = new_val;
-                                        rebuild = true;
-                                    }
-                                },
-                                BulletSplit::Circle { ref mut count, ref mut radius } => {
-                                    if let Some(new_val) = adjust_count(ui, *count) {
-                                        *count = new_val;
-                                        rebuild = true;
-                                    }
-                                    
-                                    if let Some(new_val) = adjust_radius(ui, id(), *radius) {
-                                        *radius = new_val;
-                                        rebuild =  true;
-                                    }
-                                },
-                                BulletSplit::Burst { ref mut count, ref mut radius } => {
-                                    if let Some(new_val) = adjust_count(ui, *count) {
-                                        *count = new_val;
-                                        rebuild = true;
-                                    }
-                                    
-                                    if let Some(new_val) = adjust_radius(ui, id(), *radius) {
-                                        *radius = new_val;
-                                        rebuild =  true;
-                                    }
-                                },
-                                BulletSplit::Line { ref mut count, ref mut length } => {
-                                    if let Some(new_val) = adjust_count(ui, *count) {
-                                        *count = new_val;
-                                        rebuild = true;
-                                    }
-                                    
-                                    let inc = if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
-                                    let mut l = *length;
-                                    ui.label(None, &format!("Length: {l}"));	
-                                    ui.same_line(0.);
-                                    if ui.button(None, "-") { l -= inc }
-                                    ui.same_line(0.);
-                                    if ui.button(None, "+") { l += inc }
-                                    if length != &l {
-                                        *length = l;
-                                        rebuild = true;
-                                    }
-                                },
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }
+                    },
+                    S::EditShotCount => {                        
+                        let shot_count = &mut emitter_data[current_i].shot_count;
+                        if adjust_bounded_i32(ui, "shot_count", shot_count, 1, 1) { rebuild = true }                     
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }                        
+                    },
+                    S::EditShotInterval => {                        
+                        let shot_interval = &mut emitter_data[current_i].shot_interval;
+                        if adjust_bounded_f32(ui, "shot_interval", shot_interval, 0.01, 0.0) { rebuild = true }
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
+                    },
+                    S::EditLoopInterval => {
+                        let loop_interval = &mut emitter_data[current_i].loop_interval;
+                        if adjust_bounded_f32(ui, "loop_interval", loop_interval, 0.01, 0.0) { rebuild = true }
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
+                    },
+                    S::EditSweepAngle => {                        
+                        let sweep_angle = &mut emitter_data[current_i].sweep_angle;
+                        if adjust_angle(ui, "sweep_angle", sweep_angle) { rebuild = true }
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
+                    },
+                    S::EditBulletSpeed => {
+                        let bullet_speed = &mut emitter_data[current_i].bullet_speed;
+                        if adjust_bounded_f32(ui, "bullet_speed", bullet_speed, 1.0, 10.0) { rebuild = true }
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
+                    },
+                    S::EditBulletSprite => {
+                        let bullet_sprite = &mut emitter_data[current_i].bullet_sprite;
+                        ui.tree(&format!("bullet_sprite: {bullet_sprite}"), |ui| {
+                            let sprite_names = ctx.assets.get_sprite_names("shmup_bullet");
+                            let spr_i = &mut sprite_names.iter().position(|n| n == bullet_sprite).unwrap();
+                            let max_i = sprite_names.len() - 1;
+                            if cycle_index(ui, spr_i, max_i) {
+                                *bullet_sprite = sprite_names[*spr_i];
+                                rebuild = true;
                             }
+                        });
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }
+                    },
+                    S::EditBulletSplit(ref mut edit_bullet_split_state) => {
+                        let bullet_split = &mut emitter_data[current_i].bullet_split;
+                        use EditBulletSplitState as ES;
+                        use BulletSplit as BS;
+                        match edit_bullet_split_state {
+                            ES::SelectSplit => {
+                                ui.tree(&format!("bullet_split: {bullet_split:?}"), |ui| {
+                                    if ui.btn_press(K::Left, "Prev") {
+                                        *bullet_split = match bullet_split {
+                                            None => Some(BS::new("Line")),
+                                            Some(BS::Spread {..}) => None,
+                                            Some(BS::Circle {..}) => Some(BS::new("Spread")),
+                                            Some(BS::Burst {..}) => Some(BS::new("Circle")),
+                                            Some(BS::Line {..}) => Some(BS::new("Burst")),
+                                        };
+                                        rebuild = true;
+                                    }
+                                    if ui.btn_press(K::Right, "Next") {
+                                        *bullet_split = match bullet_split {
+                                            None => Some(BS::new("Spread")),
+                                            Some(BS::Spread {..}) => Some(BS::new("Circle")),
+                                            Some(BS::Circle {..}) => Some(BS::new("Burst")),
+                                            Some(BS::Burst {..}) => Some(BS::new("Line")),
+                                            Some(BS::Line {..}) => None,
+                                        };
+                                        rebuild = true;
+                                    }
+                                });
+                                let s = edit_bullet_split_state;
+                                match bullet_split {
+                                    Some(BS::Spread {..}) => {
+                                        if ui.btn_press(K::Key1, "Edit Spread Count") { *s = ES::EditCount }
+                                        if ui.btn_press(K::Key2, "Edit Spread Angle") { *s = ES::EditAngle }
+                                    },
+                                    Some(BS::Circle {..}) => {
+                                        if ui.btn_press(K::Key1, "Edit Circle Count") { *s = ES::EditCount }
+                                        if ui.btn_press(K::Key2, "Edit Circle Radius") { *s = ES::EditRadius }
+                                    },
+                                    Some(BS::Burst {..}) => {
+                                        if ui.btn_press(K::Key1, "Edit Burst Count") { *s = ES::EditCount }
+                                        if ui.btn_press(K::Key2, "Edit Burst Radius") { *s = ES::EditRadius }
+                                    },
+                                    Some(BS::Line {..}) => {
+                                        if ui.btn_press(K::Key1, "Edit Line Count") { *s = ES::EditCount }
+                                        if ui.btn_press(K::Key2, "Edit Line Length") { *s = ES::EditLength }
+                                    },
+                                    None => (),
+                                }
+                                if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
+                            },
+                            ES::EditCount => {},
+                            ES::EditAngle => if let Some(BS::Spread { ref mut angle, .. }) = bullet_split {
+                                if adjust_angle(ui, "Spread Angle", angle) { rebuild = true }
+                                if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter } 
+                            },
+                            ES::EditRadius => {},
+                            ES::EditLength => {},
                         }
-                    });
-                
-                    ui.tree_node(id(), "Bullet Class", |ui| {
-                        let is_enemy = data.is_enemy;
-                        let mut new_val = is_enemy;
-                        
-                        let label = if is_enemy { "Enemy Bullet" } else { "Player Bullet" };
-                        ui.checkbox(id(), label, &mut new_val);
-                        
-                        if new_val != is_enemy {
-                            data.is_enemy = new_val;
-                            rebuild = true;
-                        }
-                    });
-                });
+                    },
+                    S::EditIsEnemy => {
+                        let is_enemy = &mut emitter_data[current_i].is_enemy;
+                        ui.tree(&format!("is_enemy: {is_enemy}"), |ui| {
+                            if ui.btn_press(K::Space, "Toggle") {
+                                *is_enemy = !*is_enemy;
+                                rebuild = true;
+                            }
+                        });
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }
+                    },
+                }
                 
                 if rebuild {
                     *current_emitter_i = current_i;
                     *emitter = Emitter::new(current_i, ctx);
                     self.bullets.clear();
+                }
+                
+                // Helper functions to edit emitter/bullet_split properties 
+                fn adjust_angle(ui: &mut Ui, prop_name: &str, angle: &mut f32) -> bool {
+                    let mut adjusted = false;
+                    ui.tree(&format!("Edit {prop_name}: {:.1}°", angle.to_degrees()), |ui| {
+                        let old = *angle;
+                        let inc: f32 = if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
+                        if ui.btn_down(K::Up, &format!("+{inc}°")) { *angle += inc.to_radians() }
+                        if ui.btn_down(K::Down, &format!("-{inc}°")) { *angle -= inc.to_radians() }
+                        adjusted = *angle != old;
+                    });
+                    adjusted 
+                }                
+                fn adjust_bounded_f32(ui: &mut Ui, prop_name: &str, val: &mut f32, inc: f32, min: f32) -> bool {
+                    let mut adjusted = false;
+                    ui.tree(&format!("Edit {prop_name}: {val}"), |ui| {
+                        let old = *val;
+                        let inc = if is_key_down(KeyCode::LeftShift) { inc * 10.0 } else { inc };
+                        if ui.btn_press(K::Up, &format!("+{inc}")) { *val += inc }
+                        if ui.btn_press(K::Down, &format!("-{inc}")) { 
+                            *val = (*val - inc).max(min);
+                        }
+                        if *val != old { adjusted = true }
+                    });
+                    adjusted
+                }
+                fn adjust_bounded_i32(ui: &mut Ui, prop_name: &str, val: &mut i32, inc: i32, min: i32) -> bool {
+                    let mut val_f32 = *val as f32;
+                    let inc_f32 = inc as f32;
+                    let min_f32 = min as f32;
+                    if adjust_bounded_f32(ui, prop_name, &mut val_f32, inc_f32, min_f32) {
+                        *val = val_f32 as i32;
+                        true
+                    } else {
+                        false                         
+                    }
                 }
             },
         	
@@ -554,8 +404,8 @@ impl ShmupConstructionKit {
                 use EditPatternState as S;
                 match substate {
                     S::SelectPattern => {
-                        if ui.button(K::Enter, &format!("Edit Bullet Pattern #{current_i}")) { 
-                            *substate = S::EditEmitters {
+                        if ui.btn_press(K::Space, &format!("Edit Bullet Pattern #{current_i}")) { 
+                            *substate = S::EditEmitterEntry {
 								entry_i: 0,
 								edit_emitter_entry_state: EditEmitterEntryState::Select,
 							}; 
@@ -566,10 +416,10 @@ impl ShmupConstructionKit {
                                 rebuild = true;
                             }
                         });
-                        if ui.button(K::S, "Change Enemy Sprite") { 
+                        if ui.btn_press(K::S, "Change Enemy Sprite") { 
                             *substate = S::EditEnemySprite;
                         }
-                        if ui.button(K::N, "Create New Bullet Pattern") {
+                        if ui.btn_press(K::N, "Create New Bullet Pattern") {
                             pattern_data.push(PatternData::new());
                             current_i = pattern_data.len() - 1;
                             rebuild = true;
@@ -588,9 +438,9 @@ impl ShmupConstructionKit {
                                 *sprite_id = sprite_names[spr_i];
                             }
                         });
-						if ui.button(K::Enter, "Back") { *substate = S::SelectPattern }
+						if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectPattern }
                     },
-					S::EditEmitters { ref mut entry_i, ref mut edit_emitter_entry_state } => {
+					S::EditEmitterEntry { ref mut entry_i, ref mut edit_emitter_entry_state } => {
                         let emitter_entries = &mut pattern_data[current_i].emitter_entries;
                         let entry = &mut emitter_entries[*entry_i];
                         let emitter = &pattern.0[*entry_i].0;
@@ -607,24 +457,24 @@ impl ShmupConstructionKit {
 								let e_i = *entry_i;
 								let mut next_state = None;
 								ui.tree("Edit Entry Properties", |ui| {
-									if ui.button(K::Key1, "Edit id") { 
+									if ui.btn_press(K::Key1, "Edit id") { 
 										next_state = Some(ES::EditId);
 									}
-									if ui.button(K::Key2, "Edit x/y") { 
+									if ui.btn_press(K::Key2, "Edit x/y") { 
 										next_state = Some(ES::EditPosition);
 									}
-									if ui.button(K::Key3, "Edit start_time") { 
+									if ui.btn_press(K::Key3, "Edit start_time") { 
 										next_state = Some(ES::EditStartTime);
 									}
 								});
 								
-								if emitter_entries.len() > 1 && ui.button(K::B, "Delete Emitter Entry") {
+								if emitter_entries.len() > 1 && ui.btn_press(K::B, "Delete Emitter Entry") {
 									emitter_entries.remove(e_i);
 									*entry_i -= 1;
 									rebuild = true;
 								}
 								
-								if ui.button(K::N, "New Emitter Entry") {
+								if ui.btn_press(K::N, "New Emitter Entry") {
 									emitter_entries.push(EmitterEntry::default());
 									*entry_i = emitter_entries.len() - 1;
 									rebuild = true;
@@ -634,7 +484,7 @@ impl ShmupConstructionKit {
 									*edit_emitter_entry_state = s;
 								}
 								
-								if ui.button(K::Enter, "Back") {
+								if ui.btn_press(K::LeftAlt, "Back") {
 									*substate = S::SelectPattern;
 								}								
 							},							
@@ -646,31 +496,31 @@ impl ShmupConstructionKit {
 										rebuild = true;
 									} 				
 								});
-								if ui.button(K::Enter, "Back") { *edit_emitter_entry_state = ES::Select }
+								if ui.btn_press(K::LeftAlt, "Back") { *edit_emitter_entry_state = ES::Select }
 							},
 							ES::EditPosition => {
 								let (x, y) = (entry.x, entry.y);
 								ui.tree(&format!("Position: ({x}, {y})"), |ui| {
 									let inc = if is_key_down(K::LeftShift) { 10. } else { 1.0 };
-									if ui.button(K::Left, "-x") { entry.x -= inc }
-									if ui.button(K::Right, "+x") { entry.x += inc }
-									if ui.button(K::Up, "-y") { entry.y -= inc }
-									if ui.button(K::Down, "+y") { entry.y += inc }
+									if ui.btn_press(K::Left, "-x") { entry.x -= inc }
+									if ui.btn_press(K::Right, "+x") { entry.x += inc }
+									if ui.btn_press(K::Up, "-y") { entry.y -= inc }
+									if ui.btn_press(K::Down, "+y") { entry.y += inc }
 									if (x, y) != (entry.x, entry.y) { rebuild = true }
 								});
-								if ui.button(K::Enter, "Back") { *edit_emitter_entry_state = ES::Select }
+								if ui.btn_press(K::LeftAlt, "Back") { *edit_emitter_entry_state = ES::Select }
 							},
 							ES::EditStartTime => {
 								let start_time = entry.start_time;
 								ui.tree(&format!("Start Time: {start_time:.1}"), |ui| {									
 									let inc = if is_key_down(K::LeftShift) { 1.0 } else { 0.1 };
-									if ui.button(K::Up, "+") { entry.start_time += inc }
-									if ui.button(K::Down, "-") { 
+									if ui.btn_press(K::Up, "+") { entry.start_time += inc }
+									if ui.btn_press(K::Down, "-") { 
 										entry.start_time = (start_time - inc).max(0.0);
 									}
 									if start_time != entry.start_time { rebuild = true }
 								});
-								if ui.button(K::Enter, "Back") { *edit_emitter_entry_state = ES::Select }
+								if ui.btn_press(K::LeftAlt, "Back") { *edit_emitter_entry_state = ES::Select }
 							},
 						}						
 					},
@@ -1005,9 +855,9 @@ impl ShmupConstructionKit {
                 match substate {
                     S::SelectEnemy => {
                         ui.tree(&format!("Edit Enemy #{current_i}"), |ui| {
-                            if ui.button(K::Key1, "Edit sprite_id") { *substate = S::EditSpriteId }
-                            if ui.button(K::Key2, "Edit ai_id") { *substate = S::EditAiId }
-                            if ui.button(K::Key3, "Edit hitbox") { *substate = S::EditHitbox }
+                            if ui.btn_press(K::Key1, "Edit sprite_id") { *substate = S::EditSpriteId }
+                            if ui.btn_press(K::Key2, "Edit ai_id") { *substate = S::EditAiId }
+                            if ui.btn_press(K::Key3, "Edit hitbox") { *substate = S::EditHitbox }
                         });
                         ui.tree("Change Enemy", |ui| {
                             let max_i = enemy_data.len() - 1;
@@ -1015,7 +865,7 @@ impl ShmupConstructionKit {
                                 rebuild = true;
                             }
                         });
-                        if ui.button(K::N, "Create New Enemy") {
+                        if ui.btn_press(K::N, "Create New Enemy") {
                             enemy_data.push(EnemyData::new());
                             current_i = enemy_data.len() - 1;
                             rebuild = true;
@@ -1032,7 +882,7 @@ impl ShmupConstructionKit {
                                 rebuild = true;
                             }
                         });                        
-                        if ui.button(K::Enter, "Back") { *substate = S::SelectEnemy }
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEnemy }
                     },              
                     S::EditAiId => {
                         let ai_id = &mut enemy_data[current_i].ai_id;
@@ -1042,7 +892,7 @@ impl ShmupConstructionKit {
                                 rebuild = true;
                             }
                         });
-                        if ui.button(K::Enter, "Back") { *substate = S::SelectEnemy }
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEnemy }
                     },                    
                     S::EditHitbox => {
                         let Vec2 { x: max_w, y: max_h } = enemy.body.size();
@@ -1050,17 +900,17 @@ impl ShmupConstructionKit {
                         let r = &mut enemy_data[current_i].hitbox;
                         let old = *r;
                         ui.tree(&format!("Hitbox: {r:?}"), |ui| {
-                            if ui.button(K::Left, "-x") { r.x = (r.x - inc).max(-max_w) }
-                            if ui.button(K::Right, "+x") { r.x = (r.x + inc).min(max_w) }
-                            if ui.button(K::Up, "-y") { r.y = (r.y - inc).max(-max_h) }
-                            if ui.button(K::Down, "+y") { r.y = (r.y + inc).min(max_h) }
-                            if ui.button(K::A, "-w") { r.w = (r.w - inc).max(1.0) }
-                            if ui.button(K::D, "+w") { r.w = (r.w + inc).min(max_w) }
-                            if ui.button(K::W, "-h") { r.h = (r.h - inc).max(1.0) }
-                            if ui.button(K::S, "+h") { r.h = (r.h + inc).min(max_h) }
+                            if ui.btn_press(K::Left, "-x") { r.x = (r.x - inc).max(-max_w) }
+                            if ui.btn_press(K::Right, "+x") { r.x = (r.x + inc).min(max_w) }
+                            if ui.btn_press(K::Up, "-y") { r.y = (r.y - inc).max(-max_h) }
+                            if ui.btn_press(K::Down, "+y") { r.y = (r.y + inc).min(max_h) }
+                            if ui.btn_press(K::A, "-w") { r.w = (r.w - inc).max(1.0) }
+                            if ui.btn_press(K::D, "+w") { r.w = (r.w + inc).min(max_w) }
+                            if ui.btn_press(K::W, "-h") { r.h = (r.h - inc).max(1.0) }
+                            if ui.btn_press(K::S, "+h") { r.h = (r.h + inc).min(max_h) }
                             if *r != old { rebuild = true }
                         });
-                        if ui.button(K::Enter, "Back") { *substate = S::SelectEnemy }
+                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEnemy }
                     },
                 }
                 
@@ -1308,10 +1158,10 @@ impl ShmupConstructionKit {
 fn cycle_index(ui: &mut Ui, current_i: &mut usize, max_i: usize) -> bool {
     let curr_i = *current_i;
     let mut new_i = curr_i;
-    if ui.button(KeyCode::Up, "First") { new_i = 0 } 
-    if ui.button(KeyCode::Down, "Last") { new_i = max_i } 
-    if ui.button(KeyCode::Left, "Prev") && curr_i > 0 { new_i -= 1 }
-    if ui.button(KeyCode::Right, "Next") && curr_i < max_i { new_i += 1}
+    if ui.btn_press(KeyCode::Up, "First") { new_i = 0 } 
+    if ui.btn_press(KeyCode::Down, "Last") { new_i = max_i } 
+    if ui.btn_press(KeyCode::Left, "Prev") && curr_i > 0 { new_i -= 1 }
+    if ui.btn_press(KeyCode::Right, "Next") && curr_i < max_i { new_i += 1}
     if curr_i != new_i { 
         *current_i = new_i;
         true 
@@ -1347,51 +1197,6 @@ fn draw_pattern_trajectory(pattern: &BulletPattern, enemy_position: Vec2, target
     for (ref emitter, pos, _) in entries.iter() {
         draw_bullet_trajectory(emitter, *pos, enemy_position, target_position);
     }
-}
-
-// Helper function to increase the count for shot_count and BulletSplit variants
-fn adjust_count(ui: &mut MacroUi, count: i32) -> Option<i32> {
-	let mut new_val = count;
-	
-	ui.label(None, &format!("Count: {}", count));	
-	ui.same_line(90.);
-	if ui.button(None, "-10") { new_val -= 10 }
-	ui.same_line(0.);
-	if ui.button(None, "-1") { new_val -= 1 }
-	ui.same_line(0.);
-	if ui.button(None, "+1") { new_val += 1 }
-	ui.same_line(0.);
-	if ui.button(None, "+10") { new_val += 10 }
-	
-	match new_val != count {
-		true => Some(new_val.max(1)),
-		false => None,
-	}
-}
-
-// Helper function to adjust the angle for sweep_angle and BulletSplit::Spread
-fn adjust_angle(ui: &mut MacroUi, angle: f32) -> Option<f32> {
-    ui.label(None, &format!("Angle: {:4.0}°", angle.to_degrees()));
-    ui.same_line(0.);
-    let inc = f32::to_radians(if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 });
-    if ui.button(None, " + ") { return Some(angle + inc) }
-    ui.same_line(0.);
-    if ui.button(None, " - ") { return Some(angle - inc) }
-    ui.same_line(0.);
-    if ui.button(None, " 0 ") { return Some(0.) }    
-    None
-}
-
-// Helper funciton to adjust the radius for BulletSplit::Circle, BulletSplit::Burst
-fn adjust_radius(ui: &mut MacroUi, id: u64, radius: f32) -> Option<f32> {
-	let mut new_val = radius;
-	ui.label(None, &format!("Radius: {}", radius));
-	ui.slider(id, "[1 .. 50]", 1.0..50.0, &mut new_val);
-	
-	match new_val != radius {
-		true => Some(new_val),
-		false => None,
-	}
 }
 
 fn export_definitions(defs: &ShmupDefinitions) -> io::Result<()> {    
