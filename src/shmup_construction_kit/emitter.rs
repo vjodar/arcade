@@ -34,8 +34,9 @@ pub enum BulletSplit {
 	// Splits each bullet into a Buckshot, randomly distributed within given radius.
 	Burst { count: i32, radius: f32 },
     
-    // Splits each bullet into a Line of bullets, distributed along given length.
-    Line { count: i32, length: f32 },
+    // Splits each bullet into a Line of bullets, distributed along given length, 
+	// rotated by the given angle.
+    Line { count: i32, length: f32, angle: f32 },
 }
 
 impl BulletSplit {    
@@ -44,7 +45,7 @@ impl BulletSplit {
             "Spread" => Self::Spread { count: 3, angle: PI * 0.25 },
             "Circle" => Self::Circle { count: 5, radius: 30.0 },
             "Burst" => Self::Burst { count: 5, radius: 30.0 },
-            "Line" => Self::Line { count: 5, length: 20.0 },
+            "Line" => Self::Line { count: 5, length: 20.0, angle: 0.0 },
             _ => panic!(),
         }
     }
@@ -150,7 +151,7 @@ impl EmitterData {
 				new_data
 			},
             
-            Some(BulletSplit::Line { count, length }) => {
+            Some(BulletSplit::Line { count, length, angle }) => {
                 if count < 2 { return data }
                 
 				let mut new_data = Vec::with_capacity(data.len() * count as usize);	
@@ -159,7 +160,7 @@ impl EmitterData {
                         Aim::Angle(a) => a,
                         Aim::Target => 0.0,
                     };
-                    let perp = Vec2::from_angle(aim_angle).perp(); 
+                    let perp = Vec2::from_angle(aim_angle + angle).perp(); 
                     let inc = length / (count - 1) as f32;
                     let l = length * -0.5;
                     for i in 0..count {

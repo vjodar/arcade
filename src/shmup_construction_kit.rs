@@ -15,6 +15,7 @@ use macroquad::{
 };
 use crate::{
     context::Context,
+	assets::Sprite,
     utils::{ text_ex, TextParams },
     ui::Ui,
     SCREEN_RECT,
@@ -78,15 +79,22 @@ struct Cache {
     sprite: &'static str,
 }
 
+struct PreviewPlayer {
+	sprite: Sprite,
+	position: Vec2,
+	velocity: Vec2,
+}
+
 pub struct ShmupConstructionKit {
 	state: State,
     ui: Ui,
 	bullets: Vec<Bullet>,
     cache: Cache,
+	preview_player: PreviewPlayer,
 }
 
 impl ShmupConstructionKit {
-	pub fn new() -> Self {
+	pub fn new(ctx: &Context) -> Self {
 		// Increase screen size to allow space for GUI
 		request_new_screen_size(800.0, 300.0);
 		
@@ -100,7 +108,12 @@ impl ShmupConstructionKit {
                 ai: 0,
                 enemy: 0,
                 sprite: "shmup_enemy_00",
-            }
+            },
+			preview_player: PreviewPlayer {
+				sprite: ctx.assets.get_sprite("shmup_player"),
+				position: vec2(200.0, 250.0),
+				velocity: vec2(90.0, 0.0),
+			},
 		}
 	}
 	
@@ -108,7 +121,14 @@ impl ShmupConstructionKit {
         let (mx, my) = get_virtual_mouse();
         let mouse = vec2(mx, my);
         let enemy_position = CANVAS.center();
-        let target = mouse;		
+		
+		let PreviewPlayer { ref mut position, ref mut velocity, .. } = self.preview_player;
+		*position += *velocity * get_frame_time();
+		if position.x < 0.0 || position.x > SCREEN_RECT.right() {
+			position.x = position.x.clamp(0.0, SCREEN_RECT.right());
+			*velocity *= -1.0;
+		}
+		let target = *position;
         
 		let mouse_clicked = || is_mouse_button_pressed(MouseButton::Left);
 		let canvas_clicked = || mouse_clicked() && CANVAS.contains(mouse);    
@@ -188,6 +208,7 @@ impl ShmupConstructionKit {
                 let ui = &mut self.ui;
                 
                 emitter.update(&enemy_position, &target, &mut self.bullets);
+				self.preview_player.sprite.draw(target, false);
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
                 use EditEmitterState as S;
@@ -314,6 +335,7 @@ impl ShmupConstructionKit {
                                     Some(BS::Line {..}) => {
                                         if ui.btn_press(K::Key1, "Edit Line Count") { *s = ES::EditCount }
                                         if ui.btn_press(K::Key2, "Edit Line Length") { *s = ES::EditLength }
+                                        if ui.btn_press(K::Key3, "Edit Line Angle") { *s = ES::EditAngle }
                                     },
                                     None => (),
                                 }
@@ -330,12 +352,16 @@ impl ShmupConstructionKit {
 									*substate = S::EditBulletSplit(ES::SelectSplit);
 								} 
 							},
-                            ES::EditAngle => if let Some(BS::Spread { ref mut angle, .. }) = bullet_split {
-                                if adjust_angle(ui, "angle", angle) { rebuild = true }
+                            ES::EditAngle => if let Some(angle) = bullet_split.as_mut().map(|b| match b {
+								BS::Spread { ref mut angle, .. } => angle,
+								BS::Line { ref mut angle, .. } => angle,
+								_ => panic!(),
+							}) {
+								if adjust_angle(ui, "angle", angle) { rebuild = true }
                                 if ui.btn_press(K::LeftAlt, "Back") {
 									*substate = S::EditBulletSplit(ES::SelectSplit);
 								} 
-                            },
+							},
                             ES::EditRadius => if let Some(radius) = bullet_split.as_mut().map(|b| match b {
 								BS::Circle { ref mut radius, .. } => radius,
 								BS::Burst { ref mut radius, .. } => radius,
@@ -424,6 +450,7 @@ impl ShmupConstructionKit {
 				// Update currently selected bullet pattern and all bullets 
                 pattern.update(&enemy_position, &target, &mut self.bullets);
                 preview_enemy.sprite.draw(preview_enemy.body.center(), true);
+				self.preview_player.sprite.draw(target, false);
                 
                 let ui = &mut self.ui;
                 use EditPatternState as S;
@@ -569,6 +596,7 @@ impl ShmupConstructionKit {
                 movement_lines.iter().for_each(|(v1, v2)| draw_line(v1.x, v1.y, v2.x, v2.y, 1.0, LIME));
                 enemy.update(target, ctx, &mut self.bullets);
                 enemy.sprite.draw(enemy.body.center(), true);
+				self.preview_player.sprite.draw(target, false);
                 
                 let ai_data =  &mut ctx.shmup_definitions.ai_data;
                 let mut current_i = *current_ai_i;

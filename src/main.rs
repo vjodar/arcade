@@ -119,7 +119,7 @@ impl App {
 			"Match3" => Match3App(Match3::new()),
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
 			// "SpriteEditor" => SpriteEditorApp(SpriteEditor::new()),
-			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new()),
+			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
