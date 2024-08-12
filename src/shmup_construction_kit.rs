@@ -171,7 +171,7 @@ impl ShmupConstructionKit {
                         enemy,
                         spawn_pos,
                         movement_lines,
-                        substate: EditAiState::Edit,
+                        substate: EditAiState::SelectAi,
                     }
                 } else if ui.btn_press(K::Key4, "Edit Enemies") {
                     let i = self.cache.enemy;
@@ -456,18 +456,18 @@ impl ShmupConstructionKit {
                 use EditPatternState as S;
                 match substate {
                     S::SelectPattern => {
-                        if ui.btn_press(K::Space, &format!("Edit Bullet Pattern #{current_i}")) { 
-                            *substate = S::EditEmitterEntry {
-								entry_i: 0,
-								edit_emitter_entry_state: EditEmitterEntryState::Select,
-							}; 
-                        }
                         ui.tree("Select Bullet Pattern", |ui| {
                             let max_i = pattern_data.len() - 1;
                             if cycle_index(ui, &mut current_i, max_i) {
                                 rebuild = true;
                             }
                         });
+                        if ui.btn_press(K::Space, &format!("Edit Bullet Pattern #{current_i}")) { 
+                            *substate = S::EditEmitterEntry {
+								entry_i: 0,
+								edit_emitter_entry_state: EditEmitterEntryState::Select,
+							}; 
+                        }
                         if ui.btn_press(K::S, "Change Enemy Sprite") { 
                             *substate = S::EditEnemySprite;
                         }
@@ -522,7 +522,9 @@ impl ShmupConstructionKit {
 								
 								if emitter_entries.len() > 1 && ui.btn_press(K::B, "Delete Emitter Entry") {
 									emitter_entries.remove(e_i);
-									*entry_i -= 1;
+									if *entry_i > 0 {
+										*entry_i -= 1;
+									}
 									rebuild = true;
 								}
 								
@@ -601,284 +603,54 @@ impl ShmupConstructionKit {
                 let ai_data =  &mut ctx.shmup_definitions.ai_data;
                 let mut current_i = *current_ai_i;
                 let mut rebuild = false;
-                
-                root_ui().window(hash!(), LEFT_MENU.point(), LEFT_MENU.size(), |ui| {
-                    ui.tree_node(hash!(), &format!("Current AI: {current_i}"), |ui| {
-                        for i in 0..ai_data.len() {
-                            if ui.button(None, format!("AI ID #{i}")) && current_i != i {
-                                current_i = i;
-                                rebuild = true;
-                            }
-                        }
-                    });
-                    
-                    if ui.button(None, "New AI") {
-                        ai_data.push(AiData::new()); 
-                        current_i = ai_data.len() - 1;
-                        rebuild = true;
-                    }
-                    
-                    ui.tree_node(hash!(), "Select Enemy Texture", |ui| {
-                        for spr in ctx.assets.get_sprite_names("shmup_enemy").into_iter() {
-                            if ui.button(None, *spr) {
-                                enemy.set_sprite(ctx.assets.get_sprite(spr));
-                                self.cache.sprite = spr;
-                            }
-                        }
-                    });
-                });
+				let ui = &mut self.ui;
 				
-				let sequence = &mut ai_data[current_i].sequence;
-				
-				if CANVAS.contains(mouse) {
-					for (i, action) in sequence.iter_mut().enumerate() {
-						if let AiAction::MoveToDestination { 
-							ref destination, 
-							ref curve_handle, 
-							.. 
-						} = action {
-							let Vec2 { x, y } = *spawn_pos;
-							let (w, h) = (16.0, 16.0);
-							let off = -vec2(w * 0.5, h * 0.5);
-							let Color { r, g, b, .. } = LIME;
-							let c = Color::new(r, g, b, 0.5);
-							
-							let (d_x, d_y) = *destination;
-							let r = Rect::new(x + d_x, y + d_y, w, h).offset(off);
-                            draw_rectangle(r.x, r.y, r.w, r.h, c);
-							if mouse_clicked() && r.contains(mouse) {
-                                *substate = EditAiState::MoveWaypoint { 
-                                    action_i: i,
-                                    waypoint_part: "destination",
-                                };
+				use EditAiState as S;
+				match substate {
+					S::SelectAi => {
+						ui.tree("Select AI", |ui| {
+							let max_i = ai_data.len() - 1;
+							if cycle_index(ui, &mut current_i, max_i) {  rebuild = true }							
+						});
+						if ui.btn_press(K::Space, &format!("Edit AI #{current_i}")) { 
+                            *substate = S::EditSequence {
+								sequence_i: 0,
+								edit_substate: EditSequenceState::SelectAction,
+							}; 
+                        }
+                        if ui.btn_press(K::S, "Change Enemy Sprite") { 
+                            *substate = S::EditEnemySprite;
+                        }
+                        if ui.btn_press(K::N, "Create New AI") {
+                            ai_data.push(AiData::new());
+                            current_i = ai_data.len() - 1;
+                            rebuild = true;
+                        }
+						if ai_data.len() > 1 && ui.btn_press(K::B, "Delete AI") {
+							ai_data.remove(current_i);
+							if current_i > 0 {
+								current_i -= 1;
 							}
-							
-							if let Some((h_x, h_y)) = *curve_handle {
-								let r = Rect::new(x + h_x, y + h_y, w, h).offset(off);
-                                draw_rectangle(r.x, r.y, r.w, r.h, c);
-								if mouse_clicked() && r.contains(mouse) {
-                                    *substate = EditAiState::MoveWaypoint { 
-                                        action_i: i,
-                                        waypoint_part: "curve_handle",
-                                    };
-								}
-							}
+							rebuild = true;
 						}
-					}
-				}
-                
-                root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
-					match substate {
-						EditAiState::Edit => {
-							let shift_held = is_key_down(KeyCode::LeftShift);
-                            let mut delete_i = None;
-                            
-							for (i, action) in sequence.iter_mut().enumerate() {
-								match action {
-									AiAction::MoveToDestination { 
-										ref destination, ref mut curve_handle, ref mut movespeed 
-									} => {
-										ui.label(None, &format!("{i}) MoveToDestination"));
-										ui.label(None, &format!("- dest: {destination:?}"));
-                                        match curve_handle {
-                                            Some(ref pos) => if ui.button(None, format!("- curve: {pos:?}")) {
-                                                *curve_handle = None;
-                                                rebuild = true;
-                                            }
-                                            None => if ui.button(None, "- linear") {
-                                                *curve_handle = Some((0., 0.));
-                                                rebuild = true;
-                                            }
-                                        }
-										
-										let inc = if shift_held { 10.0 } else { 1.0 };
-										ui.label(None, &format!("- movespeed: {movespeed}"));
-										ui.same_line(0.);
-										if ui.button(None, " - ") {
-											*movespeed -= inc;
-											*movespeed = movespeed.max(1.0);
-											rebuild = true;
-										} 
-										ui.same_line(0.);
-										if ui.button(None, " + ") {
-											*movespeed += inc;
-											rebuild = true;
-										}
-									},
-									AiAction::PauseMovement(ref mut duration) => {
-										ui.label(None, &format!("{i}) PauseMovement"));
-										ui.label(None, &format!("- duration: {duration:.1}"));
-										ui.same_line(0.);
-										let inc = if shift_held { 1.0 } else { 0.1 };
-										if ui.button(None, " - ") {
-											*duration -= inc;
-											*duration = duration.max(0.1);
-											rebuild = true;
-										}
-										ui.same_line(0.);
-										if ui.button(None, " + ") {
-											*duration += inc;
-											rebuild = true;
-										}
-									},
-									AiAction::FireBulletPattern(ref mut pattern_id) => {
-										ui.label(None, &format!("{i}) FireBulletPattern"));
-										ui.label(None, &format!("pattern_id: {pattern_id}"));
-                                        ui.same_line(0.);
-                                        if ui.button(None, " < ") && *pattern_id > 0 {
-                                            *pattern_id -= 1;
-                                            rebuild = true;
-                                        }
-                                        ui.same_line(0.);
-                                        let max = ctx.shmup_definitions.pattern_data.len() - 1;
-                                        if ui.button(None, " > ") && *pattern_id < max {
-                                            *pattern_id += 1;
-                                            rebuild = true;
-                                        }
-									},
-									AiAction::StopFiring => {
-										ui.label(None, &format!("{i}) StopFiring"));
-									},
-									AiAction::Loop { ref mut jump_i, ref mut count } => {
-										ui.label(None, &format!("{i}) Loop"));
-										ui.label(None, &format!("- jump_i: {jump_i}"));
-										ui.same_line(0.);
-										if ui.button(None, " - ") && *jump_i > 0 {
-											*jump_i -= 1;
-											rebuild = true;
-										}
-										ui.same_line(0.);
-										if ui.button(None, " + ") {
-											*jump_i += 1;
-											// Can't loop to itself or any action past itself
-											*jump_i = usize::min(*jump_i, i - 1); 
-											rebuild = true;
-										}
-                                        
-                                        match count {
-                                            Some(ref mut c) => {
-                                                let set_to_infinite = ui.button(None, format!("- count: {c:2}"));
-                                                ui.same_line(0.);
-                                                if ui.button(None, " - ") && *c > 1 {
-                                                    *c -= 1;
-                                                    rebuild = true;
-                                                }
-                                                ui.same_line(0.);
-                                                if ui.button(None, " + ") {
-                                                    *c += 1;
-                                                    rebuild = true;
-                                                }
-                                                if set_to_infinite {
-                                                    *count = None;
-                                                    rebuild = true;
-                                                }
-                                            },
-                                            None => if ui.button(None, "- Infinite Loop") {
-                                                *count = Some(1);
-                                                rebuild = true;
-                                            }
-                                        }
-									},
-								}
-                                
-                                if ui.button(None, "- Change this action") {
-                                    *substate = EditAiState::NewAction(NewAction::Replace(i));
-                                    break;
-                                } else if ui.button(None, "- Delete this action") {
-                                    delete_i = Some(i);
-                                    break;
-                                } else if ui.button(None, "- Insert new action above") {
-                                    *substate = EditAiState::NewAction(NewAction::Insert(i));
-                                    break;
-                                }
-                                
-                                ui.label(None, "--------------------------");
-							} 
-                            
-                            if ui.button(None, "New action") {
-                                *substate = EditAiState::NewAction(NewAction::Append); 
+					},
+					S::EditEnemySprite => {
+						let sprite_id = &mut self.cache.sprite;
+                        ui.tree(&format!("Current sprite_id: {sprite_id}"), |ui| {                            
+                            let sprite_names = ctx.assets.get_sprite_names("shmup_enemy");
+                            let mut spr_i = sprite_names.iter().position(|id| id == sprite_id).unwrap();
+                            let max_i = sprite_names.len() - 1;
+                            if cycle_index(ui, &mut spr_i, max_i) {
+                                enemy.set_sprite(ctx.assets.get_sprite(sprite_names[spr_i]));
+                                *sprite_id = sprite_names[spr_i];
                             }
-                            
-                            if let Some(i) = delete_i {
-                                sequence.remove(i);
-                                rebuild = true;
-                            }
-						},
+                        });
+						if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectAi }
+					},
+					S::EditSequence { ref mut sequence_i, ref mut edit_substate } => {
 						
-						EditAiState::MoveWaypoint { action_i, waypoint_part } => {
-							if let AiAction::MoveToDestination { 
-								ref mut destination, 
-								ref mut curve_handle, 
-								..
-							} = sequence[*action_i] {
-                                ui.label(None, &format!("{action_i}) MoveToDestination"));
-                                ui.label(None, &format!("- dest: {destination:?}"));
-                                match curve_handle {
-                                    Some(ref pos) => ui.label(None, &format!("- curve: {pos:?}")),
-                                    None => ui.label(None, "- linear"),
-                                }                                
-                                ui.label(None, "--------------------------");
-                                
-								let Vec2 { x, y } = mouse - *spawn_pos;
-								match *waypoint_part {
-									"destination" => *destination = (x, y),
-									"curve_handle" => *curve_handle = Some((x, y)),
-									_ => (),
-								}
-								rebuild = true;
-							}
-							
-							if is_mouse_button_released(MouseButton::Left) {
-                                *substate = EditAiState::Edit;
-							}
-						},
-                        
-                        EditAiState::NewAction(operation) => {
-                            let action_list = [
-                                "MoveToDestination",
-                                "PauseMovement",
-                                "FireBulletPattern",
-                                "StopFiring",
-                                "Loop",
-                            ];                            
-                            
-                            for (i, action_name) in action_list.iter().enumerate() {
-                                if ui.button(None, action_name.to_string()) {
-                                    let new_action = match i {
-                                        0 => AiAction::MoveToDestination { 
-                                            destination: (0., 0.),
-                                            curve_handle: None,
-                                            movespeed: 120.0,
-                                        },
-                                        1 => AiAction::PauseMovement(1.0),
-                                        2 => AiAction::FireBulletPattern(0),
-                                        3 => AiAction::StopFiring,
-                                        4 => AiAction::Loop {
-                                            jump_i: 0,
-                                            count: Some(1),
-                                        },
-                                        _ => panic!(),
-                                    };
-                                    
-                                    match operation {
-                                        NewAction::Replace(i) => sequence[*i] = new_action,
-                                        NewAction::Insert(i) => sequence.insert(*i, new_action),
-                                        NewAction::Append => sequence.push(new_action),
-                                    }
-                                    rebuild = true;
-                                    *substate = EditAiState::Edit;
-                                    break;
-                                }
-                            }                            
-                            
-                            ui.label(None, "--------------------------");
-                            
-                            if ui.button(None, "Back") {
-                                *substate = EditAiState::Edit;
-                            }
-                        },
-					} 
-                });
+					},
+				}
                 
                 if rebuild {
                     *current_ai_i = current_i;

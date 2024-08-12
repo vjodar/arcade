@@ -17,21 +17,6 @@ pub enum EditPatternState {
 	}
 }
 
-pub enum NewAction {
-    Replace(usize),
-    Insert(usize),
-    Append,
-}
-
-pub enum EditAiState {
-    Edit,
-    MoveWaypoint {
-        action_i: usize,
-        waypoint_part: &'static str,
-    },
-    NewAction(NewAction),
-}
-
 pub enum EditEnemyState {
     SelectEnemy,
     EditSpriteId,
@@ -63,6 +48,20 @@ pub enum EditEmitterState {
     EditBulletSpeed,
     EditBulletSplit(EditBulletSplitState),
     EditIsEnemy,
+}
+
+pub enum EditSequenceState {
+	SelectAction,
+	EditAction,
+}
+
+pub enum EditAiState {
+	SelectAi,
+	EditEnemySprite,
+	EditSequence {
+		sequence_i: usize,
+		edit_substate: EditSequenceState,
+	},
 }
 
 pub enum State {
