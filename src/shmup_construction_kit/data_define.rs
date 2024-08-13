@@ -50,9 +50,26 @@ pub enum EditEmitterState {
     EditIsEnemy,
 }
 
+pub enum NewAction {
+    Change,
+    Insert,
+}
+
+pub enum EditActionState {
+    SelectProperty,
+    MovementDestination,
+    MovementCurveHandle,
+    MovementMovespeed,
+    PauseDuration,
+    FireBulletPatternIndex,
+    LoopIndex,
+    LoopCount,
+}
+
 pub enum EditSequenceState {
 	SelectAction,
-	EditAction,
+    NewAction(NewAction),
+	EditAction(EditActionState),
 }
 
 pub enum EditAiState {

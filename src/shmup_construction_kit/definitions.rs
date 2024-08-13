@@ -202,7 +202,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 Line {
                     count: 5,
                     length: 80.0,
-					angle: 0.0,
+                    angle: 0.0,
                 },
             ),
             is_enemy: true,
@@ -234,7 +234,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 Line {
                     count: 10,
                     length: 160.0,
-					angle: 0.0,
+                    angle: 0.0,
                 },
             ),
             is_enemy: true,
@@ -456,7 +456,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     2,
                 ),
                 PauseMovement(
-                    1.9999999,
+                    2.0,
                 ),
                 MoveToDestination {
                     destination: (

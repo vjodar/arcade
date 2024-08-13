@@ -140,14 +140,14 @@ impl ShmupConstructionKit {
                 let ui = &mut self.ui;
                 text_ex("Select Editor", TextParams { x: 200., y: 150., size: 32, ..Default::default() });
                 
-                if ui.btn_press(K::Key1, "Edit Emitters") {
+                if ui.btn_press(K::Q, "Edit Emitters") {
                     let i = self.cache.emitter;
                     self.state = State::EditEmitters {
                         substate: EditEmitterState::SelectEmitter,
                         current_emitter_i: i,
                         emitter: Emitter::new(i, ctx),
                     };
-                } else if ui.btn_press(K::Key2, "Edit Bullet Patterns") {
+                } else if ui.btn_press(K::W, "Edit Bullet Patterns") {
                     let i = self.cache.pattern;
                     let pos = enemy_position - vec2(0.0, CANVAS.h * 0.25);
                     let mut preview_enemy = Enemy::new(0, pos, ctx);
@@ -158,7 +158,7 @@ impl ShmupConstructionKit {
                         pattern: BulletPattern::new(i, ctx),
                         preview_enemy,
                     };
-                } else if ui.btn_press(K::Key3, "Edit AI") {
+                } else if ui.btn_press(K::E, "Edit AI") {
                     let spawn_pos = vec2(CANVAS.center().x, CANVAS.top());
                     let i = self.cache.ai;
                     let mut enemy = Enemy::new(0, spawn_pos, ctx);
@@ -173,14 +173,14 @@ impl ShmupConstructionKit {
                         movement_lines,
                         substate: EditAiState::SelectAi,
                     }
-                } else if ui.btn_press(K::Key4, "Edit Enemies") {
+                } else if ui.btn_press(K::R, "Edit Enemies") {
                     let i = self.cache.enemy;
                     self.state = State::EditEnemies {
                         substate: EditEnemyState::SelectEnemy,
                         current_enemy_i: i,
                         enemy: Enemy::new(i, enemy_position, ctx),
                     };
-                } else if ui.btn_press(K::Key5, "Edit Enemy Schedule") {
+                } else if ui.btn_press(K::T, "Edit Enemy Schedule") {
                     let scroll = 300.0;
                     let canvas_enemy = |d: &ScheduleData| Enemy::new(
                         d.enemy_id, vec2(d.x + CANVAS.x, d.y + scroll), ctx
@@ -219,17 +219,17 @@ impl ShmupConstructionKit {
                             if cycle_index(ui, &mut current_i, max_i) { rebuild = true }
                         });
                         ui.tree(&format!("Edit Emitter #{current_i}"), |ui| {
-                            if ui.btn_press(K::Key1, "Edit aim") { *substate = S::EditAim }
-                            if ui.btn_press(K::Key2, "Edit shot_count") { *substate = S::EditShotCount }
-                            if ui.btn_press(K::Key3, "Edit shot_interval") { *substate = S::EditShotInterval }                                
-                            if ui.btn_press(K::Key4, "Edit loop_interval") { *substate = S::EditLoopInterval }                                
-                            if ui.btn_press(K::Key5, "Edit sweep_angle") { *substate = S::EditSweepAngle }                                
-                            if ui.btn_press(K::Key7, "Edit bullet_speed") { *substate = S::EditBulletSpeed } 
-                            if ui.btn_press(K::Key6, "Edit bullet_sprite") { *substate = S::EditBulletSprite }
-                            if ui.btn_press(K::Key8, "Edit bullet_split") { 
+                            if ui.btn_press(K::Q, "Edit aim") { *substate = S::EditAim }
+                            if ui.btn_press(K::W, "Edit shot_count") { *substate = S::EditShotCount }
+                            if ui.btn_press(K::E, "Edit shot_interval") { *substate = S::EditShotInterval }                                
+                            if ui.btn_press(K::R, "Edit loop_interval") { *substate = S::EditLoopInterval }                                
+                            if ui.btn_press(K::A, "Edit sweep_angle") { *substate = S::EditSweepAngle }                                
+                            if ui.btn_press(K::S, "Edit bullet_speed") { *substate = S::EditBulletSpeed } 
+                            if ui.btn_press(K::D, "Edit bullet_sprite") { *substate = S::EditBulletSprite }
+                            if ui.btn_press(K::F, "Edit bullet_split") { 
                                 *substate = S::EditBulletSplit(EditBulletSplitState::SelectSplit);
                             }
-                            if ui.btn_press(K::Key9, "Edit is_enemy") { *substate = S::EditIsEnemy }
+                            if ui.btn_press(K::G, "Edit is_enemy") { *substate = S::EditIsEnemy }
                         });
                         if ui.btn_press(K::N, "Create New Emitter") {
                             emitter_data.push(EmitterData::new());
@@ -251,32 +251,32 @@ impl ShmupConstructionKit {
                         if let Aim::Angle(ref mut a) = aim {
                             if adjust_angle(ui, "aim", a) { rebuild = true }
                         }
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }
+                        if back_btn(ui) { *substate = S::SelectEmitter }
                     },
                     S::EditShotCount => {                        
                         let shot_count = &mut emitter_data[current_i].shot_count;
                         if adjust_bounded_i32(ui, "shot_count", shot_count, 1, 1) { rebuild = true }                     
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }                        
+                        if back_btn(ui) { *substate = S::SelectEmitter }                        
                     },
                     S::EditShotInterval => {                        
                         let shot_interval = &mut emitter_data[current_i].shot_interval;
                         if adjust_bounded_f32(ui, "shot_interval", shot_interval, 0.01, 0.0) { rebuild = true }
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
+                        if back_btn(ui) { *substate = S::SelectEmitter }  
                     },
                     S::EditLoopInterval => {
                         let loop_interval = &mut emitter_data[current_i].loop_interval;
                         if adjust_bounded_f32(ui, "loop_interval", loop_interval, 0.01, 0.0) { rebuild = true }
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
+                        if back_btn(ui) { *substate = S::SelectEmitter }  
                     },
                     S::EditSweepAngle => {                        
                         let sweep_angle = &mut emitter_data[current_i].sweep_angle;
                         if adjust_angle(ui, "sweep_angle", sweep_angle) { rebuild = true }
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
+                        if back_btn(ui) { *substate = S::SelectEmitter }  
                     },
                     S::EditBulletSpeed => {
                         let bullet_speed = &mut emitter_data[current_i].bullet_speed;
                         if adjust_bounded_f32(ui, "bullet_speed", bullet_speed, 1.0, 10.0) { rebuild = true }
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
+                        if back_btn(ui) { *substate = S::SelectEmitter }  
                     },
                     S::EditBulletSprite => {
                         let bullet_sprite = &mut emitter_data[current_i].bullet_sprite;
@@ -289,7 +289,7 @@ impl ShmupConstructionKit {
                                 rebuild = true;
                             }
                         });
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }
+                        if back_btn(ui) { *substate = S::SelectEmitter }
                     },
                     S::EditBulletSplit(ref mut edit_bullet_split_state) => {
                         let bullet_split = &mut emitter_data[current_i].bullet_split;
@@ -321,25 +321,25 @@ impl ShmupConstructionKit {
                                 let s = edit_bullet_split_state;
                                 match bullet_split {
                                     Some(BS::Spread {..}) => {
-                                        if ui.btn_press(K::Key1, "Edit Spread Count") { *s = ES::EditCount }
-                                        if ui.btn_press(K::Key2, "Edit Spread Angle") { *s = ES::EditAngle }
+                                        if ui.btn_press(K::Q, "Edit Spread Count") { *s = ES::EditCount }
+                                        if ui.btn_press(K::W, "Edit Spread Angle") { *s = ES::EditAngle }
                                     },
                                     Some(BS::Circle {..}) => {
-                                        if ui.btn_press(K::Key1, "Edit Circle Count") { *s = ES::EditCount }
-                                        if ui.btn_press(K::Key2, "Edit Circle Radius") { *s = ES::EditRadius }
+                                        if ui.btn_press(K::Q, "Edit Circle Count") { *s = ES::EditCount }
+                                        if ui.btn_press(K::W, "Edit Circle Radius") { *s = ES::EditRadius }
                                     },
                                     Some(BS::Burst {..}) => {
-                                        if ui.btn_press(K::Key1, "Edit Burst Count") { *s = ES::EditCount }
-                                        if ui.btn_press(K::Key2, "Edit Burst Radius") { *s = ES::EditRadius }
+                                        if ui.btn_press(K::Q, "Edit Burst Count") { *s = ES::EditCount }
+                                        if ui.btn_press(K::W, "Edit Burst Radius") { *s = ES::EditRadius }
                                     },
                                     Some(BS::Line {..}) => {
-                                        if ui.btn_press(K::Key1, "Edit Line Count") { *s = ES::EditCount }
-                                        if ui.btn_press(K::Key2, "Edit Line Length") { *s = ES::EditLength }
-                                        if ui.btn_press(K::Key3, "Edit Line Angle") { *s = ES::EditAngle }
+                                        if ui.btn_press(K::Q, "Edit Line Count") { *s = ES::EditCount }
+                                        if ui.btn_press(K::W, "Edit Line Length") { *s = ES::EditLength }
+                                        if ui.btn_press(K::E, "Edit Line Angle") { *s = ES::EditAngle }
                                     },
                                     None => (),
                                 }
-                                if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }  
+                                if back_btn(ui) { *substate = S::SelectEmitter }  
                             },
                             ES::EditCount => if let Some(count) = bullet_split.as_mut().map(|b| match b {
 								BS::Spread { ref mut count, .. } => count,
@@ -348,7 +348,7 @@ impl ShmupConstructionKit {
 								BS::Line { ref mut count, .. } => count,
 							}) {
 								if adjust_bounded_i32(ui, "count", count, 1, 1) { rebuild = true }
-								if ui.btn_press(K::LeftAlt, "Back") {
+								if back_btn(ui) {
 									*substate = S::EditBulletSplit(ES::SelectSplit);
 								} 
 							},
@@ -358,7 +358,7 @@ impl ShmupConstructionKit {
 								_ => panic!(),
 							}) {
 								if adjust_angle(ui, "angle", angle) { rebuild = true }
-                                if ui.btn_press(K::LeftAlt, "Back") {
+                                if back_btn(ui) {
 									*substate = S::EditBulletSplit(ES::SelectSplit);
 								} 
 							},
@@ -368,13 +368,13 @@ impl ShmupConstructionKit {
 								_ => panic!(),
 							}) {
 								if adjust_bounded_f32(ui, "radius", radius, 1.0, 1.0) { rebuild = true }
-								if ui.btn_press(K::LeftAlt, "Back") {
+								if back_btn(ui) {
 									*substate = S::EditBulletSplit(ES::SelectSplit);
 								} 
 							},
                             ES::EditLength => if let Some(BS::Line { ref mut length, .. }) = bullet_split {
 								if adjust_bounded_f32(ui, "length", length, 1.0, 1.0) { rebuild = true }
-                                if ui.btn_press(K::LeftAlt, "Back") {
+                                if back_btn(ui) {
 									*substate = S::EditBulletSplit(ES::SelectSplit);
 								} 
 							},
@@ -388,7 +388,7 @@ impl ShmupConstructionKit {
                                 rebuild = true;
                             }
                         });
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEmitter }
+                        if back_btn(ui) { *substate = S::SelectEmitter }
                     },
                 }
                 
@@ -396,43 +396,6 @@ impl ShmupConstructionKit {
                     *current_emitter_i = current_i;
                     *emitter = Emitter::new(current_i, ctx);
                     self.bullets.clear();
-                }
-                
-                // Helper functions to edit emitter/bullet_split properties 
-                fn adjust_angle(ui: &mut Ui, prop_name: &str, angle: &mut f32) -> bool {
-                    let mut adjusted = false;
-                    ui.tree(&format!("Edit {prop_name}: {:.1}°", angle.to_degrees()), |ui| {
-                        let old = *angle;
-                        let inc: f32 = if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
-                        if ui.btn_down(K::Up, &format!("+{inc}°")) { *angle += inc.to_radians() }
-                        if ui.btn_down(K::Down, &format!("-{inc}°")) { *angle -= inc.to_radians() }
-                        adjusted = *angle != old;
-                    });
-                    adjusted 
-                }                
-                fn adjust_bounded_f32(ui: &mut Ui, prop_name: &str, val: &mut f32, inc: f32, min: f32) -> bool {
-                    let mut adjusted = false;
-                    ui.tree(&format!("Edit {prop_name}: {val}"), |ui| {
-                        let old = *val;
-                        let inc = if is_key_down(KeyCode::LeftShift) { inc * 10.0 } else { inc };
-                        if ui.btn_press(K::Up, &format!("+{inc}")) { *val += inc }
-                        if ui.btn_press(K::Down, &format!("-{inc}")) { 
-                            *val = (*val - inc).max(min);
-                        }
-                        if *val != old { adjusted = true }
-                    });
-                    adjusted
-                }
-                fn adjust_bounded_i32(ui: &mut Ui, prop_name: &str, val: &mut i32, inc: i32, min: i32) -> bool {
-                    let mut val_f32 = *val as f32;
-                    let inc_f32 = inc as f32;
-                    let min_f32 = min as f32;
-                    if adjust_bounded_f32(ui, prop_name, &mut val_f32, inc_f32, min_f32) {
-                        *val = val_f32 as i32;
-                        true
-                    } else {
-                        false                         
-                    }
                 }
             },
         	
@@ -490,7 +453,7 @@ impl ShmupConstructionKit {
                                 *sprite_id = sprite_names[spr_i];
                             }
                         });
-						if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectPattern }
+						if back_btn(ui) { *substate = S::SelectPattern }
                     },
 					S::EditEmitterEntry { ref mut entry_i, ref mut edit_emitter_entry_state } => {
                         let emitter_entries = &mut pattern_data[current_i].emitter_entries;
@@ -509,13 +472,13 @@ impl ShmupConstructionKit {
 								let e_i = *entry_i;
 								let mut next_state = None;
 								ui.tree("Edit Entry Properties", |ui| {
-									if ui.btn_press(K::Key1, "Edit id") { 
+									if ui.btn_press(K::Q, "Edit id") { 
 										next_state = Some(ES::EditId);
 									}
-									if ui.btn_press(K::Key2, "Edit x/y") { 
+									if ui.btn_press(K::W, "Edit x/y") { 
 										next_state = Some(ES::EditPosition);
 									}
-									if ui.btn_press(K::Key3, "Edit start_time") { 
+									if ui.btn_press(K::E, "Edit start_time") { 
 										next_state = Some(ES::EditStartTime);
 									}
 								});
@@ -538,7 +501,7 @@ impl ShmupConstructionKit {
 									*edit_emitter_entry_state = s;
 								}
 								
-								if ui.btn_press(K::LeftAlt, "Back") {
+								if back_btn(ui) {
 									*substate = S::SelectPattern;
 								}								
 							},							
@@ -550,19 +513,13 @@ impl ShmupConstructionKit {
 										rebuild = true;
 									} 				
 								});
-								if ui.btn_press(K::LeftAlt, "Back") { *edit_emitter_entry_state = ES::Select }
+								if back_btn(ui) { *edit_emitter_entry_state = ES::Select }
 							},
 							ES::EditPosition => {
-								let (x, y) = (entry.x, entry.y);
-								ui.tree(&format!("Position: ({x}, {y})"), |ui| {
-									let inc = if is_key_down(K::LeftShift) { 10. } else { 1.0 };
-									if ui.btn_press(K::Left, "-x") { entry.x -= inc }
-									if ui.btn_press(K::Right, "+x") { entry.x += inc }
-									if ui.btn_press(K::Up, "-y") { entry.y -= inc }
-									if ui.btn_press(K::Down, "+y") { entry.y += inc }
-									if (x, y) != (entry.x, entry.y) { rebuild = true }
-								});
-								if ui.btn_press(K::LeftAlt, "Back") { *edit_emitter_entry_state = ES::Select }
+                                let title = &format!("Position: ({}, {})", entry.x, entry.y);
+								let (x, y) = (&mut entry.x, &mut entry.y);
+                                if adjust_position(ui, title, x, y) { rebuild = true }
+								if back_btn(ui) { *edit_emitter_entry_state = ES::Select }
 							},
 							ES::EditStartTime => {
 								let start_time = entry.start_time;
@@ -574,7 +531,7 @@ impl ShmupConstructionKit {
 									}
 									if start_time != entry.start_time { rebuild = true }
 								});
-								if ui.btn_press(K::LeftAlt, "Back") { *edit_emitter_entry_state = ES::Select }
+								if back_btn(ui) { *edit_emitter_entry_state = ES::Select }
 							},
 						}						
 					},
@@ -645,10 +602,220 @@ impl ShmupConstructionKit {
                                 *sprite_id = sprite_names[spr_i];
                             }
                         });
-						if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectAi }
+						if back_btn(ui) { *substate = S::SelectAi }
 					},
 					S::EditSequence { ref mut sequence_i, ref mut edit_substate } => {
-						
+                        let sequence = &mut ai_data[current_i].sequence;
+                        
+						use EditSequenceState as ES;
+                        use EditActionState as EAS;
+                        match edit_substate {
+                            ES::SelectAction => {
+                                ui.tree("Select Action", |ui| {
+                                    cycle_index(ui, sequence_i, sequence.len() - 1);
+                                });
+                                ui.tree(&format!("Action #{sequence_i}: {:?}", sequence[*sequence_i]), |ui| {
+                                    if let AiAction::StopFiring = sequence[*sequence_i] {
+                                        // StopFiring has nothing to edit 
+                                    } else if ui.btn_press(K::Space, "Edit Action") {
+                                        *edit_substate = ES::EditAction(EAS::SelectProperty);                                       
+                                    }
+                                    if ui.btn_press(K::Q, "Change Action") {
+                                        *edit_substate = ES::NewAction(NewAction::Change);
+                                    }
+                                    if ui.btn_press(K::W, "Insert Action After") {
+                                        *edit_substate = ES::NewAction(NewAction::Insert);
+                                    }
+                                    if sequence.len() > 1 && ui.btn_press(K::E, "Remove Action") {
+                                        let i = *sequence_i;
+                                        sequence.remove(i);
+                                        if i > 0 { *sequence_i -= 1 }
+                                        rebuild = true;
+                                    } 
+                                });
+                                if back_btn(ui) { *substate = S::SelectAi }
+                            },
+                            ES::NewAction(ref operation) => {
+                                let mut action = None;
+                                ui.tree("Select New Action", |ui| {
+                                    if ui.btn_press(K::Q, "MoveToDestination") {
+                                        action = Some(AiAction::MoveToDestination {
+                                            destination: (0.0, 0.0),
+                                            curve_handle: None,
+                                            movespeed: 120.0,
+                                        });
+                                    }
+                                    if ui.btn_press(K::W, "PauseMovement") {
+                                        action = Some(AiAction::PauseMovement(1.0));
+                                    }
+                                    if ui.btn_press(K::E, "FireBulletPattern") {
+                                        action = Some(AiAction::FireBulletPattern(0));
+                                    }
+                                    if ui.btn_press(K::R, "StopFiring") {
+                                        action = Some(AiAction::StopFiring);
+                                    }
+                                    if ui.btn_press(K::T, "Loop") {
+                                        action = Some(AiAction::Loop {
+                                            jump_i: 0,
+                                            count: Some(1),
+                                        });
+                                    }
+                                });
+                                
+                                let mut back_to_selection = back_btn(ui);
+                                if let Some(a) = action {
+                                    match operation {
+                                        NewAction::Change => sequence[*sequence_i] = a,
+                                        NewAction::Insert => {
+                                            *sequence_i += 1;
+                                            sequence.insert(*sequence_i, a);
+                                        },
+                                    }
+                                    rebuild = true;
+                                    back_to_selection = true;
+                                }
+                                
+                                if back_to_selection {
+                                    *edit_substate = ES::SelectAction;
+                                }
+                            },
+                            ES::EditAction(ref mut ea_state) => match sequence[*sequence_i] {
+                                AiAction::MoveToDestination { 
+                                    ref mut destination, 
+                                    ref mut curve_handle, 
+                                    ref mut movespeed 
+                                } => {
+                                    ui.tree(&format!("Action #{sequence_i}: MoveToDestination"), |ui| match ea_state {
+                                        EAS::SelectProperty =>  {
+                                            if ui.btn_press(K::Q, &format!("Edit destination: {destination:?}")) {
+                                                *ea_state = EAS::MovementDestination;
+                                            }
+                                            if ui.btn_press(K::W, &format!("Edit curve_handle: {curve_handle:?}")) {
+                                                *ea_state = EAS::MovementCurveHandle;
+                                            }
+                                            if ui.btn_press(K::E, &format!("Edit movespeed: {movespeed:?}")) {
+                                                *ea_state = EAS::MovementMovespeed;
+                                            }
+                                        },
+                                        EAS::MovementDestination => {
+                                            if ui.btn_press(K::Q, "Edit Curve Handle") {
+                                                *ea_state = EAS::MovementCurveHandle;
+                                            }
+                                            let title = &format!("Destination: {destination:?}");
+                                            let (x, y) = destination;
+                                            if adjust_position(ui, title, x, y) { rebuild = true }
+                                            draw_circle(*x + spawn_pos.x, *y + spawn_pos.y, 5.0, LIME);
+                                        },
+                                        EAS::MovementCurveHandle => { 
+                                            ui.tree(&format!("Curve Handle: {curve_handle:?}"), |ui| {
+                                                if ui.btn_press(K::Q, "Edit Destination") {
+                                                    *ea_state = EAS::MovementDestination;
+                                                }
+                                                if ui.btn_press(K::W, "Toggle On/Off") {
+                                                    *curve_handle = match curve_handle {
+                                                        None => Some((0.0, 0.0)),
+                                                        Some(..) => None,
+                                                    };
+                                                    rebuild = true;
+                                                }                             
+                                                if let Some(ref mut handle_pos) = curve_handle {
+                                                    let (x, y) = handle_pos;
+                                                    if adjust_position(ui, "Handle Position", x, y) { 
+                                                        rebuild = true 
+                                                    }
+                                                    draw_circle(*x + spawn_pos.x, *y + spawn_pos.y, 5.0, LIME);
+                                                }
+                                            });
+                                        },
+                                        EAS::MovementMovespeed => { 
+                                            if adjust_bounded_f32(ui, "Movespeed", movespeed, 1.0, 1.0) {
+                                                rebuild = true;
+                                            }
+                                        },
+                                        _ => unreachable!(),
+                                    });
+                                    
+                                    if back_btn(ui) {
+                                        if let EAS::SelectProperty = ea_state {
+                                            *edit_substate = ES::SelectAction;
+                                        } else {
+                                            *ea_state = EAS::SelectProperty;
+                                        }
+                                    }
+                                },
+                                AiAction::PauseMovement(ref mut duration) => match ea_state {
+                                    EAS::SelectProperty => *ea_state = EAS::PauseDuration,
+                                    EAS::PauseDuration => {
+                                        ui.tree(&format!("Action #{sequence_i}: PauseMovement"), |ui| {
+                                            if adjust_bounded_f32(ui, "Pause Duration", duration, 0.1, 0.0) {
+                                                rebuild = true;
+                                            }                                            
+                                        });
+                                        if back_btn(ui) { *edit_substate = ES::SelectAction }
+                                    },
+                                    _ => unreachable!(),
+                                },
+                                AiAction::FireBulletPattern(ref mut pattern_i) => match ea_state {
+                                    EAS::SelectProperty => *ea_state = EAS::FireBulletPatternIndex,
+                                    EAS::FireBulletPatternIndex => {
+                                        ui.tree(&format!("Action #{sequence_i}: FireBulletPattern"), |ui| {
+                                            ui.tree(&format!("Edit Bullet Pattern Index: {pattern_i}"), |ui| {
+                                                let max_i = ctx.shmup_definitions.pattern_data.len() - 1;
+                                                if cycle_index(ui, pattern_i, max_i) { rebuild = true }
+                                            });                                            
+                                        });
+                                        if back_btn(ui) { *edit_substate = ES::SelectAction }
+                                    },
+                                    _ => unreachable!(),
+                                },
+                                AiAction::Loop { ref mut jump_i, ref mut count } => {
+                                    ui.tree(&format!("Action #{sequence_i}: Loop"), |ui| match ea_state {
+                                        EAS::SelectProperty => {
+                                            if ui.btn_press(K::Q, &format!("Edit Loop jump_i: {jump_i:?}")) {
+                                                *ea_state = EAS::LoopIndex;
+                                            }
+                                            if ui.btn_press(K::W, &format!("Edit Loop count: {count:?}")) {
+                                                *ea_state = EAS::LoopCount;
+                                            }
+                                        },
+                                        EAS::LoopIndex => {
+                                            ui.tree(&format!("Edit Loop Jump Index: {jump_i}"), |ui| {
+                                                let max_i = *sequence_i - 1; // Can't only jump back
+                                                if cycle_index(ui, jump_i, max_i) { rebuild = true }
+                                            }); 
+                                        },
+                                        EAS::LoopCount => {
+                                            ui.tree(&format!("Edit Loop Count: {count:?}"), |ui| {
+                                                if ui.btn_press(K::Q, "Toggle Finite/Infinite") {
+                                                    *count = match count {
+                                                        Some(..) => None,
+                                                        None => Some(1),
+                                                    };
+                                                    rebuild = true;
+                                                }
+                                                if let Some(ref mut c) = count {
+                                                    let mut c_i32 = *c as i32;
+                                                    if adjust_bounded_i32(ui, "Amount", &mut c_i32, 1, 1) {
+                                                        *c = (c_i32 as u8).max(1);
+                                                        rebuild = true;
+                                                    }
+                                                }
+                                            });
+                                        },
+                                        _ => unreachable!(),
+                                    });
+                                    
+                                    if back_btn(ui) {
+                                        if let EAS::SelectProperty = ea_state {
+                                            *edit_substate = ES::SelectAction;
+                                        } else {
+                                            *ea_state = EAS::SelectProperty;
+                                        }
+                                    }
+                                },
+                                AiAction::StopFiring => unreachable!(),
+                            },
+                        }
 					},
 				}
                 
@@ -680,9 +847,9 @@ impl ShmupConstructionKit {
                 match substate {
                     S::SelectEnemy => {
                         ui.tree(&format!("Edit Enemy #{current_i}"), |ui| {
-                            if ui.btn_press(K::Key1, "Edit sprite_id") { *substate = S::EditSpriteId }
-                            if ui.btn_press(K::Key2, "Edit ai_id") { *substate = S::EditAiId }
-                            if ui.btn_press(K::Key3, "Edit hitbox") { *substate = S::EditHitbox }
+                            if ui.btn_press(K::Q, "Edit sprite_id") { *substate = S::EditSpriteId }
+                            if ui.btn_press(K::W, "Edit ai_id") { *substate = S::EditAiId }
+                            if ui.btn_press(K::E, "Edit hitbox") { *substate = S::EditHitbox }
                         });
                         ui.tree("Change Enemy", |ui| {
                             let max_i = enemy_data.len() - 1;
@@ -707,7 +874,7 @@ impl ShmupConstructionKit {
                                 rebuild = true;
                             }
                         });                        
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEnemy }
+                        if back_btn(ui) { *substate = S::SelectEnemy }
                     },              
                     S::EditAiId => {
                         let ai_id = &mut enemy_data[current_i].ai_id;
@@ -717,7 +884,7 @@ impl ShmupConstructionKit {
                                 rebuild = true;
                             }
                         });
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEnemy }
+                        if back_btn(ui) { *substate = S::SelectEnemy }
                     },                    
                     S::EditHitbox => {
                         let Vec2 { x: max_w, y: max_h } = enemy.body.size();
@@ -735,7 +902,7 @@ impl ShmupConstructionKit {
                             if ui.btn_press(K::S, "+h") { r.h = (r.h + inc).min(max_h) }
                             if *r != old { rebuild = true }
                         });
-                        if ui.btn_press(K::LeftAlt, "Back") { *substate = S::SelectEnemy }
+                        if back_btn(ui) { *substate = S::SelectEnemy }
                     },
                 }
                 
@@ -979,21 +1146,67 @@ impl ShmupConstructionKit {
     }
 }
 
+fn back_btn(ui: &mut Ui) -> bool {
+    ui.btn_press(KeyCode::LeftAlt, "Back")
+}
+
 // Helper function to cycle through array indexes given a current and maximum index.
 fn cycle_index(ui: &mut Ui, current_i: &mut usize, max_i: usize) -> bool {
-    let curr_i = *current_i;
-    let mut new_i = curr_i;
-    if ui.btn_press(KeyCode::Up, "First") { new_i = 0 } 
-    if ui.btn_press(KeyCode::Down, "Last") { new_i = max_i } 
-    if ui.btn_press(KeyCode::Left, "Prev") && curr_i > 0 { new_i -= 1 }
-    if ui.btn_press(KeyCode::Right, "Next") && curr_i < max_i { new_i += 1}
-    if curr_i != new_i { 
-        *current_i = new_i;
-        true 
-    } else {
-        false
-    }
+    let prev_i = *current_i;
+    if ui.btn_press(KeyCode::Up, "First") { *current_i = 0 } 
+    if ui.btn_press(KeyCode::Down, "Last") { *current_i = max_i } 
+    if ui.btn_press(KeyCode::Left, "Prev") && prev_i > 0 { *current_i -= 1 }
+    if ui.btn_press(KeyCode::Right, "Next") && prev_i < max_i { *current_i += 1}
+    prev_i != *current_i
 }    
+
+// Helper functions to edit data properties
+fn adjust_angle(ui: &mut Ui, prop_name: &str, angle: &mut f32) -> bool {
+    let mut adjusted = false;
+    ui.tree(&format!("Edit {prop_name}: {:.1}°", angle.to_degrees()), |ui| {
+        let old = *angle;
+        let inc: f32 = if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
+        if ui.btn_down(KeyCode::Up, &format!("+{inc}°")) { *angle += inc.to_radians() }
+        if ui.btn_down(KeyCode::Down, &format!("-{inc}°")) { *angle -= inc.to_radians() }
+        adjusted = *angle != old;
+    });
+    adjusted 
+}                
+fn adjust_bounded_f32(ui: &mut Ui, prop_name: &str, val: &mut f32, inc: f32, min: f32) -> bool {
+    let mut adjusted = false;
+    ui.tree(&format!("Edit {prop_name}: {val}"), |ui| {
+        let old = *val;
+        let inc = if is_key_down(KeyCode::LeftShift) { inc * 10.0 } else { inc };
+        if ui.btn_press(KeyCode::Up, &format!("+{inc}")) { *val += inc }
+        if ui.btn_press(KeyCode::Down, &format!("-{inc}")) { 
+            *val = (*val - inc).max(min);
+        }
+        if *val != old { adjusted = true }
+    });
+    adjusted
+}
+fn adjust_bounded_i32(ui: &mut Ui, prop_name: &str, val: &mut i32, inc: i32, min: i32) -> bool {
+    let mut val_f32 = *val as f32;
+    let inc_f32 = inc as f32;
+    let min_f32 = min as f32;
+    if adjust_bounded_f32(ui, prop_name, &mut val_f32, inc_f32, min_f32) {
+        *val = val_f32 as i32;
+        true
+    } else {
+        false                         
+    }
+}                          
+fn adjust_position(ui: &mut Ui, title: &str, x: &mut f32, y: &mut f32) -> bool {
+    let (prev_x, prev_y) = (*x, *y);
+    let inc = if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
+    ui.tree(title, |ui| {
+        if ui.btn_down(KeyCode::Left, "-x") { *x -= inc }
+        if ui.btn_down(KeyCode::Right, "+x") { *x += inc }
+        if ui.btn_down(KeyCode::Up, "-y") { *y -= inc }
+        if ui.btn_down(KeyCode::Down, "+y") { *y += inc }
+    });
+    (prev_x, prev_y) != (*x, *y)
+}
 
 // Draw bullet trajectory of all bullets in Emitter
 fn draw_bullet_trajectory(
