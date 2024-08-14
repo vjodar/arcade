@@ -24,11 +24,6 @@ pub enum EditEnemyState {
     EditHitbox,
 }
 
-pub enum EditScheduleState {
-	Stamp(usize, Enemy, StampGrid),
-	Select(Option<Rect>, Vec<usize>),
-}
-
 pub enum EditBulletSplitState {
     SelectSplit,
     EditCount,
@@ -81,6 +76,19 @@ pub enum EditAiState {
 	},
 }
 
+pub enum StampState {
+    Position,
+    Size,
+    Scale,
+    Sheer,
+}
+
+pub enum EditScheduleState {
+    Scroll,
+	Stamp(StampState),
+	Select(Option<Rect>, Vec<usize>),
+}
+
 pub enum State {
     SelectEditor,
     EditEmitters {
@@ -110,49 +118,63 @@ pub enum State {
 		substate: EditScheduleState,
         scroll: f32,
         enemies: Vec<Enemy>,
+        stamp_grid: StampGrid,
     },
 }
 
 pub struct StampGrid {
-    pub w: usize, 
-    pub h: usize,    
-    pub x_scale: f32,
-    pub y_scale: f32,
-    pub x_sheer: f32,
-    pub y_sheer: f32,
+    pub position: Vec2,
+    pub size: [usize; 2],
+    pub scale: Vec2,
+    pub sheer: Vec2,
     pub array: Vec<Vec2>,
+    pub enemy_i: usize,
+    pub enemy_sprite: Sprite,
 }
 
 impl StampGrid {
-    pub fn new() -> Self {
+    pub fn new(enemy_i: usize, ctx: &Context) -> Self {
         Self {
-            w: 1, 
-            h: 1,
-            x_scale: 20.0,
-            y_scale: 20.0,
-            x_sheer: 0.0,
-            y_sheer: 0.0,
+            position: SCREEN_RECT.center(),
+            size: [1, 1],
+            scale: vec2(20.0, 20.0),
+            sheer: Vec2::ZERO,
             array: vec![Vec2::ZERO],
+            enemy_i,
+            enemy_sprite: Enemy::new(0, Vec2::ZERO, ctx).sprite,
         }
     }
     
     pub fn rebuild(&mut self) {
-        self.array = std::iter::repeat(Vec2::ZERO).take(self.w * self.h).collect();
+        let [width, height] = self.size;
+        self.array = std::iter::repeat(Vec2::ZERO).take(width * height).collect();
         
         // Apply transforms
-        let h = self.h as f32;
-        let w = self.w as f32;
-        for y in 0..self.h {
+        let (w, h) = (width as f32, height as f32);
+        for y in 0..height {
             let y = y as f32;
-            let x_sheer = self.x_sheer * ((h - y) / h);
-            for x in 0..self.w {
+            let x_sheer = self.sheer.x * ((h - y) / h);
+            for x in 0..width {
                 let x = x as f32;
-                let y_sheer = self.y_sheer * ((w - x) / w);
+                let y_sheer = self.sheer.y * ((w - x) / w);
                 let sheer = vec2(x_sheer, y_sheer);
-                let sheer = sheer - vec2(self.x_sheer, self.y_sheer); // offset to lock top left in grid to mouse.
-                let scale = vec2(self.x_scale * x, self.y_scale * y);
+                let sheer = self.sheer - sheer; // offset to lock top left of grid in place
+                let scale = self.scale * vec2(x, y);
                 self.array[(y * w + x) as usize] += scale + sheer;
             }
+        }
+    }
+    
+    pub fn draw(&self) {
+        let sprite = &self.enemy_sprite;
+        for offset in self.array.iter() {
+            let position = self.position + *offset;
+            
+            sprite.draw(position, true);
+            
+            let Vec2 { x, y } = position - sprite.size() * 0.5;
+            let [w, h] = sprite.size().to_array();
+            draw_rectangle_lines(x, y, w, h, 2.0, LIME);
         }
     }
 }
