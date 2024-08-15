@@ -83,10 +83,20 @@ pub enum StampState {
     Sheer,
 }
 
+pub enum EditSelectionRectState {
+    EditPosition,
+    EditSize,
+}
+
+pub enum SelectState {
+    EditSelectionRect(EditSelectionRectState),
+    EditSelectedEnemies,
+}
+
 pub enum EditScheduleState {
     Scroll,
 	Stamp(StampState),
-	Select(Option<Rect>, Vec<usize>),
+	Select(SelectState),
 }
 
 pub enum State {
@@ -119,6 +129,8 @@ pub enum State {
         scroll: f32,
         enemies: Vec<Enemy>,
         stamp_grid: StampGrid,
+        selection_rect: Rect,
+        selected_ids: Vec<usize>,
     },
 }
 

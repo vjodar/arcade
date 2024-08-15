@@ -171,12 +171,16 @@ impl ShmupConstructionKit {
                     let canvas_enemy = |d: &ScheduleData| Enemy::new(
                         d.enemy_id, vec2(d.x + SCREEN_RECT.x, d.y + scroll), ctx
                     );
+                    let rect_size = 10.0;
+                    let Vec2 { x: rx, y: ry } = SCREEN_RECT.center() - rect_size * 0.5;
                     
                     self.state = State::EditSchedule {
                         substate: EditScheduleState::Scroll,
                         scroll,
                         enemies: ctx.shmup_definitions.schedule_data.iter().map(canvas_enemy).collect(),
                         stamp_grid: StampGrid::new(0, ctx),
+                        selection_rect: Rect::new(rx, ry, rect_size, rect_size),
+                        selected_ids: Vec::new(),
                     };
                 }
 			},
@@ -902,7 +906,10 @@ impl ShmupConstructionKit {
                 ref mut scroll,
                 ref mut enemies,
                 ref mut stamp_grid,
-            } => {				
+                ref mut selection_rect,
+                ref mut selected_ids,
+            } => {
+                let schedule_data = &mut ctx.shmup_definitions.schedule_data;
 				let mut rebuild = false;
                 let ui = &mut self.ui;
                 
@@ -910,6 +917,8 @@ impl ShmupConstructionKit {
                 enemies.iter().for_each(|e| e.sprite.draw(e.body.center(), true));
                 
                 use EditScheduleState as ESS;
+                use SelectState as SS;
+                use EditSelectionRectState as ESRS;
                 match substate {
                     ESS::Scroll => {                        
                         ui.tree(&format!("Scroll: {scroll}"), |ui| {
@@ -926,7 +935,7 @@ impl ShmupConstructionKit {
                             *substate = ESS::Stamp(StampState::Position);
                         }
                         if ui.btn_press(K::W, "Selection Tool") {
-                            *substate = ESS::Select(None, Vec::new());                            
+                            *substate = ESS::Select(SS::EditSelectionRect(ESRS::EditPosition));
                         }
                     },
                     ESS::Stamp(ref mut stamp_state) => {
@@ -984,88 +993,74 @@ impl ShmupConstructionKit {
                                     x: pos.x,
                                     y: pos.y - *scroll,
                                 };               
-                                ctx.shmup_definitions.schedule_data.push(new_entry);
+                                schedule_data.push(new_entry);
                             }
                             rebuild = true;
                         }
-                        if back_btn(ui) { *substate = ESS::Scroll }                        
+                        if back_btn(ui) { *substate = ESS::Scroll } 
                     },
-					ESS::Select(ref mut selection_rect, ref mut selected) => {
+					ESS::Select(ref mut select_state) => {                        
+                        match select_state {
+                            SS::EditSelectionRect(ref mut esrs) => {
+                                match esrs {
+                                    ESRS::EditPosition => {
+                                        let (x, y) = (&mut selection_rect.x, &mut selection_rect.y);
+                                        adjust_position(ui, "Edit Rect Position", x, y);
+                                        if ui.btn_press(K::Q, "Edit Rect Size") { *esrs = ESRS::EditSize }                                        
+                                    },
+                                    ESRS::EditSize => {
+                                        let (w, h) = (&mut selection_rect.w, &mut selection_rect.h);
+                                        adjust_position(ui, "Edit Rect Size", w, h);
+                                        if ui.btn_press(K::Q, "Edit Rect Position") { *esrs = ESRS::EditPosition }
+                                    },                                    
+                                }
+                                
+                                let Rect { x, y, w, h } = *selection_rect;
+                                draw_rectangle_lines(x, y, w, h, 2.0, LIME);
+                                
+                                if ui.btn_press(K::Space, "Confirm") {
+                                    let mut r = *selection_rect;
+                                    if w <= 0.0 {
+                                        r.w *= -1.0;
+                                        r.x -= r.w;
+                                    }
+                                    if h <= 0.0 {
+                                        r.h *= -1.0;
+                                        r.y -= r.h;
+                                    }
+                                    selected_ids.clear();
+                                    selected_ids.extend(enemies.iter().enumerate().filter_map(|(i, e)| {
+                                        if r.overlaps(&e.body) { Some(i) } else { None }
+                                    }));
+                                    if selected_ids.len() > 0 {
+                                        *select_state = SS::EditSelectedEnemies;                                        
+                                    }
+                                }
+                            },
+                            SS::EditSelectedEnemies => {
+                                // Highlight all selected enemies 
+                                for Rect { x, y, w, h } in selected_ids.iter().map(|i| enemies[*i].body) {
+                                    draw_rectangle_lines(x, y, w, h, 2.0, LIME);
+                                }
+                                
+                                ui.tree("Edit Selected Enemies", |ui| {
+                                    let delete_title = &format!("Delete {} Enemies", selected_ids.len());
+                                    if ui.btn_press(K::T, delete_title) {
+                                        let mut list: Vec<_> = (0..enemies.len()).map(|_| true).collect();
+                                        selected_ids.iter().for_each(|i| list[*i] = false);
+                                        let mut retain_iter = list.iter();
+                                        schedule_data.retain(|_| *retain_iter.next().unwrap());
+                                        selected_ids.clear();
+                                        rebuild = true;
+                                        *substate = ESS::Scroll;
+                                    }
+                                });
+                            }
+                        }
+                        
                         if back_btn(ui) { *substate = ESS::Scroll }
                     },
                 }
-					
-					// EditScheduleState::Select(ref mut selection_rect, ref mut selected) => {
-						// if canvas_clicked() {
-							// match selection_rect {
-								// // Start a new selection rect 
-								// None => *selection_rect = Some(Rect::new(mx, my, 1., 1.)),
-								
-								// // Mouse moved outside of canvas while creating selection rect,
-								// // complete it.
-								// Some(ref mut r) => {
-									// let Vec2 { x: w, y: h } = mouse - r.point();
-									// r.w = w;
-									// r.h = h;
-								// },								
-							// };
-						// }
-						
-						// if let Some(ref mut r) = *selection_rect {
-                            // draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.5, LIME);
-							
-							// if is_mouse_button_down(MouseButton::Left) {
-								// let Vec2 { x: w, y: h } = mouse - r.point();
-								// *r = Rect::new(r.x, r.y, w, h);
-							// }
-							
-							// // Gather all enemies in selection rect
-							// if is_mouse_button_released(MouseButton::Left) {
-								// // Rect::overlaps() won't work with negative dimensions
-								// if r.w < 0. {
-									// r.w *= -1.;
-									// r.x -= r.w;
-								// }
-								// if r.h < 0. {
-									// r.h *= -1.;
-									// r.y -= r.h;
-								// }
-								
-								// *selected = enemies
-									// .iter()
-									// .enumerate()
-									// .filter(|(_, e)| r.overlaps(&e.body))
-									// .map(|(i, _)| i)
-									// .collect();
-								// *selection_rect = None;
-							// }
-						// }
-						
-						// // Highlight all selected enemies 
-						// for Rect { x, y, w, h } in selected.iter().map(|i| enemies[*i].body) {
-                            // draw_rectangle_lines(x, y, w, h, 1.5, LIME);
-						// }
-						
-						// root_ui().window(hash!(), RIGHT_MENU.point(), RIGHT_MENU.size(), |ui| {
-                            // let schedule_data = &mut ctx.shmup_definitions.schedule_data;
-                            
-							// for i in selected.iter() {
-								// let ScheduleData { enemy_id, x, y } = schedule_data[*i];
-								// let label = format!("{i}. ID: {enemy_id}, pos: ({x}, {y})");
-								// ui.label(None, &label);
-							// }
-							
-							// if selected.len() > 0 && ui.button(None, "Delete All") {
-								// let mut list: Vec<_> = (0..enemies.len()).map(|_| true).collect();
-								// selected.iter().for_each(|i| list[*i] = false);
-								// let mut retain_iter = list.iter();
-								// schedule_data.retain(|_| *retain_iter.next().unwrap());
-								// selected.clear();
-								// rebuild = true;
-							// }
-						// });
-					// }
-				// }
 				
 				if rebuild {
 					let canvas_enemy = |d: &ScheduleData| Enemy::new(
