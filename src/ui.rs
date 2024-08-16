@@ -5,7 +5,7 @@ use crate::utils::{ TextParams, TextAlign, text_ex };
 
 enum ButtonAction {
     Down,
-    Pressed,
+    Press,
 }
 
 struct Label {
@@ -57,7 +57,7 @@ impl Ui {
     }
     
     pub fn btn_press(&mut self, key: KeyCode, text: &str) -> bool {
-        self.button(key, text, ButtonAction::Pressed)
+        self.button(key, text, ButtonAction::Press)
     }
     
     pub fn btn_down(&mut self, key: KeyCode, text: &str) -> bool {
@@ -88,7 +88,7 @@ impl Ui {
         self.indent(width, |ui| { ui.label(text) });
         match action {
             ButtonAction::Down => is_key_down(key),
-            ButtonAction::Pressed => is_key_pressed(key),
+            ButtonAction::Press => is_key_pressed(key),
         }
     }
     

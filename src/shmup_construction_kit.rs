@@ -86,10 +86,7 @@ pub struct ShmupConstructionKit {
 }
 
 impl ShmupConstructionKit {
-	pub fn new(ctx: &Context) -> Self {
-		// Increase screen size to allow space for GUI
-		request_new_screen_size(800.0, 300.0);
-		
+	pub fn new(ctx: &Context) -> Self {		
 		Self {
 			state: State::SelectEditor,
             ui: Ui::new(),
@@ -171,15 +168,12 @@ impl ShmupConstructionKit {
                     let canvas_enemy = |d: &ScheduleData| Enemy::new(
                         d.enemy_id, vec2(d.x + SCREEN_RECT.x, d.y + scroll), ctx
                     );
-                    let rect_size = 10.0;
-                    let Vec2 { x: rx, y: ry } = SCREEN_RECT.center() - rect_size * 0.5;
                     
                     self.state = State::EditSchedule {
                         substate: EditScheduleState::Scroll,
                         scroll,
                         enemies: ctx.shmup_definitions.schedule_data.iter().map(canvas_enemy).collect(),
                         stamp_grid: StampGrid::new(0, ctx),
-                        selection_rect: Rect::new(rx, ry, rect_size, rect_size),
                         selected_ids: Vec::new(),
                     };
                 }
@@ -506,7 +500,7 @@ impl ShmupConstructionKit {
 							ES::EditPosition => {
                                 let title = &format!("Position: ({}, {})", entry.x, entry.y);
 								let (x, y) = (&mut entry.x, &mut entry.y);
-                                if adjust_position(ui, title, x, y) { rebuild = true }
+                                if adjust_position(ui, title, x, y, None) { rebuild = true }
 								if back_btn(ui) { *edit_emitter_entry_state = ES::Select }
 							},
 							ES::EditStartTime => {
@@ -691,7 +685,7 @@ impl ShmupConstructionKit {
                                             }
                                             let title = &format!("Destination: {destination:?}");
                                             let (x, y) = destination;
-                                            if adjust_position(ui, title, x, y) { rebuild = true }
+                                            if adjust_position(ui, title, x, y, None) { rebuild = true }
                                             draw_circle(*x + spawn_pos.x, *y + spawn_pos.y, 5.0, LIME);
                                         },
                                         EAS::MovementCurveHandle => { 
@@ -708,7 +702,7 @@ impl ShmupConstructionKit {
                                                 }                             
                                                 if let Some(ref mut handle_pos) = curve_handle {
                                                     let (x, y) = handle_pos;
-                                                    if adjust_position(ui, "Handle Position", x, y) { 
+                                                    if adjust_position(ui, "Handle Position", x, y, None) { 
                                                         rebuild = true 
                                                     }
                                                     draw_circle(*x + spawn_pos.x, *y + spawn_pos.y, 5.0, LIME);
@@ -906,10 +900,8 @@ impl ShmupConstructionKit {
                 ref mut scroll,
                 ref mut enemies,
                 ref mut stamp_grid,
-                ref mut selection_rect,
                 ref mut selected_ids,
             } => {
-                let schedule_data = &mut ctx.shmup_definitions.schedule_data;
 				let mut rebuild = false;
                 let ui = &mut self.ui;
                 
@@ -924,19 +916,117 @@ impl ShmupConstructionKit {
                         ui.tree(&format!("Scroll: {scroll}"), |ui| {
                             let inc = if is_key_down(K::LeftShift) { 30.0 } else { 1.0 };
                             let mut scroll_inc = None;
-                            if ui.btn_down(K::Up, "Scroll Up") { scroll_inc = Some(-inc) };
-                            if ui.btn_down(K::Down, "Scroll Down") { scroll_inc = Some(inc) };
+                            if ui.btn_down(K::Up, "Scroll Up") { scroll_inc = Some(inc) };
+                            if ui.btn_down(K::Down, "Scroll Down") { scroll_inc = Some(-inc) };
                             if let Some(delta) = scroll_inc {
                                 *scroll += delta;
                                 enemies.iter_mut().for_each(|e| e.body.y += delta);
                             }
                         });                        
-                        if ui.btn_press(K::Q, "Stamp Tool") {
+                        if ui.btn_press(K::Q, "Selection Tool") {
+                            *substate = ESS::Select(SS::EditSelectionRect(ESRS::RectTopLeft(SCREEN_RECT.center())));
+                        }
+                        if ui.btn_press(K::W, "Stamp Tool") {
                             *substate = ESS::Stamp(StampState::Position);
                         }
-                        if ui.btn_press(K::W, "Selection Tool") {
-                            *substate = ESS::Select(SS::EditSelectionRect(ESRS::EditPosition));
+                    },
+                    ESS::Select(ref mut select_state) => {
+                        match select_state {
+                            SS::EditSelectionRect(ref mut esrs) => {
+                                match esrs {
+                                    ESRS::RectTopLeft(ref mut p1) => {
+                                        let Vec2 { x, y } = *p1;
+                                        draw_line(x - 10.0, y, x + 10.0, y, 2.0, LIME);
+                                        draw_line(x, y - 10.0, x, y + 10.0, 2.0, LIME);
+                                        
+                                        let (x, y) = (&mut p1.x, &mut p1.y);
+                                        adjust_position(ui, "Move Cursor", x, y, Some(5.0));
+                                        scroll_clamp(x, y, scroll, enemies);                                        
+                                        
+                                        if ui.btn_press(K::Space, "Create Selection Area") { 
+                                            *esrs = ESRS::RectBottomRight(*p1, *p1 + vec2(1.0, 1.0));
+                                        }
+                                    },
+                                    ESRS::RectBottomRight(ref mut p1, ref mut p2) => {
+                                        let (x, y) = (&mut p2.x, &mut p2.y);
+                                        adjust_position(ui, "Draw Selection Area", x, y, Some(5.0));
+                                        p1.y += scroll_clamp(x, y, scroll, enemies);
+                                        
+                                        let [w, h] = (*p2 - *p1).to_array();
+                                        draw_rectangle_lines(p1.x, p1.y, w, h, 2.0, LIME);
+                                        
+                                        if ui.btn_press(K::Space, "Confirm") {
+                                            let mut r = Rect::new(p1.x, p1.y, w, h);
+                                            if r.w <= 0.0 {
+                                                r.w *= -1.0;
+                                                r.x -= r.w;
+                                            }
+                                            if r.h <= 0.0 {
+                                                r.h *= -1.0;
+                                                r.y -= r.h;
+                                            }
+                                            selected_ids.clear();
+                                            selected_ids.extend(enemies.iter().enumerate().filter_map(|(i, e)| {
+                                                if r.overlaps(&e.body) { Some(i) } else { None }
+                                            }));
+                                            match selected_ids.len() > 0 {
+                                                true => *select_state = SS::EditSelectedEnemies,
+                                                false => *esrs = ESRS::RectTopLeft(vec2(r.x, r.y)),
+                                            }
+                                        }
+                                    },
+                                }
+                                
+                                fn scroll_clamp(
+                                    x: &mut f32, 
+                                    y: &mut f32, 
+                                    scroll: &mut f32, 
+                                    enemies: &mut [Enemy]
+                                ) -> f32 {
+                                    let sr = SCREEN_RECT;
+                                    let y_prev = *y;
+                                    *x = x.clamp(sr.left(), sr.right());
+                                    *y = y.clamp(sr.top(), sr.bottom());
+                                    let dy = *y - y_prev;
+                                    if dy != 0.0 {  
+                                        *scroll += dy;
+                                        enemies.iter_mut().for_each(|e| e.body.y += dy);
+                                    }
+                                    
+                                    dy
+                                }
+                            },
+                            SS::EditSelectedEnemies => {
+                                // Highlight all selected enemies 
+                                for Rect { x, y, w, h } in selected_ids.iter().map(|i| enemies[*i].body) {
+                                    draw_rectangle_lines(x, y, w, h, 2.0, LIME);
+                                }
+                                
+                                ui.tree("Edit Selected Enemies", |ui| {
+                                    let (mut dx, mut dy) = (0.0, 0.0);
+                                    if adjust_position(ui, "Move Enemies", &mut dx, &mut dy, None) {
+                                        for id in selected_ids.iter() {
+                                            let Enemy { ref mut body, .. } = enemies[*id];
+                                            body.x += dx;
+                                            body.y += dy;
+                                        }
+                                    }
+                                    
+                                    let delete_title = &format!("Delete {} Enemies", selected_ids.len());
+                                    if ui.btn_press(K::T, delete_title) {
+                                        let mut list: Vec<_> = (0..enemies.len()).map(|_| true).collect();
+                                        selected_ids.iter().for_each(|i| list[*i] = false);
+                                        let mut retain_iter = list.iter();
+                                        ctx.shmup_definitions.schedule_data.retain(|_| *retain_iter.next().unwrap());
+                                        selected_ids.clear();
+                                        rebuild = true;
+                                        *substate = ESS::Scroll;
+                                    }
+                                });
+                            }
                         }
+                        
+                        if back_btn(ui) { *substate = ESS::Scroll }
                     },
                     ESS::Stamp(ref mut stamp_state) => {
                         stamp_grid.draw();
@@ -949,13 +1039,14 @@ impl ShmupConstructionKit {
                                 |ui: &mut Ui, s: &mut SS| if ui.btn_press(K::W, "Edit Size") { *s = SS::Size },
                                 |ui: &mut Ui, s: &mut SS| if ui.btn_press(K::E, "Edit Scale") { *s = SS::Scale },
                                 |ui: &mut Ui, s: &mut SS| if ui.btn_press(K::R, "Edit Sheer") { *s = SS::Sheer },
+                                |ui: &mut Ui, s: &mut SS| if ui.btn_press(K::T, "Change Enemy") { *s = SS::EnemyIndex },
                             ];
                             
                             for (i, default) in menu_items.iter().enumerate() {
                                 match (i, &stamp_state) {
                                     (0, SS::Position) => {
                                         let Vec2 { x, y } = &mut stamp_grid.position;
-                                        adjust_position(ui, &format!("Stamp Position: [{x}, {y}]"), x, y);
+                                        adjust_position(ui, &format!("Stamp Position: [{x}, {y}]"), x, y, None);
                                     },
                                     (1, SS::Size) => ui.tree(&format!("Stamp Size: {:?}", stamp_grid.size), |ui| {
                                         let [w, h] = &mut stamp_grid.size;
@@ -968,15 +1059,24 @@ impl ShmupConstructionKit {
                                     }),
                                     (2, SS::Scale) => {
                                         let Vec2 { x, y } = &mut stamp_grid.scale;
-                                        if adjust_position(ui, &format!("Stamp Scale: [{x}, {y}]"), x, y) {
+                                        if adjust_position(ui, &format!("Stamp Scale: [{x}, {y}]"), x, y, None) {
                                             stamp_grid.rebuild();
                                         }
                                     },
                                     (3, SS::Sheer) => {
                                         let Vec2 { x, y } = &mut stamp_grid.sheer;
-                                        if adjust_position(ui, &format!("Stamp Sheer: [{x}, {y}]"), x, y) {
+                                        if adjust_position(ui, &format!("Stamp Sheer: [{x}, {y}]"), x, y, None) {
                                             stamp_grid.rebuild();
                                         }
+                                    },
+                                    (4, SS::EnemyIndex) => {
+                                        let mut enemy_i = stamp_grid.enemy_i;
+                                        let max_i = ctx.shmup_definitions.enemy_data.len() - 1;
+                                        ui.tree(&format!("Enemy #{enemy_i}"), |ui| {
+                                            if cycle_index(ui, &mut enemy_i, max_i) {
+                                                stamp_grid.set_enemy_i(enemy_i, ctx);
+                                            }
+                                        });
                                     },
                                     _ => default(ui, stamp_state),
                                 }
@@ -993,72 +1093,11 @@ impl ShmupConstructionKit {
                                     x: pos.x,
                                     y: pos.y - *scroll,
                                 };               
-                                schedule_data.push(new_entry);
+                                ctx.shmup_definitions.schedule_data.push(new_entry);
                             }
                             rebuild = true;
                         }
                         if back_btn(ui) { *substate = ESS::Scroll } 
-                    },
-					ESS::Select(ref mut select_state) => {                        
-                        match select_state {
-                            SS::EditSelectionRect(ref mut esrs) => {
-                                match esrs {
-                                    ESRS::EditPosition => {
-                                        let (x, y) = (&mut selection_rect.x, &mut selection_rect.y);
-                                        adjust_position(ui, "Edit Rect Position", x, y);
-                                        if ui.btn_press(K::Q, "Edit Rect Size") { *esrs = ESRS::EditSize }                                        
-                                    },
-                                    ESRS::EditSize => {
-                                        let (w, h) = (&mut selection_rect.w, &mut selection_rect.h);
-                                        adjust_position(ui, "Edit Rect Size", w, h);
-                                        if ui.btn_press(K::Q, "Edit Rect Position") { *esrs = ESRS::EditPosition }
-                                    },                                    
-                                }
-                                
-                                let Rect { x, y, w, h } = *selection_rect;
-                                draw_rectangle_lines(x, y, w, h, 2.0, LIME);
-                                
-                                if ui.btn_press(K::Space, "Confirm") {
-                                    let mut r = *selection_rect;
-                                    if w <= 0.0 {
-                                        r.w *= -1.0;
-                                        r.x -= r.w;
-                                    }
-                                    if h <= 0.0 {
-                                        r.h *= -1.0;
-                                        r.y -= r.h;
-                                    }
-                                    selected_ids.clear();
-                                    selected_ids.extend(enemies.iter().enumerate().filter_map(|(i, e)| {
-                                        if r.overlaps(&e.body) { Some(i) } else { None }
-                                    }));
-                                    if selected_ids.len() > 0 {
-                                        *select_state = SS::EditSelectedEnemies;                                        
-                                    }
-                                }
-                            },
-                            SS::EditSelectedEnemies => {
-                                // Highlight all selected enemies 
-                                for Rect { x, y, w, h } in selected_ids.iter().map(|i| enemies[*i].body) {
-                                    draw_rectangle_lines(x, y, w, h, 2.0, LIME);
-                                }
-                                
-                                ui.tree("Edit Selected Enemies", |ui| {
-                                    let delete_title = &format!("Delete {} Enemies", selected_ids.len());
-                                    if ui.btn_press(K::T, delete_title) {
-                                        let mut list: Vec<_> = (0..enemies.len()).map(|_| true).collect();
-                                        selected_ids.iter().for_each(|i| list[*i] = false);
-                                        let mut retain_iter = list.iter();
-                                        schedule_data.retain(|_| *retain_iter.next().unwrap());
-                                        selected_ids.clear();
-                                        rebuild = true;
-                                        *substate = ESS::Scroll;
-                                    }
-                                });
-                            }
-                        }
-                        
-                        if back_btn(ui) { *substate = ESS::Scroll }
                     },
                 }
 				
@@ -1103,10 +1142,9 @@ impl ShmupConstructionKit {
         }
 	}
     
-    fn move_bullets(&mut self) {
-        let dt = Vec2::splat(get_frame_time());        
+    fn move_bullets(&mut self) {       
         for Bullet { ref mut body, ref velocity, .. } in self.bullets.iter_mut() {
-            let pos = body.point() + *velocity * dt;
+            let pos = body.point() + *velocity * get_frame_time();
             body.move_to(pos);
         }
     }
@@ -1174,9 +1212,9 @@ fn adjust_bounded_i32(ui: &mut Ui, prop_name: &str, val: &mut i32, inc: i32, min
         false                         
     }
 }                          
-fn adjust_position(ui: &mut Ui, title: &str, x: &mut f32, y: &mut f32) -> bool {
+fn adjust_position(ui: &mut Ui, title: &str, x: &mut f32, y: &mut f32, inc: Option<f32>) -> bool {
     let (prev_x, prev_y) = (*x, *y);
-    let inc = if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
+    let inc = inc.unwrap_or(1.0) * if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
     ui.tree(title, |ui| {
         if ui.btn_down(KeyCode::Left, "-x") { *x -= inc }
         if ui.btn_down(KeyCode::Right, "+x") { *x += inc }

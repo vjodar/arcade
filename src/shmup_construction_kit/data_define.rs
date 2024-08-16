@@ -77,6 +77,7 @@ pub enum EditAiState {
 }
 
 pub enum StampState {
+    EnemyIndex,
     Position,
     Size,
     Scale,
@@ -84,8 +85,8 @@ pub enum StampState {
 }
 
 pub enum EditSelectionRectState {
-    EditPosition,
-    EditSize,
+    RectTopLeft(Vec2),
+    RectBottomRight(Vec2, Vec2),
 }
 
 pub enum SelectState {
@@ -129,7 +130,6 @@ pub enum State {
         scroll: f32,
         enemies: Vec<Enemy>,
         stamp_grid: StampGrid,
-        selection_rect: Rect,
         selected_ids: Vec<usize>,
     },
 }
@@ -188,5 +188,10 @@ impl StampGrid {
             let [w, h] = sprite.size().to_array();
             draw_rectangle_lines(x, y, w, h, 2.0, LIME);
         }
+    }
+    
+    pub fn set_enemy_i(&mut self, enemy_i: usize, ctx: &Context) {
+        self.enemy_i = enemy_i;
+        self.enemy_sprite = Enemy::new(enemy_i, Vec2::ZERO, ctx).sprite;
     }
 }
