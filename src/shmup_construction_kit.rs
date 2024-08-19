@@ -1003,24 +1003,28 @@ impl ShmupConstructionKit {
                                 }
                                 
                                 ui.tree("Edit Selected Enemies", |ui| {
+									let schedule_data = &mut ctx.shmup_definitions.schedule_data;
+									
                                     let (mut dx, mut dy) = (0.0, 0.0);
-                                    if adjust_position(ui, "Move Enemies", &mut dx, &mut dy, None) {
-                                        for id in selected_ids.iter() {
-                                            let Enemy { ref mut body, .. } = enemies[*id];
-                                            body.x += dx;
-                                            body.y += dy;
+                                    if adjust_position(ui, "Move Enemies", &mut dx, &mut dy, None) {                                        
+										for id in selected_ids.iter() {
+                                            let data = &mut schedule_data[*id];
+                                            data.x += dx;
+                                            data.y += dy;
                                         }
+										*scroll -= dy;
+										rebuild = true;
                                     }
                                     
                                     let delete_title = &format!("Delete {} Enemies", selected_ids.len());
                                     if ui.btn_press(K::T, delete_title) {
-                                        let mut list: Vec<_> = (0..enemies.len()).map(|_| true).collect();
+										let mut list: Vec<_> = (0..enemies.len()).map(|_| true).collect();
                                         selected_ids.iter().for_each(|i| list[*i] = false);
                                         let mut retain_iter = list.iter();
-                                        ctx.shmup_definitions.schedule_data.retain(|_| *retain_iter.next().unwrap());
+                                        schedule_data.retain(|_| *retain_iter.next().unwrap());
                                         selected_ids.clear();
-                                        rebuild = true;
-                                        *substate = ESS::Scroll;
+										*substate = ESS::Scroll;
+										rebuild = true;
                                     }
                                 });
                             }
