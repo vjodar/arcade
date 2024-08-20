@@ -182,7 +182,7 @@ impl StampGrid {
         for offset in self.array.iter() {
             let position = self.position + *offset;
             
-            sprite.draw(position, true);
+            sprite.draw(position);
             
             let Vec2 { x, y } = position - sprite.size() * 0.5;
             let [w, h] = sprite.size().to_array();

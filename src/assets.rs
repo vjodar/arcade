@@ -4,48 +4,58 @@ use macroquad::{
     experimental::animation::*
 };
 
-pub enum Sprite {
-    Static(Texture2D),
-    Animated(Texture2D, AnimatedSprite),
+pub struct Sprite {
+	texture: Texture2D,
+	animation: Option<AnimatedSprite>,
+	scale: Vec2,
+	color: Color,
+	flip_y: bool,
 }
 
-impl Sprite {    
-    const TEXTURE_SCALE: Vec2 = Vec2 { x: 2.0, y: 2.0 };
-    
-    pub fn clone_sprite(&self) -> Self {
-        match self {
-            Self::Static(t) => Self::Static(t.weak_clone()),
-            Self::Animated(t, a) => Self::Animated(t.weak_clone(), a.clone()),
-        }
-    }
-    
-    pub fn update(&mut self) {
-        match self {
-            Self::Static(_) => (),
-            Self::Animated(_, anim) => anim.update(),
-        }
-    }
-    
-    pub fn draw(&self, position: Vec2, flip_y: bool) {
-        let (texture, source, size) = match self {
-            Self::Static(ref t) => (t, None, t.size()),
-            Self::Animated(ref t, ref a) => (t, Some(a.frame().source_rect), a.frame().dest_size),
-        };        
-        let size = size * Self::TEXTURE_SCALE;
+impl Sprite {
+	const DEFAULT_SCALE: Vec2 = Vec2 { x: 2.0, y: 2.0 };
+	
+	pub fn update(&mut self) {
+		if let Some(ref mut a) = self.animation {
+			a.update();
+		}
+	}
+	
+	pub fn draw(&self, position: Vec2) {
+		let texture = &self.texture;
+		let (source, size) = match self.animation {
+			Some(ref a) => (Some(a.frame().source_rect), a.frame().dest_size),
+			None => (None, texture.size()),
+		};
+        let size = size * self.scale;
         let dest_size = Some(size);
         let Vec2 { x, y } = position - size * 0.5;
-        let params = DrawTextureParams { source, dest_size, flip_y, ..Default::default() };        
-        draw_texture_ex(texture, x, y, WHITE, params);
-    }
-    
-    pub fn size(&self) -> Vec2 {
-        let size = match self {
-            Self::Static(ref t) => t.size(),
-            Self::Animated(_, ref a) => a.frame().dest_size,
-        };
-        
-        size * Self::TEXTURE_SCALE 
-    }
+		let flip_y = self.flip_y;
+        let params = DrawTextureParams { source, dest_size, flip_y, ..Default::default() };
+        draw_texture_ex(texture, x, y, self.color, params);
+	}
+	
+	pub fn size(&self) -> Vec2 {
+		let size = match self.animation {
+			Some(ref a) => a.frame().dest_size,
+			None => self.texture.size(),
+		};
+		
+		size * self.scale 
+	}
+	
+	pub fn clone_sprite(&self) -> Self {
+		Self {
+			texture: self.texture.weak_clone(),
+			animation: self.animation.clone(),
+			..*self
+		}
+	}
+	
+	pub fn flip_y(mut self, b: bool) -> Self {
+		self.flip_y = b;
+		self
+	}
 }
 
 type SpriteMap = HashMap<&'static str, Sprite>;
@@ -59,8 +69,7 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     
     defs.insert("flappy_bird", vec![
         ("flappy_bird", None),
-        ("flappy_pipe_top", None),
-        ("flappy_pipe_bottom", None),
+        ("flappy_pipe", None),
     ]); 
     
     defs.insert("shmup_bullet", vec![
@@ -138,15 +147,19 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     
     for (category, def) in defs.into_iter() {
         names.insert(category, def.iter().map(|(name, _)| *name).collect());
-        
+		
         for (name, mut opt_anim) in def.into_iter() {
             let texture = load_texture(&format!("assets/{name}.png")).await.unwrap();
-            texture.set_filter(FilterMode::Nearest);
-            
-            sprites.insert(name, match opt_anim.take() {
-                None => Sprite::Static(texture),
-                Some(anim) => Sprite::Animated(texture, anim),
-            });
+            texture.set_filter(FilterMode::Nearest);            
+			let sprite = Sprite {
+				texture,
+				animation: opt_anim.take(),
+				scale: Sprite::DEFAULT_SCALE,
+				color: WHITE,
+				flip_y: false,
+			};
+			
+            sprites.insert(name, sprite);
         }
     }
     

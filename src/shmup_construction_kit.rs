@@ -190,7 +190,7 @@ impl ShmupConstructionKit {
                 let ui = &mut self.ui;
                 
                 emitter.update(&enemy_position, &target, &mut self.bullets);
-				self.preview_player.sprite.draw(target, false);
+				self.preview_player.sprite.draw(target);
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
                 use EditEmitterState as S;
@@ -394,8 +394,8 @@ impl ShmupConstructionKit {
 				
 				// Update currently selected bullet pattern and all bullets 
                 pattern.update(&enemy_position, &target, &mut self.bullets);
-                preview_enemy.sprite.draw(preview_enemy.body.center(), true);
-				self.preview_player.sprite.draw(target, false);
+                preview_enemy.sprite.draw(preview_enemy.body.center());
+				self.preview_player.sprite.draw(target);
                 
                 let ui = &mut self.ui;
                 use EditPatternState as S;
@@ -536,8 +536,8 @@ impl ShmupConstructionKit {
             } => {                
                 movement_lines.iter().for_each(|(v1, v2)| draw_line(v1.x, v1.y, v2.x, v2.y, 1.0, LIME));
                 enemy.update(target, ctx, &mut self.bullets);
-                enemy.sprite.draw(enemy.body.center(), true);
-				self.preview_player.sprite.draw(target, false);
+                enemy.sprite.draw(enemy.body.center());
+				self.preview_player.sprite.draw(target);
                 
                 let ai_data =  &mut ctx.shmup_definitions.ai_data;
                 let mut current_i = *current_ai_i;
@@ -819,7 +819,7 @@ impl ShmupConstructionKit {
                 let mut current_i = *current_enemy_i;
                 let mut rebuild = false;
                 
-                enemy.sprite.draw(enemy.body.center(), true);
+                enemy.sprite.draw(enemy.body.center());
                 let Rect { x, y, w, h } = enemy.hitbox;
                 let Color { r, g, b, .. } = RED;
                 draw_rectangle(x, y, w, h, Color::new(r, g, b, 0.5));
@@ -906,7 +906,7 @@ impl ShmupConstructionKit {
                 let ui = &mut self.ui;
                 
                 // Draw enemies
-                enemies.iter().for_each(|e| e.sprite.draw(e.body.center(), true));
+                enemies.iter().for_each(|e| e.sprite.draw(e.body.center()));
                 
                 use EditScheduleState as ESS;
                 use SelectState as SS;
@@ -1002,6 +1002,7 @@ impl ShmupConstructionKit {
                                     draw_rectangle_lines(x, y, w, h, 2.0, LIME);
                                 }
                                 
+								ui.label(&format!("Scroll: {scroll}"));
                                 ui.tree("Edit Selected Enemies", |ui| {
 									let schedule_data = &mut ctx.shmup_definitions.schedule_data;
 									
@@ -1161,7 +1162,7 @@ impl ShmupConstructionKit {
         let query = p.chain(l).chain(m).chain(s).map(|e| (&e.sprite, e.body.center()));
         
         for (sprite, position) in query {
-            sprite.draw(position, false);
+            sprite.draw(position);
         }
     }
 }

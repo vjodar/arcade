@@ -39,7 +39,7 @@ pub struct Enemy {
 impl Enemy {
 	pub fn new(id: usize, position: Vec2, ctx: &Context) -> Self {
         let data = &ctx.shmup_definitions.enemy_data[id];
-        let sprite = ctx.assets.get_sprite(data.sprite_id);        
+        let sprite = ctx.assets.get_sprite(data.sprite_id).flip_y(true);        
         let body = rect_centered(position, sprite.size(), None);
 		
 		Self {
@@ -67,6 +67,6 @@ impl Enemy {
     // Used to change sprites in shmup_construction_kit
     pub fn set_sprite(&mut self, sprite: Sprite) {
         self.body = rect_centered(self.body.center(), sprite.size(), None);
-        self.sprite = sprite;
+        self.sprite = sprite.flip_y(true);
     }
 }

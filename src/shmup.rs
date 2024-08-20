@@ -120,13 +120,13 @@ impl Shmup {
     }
     
     fn draw_sprites(&mut self) { 
-        let enemies = self.enemies.iter().map(|e| (&e.sprite, &e.body, true));
-        let player = once((&self.player.sprite, &self.player.body, false));
+        let enemies = self.enemies.iter().map(|e| (&e.sprite, &e.body));
+        let player = once((&self.player.sprite, &self.player.body));
         let p = self.bullets.iter().filter(|e| e.size == BulletSize::Player);
         let l = self.bullets.iter().filter(|e| e.size == BulletSize::Large);
         let m = self.bullets.iter().filter(|e| e.size == BulletSize::Medium);
         let s = self.bullets.iter().filter(|e| e.size == BulletSize::Small);
-        let bullets = p.chain(l).chain(m).chain(s).map(|e| (&e.sprite, &e.body, false));
+        let bullets = p.chain(l).chain(m).chain(s).map(|e| (&e.sprite, &e.body));
         let query = enemies.chain(player).chain(bullets);
         
 		if let PlayerState::Beam(ref beam_rect) = self.player.state {
@@ -134,8 +134,8 @@ impl Shmup {
 			draw_rectangle(x, y, w, h, WHITE);
 		}
         
-        for (sprite, body, flip_y) in query {
-            sprite.draw(body.center(), flip_y);
+        for (sprite, body) in query {
+            sprite.draw(body.center());
         }
     }
 	

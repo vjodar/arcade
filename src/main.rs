@@ -24,8 +24,6 @@ mod context {
 mod collision;
 mod grid;
 mod generational_array;
-// mod sprite_editor;
-// mod sprite;
 mod shmup_construction_kit;
 
 mod flappy_bird;
@@ -59,7 +57,7 @@ const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIG
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if is_key_pressed(KeyCode::Key0) {
+		if !is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
 		}
 		

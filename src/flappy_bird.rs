@@ -32,26 +32,35 @@ fn spawn_bird(world: &mut World, ctx: &Context) -> Entity {
     )
 }
 
+const PIPE_GAP: f32 = 95.0;
 fn spawn_pipe(world: &mut World, ctx: &Context) {
-    let sprite = ctx.assets.get_sprite("flappy_pipe_bottom");
-    let [w, h] = sprite.size().to_array();
+    let bottom_sprite = ctx.assets.get_sprite("flappy_pipe");
+	let top_sprite = bottom_sprite.clone_sprite().flip_y(true);
+    let [w, h] = top_sprite.size().to_array();
     let x = SCREEN_RECT.right();
     let vel = vec2(-180.0, 0.0);
-    let top_pipe = (
-        Pipe,
-        sprite.clone_sprite(),
-        Collider(Rect::new(x, SCREEN_RECT.top(), w, h)),
-        Velocity(vel),
-        ScoreCounted(false),
-    );
+	let bottom_y = rand::gen_range(PIPE_GAP * 1.5, SCREEN_RECT.h - PIPE_GAP * 0.5);
+	let top_y = bottom_y - PIPE_GAP - h;
     let bottom_pipe = (
         Pipe,
-        sprite.clone_sprite(),
-        Collider(Rect::new(x, SCREEN_RECT.bottom() - h, w, h)),
+        bottom_sprite,
+        Collider(Rect::new(x, bottom_y, w, h)),
         Velocity(vel),
-        ScoreCounted(true), // Only count score for the top pipe 
+    );
+    let top_pipe = (
+        Pipe,
+        top_sprite,
+        Collider(Rect::new(x, top_y, w, h)),
+        Velocity(vel),
     );
     world.spawn_batch([top_pipe, bottom_pipe]);
+	
+	let checkpoint = (
+		Collider(Rect::new(x + w, 0.0, 1.0, SCREEN_RECT.h)),
+		Velocity(vel),
+		ScoreCounted(false),
+	);
+	world.spawn(checkpoint);
 }
 
 enum State {
@@ -74,7 +83,7 @@ impl FlappyBird {
         let mut world = World::new();
         let player_id = spawn_bird(&mut world, ctx);
         
-        let mut spawn_pipe_timer = Timer::new(1.5, true);
+        let mut spawn_pipe_timer = Timer::new(1.3, true);
         spawn_pipe_timer.elapse();
         
 		Self {
@@ -99,7 +108,7 @@ impl FlappyBird {
                 self.update_positions();
                 self.score_passed_pipes();
                 self.clamp_bird_to_ceiling();
-                self.despawn_offscreen_pipes();
+                self.despawn_offscreen_entities();
                 self.update_sprites();
                 let bird_has_died = self.handle_bird_collisions();
                 
@@ -177,10 +186,9 @@ impl FlappyBird {
         }
     }
     
-    fn despawn_offscreen_pipes(&mut self) {
+    fn despawn_offscreen_entities(&mut self) {
         let ids_to_despawn: Vec<_> = self.world
             .query_mut::<&Collider>()
-            .with::<&Pipe>()
             .into_iter()
             .filter_map(|(id, Collider(ref rect))| match rect.right() < SCREEN_RECT.left() {
                 true => Some(id),
@@ -188,7 +196,7 @@ impl FlappyBird {
             })
             .collect();
             
-        for id in ids_to_despawn {
+        for id in ids_to_despawn { 
             if let Err(err) = self.world.despawn(id) { panic!("{err}") }
         }
     }
@@ -212,10 +220,10 @@ impl FlappyBird {
         let Collider(ref rect) = query.unwrap();
         let bird_pos = rect.left();
         
-        let query = self.world.query_mut::<(&Collider, &mut ScoreCounted)>().with::<&Pipe>();
-        for (_, (Collider(ref pipe_collider), ScoreCounted(ref mut is_counted))) in query {
+        let query = self.world.query_mut::<(&Collider, &mut ScoreCounted)>();
+        for (_, (Collider(ref checkpoint), ScoreCounted(ref mut is_counted))) in query {
             let not_counted = !*is_counted;
-            if not_counted && bird_pos > pipe_collider.right() {
+            if not_counted && bird_pos > checkpoint.right() {
                 *is_counted = true;
                 self.score += 1; println!("{}", self.score);
             }
@@ -225,14 +233,14 @@ impl FlappyBird {
     fn draw_pipes(&mut self) {
         let query = self.world.query_mut::<(&Sprite, &Collider)>().with::<&Pipe>();
         for (_, (sprite, Collider(rect))) in query {
-            sprite.draw(rect.center(), false);
+            sprite.draw(rect.center());
         }        
     }
     
     fn draw_bird(&mut self) {
         let query = self.world.query_one_mut::<(&Sprite, &Collider)>(self.player_id);
         let (sprite, Collider(rect)) = query.unwrap();
-        sprite.draw(rect.center(), false);
+        sprite.draw(rect.center());
     }
     
     fn _draw_debug(&mut self) {
