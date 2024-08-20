@@ -18,7 +18,13 @@ struct Pipe;
 struct Collider(Rect);
 struct Velocity(Vec2);
 struct ScoreCounted(bool);
-struct BirdHazard;
+struct DamageSource;
+struct Text {
+    string: String,
+    params: TextParams,
+}
+struct Score(u32);
+struct Title;
 
 fn spawn_bird(world: &mut World, ctx: &Context) -> Entity {
     let sprite = ctx.assets.get_sprite("flappy_bird");
@@ -34,7 +40,7 @@ fn spawn_bird(world: &mut World, ctx: &Context) -> Entity {
 }
 
 const PIPE_GAP: f32 = 95.0;
-fn spawn_pipe(world: &mut World, ctx: &Context) {
+fn spawn_pipes_and_checkpoint(world: &mut World, ctx: &Context) {
     let bottom_sprite = ctx.assets.get_sprite("flappy_pipe");
 	let top_sprite = bottom_sprite.clone_sprite().flip_y(true);
     let [w, h] = top_sprite.size().to_array();
@@ -47,18 +53,18 @@ fn spawn_pipe(world: &mut World, ctx: &Context) {
         bottom_sprite,
         Collider(Rect::new(x, bottom_y, w, h)),
         Velocity(vel),
-        BirdHazard,
+        DamageSource,
     );
     let top_pipe = (
         Pipe,
         top_sprite,
         Collider(Rect::new(x, top_y, w, h)),
         Velocity(vel),
-        BirdHazard,
+        DamageSource,
     );
     world.spawn_batch([top_pipe, bottom_pipe]);
-	
-	let checkpoint = (
+    
+    let checkpoint = (
 		Collider(Rect::new(x + w, 0.0, 1.0, SCREEN_RECT.h)),
 		Velocity(vel),
 		ScoreCounted(false),
@@ -70,9 +76,56 @@ fn spawn_ground(world: &mut World, _ctx: &Context) {
     let collider = Rect::new(0.0, SCREEN_RECT.h, SCREEN_RECT.w, 1.0);
     let ground = (
         Collider(collider),
-        BirdHazard,
+        DamageSource,
     );
     world.spawn(ground);
+}
+
+fn spawn_gameover_text(world: &mut World) {
+    let Vec2 { x, y } = SCREEN_RECT.center();    
+    let text = (
+        Text {
+            string: String::from("Game Over"),
+            params: TextParams { x, y, size: 48, bg_color: Some(BLACK), ..Default::default() },
+        },
+    );
+    world.spawn(text);
+}
+
+fn spawn_scoreboard(world: &mut World) {
+    let Vec2 { x, y } = SCREEN_RECT.center();
+    let y = y * 0.25;
+    let score = 0;
+    let scoreboard = (
+        Score(score),
+        Text {
+            string: format!("Score: {score}"),
+            params: TextParams { x, y, size: 32, bg_color: Some(BLACK), ..Default::default() },
+        },
+    );
+    world.spawn(scoreboard);
+}
+
+fn spawn_title_text(world: &mut World) {    
+    let Vec2 { x, y } = SCREEN_RECT.center();
+    let title_text = (
+        Title,
+        Text {
+            string: format!("Flappy Bird"),
+            params: TextParams { x, y, size: 48, bg_color: Some(BLACK), ..Default::default() },
+        }
+    );
+    world.spawn(title_text);
+    
+    let y = y + 34.0;
+    let start_text = (
+        Title,
+        Text {
+            string: format!("Spacebar to Start"),
+            params: TextParams { x, y, size: 32, bg_color: Some(BLACK), ..Default::default() },
+        },
+    );
+    world.spawn(start_text);
 }
 
 enum State {
@@ -87,7 +140,6 @@ pub struct FlappyBird {
 	state: State,
     world: World,
     player_id: Entity,
-    score: u32,
 }
 
 impl FlappyBird {
@@ -95,12 +147,12 @@ impl FlappyBird {
         let mut world = World::new();
         let player_id = spawn_bird(&mut world, ctx);
         spawn_ground(&mut world, ctx);
+        spawn_title_text(&mut world);
         
 		Self {
 			state: State::Title,
             world,
             player_id,
-            score: 0,
 		}
 	}	
 	
@@ -110,19 +162,29 @@ impl FlappyBird {
                 self.update_positions();
                 self.update_sprites();
                 self.draw_sprites();
-                if is_key_pressed(KeyCode::Space) {                    
+                self.draw_text();
+                if is_key_pressed(KeyCode::Space) {
+                    // Despawn title texts
+                    let title_ids: Vec<_> = self.world
+                        .query_mut::<&Title>()
+                        .into_iter()
+                        .map(|(id, _)| id)
+                        .collect();
+                        
+                    for id in title_ids {
+                        if let Err(err) = self.world.despawn(id) { panic!("{err}") }
+                    }
+                
                     let mut spawn_pipe_timer = Timer::new(1.3, true);
-                    spawn_pipe_timer.elapse();
+                    spawn_pipe_timer.elapse();                    
+                    spawn_scoreboard(&mut self.world);                    
                     self.state = State::Play { spawn_pipe_timer }
                 }
-                let Vec2 { x, y } = SCREEN_RECT.center();
-                let params = TextParams { x, y, size: 48, bg_color: Some(BLACK), ..Default::default() };
-                text_ex("Flappy Bird", params);
             },
             
 			State::Play { ref mut spawn_pipe_timer } => {
                 if let TimerResult::Elapsed = spawn_pipe_timer.update() {
-                    spawn_pipe(&mut self.world, ctx);
+                    spawn_pipes_and_checkpoint(&mut self.world, ctx);
                 }                
                 self.apply_gravity();
                 self.apply_jump_input();
@@ -136,6 +198,7 @@ impl FlappyBird {
                     self.transition_to_gameover();
                 }
                 self.draw_sprites();
+                self.draw_text();
             },
             
             State::GameOver => {
@@ -144,7 +207,7 @@ impl FlappyBird {
                 self.clamp_bird_to_ceiling();
                 self.draw_pipes();
                 self.draw_bird();
-                self.display_gameover_text();
+                self.draw_text();
                 if is_key_pressed(KeyCode::Space) {
                     *self = Self::new(ctx);
                 }
@@ -157,13 +220,11 @@ impl FlappyBird {
 		}
 	}
     
-    fn display_gameover_text(&mut self) {
-        let text_params = TextParams::default();
-        let Vec2 { x, y } = SCREEN_RECT.center();
-        text_ex("Game Over", TextParams { x, y, size: 48, bg_color: Some(BLACK), ..text_params });
-        let y = y + 24.0;
-        let score_text = format!("Score: {}", self.score);
-        text_ex(&score_text, TextParams { x, y, size: 32, bg_color: Some(BLACK), ..text_params });
+    fn draw_text(&mut self) {
+        let query = self.world.query_mut::<&Text>();
+        for (_, Text { ref string, ref params }) in query {
+            text_ex(string, *params);
+        }
     }
     
     const GRAVITY: f32 = 18.0 * FRAMERATE;
@@ -229,7 +290,7 @@ impl FlappyBird {
         let bird = *rect;
         self.world
             .query_mut::<&Collider>()
-            .with::<&BirdHazard>()
+            .with::<&DamageSource>()
             .into_iter()
             .any(|(_, Collider(ref hazard))| bird.overlaps(hazard))
     }
@@ -240,12 +301,23 @@ impl FlappyBird {
         let bird_pos = rect.left();
         
         let query = self.world.query_mut::<(&Collider, &mut ScoreCounted)>();
-        for (_, (Collider(ref checkpoint), ScoreCounted(ref mut is_counted))) in query {
-            let not_counted = !*is_counted;
-            if not_counted && bird_pos > checkpoint.right() {
-                *is_counted = true;
-                self.score += 1;
-            }
+        let score_increase: u32 = query
+            .into_iter()
+            .filter_map(|(_, (Collider(ref checkpoint), ScoreCounted(ref mut is_counted)))| {
+                match (*is_counted, bird_pos > checkpoint.right()) {
+                    (false, true) => {
+                        *is_counted = true;
+                        Some(1)
+                    },
+                    _ => None,
+                }
+            })
+            .sum();
+        
+        let query = self.world.query_mut::<(&mut Score, &mut Text)>();
+        for (_, (Score(ref mut score), Text { ref mut string, .. })) in query {
+            *score += score_increase;
+            *string = format!("Score: {}", *score);
         }
     }
     
@@ -282,17 +354,25 @@ impl FlappyBird {
     
     const DEATH_JUMP_VEL: f32 = Self::JUMP_VEL * 1.5;
     fn transition_to_gameover(&mut self) {
+        let world = &mut self.world;
+        
         // Stop all entities' velocities
-        let query = self.world.query_mut::<&mut Velocity>();
+        let query = world.query_mut::<&mut Velocity>();
         for (_, Velocity(ref mut vel)) in query {
             *vel = Vec2::ZERO;
         }
         
         // Mario like death bounce for bird
-        let query = self.world.query_one_mut::<(&mut Velocity, &mut Sprite)>(self.player_id);
+        let query = world.query_one_mut::<(&mut Velocity, &mut Sprite)>(self.player_id);
         let (Velocity(ref mut vel), sprite) = query.unwrap();
         vel.y = Self::DEATH_JUMP_VEL;
 		sprite.set_flip_y(true);
+        
+        // Spawn Game over text, move scoreboard text below it
+        spawn_gameover_text(world);
+        for (_, Text { ref mut params, .. }) in world.query_mut::<&mut Text>().with::<&Score>() {
+            params.y = SCREEN_RECT.center().y + 24.0;
+        }
         
         self.state = State::GameOver;
     }
