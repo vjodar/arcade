@@ -53,8 +53,12 @@ impl Sprite {
 	}
 	
 	pub fn flip_y(mut self, b: bool) -> Self {
-		self.flip_y = b;
+		self.set_flip_y(b);
 		self
+	}
+	
+	pub fn set_flip_y(&mut self, b: bool) {
+		self.flip_y = b;
 	}
 }
 

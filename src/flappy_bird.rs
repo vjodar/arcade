@@ -114,7 +114,7 @@ impl FlappyBird {
                 
                 self.draw_pipes();
                 self.draw_bird();
-                self._draw_debug();
+                // self._draw_debug();
                 
                 if bird_has_died {
                     self.transition_to_gameover();
@@ -225,7 +225,7 @@ impl FlappyBird {
             let not_counted = !*is_counted;
             if not_counted && bird_pos > checkpoint.right() {
                 *is_counted = true;
-                self.score += 1; println!("{}", self.score);
+                self.score += 1;
             }
         }
     }
@@ -256,10 +256,10 @@ impl FlappyBird {
     const DEATH_JUMP_VEL: f32 = Self::JUMP_VEL * 1.5;
     fn transition_to_gameover(&mut self) {
         // Mario like death bounce
-        let query = self.world.query_one_mut::<&mut Velocity>(self.player_id);
-        let Velocity(ref mut vel) = query.unwrap();
+        let query = self.world.query_one_mut::<(&mut Velocity, &mut Sprite)>(self.player_id);
+        let (Velocity(ref mut vel), sprite) = query.unwrap();
         vel.y = Self::DEATH_JUMP_VEL;
-        // TODO: Flip sprite 
+		sprite.set_flip_y(true);
         
         // Stop all pipe velocities
         let query = self.world.query_mut::<&mut Velocity>().with::<&Pipe>();
