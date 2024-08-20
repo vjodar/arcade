@@ -53,7 +53,8 @@ pub fn text_ex(text: &str, params: TextParams) {
 		TextAlign::Center => (x - width * 0.5, y + offset_y - height * 0.5),
 	};	
 	if let Some(c) = bg_color {
-		draw_rectangle(x, y - offset_y, width, height, c);
+        let padding = (size / 16) as f32;
+		draw_rectangle(x, y - offset_y - padding, width, height + padding * 2.0, c);
 	}
 	draw_text(text, x, y.floor(), size.into(), text_color);
 }

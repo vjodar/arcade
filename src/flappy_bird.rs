@@ -18,6 +18,7 @@ struct Pipe;
 struct Collider(Rect);
 struct Velocity(Vec2);
 struct ScoreCounted(bool);
+struct BirdHazard;
 
 fn spawn_bird(world: &mut World, ctx: &Context) -> Entity {
     let sprite = ctx.assets.get_sprite("flappy_bird");
@@ -46,12 +47,14 @@ fn spawn_pipe(world: &mut World, ctx: &Context) {
         bottom_sprite,
         Collider(Rect::new(x, bottom_y, w, h)),
         Velocity(vel),
+        BirdHazard,
     );
     let top_pipe = (
         Pipe,
         top_sprite,
         Collider(Rect::new(x, top_y, w, h)),
         Velocity(vel),
+        BirdHazard,
     );
     world.spawn_batch([top_pipe, bottom_pipe]);
 	
@@ -63,8 +66,17 @@ fn spawn_pipe(world: &mut World, ctx: &Context) {
 	world.spawn(checkpoint);
 }
 
+fn spawn_ground(world: &mut World, _ctx: &Context) {
+    let collider = Rect::new(0.0, SCREEN_RECT.h, SCREEN_RECT.w, 1.0);
+    let ground = (
+        Collider(collider),
+        BirdHazard,
+    );
+    world.spawn(ground);
+}
+
 enum State {
-	// Title,
+	Title,
 	Play {
         spawn_pipe_timer: Timer,
     },
@@ -82,14 +94,10 @@ impl FlappyBird {
 	pub fn new(ctx: &Context) -> Self {
         let mut world = World::new();
         let player_id = spawn_bird(&mut world, ctx);
-        
-        let mut spawn_pipe_timer = Timer::new(1.3, true);
-        spawn_pipe_timer.elapse();
+        spawn_ground(&mut world, ctx);
         
 		Self {
-			state: State::Play { 
-                spawn_pipe_timer,
-            },
+			state: State::Title,
             world,
             player_id,
             score: 0,
@@ -98,11 +106,24 @@ impl FlappyBird {
 	
 	pub fn update(&mut self, ctx: &Context) -> Option<&str> {		
 		match self.state {	
+            State::Title => {
+                self.update_positions();
+                self.update_sprites();
+                self.draw_sprites();
+                if is_key_pressed(KeyCode::Space) {                    
+                    let mut spawn_pipe_timer = Timer::new(1.3, true);
+                    spawn_pipe_timer.elapse();
+                    self.state = State::Play { spawn_pipe_timer }
+                }
+                let Vec2 { x, y } = SCREEN_RECT.center();
+                let params = TextParams { x, y, size: 48, bg_color: Some(BLACK), ..Default::default() };
+                text_ex("Flappy Bird", params);
+            },
+            
 			State::Play { ref mut spawn_pipe_timer } => {
                 if let TimerResult::Elapsed = spawn_pipe_timer.update() {
                     spawn_pipe(&mut self.world, ctx);
-                }
-                
+                }                
                 self.apply_gravity();
                 self.apply_jump_input();
                 self.update_positions();
@@ -110,30 +131,23 @@ impl FlappyBird {
                 self.clamp_bird_to_ceiling();
                 self.despawn_offscreen_entities();
                 self.update_sprites();
-                let bird_has_died = self.handle_bird_collisions();
-                
-                self.draw_pipes();
-                self.draw_bird();
-                // self._draw_debug();
-                
+                let bird_has_died = self.handle_bird_collisions();                
                 if bird_has_died {
                     self.transition_to_gameover();
                 }
+                self.draw_sprites();
             },
+            
             State::GameOver => {
                 self.apply_gravity();
                 self.update_positions();
                 self.clamp_bird_to_ceiling();
                 self.draw_pipes();
                 self.draw_bird();
-                
-                let text_params = TextParams::default();
-                let Vec2 { x, y } = SCREEN_RECT.center();
-                text_ex("Game Over", TextParams { x, y, size: 48, bg_color: Some(BLACK), ..text_params });
-                let y = y + 24.0;
-                let score_text = format!("Score: {}", self.score);
-                text_ex(&score_text, TextParams { x, y, size: 32, bg_color: Some(BLACK), ..text_params });
-                
+                self.display_gameover_text();
+                if is_key_pressed(KeyCode::Space) {
+                    *self = Self::new(ctx);
+                }
             },
 		};
 		
@@ -143,14 +157,22 @@ impl FlappyBird {
 		}
 	}
     
+    fn display_gameover_text(&mut self) {
+        let text_params = TextParams::default();
+        let Vec2 { x, y } = SCREEN_RECT.center();
+        text_ex("Game Over", TextParams { x, y, size: 48, bg_color: Some(BLACK), ..text_params });
+        let y = y + 24.0;
+        let score_text = format!("Score: {}", self.score);
+        text_ex(&score_text, TextParams { x, y, size: 32, bg_color: Some(BLACK), ..text_params });
+    }
+    
     const GRAVITY: f32 = 18.0 * FRAMERATE;
     const TERMINAL_VELOCITY: f32 = 8.0 * FRAMERATE;
     fn apply_gravity(&mut self) {
-        let query = self.world.query_mut::<&mut Velocity>().with::<&Bird>();
-        for (_, Velocity(ref mut vel)) in query {
-            vel.y += Self::GRAVITY * get_frame_time();
-            vel.y = vel.y.min(Self::TERMINAL_VELOCITY);
-        }
+        let query = self.world.query_one_mut::<&mut Velocity>(self.player_id);
+        let Velocity(ref mut vel) = query.unwrap();
+        vel.y += Self::GRAVITY * get_frame_time();
+        vel.y = vel.y.min(Self::TERMINAL_VELOCITY);
     }
     
     const JUMP_BTN: KeyCode = KeyCode::Space;
@@ -205,14 +227,11 @@ impl FlappyBird {
         let query = self.world.query_one_mut::<&Collider>(self.player_id);
         let Collider(ref rect) = query.unwrap();
         let bird = *rect;
-        let hit_ground = bird.bottom() > SCREEN_RECT.bottom();        
-        let hit_pipe = self.world
+        self.world
             .query_mut::<&Collider>()
-            .with::<&Pipe>()
+            .with::<&BirdHazard>()
             .into_iter()
-            .any(|(_, Collider(ref pipe))| pipe.overlaps(&bird));
-            
-        hit_ground || hit_pipe 
+            .any(|(_, Collider(ref hazard))| bird.overlaps(hazard))
     }
     
     fn score_passed_pipes(&mut self) {
@@ -243,6 +262,14 @@ impl FlappyBird {
         sprite.draw(rect.center());
     }
     
+    fn draw_sprites(&mut self) {
+        // TODO: draw paralax background
+        // TODO: draw clouds
+        self.draw_pipes();
+        // TODO: draw ground
+        self.draw_bird();
+    }
+    
     fn _draw_debug(&mut self) {
         let query = self.world.query_mut::<&Collider>();
         for (_, Collider(ref rect)) in query {
@@ -255,17 +282,17 @@ impl FlappyBird {
     
     const DEATH_JUMP_VEL: f32 = Self::JUMP_VEL * 1.5;
     fn transition_to_gameover(&mut self) {
-        // Mario like death bounce
+        // Stop all entities' velocities
+        let query = self.world.query_mut::<&mut Velocity>();
+        for (_, Velocity(ref mut vel)) in query {
+            *vel = Vec2::ZERO;
+        }
+        
+        // Mario like death bounce for bird
         let query = self.world.query_one_mut::<(&mut Velocity, &mut Sprite)>(self.player_id);
         let (Velocity(ref mut vel), sprite) = query.unwrap();
         vel.y = Self::DEATH_JUMP_VEL;
 		sprite.set_flip_y(true);
-        
-        // Stop all pipe velocities
-        let query = self.world.query_mut::<&mut Velocity>().with::<&Pipe>();
-        for (_, Velocity(ref mut vel)) in query {
-            *vel = Vec2::ZERO;
-        }
         
         self.state = State::GameOver;
     }
