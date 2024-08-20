@@ -41,7 +41,6 @@ use macroquad::prelude::*;
 use crate::{
 	context::Context,
 	utils::text,
-	// sprite_editor::SpriteEditor,
 	shmup_construction_kit::ShmupConstructionKit,
 	
 	flappy_bird::FlappyBird,
@@ -60,11 +59,11 @@ const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIG
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if !is_key_pressed(KeyCode::Key0) {
+		if is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
 		}
 		
-		if is_key_pressed(KeyCode::Key1) {
+		if !is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
 		}
 		
@@ -102,7 +101,6 @@ enum App {
 	RoguelikeApp(Roguelike),
 	Match3App(Match3),
 	ShmupApp(Shmup),
-	// SpriteEditorApp(SpriteEditor),
 	ShmupConstructionKitApp(ShmupConstructionKit),
 }
 
@@ -112,13 +110,12 @@ impl App {
 		
 		match name {
 			"MainMenu" => MainMenuApp(MainMenu),
-			"FlappyBird" => FlappyBirdApp(FlappyBird::new()),
+			"FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
 			"Pong" => PongApp(Pong::new()),
 			"Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new()),
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
-			// "SpriteEditor" => SpriteEditorApp(SpriteEditor::new()),
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
@@ -130,13 +127,12 @@ impl App {
 		
 		match self {
 			MainMenuApp(app) => app.update(),
-			FlappyBirdApp(app) => app.update(),
+			FlappyBirdApp(app) => app.update(ctx),
 			PongApp(app) => app.update(),
 			BreakoutApp(app) => app.update(),
 			RoguelikeApp(app) => app.update(),
 			Match3App(app) => app.update(),
 			ShmupApp(app) => app.update(ctx),
-			// SpriteEditorApp(app) => app.update(),
 			ShmupConstructionKitApp(app) => app.update(ctx),
 		}
 	}

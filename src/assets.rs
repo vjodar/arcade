@@ -57,6 +57,12 @@ type SpriteNames = HashMap<&'static str, Vec<&'static str>>;
 async fn create_sprites() -> (SpriteMap, SpriteNames) { 
     let mut defs = HashMap::new();
     
+    defs.insert("flappy_bird", vec![
+        ("flappy_bird", None),
+        ("flappy_pipe_top", None),
+        ("flappy_pipe_bottom", None),
+    ]); 
+    
     defs.insert("shmup_bullet", vec![
         ("shmup_bullet_small", Some(
             AnimatedSprite::new(
