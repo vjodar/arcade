@@ -28,7 +28,8 @@ mod shmup_construction_kit;
 
 mod flappy_bird;
 mod breakout;
-mod pong_ecs;
+// mod pong_ecs;
+mod pong;
 mod roguelike;
 mod match3;
 mod shmup;
@@ -42,7 +43,8 @@ use crate::{
 	shmup_construction_kit::ShmupConstructionKit,
 	
 	flappy_bird::FlappyBird,
-	pong_ecs::Pong,
+	// pong_ecs::Pong,
+    pong::Pong,
 	breakout::Breakout,
 	roguelike::Roguelike,
 	match3::Match3,
@@ -61,11 +63,11 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
 		
-		if !is_key_pressed(KeyCode::Key1) {
+		if is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
 		}
 		
-		if is_key_pressed(KeyCode::Key2) {
+		if !is_key_pressed(KeyCode::Key2) {
 			return Some("Pong");
 		}
 		
