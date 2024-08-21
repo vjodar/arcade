@@ -200,7 +200,7 @@ impl Shmup {
 				
 				// Use collision::check() to get the first enemy contacting beam, if any 
 				let beam = Rect::new(x, bottom, beam_w, 1.0);
-				let enemy_hitboxes = self.enemies.iter().map(|e| &e.hitbox);
+				let enemy_hitboxes = self.enemies.iter().map(|e| e.hitbox);
 				if let Some(result) = collision::check(&beam, vec2(x, 0.0), enemy_hitboxes) {
 					let beamed_enemy = &mut self.enemies[result.index];
 					top = beamed_enemy.hitbox.bottom();
@@ -228,7 +228,7 @@ impl Shmup {
 		for (b_body, b_hitbox, b_velocity, b_is_dead) in query {
 			let delta = *b_velocity * get_frame_time();
             let dest = b_hitbox.point() + delta;
-            let enemy_hitboxes = self.enemies.iter().map(|e| &e.hitbox);
+            let enemy_hitboxes = self.enemies.iter().map(|e| e.hitbox);
             
 			match collision::check(b_hitbox, dest, enemy_hitboxes) {
 				None => {

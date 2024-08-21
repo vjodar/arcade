@@ -3,6 +3,7 @@ use hecs::{ World };
 use crate::{
     FRAMERATE,
     SCREEN_RECT,
+	collision,
     utils::{
         rect_centered,
         text_ex,
@@ -21,12 +22,12 @@ const BALL_SERVE_SPEED: f32 = 3.0 * FRAMERATE;
 
 struct Player;
 struct Enemy;
-struct Ball;
 struct Paddle;
 struct Collider(Rect);
 struct Velocity(Vec2);
 struct Title;
 struct ServeTimer(Timer);
+struct BallBouncer;
 struct Text {
     string: String,
     params: TextParams,
@@ -65,6 +66,7 @@ impl Pong {
                 if !is_key_pressed(KeyCode::Space) {
                     self.despawn_title_text();
                     
+					spawn_floor_and_ceiling(&mut self.world);
                     spawn_player_paddle(&mut self.world);
                     spawn_enemy_paddle(&mut self.world);
                     spawn_ball(&mut self.world);
@@ -76,9 +78,9 @@ impl Pong {
 			State::Play => {
                 self.run_serve_timers();
                 self.control_player_paddle();
-                self.move_colliders();
-                self.clamp_paddle_colliders();
-                self.resolve_ball_collisions();
+                self.move_paddles();
+                self.clamp_paddles();
+                self.move_and_resolve_ball();
                 self.draw_colliders();
             },
 		};
@@ -104,29 +106,54 @@ impl Pong {
         }
     }
     
-    fn resolve_ball_collisions(&mut self) {
-        
+    fn move_and_resolve_ball(&mut self) {
+		let bouncers: Vec<_> = self.world
+			.query_mut::<&Collider>()
+			.with::<&BallBouncer>()
+			.into_iter()
+			.map(|(_, Collider(ref rect))| *rect)
+			.collect();
+			
+        let query = self.world.query_mut::<(&BallState, &mut Collider, &mut Velocity)>();
+		for (_, (ball_state, Collider(ref mut ball), Velocity(ref mut vel))) in query { 
+			if let BallState::Move = ball_state { 
+				let dest = ball.point() + *vel * get_frame_time();
+				let others = bouncers.iter().map(|r| *r);
+				match collision::resolve(ball, dest, others) {
+					Some(result) => {
+						ball.move_to(result.position);
+						let [dx, dy] = result.direction.to_array();
+						if dx != 0.0 { vel.x = vel.x.copysign(dx) }
+						if dy != 0.0 { vel.y = vel.y.copysign(dy) }						
+					},
+					None => ball.move_to(dest),
+				}
+			}
+		}
     }
     
-    fn clamp_paddle_colliders(&mut self) {
-        
+    fn clamp_paddles(&mut self) {
+        let query = self.world.query_mut::<&mut Collider>().with::<&Paddle>();
+		for (_, Collider(ref mut rect)) in query {
+			rect.y = rect.y.clamp(SCREEN_RECT.top(), SCREEN_RECT.bottom() - rect.h);
+		}
     }
     
     fn run_serve_timers(&mut self) {
         let query = self.world.query_mut::<(&mut BallState, &mut ServeTimer, &mut Velocity)>();
         for (_, (state, ServeTimer(ref mut timer), Velocity(ref mut vel))) in query {
-            if let BallState::Idle = state {
-                if let TimerResult::Elapsed = timer.update() {
+            if let BallState::Idle = state { 
+                if let TimerResult::Elapsed = timer.update() { 
                     let rnd_vec2 = vec2(rnd_sign(), rand::gen_range(-1.5, 1.5));
                     *vel = rnd_vec2.normalize() * BALL_SERVE_SPEED;
-                    *state = BallState::Move;
+                    *state = BallState::Move; 
                 }
             }
         }
     }
     
-    fn move_colliders(&mut self) {
-        let query = self.world.query_mut::<(&mut Collider, &Velocity)>();
+    fn move_paddles(&mut self) {
+        let query = self.world.query_mut::<(&mut Collider, &Velocity)>().with::<&Paddle>();
         for (_, (Collider(ref mut rect), Velocity(ref vel))) in query {
             let pos = rect.point() + *vel * get_frame_time();
             rect.move_to(pos);
@@ -168,6 +195,7 @@ fn spawn_player_paddle(world: &mut World) {
         Paddle,
         Collider(collider),
         Velocity(Vec2::ZERO),
+		BallBouncer,
     );    
     world.spawn(player);
 }
@@ -180,6 +208,7 @@ fn spawn_enemy_paddle(world: &mut World) {
         Paddle,
         Collider(collider),
         Velocity(Vec2::ZERO),
+		BallBouncer,
     );    
     world.spawn(enemy);
 }
@@ -187,13 +216,25 @@ fn spawn_enemy_paddle(world: &mut World) {
 fn spawn_ball(world: &mut World) {
     let collider = rect_centered(SCREEN_RECT.center(), BALL_SIZE, None);
     let ball = (
-        Ball,
         Collider(collider),
         Velocity(Vec2::ZERO),
         BallState::Idle,
         ServeTimer(Timer::new(1.0, true)),
     );
     world.spawn(ball);
+}
+
+fn spawn_floor_and_ceiling(world: &mut World) {
+	let Rect { x, y, w, h } = SCREEN_RECT;
+	let ceiling = (
+		Collider(Rect::new(x, y, w, 1.0)),
+		BallBouncer,
+	);
+	let floor = (
+		Collider(Rect::new(x, y + h, w, 1.0)),
+		BallBouncer,
+	);
+	world.spawn_batch([ceiling, floor]);
 }
 
 fn spawn_title_text(world: &mut World) {    

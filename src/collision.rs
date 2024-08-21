@@ -3,13 +3,6 @@ use macroquad::prelude::*;
 
 const ERROR_MARGIN: f32 = 1e-4;
 
-pub enum Direction {
-	Left,
-	Right,
-	Up,
-	Down,
-}
-
 pub struct CheckResult {
 	pub position: Vec2,	// Point where the collision occured
 	pub index: usize,	// Index of the 'other' that collision occured in 
@@ -18,18 +11,18 @@ pub struct CheckResult {
 
 pub struct ResolutionResult {
 	pub position: Vec2,			// Point where the collision resolved to 
-	pub direction: Direction,	// Direction of resolution from point of collision
+	pub direction: Vec2,		// Direction of resolution from point of collision
 	pub index: usize,			// Index of the 'other' that collision resolved from 
 }
 
-pub fn check<'a>(
+pub fn check(
     rect: &Rect, 
     dest: Vec2, 
-    others: impl Iterator<Item=&'a Rect>
+    others: impl Iterator<Item=Rect>
 ) -> Option<CheckResult> {
 	let Vec2 { x, y } = dest;
 	let broadphase_area = rect.combine_with(Rect::new(x, y, rect.w, rect.h));
-	let f = |(_, r): &(usize, &Rect)| broadphase_area.overlaps(r);
+	let f = |(_, r): &(usize, Rect)| broadphase_area.overlaps(r);
 	let broadphase: Vec<_> = others.enumerate().filter(f).collect();
 	
 	if broadphase.is_empty() { return None; }
@@ -52,10 +45,10 @@ pub fn check<'a>(
 	None
 }
 
-pub fn resolve<'a>(
+pub fn resolve(
     rect: &Rect, 
     dest: Vec2, 
-    others: impl Iterator<Item=&'a Rect>
+    others: impl Iterator<Item=Rect>
 ) -> Option<ResolutionResult> {	
     if let Some(CheckResult { position, minkowsky, index }) = check(rect, dest, others) {
 		let Vec2 { x, y } = position;
@@ -66,13 +59,13 @@ pub fn resolve<'a>(
 		let smallest = [dr, dt, db].iter().fold(dl, |s, &e| if e.abs() < s.abs() {e} else {s});
 		
 		let (position, direction) = if smallest == dl {
-			(vec2(x + smallest - ERROR_MARGIN, y), Direction::Left)
+			(vec2(x + smallest - ERROR_MARGIN, y), vec2(-1.0, 0.0))
 		} else if smallest == dr {
-			(vec2(x + smallest + ERROR_MARGIN, y), Direction::Right)			
+			(vec2(x + smallest + ERROR_MARGIN, y), vec2(1.0, 0.0))			
 		} else if smallest == dt {
-			(vec2(x, y + smallest - ERROR_MARGIN), Direction::Up)			
+			(vec2(x, y + smallest - ERROR_MARGIN), vec2(0.0, -1.0))			
 		} else {
-			(vec2(x, y + smallest + ERROR_MARGIN), Direction::Down)			
+			(vec2(x, y + smallest + ERROR_MARGIN), vec2(0.0, 1.0))			
 		};
 		
 		return Some(ResolutionResult { position, direction, index });

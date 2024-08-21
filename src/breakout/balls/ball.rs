@@ -5,7 +5,7 @@ use std::{
 };
 use crate::{
 	WINDOW_WIDTH, WINDOW_HEIGHT, FRAMERATE,
-	collision::{self, *},
+	collision,
 	breakout::{
 		paddle::Paddle,
 		bricks::Bricks,
@@ -127,7 +127,7 @@ impl Ball {
 		let dest = self.collider.point() + self.velocity * dt;
 		
 		// Resolve collision with paddle 
-		if let Some(result) = collision::resolve(&self.collider, dest, once(paddle.collider())) {
+		if let Some(result) = collision::resolve(&self.collider, dest, once(*paddle.collider())) {
 			self.collider.move_to(result.position);
 			self.bounce(result.direction);
 			
@@ -150,7 +150,7 @@ impl Ball {
 		}
 		
 		// No collision with paddle, resolve collisions with bricks 
-		let brick_colliders = bricks.grid.iter().map(|b| b.collider());
+		let brick_colliders = bricks.grid.iter().map(|b| *b.collider());
 		if let Some(result) = collision::resolve(&self.collider, dest, brick_colliders) {
 			self.collider.move_to(result.position);
 			
@@ -169,14 +169,10 @@ impl Ball {
 		self.collider.move_to(dest);
 	}
 	
-	fn bounce(&mut self, dir: Direction) {
-		let (vx, vy) = (self.velocity.x, self.velocity.y);
-		match dir {
-			Direction::Left => self.velocity.x = vx.copysign(-1.0),
-			Direction::Right => self.velocity.x = vx.copysign(1.0),
-			Direction::Up => self.velocity.y = vy.copysign(-1.0),
-			Direction::Down => self.velocity.y = vy.copysign(1.0),
-		}
+	fn bounce(&mut self, dir: Vec2) {		
+		let (vx, vy) = (&mut self.velocity.x, &mut self.velocity.y);
+		if dir.x != 0.0 { *vx = vx.copysign(dir.x) }
+		if dir.y != 0.0 { *vy = vy.copysign(dir.y) }
 	}
 	
 	fn adjust_size(&mut self, amount: f32) {
@@ -200,16 +196,16 @@ impl Ball {
 	fn resolve_wall_collision(&mut self) {
 		if self.collider.left() < 0. {
 			self.collider.x = 0.;
-			self.bounce(Direction::Right);
+			self.bounce(vec2(1.0, 0.0));
 			
 		} else if self.collider.right() > WINDOW_WIDTH {
 			self.collider.x = WINDOW_WIDTH - self.collider.w;
-			self.bounce(Direction::Left);
+			self.bounce(vec2(-1.0, 0.0));
 		}
 		
 		if self.collider.top() < 0. {
 			self.collider.y = 0.;
-			self.bounce(Direction::Down);
+			self.bounce(vec2(0.0, 1.0));
 		}
 	}
 }
