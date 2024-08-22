@@ -14,20 +14,23 @@ use crate::{
     },
 };
 
+const DEFAULT_PLAYER_COUNT: u8 = 1;
 const PADDLE_SIZE: Vec2 = Vec2 { x: 10.0, y: 44.0 };
 const PADDLE_WALL_GAP: f32 = 30.0;
 const PADDLE_MOVESPEED: f32 = 8.0 * FRAMERATE;
-const PADDLE_AI_MOVE_TIMER: f32 = 0.5;
+const PADDLE_AI_MOVE_TIMER: f32 = 0.25;
 const BALL_SIZE: Vec2 = Vec2 { x: 12.0, y: 12.0 };
 const BALL_SERVE_SPEED: f32 = 3.0 * FRAMERATE;
 const BALL_SERVE_TIMER: f32 = 1.0;
 const BALL_SPEED_UP_TIMER: f32 = 0.5;
 const BALL_SPEED_UP_MULTIPLIER: f32 = 1.025;
+const GAMEPOINT: u32 = 3;
 
 struct Paddle;
 struct Collider(Rect);
 struct Scoreboard(u32);
 struct BallBouncer(bool);
+struct PlayerCountText;
 struct Text {
     string: String,
     params: TextParams,
@@ -71,10 +74,9 @@ impl Side {
 }
 
 enum State {
-    Title {
-        player_count: usize,
-    },
+    Title { player_count: u8 },
     Play,
+    GameOver,
 }
 
 pub struct Pong {
@@ -85,10 +87,10 @@ pub struct Pong {
 impl Pong {
     pub fn new() -> Self {
         let mut world = World::new();
-        spawn_title_text(&mut world);
+        spawn_title_screen_entities(&mut world);
         
         Self {
-            state: State::Title { player_count: 0 },
+            state: State::Title { player_count: DEFAULT_PLAYER_COUNT },
             world,
         }
     }
@@ -98,10 +100,17 @@ impl Pong {
         
 		match self.state {
             State::Title { ref mut player_count } => {
-                if is_key_pressed(KeyCode::Up) && *player_count < 2 { *player_count += 1 };
-                if is_key_pressed(KeyCode::Down) && *player_count > 0 { *player_count -= 1 };
+                let prev = *player_count;
+                if is_key_pressed(KeyCode::Up) && prev < 2 { *player_count += 1 };
+                if is_key_pressed(KeyCode::Down) && prev > 0 { *player_count -= 1 };
+                if *player_count != prev {
+                    let query = self.world.query_mut::<&mut Text>().with::<&PlayerCountText>();
+                    for (_, Text { ref mut string, .. }) in query {
+                        *string = format!("Player Count: {player_count}");
+                    }                    
+                }
                 
-                if !is_key_pressed(KeyCode::Space) {					
+                if is_key_pressed(KeyCode::Space) {
                     let world = &mut self.world;
                     world.clear();
 					spawn_floor_and_ceiling(world);
@@ -139,7 +148,14 @@ impl Pong {
                 self.update_scoreboards();
                 self.reset_scored_balls();
                 self.draw_colliders();
+                if let Some(winner_string) = self.check_for_winner() {
+                    self.transition_to_gameover(winner_string);
+                }
             },
+            
+            State::GameOver => if is_key_pressed(KeyCode::Space) {
+                *self = Self::new();
+            }
 		};
 		
 		match is_key_pressed(KeyCode::Backspace) {
@@ -147,6 +163,46 @@ impl Pong {
             false => None,
 		}
 	}
+    
+    fn transition_to_gameover(&mut self, winner_string: &str) {
+        let Vec2 { x, y } = SCREEN_RECT.center();
+        let bg_color = Some(BLACK);
+        let winner_text = (
+            Text {
+                string: format!("{winner_string}"),
+                params: TextParams { x, y, size: 48, bg_color, ..Default::default() },
+            },
+        );        
+        let main_menu_text = (
+            Text {
+                string: format!("Space: Return to Menu"),
+                params: TextParams { x, y: y + 32.0, size: 32, bg_color, ..Default::default() },
+            },
+        );
+        
+        self.world.clear();
+        self.world.spawn_batch([winner_text, main_menu_text]);                    
+        self.state = State::GameOver;
+    }
+    
+    fn check_for_winner(&mut self) -> Option<&'static str> {
+        let mut left_score = 0;
+        let mut right_score = 0;
+        let query = self.world.query_mut::<(&Scoreboard, &Side)>();
+        for (_, (Scoreboard(ref score), side)) in query {
+            match side {
+                Side::Left => left_score += *score,
+                Side::Right => right_score += *score,
+            }
+        }
+        
+        match (left_score >= GAMEPOINT, right_score >= GAMEPOINT) {
+            (true, true) => Some("Draw!"),
+            (true, false) => Some("Left Player Wins!"),
+            (false, true) => Some("Right Player Wins!"),
+            _ => None,
+        }
+    }
 	
 	fn run_paddle_ai_move_timers(&mut self) {
 		let balls: Vec<_> = self.world
@@ -178,7 +234,7 @@ impl Pong {
 						let tx = (rect.x - ball_pos.x) / ball_vel.x;
 						let dy = ball_vel.y * tx;
 						let y_target = ball_pos.y + dy;
-						let variance = ball_vel.y * 0.5;						
+						let variance = ball_vel.length() * 0.1;						
 						y_target + rand::gen_range(-variance, variance)
 					}
 				};
@@ -376,7 +432,7 @@ fn spawn_scoreboards(world: &mut World) {
         Scoreboard(start_score),
         Text {
             string: format!("{start_score}"),
-            params: TextParams { x, y, size: 32, ..default_params },
+            params: TextParams { x, y, size: 48, ..default_params },
         },
     );
     
@@ -386,7 +442,7 @@ fn spawn_scoreboards(world: &mut World) {
         Scoreboard(start_score),
         Text {
             string: format!("{start_score}"),
-            params: TextParams { x, y, size: 32, ..default_params },
+            params: TextParams { x, y, size: 48, ..default_params },
         },
     );
     
@@ -419,22 +475,37 @@ fn spawn_floor_and_ceiling(world: &mut World) {
 	world.spawn_batch([ceiling, floor]);
 }
 
-fn spawn_title_text(world: &mut World) {    
+fn spawn_title_screen_entities(world: &mut World) {
     let Vec2 { x, y } = SCREEN_RECT.center();
     let title_text = (
         Text {
             string: format!("Pong"),
-            params: TextParams { x, y, size: 48, bg_color: Some(BLACK), ..Default::default() },
+            params: TextParams { x, y: y * 0.5, size: 64, ..Default::default() },
         },
     );
-    world.spawn(title_text);
     
-    let y = y + 34.0;
+    let player_count_text = (
+        Text {
+          string: format!("Player Count: {DEFAULT_PLAYER_COUNT}"),
+          params: TextParams { x, y, size: 32, ..Default::default() },
+        },
+        PlayerCountText,
+    );
+    
+    let adjust_count_text = (
+        Text {
+            string: format!("Adjust with UP/DOWN"),
+            params: TextParams { x, y: y + 20.0, size: 16, ..Default::default() },
+        },
+    );
+    
     let start_text = (
         Text {
             string: format!("Spacebar to Start"),
-            params: TextParams { x, y, size: 32, bg_color: Some(BLACK), ..Default::default() },
+            params: TextParams { x, y: y * 1.5, size: 32, ..Default::default() },
         },
-    );
-    world.spawn(start_text);
+    );    
+    
+    world.spawn_batch([title_text, adjust_count_text, start_text]);
+    world.spawn(player_count_text);
 }
