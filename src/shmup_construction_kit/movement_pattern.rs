@@ -45,13 +45,11 @@ impl MovementPattern {
         let target = self.target?;
         
         // Move toward target at given movespeed, clamping to prevent overshooting target 
-		let next_pos = {
-			let dist = target - current_position;
-			let delta = dist.normalize() * self.movespeed * get_frame_time();
-			let len = delta.length_squared();
-			let max = dist.length_squared();
-			if len > max { target } else { current_position + delta }
-		};
+        let next_pos = {
+            let dist = target - current_position;
+            let vel = dist.normalize() * self.movespeed * get_frame_time();
+            current_position + dist.clamp(-vel, vel)
+        };
         
         // Reached target position, setup next target or None when movement complete 
         if next_pos == target {
