@@ -4,7 +4,7 @@ use crate::{
     context::Context,
     shmup_construction_kit::{
         movement_pattern::MovementPattern,
-        bullet::Bullet,
+        bullet::BulletSpawnParams,
         bullet_pattern::BulletPattern,
     }
 };
@@ -99,12 +99,12 @@ impl Ai {
         body: &mut Rect, 
         player_position: Vec2,
         ctx: &Context,
-        bullets_vec: &mut Vec<Bullet>
+        new_bullets: &mut Vec<BulletSpawnParams>
     ) {
         let current_position = body.center();
         
         if let Some(ref mut b_pattern) = self.bullet_pattern {
-            b_pattern.update(&current_position, &player_position, bullets_vec);
+            b_pattern.update(&current_position, &player_position, new_bullets);
         }
         
         match self.state {

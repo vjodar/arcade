@@ -5,7 +5,7 @@ use crate::{
     utils::rect_centered,
     shmup_construction_kit::{
         ai::{ Ai, AiState },
-        bullet::Bullet,
+        bullet::BulletSpawnParams,
     },
 };
 
@@ -55,9 +55,9 @@ impl Enemy {
         &mut self, 
         player_position: Vec2,
         ctx: &Context,
-        bullets_vec: &mut Vec<Bullet>
+        new_bullets: &mut Vec<BulletSpawnParams>
     ) -> bool {
-        self.ai.update(&mut self.body, player_position, ctx, bullets_vec);
+        self.ai.update(&mut self.body, player_position, ctx, new_bullets);
         match self.ai.state {
             AiState::Complete => false,
             _ => true,

@@ -10,6 +10,7 @@ mod data_define;
 
 use std::{ io, fs };
 use macroquad::prelude::*;
+use hecs::{ World, Entity };
 use crate::{
     context::Context,
 	assets::Sprite,
@@ -19,7 +20,7 @@ use crate::{
 	shmup_construction_kit::{
         data_define::*,
         definitions::get_definitions,
-		bullet::{ Bullet, BulletSize },
+		bullet::{ Bullet, BulletSize, BulletSpawnParams },
 		emitter::*,
 		bullet_pattern::*,
 		ai::*,
@@ -27,6 +28,13 @@ use crate::{
         scheduler::*,
 	},
 };
+
+// Common Components
+pub struct Position(pub Vec2);
+pub struct Velocity(pub Vec2);
+pub struct Hitbox(pub Rect);
+pub struct IsEnemy(pub bool);
+pub struct IsDead(pub bool);
 
 #[derive(Debug)]
 pub struct ShmupDefinitions {
@@ -80,7 +88,8 @@ struct PreviewPlayer {
 pub struct ShmupConstructionKit {
 	state: State,
     ui: Ui,
-	bullets: Vec<Bullet>,
+	world: World,
+	new_bullets: Vec<BulletSpawnParams>,
     cache: Cache,
 	preview_player: PreviewPlayer,
 }
@@ -90,7 +99,8 @@ impl ShmupConstructionKit {
 		Self {
 			state: State::SelectEditor,
             ui: Ui::new(),
-			bullets: Vec::new(),
+			world: World::new(),
+			new_bullets: Vec::new(),
             cache: Cache {
                 emitter: 0,
                 pattern: 0,
@@ -189,7 +199,8 @@ impl ShmupConstructionKit {
                 let mut rebuild = false;
                 let ui = &mut self.ui;
                 
-                emitter.update(&enemy_position, &target, &mut self.bullets);
+                emitter.update(&enemy_position, &target, &mut self.new_bullets);
+				Bullet::spawn_batch(&mut self.world, &mut self.new_bullets);
 				self.preview_player.sprite.draw(target);
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
@@ -377,7 +388,7 @@ impl ShmupConstructionKit {
                 if rebuild {
                     *current_emitter_i = current_i;
                     *emitter = Emitter::new(current_i, ctx);
-                    self.bullets.clear();
+                    self.clear_bullets();
                 }
             },
         	
@@ -393,7 +404,8 @@ impl ShmupConstructionKit {
 				let mut rebuild = false;
 				
 				// Update currently selected bullet pattern and all bullets 
-                pattern.update(&enemy_position, &target, &mut self.bullets);
+                pattern.update(&enemy_position, &target, &mut self.new_bullets);
+				Bullet::spawn_batch(&mut self.world, &mut self.new_bullets);
                 preview_enemy.sprite.draw(preview_enemy.body.center());
 				self.preview_player.sprite.draw(target);
                 
@@ -523,7 +535,7 @@ impl ShmupConstructionKit {
                 if rebuild {
                     *current_pattern_i = current_i;
                     *pattern = BulletPattern::new(current_i, ctx);
-                    self.bullets.clear();
+                    self.clear_bullets();
                 }
 			},
 		
@@ -535,7 +547,8 @@ impl ShmupConstructionKit {
                 ref mut substate,
             } => {                
                 movement_lines.iter().for_each(|(v1, v2)| draw_line(v1.x, v1.y, v2.x, v2.y, 1.0, LIME));
-                enemy.update(target, ctx, &mut self.bullets);
+                enemy.update(target, ctx, &mut self.new_bullets);
+				Bullet::spawn_batch(&mut self.world, &mut self.new_bullets);
                 enemy.sprite.draw(enemy.body.center());
 				self.preview_player.sprite.draw(target);
                 
@@ -806,7 +819,7 @@ impl ShmupConstructionKit {
                     enemy.body.move_to(*spawn_pos - enemy.body.size() * 0.5);
                     enemy.ai = Ai::new(current_i, *spawn_pos, ctx);
                     *movement_lines = enemy.ai.movement_lines();
-                    self.bullets.clear();
+                    self.clear_bullets();
                 }
             }
 			
@@ -891,7 +904,7 @@ impl ShmupConstructionKit {
                 if rebuild {
                     *current_enemy_i = current_i;
                     *enemy = Enemy::new(current_i, enemy_position, ctx);
-                    self.bullets.clear();
+                    self.clear_bullets();
                 }
             }
             
@@ -1117,10 +1130,10 @@ impl ShmupConstructionKit {
         }
  
         // Update and draw bullets 
-        self.move_bullets(); 
-        self.bullets.retain(|b| SCREEN_RECT.overlaps(&b.body)); 
-        self.bullets.iter_mut().for_each(|e| e.sprite.update());
-        self.draw_bullets();
+		self.update_positions();
+		self.update_sprites();
+		self.remove_offscreen_bullets();
+		self.draw_bullets();
         
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export_definitions(&ctx.shmup_definitions) { panic!("{e}") }
@@ -1135,7 +1148,7 @@ impl ShmupConstructionKit {
                 _ => (),
             }
 			self.state = State::SelectEditor;
-            self.bullets.clear();
+            self.clear_bullets();
 		}
         
         // Draw UI 
@@ -1146,25 +1159,60 @@ impl ShmupConstructionKit {
             false => None,
         }
 	}
-    
-    fn move_bullets(&mut self) {       
-        for Bullet { ref mut body, ref velocity, .. } in self.bullets.iter_mut() {
-            let pos = body.point() + *velocity * get_frame_time();
-            body.move_to(pos);
-        }
-    }
-    
-    fn draw_bullets(&self) {
-        let p = self.bullets.iter().filter(|e| e.size == BulletSize::Player);
-        let l = self.bullets.iter().filter(|e| e.size == BulletSize::Large);
-        let m = self.bullets.iter().filter(|e| e.size == BulletSize::Medium);
-        let s = self.bullets.iter().filter(|e| e.size == BulletSize::Small);
-        let query = p.chain(l).chain(m).chain(s).map(|e| (&e.sprite, e.body.center()));
-        
-        for (sprite, position) in query {
-            sprite.draw(position);
-        }
-    }
+	
+	fn update_positions(&mut self) {
+		let query = self.world.query_mut::<(&mut Position, &Velocity)>();
+		for (_, (Position(ref mut pos), Velocity(ref vel))) in query {
+			*pos += *vel * get_frame_time();
+		}
+	}
+	
+	fn update_sprites(&mut self) {
+		for (_, spr) in self.world.query_mut::<&mut Sprite>() {
+			spr.update();
+		}
+	}
+	
+	fn remove_offscreen_bullets(&mut self) {
+		let bullets = self.world
+			.query_mut::<&Position>()
+			.into_iter()
+			.filter_map(|(id, Position(ref pos))| match SCREEN_RECT.contains(*pos) {
+				true => None,
+				false => Some(id),
+			})
+			.collect();
+			
+		self.despawn_entities(bullets);
+	}
+	
+	/// Simplest and Most readable Rust ECS code:
+	fn draw_bullets(&mut self) {
+		use BulletSize as S;
+		let w = &mut self.world;
+		let f = |(_, (_, s, Position(p))): (Entity, (&BulletSize, &Sprite, &Position))| s.draw(*p);
+		type Q<'a> = (&'a BulletSize, &'a Sprite, &'a Position);
+		w.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Player).for_each(f);
+		w.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Large).for_each(f);
+		w.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Medium).for_each(f);
+		w.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Small).for_each(f);
+	}
+	
+	fn clear_bullets(&mut self) {
+		let bullets: Vec<_> = self.world
+			.query_mut::<&BulletSize>()
+			.into_iter()
+			.map(|(id, _)| id)
+			.collect();
+		
+		self.despawn_entities(bullets);
+	}
+	
+	fn despawn_entities(&mut self, entities: Vec<Entity>) {
+		for id in entities {
+			if let Err(err) = self.world.despawn(id) { panic!("{err}") }
+		}
+	}
 }
 
 fn back_btn(ui: &mut Ui) -> bool {

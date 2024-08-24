@@ -55,6 +55,14 @@
 
 use crate::shmup::*;
 
+pub struct BeamDamageTimer(pub Timer);
+
+pub enum PlayerState {
+	Idle,
+	Spreadshot,	
+	Beam(Rect),
+}
+
 pub struct Player;
 impl Player {
     pub const FULL_MOVESPEED: f32 = 180.0;

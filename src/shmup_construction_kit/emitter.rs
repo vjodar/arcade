@@ -4,7 +4,7 @@ use crate::{
     context::Context,
     assets::Sprite,
 	utils::{ Timer, TimerResult },
-	shmup_construction_kit::bullet::{ Bullet, BulletSize },
+	shmup_construction_kit::bullet::{ BulletSpawnParams, BulletSize },
 };
 
 #[derive(Copy, Clone, Debug)]
@@ -216,7 +216,7 @@ impl Emitter {
 		}
 	}
 
-	pub fn update(&mut self, position: &Vec2, target: &Vec2, receiver: &mut Vec<Bullet>) {
+	pub fn update(&mut self, position: &Vec2, target: &Vec2, receiver: &mut Vec<BulletSpawnParams>) {
 		match self.state {
 			EmitterState::Emit(emit_angle) => { 
                 let new_bullets_iter = self.bullet_data
@@ -226,8 +226,10 @@ impl Emitter {
                             timer.stop();
                             let sprite = self.bullet_sprite.clone_sprite();
                             let size = self.bullet_size;
-                            let vel = Vec2::from_angle(emit_angle + *angle) * self.bullet_speed;
-                            Some(Bullet::new(sprite, size, *position + *pos, vel, self.is_enemy))
+							let position = *position + *pos;
+                            let velocity = Vec2::from_angle(emit_angle + *angle) * self.bullet_speed;
+							let is_enemy = self.is_enemy;
+							Some(BulletSpawnParams { sprite, size, position, velocity, is_enemy })
                         },
                         _ => None,
                     });

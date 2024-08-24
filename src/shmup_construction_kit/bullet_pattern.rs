@@ -3,7 +3,7 @@ use crate::{
     context::Context,
 	utils::{ Timer, TimerResult },
 	shmup_construction_kit::{
-		bullet::Bullet,
+		bullet::BulletSpawnParams,
 		emitter::Emitter,
 	},
 };
@@ -41,7 +41,7 @@ impl BulletPattern {
         Self(ctx.shmup_definitions.pattern_data[id].emitter_entries.iter().map(f).collect())
 	}
 	
-	pub fn update(&mut self, enemy_position: &Vec2, target: &Vec2, receiver: &mut Vec<Bullet>) {
+	pub fn update(&mut self, enemy_position: &Vec2, target: &Vec2, receiver: &mut Vec<BulletSpawnParams>) {
 		let BulletPattern(ref mut pattern) = self;
 		
 		for (emitter, position, timer) in pattern.iter_mut() {
