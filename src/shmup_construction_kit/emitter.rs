@@ -14,7 +14,7 @@ pub enum Aim {
 }
 
 impl Aim {
-	fn get_angle(&self, position: &Vec2, target: &Vec2) -> f32 {
+	fn get_angle(&self, position: Vec2, target: Vec2) -> f32 {
 		match self {
 			Aim::Angle(a) => *a,
 			Aim::Target => (target.y - position.y).atan2(target.x - position.x),
@@ -242,7 +242,7 @@ impl Emitter {
 			
 			EmitterState::Cooldown => if let TimerResult::Elapsed = self.cooldown_timer.update() {
 				self.bullet_data.iter_mut().for_each(|(timer, ..)| timer.start());
-				self.state = EmitterState::Emit(self.aim.get_angle(position, target));
+				self.state = EmitterState::Emit(self.aim.get_angle(*position, *target));
 			},
 		}
 	}
