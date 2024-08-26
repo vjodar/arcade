@@ -2,7 +2,7 @@ use macroquad::prelude::*;
 use crate::{
     context::Context,
 	utils::{ Timer, TimerResult },
-	shmup_construction_kit::{
+	shmup::{
 		bullet::BulletSpawnParams,
 		emitter::Emitter,
 	},

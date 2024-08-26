@@ -53,7 +53,12 @@
 	// }
 // }
 
-use crate::shmup::*;
+use macroquad::prelude::*;
+use hecs::World;
+use crate::{
+    context::Context,
+    utils::rect_centered,
+};
 
 pub struct BeamDamageTimer(pub Timer);
 

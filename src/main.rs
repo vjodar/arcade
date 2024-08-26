@@ -3,7 +3,10 @@ mod utils;
 
 mod context {
     use crate::{
-        shmup_construction_kit::ShmupDefinitions,
+        shmup::definitions::{
+            ShmupDefinitions,
+            shmup_definitions,
+        },
         assets::Assets,
     };
     
@@ -16,7 +19,7 @@ mod context {
         pub async fn new() -> Self {
             Self {
                 assets: Assets::new().await,
-                shmup_definitions: ShmupDefinitions::new(),
+                shmup_definitions: shmup_definitions(),
             }
         }
     }

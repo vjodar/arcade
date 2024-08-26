@@ -1,74 +1,28 @@
-pub mod bullet;
-pub mod emitter;
-pub mod bullet_pattern;
-pub mod movement_pattern;
-pub mod ai;
-pub mod enemy;
-pub mod scheduler;
-pub mod definitions;
 mod data_define;
 
 use std::{ io, fs };
 use macroquad::prelude::*;
 use hecs::{ World, Entity };
+use data_define::*;
 use crate::{
     context::Context,
 	assets::Sprite,
     utils::{ text_ex, TextParams },
     ui::Ui,
     SCREEN_RECT,
-	shmup_construction_kit::{
-        data_define::*,
-        definitions::get_definitions,
+	shmup::{
+        definitions::ShmupDefinitions,
 		bullet::{ Bullet, BulletSize, BulletSpawnParams },
 		emitter::*,
 		bullet_pattern::*,
 		ai::*,
         enemy::*,
         scheduler::*,
+        Position,
+        Velocity,
+        Hitbox,
 	},
 };
-
-// Common Components
-pub struct Position(pub Vec2);
-pub struct Velocity(pub Vec2);
-pub struct Hitbox(pub Rect);
-pub struct IsEnemy(pub bool);
-pub struct IsDead(pub bool);
-pub struct Health(pub i32);
-
-#[derive(Debug)]
-pub struct ShmupDefinitions {
-    pub emitter_data: Vec<EmitterData>,
-    pub pattern_data: Vec<PatternData>,
-    pub ai_data: Vec<AiData>,
-    pub enemy_data: Vec<EnemyData>,
-    pub schedule_data: Vec<ScheduleData>,
-}
-
-impl ShmupDefinitions {
-    pub fn new() -> Self {  
-        let mut definitions = get_definitions();
-        
-        if definitions.emitter_data.is_empty() {
-            definitions.emitter_data.push(EmitterData::new());
-        }
-        
-        if definitions.pattern_data.is_empty() {
-            definitions.pattern_data.push(PatternData::new());
-        }
-        
-        if definitions.ai_data.is_empty() {
-            definitions.ai_data.push(AiData::new());
-        }
-        
-        if definitions.enemy_data.is_empty() {
-            definitions.enemy_data.push(EnemyData::new());
-        }
-        
-        definitions
-    }
-}
 
 // Just used to save index of currently selected emitter/bullet pattern/etc. 
 // and preview enemy sprite between editors
@@ -1392,8 +1346,7 @@ fn draw_pattern_trajectory(pattern: &BulletPattern, enemy_position: Vec2, target
 fn export_definitions(defs: &ShmupDefinitions) -> io::Result<()> {    
 	let mut contents = format!(
 "use macroquad::prelude::Rect;
-use crate::shmup_construction_kit::{{
-    ShmupDefinitions,
+use crate::shmup::{{
     emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
     bullet_pattern::{{ EmitterEntry, PatternData }},
     ai::{{ AiData, AiAction::* }},
@@ -1401,10 +1354,19 @@ use crate::shmup_construction_kit::{{
     scheduler::ScheduleData,
 }};
 
-pub fn get_definitions() -> ShmupDefinitions {{ {defs:#?} }}"
+#[derive(Debug)]
+pub struct ShmupDefinitions {{
+    pub emitter_data: Vec<EmitterData>,
+    pub pattern_data: Vec<PatternData>,
+    pub ai_data: Vec<AiData>,
+    pub enemy_data: Vec<EnemyData>,
+    pub schedule_data: Vec<ScheduleData>,
+}}
+
+pub fn shmup_definitions() -> ShmupDefinitions {{ {defs:#?} }}"
 	);
-	contents = contents.replace("[", "vec!["); // Turn all slices into full on Vecs
-	let path = "src/shmup_construction_kit/definitions.rs";
+	contents = contents.replace(": [", ": vec!["); // Turn all slices into full on Vecs
+	let path = "src/shmup/definitions.rs";
 	fs::write(path, contents)?;
 	println!("{path} saved successfully!");
 	Ok(())

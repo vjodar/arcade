@@ -1,3 +1,12 @@
+pub mod bullet;
+pub mod emitter;
+pub mod bullet_pattern;
+pub mod movement_pattern;
+pub mod ai;
+pub mod enemy;
+pub mod scheduler;
+pub mod definitions;
+
 use macroquad::prelude::*;
 use hecs::{ World };
 use crate::{
@@ -9,10 +18,10 @@ use crate::{
     // shmup::{
         // player::Player,
     // },
-	shmup_construction_kit::{
+	shmup::{
         // bullet_pattern::BulletPattern,
         // enemy::*,
-        scheduler::*,
+        scheduler::Scheduler,
 	},
 };
 
@@ -20,12 +29,13 @@ use crate::{
 // const SPREADSHOT_BUTTON: KeyCode = KeyCode::Z;
 // const FIRE_HOLD_DURATION: f32 = 0.5;
 
-// // Common Components
-// pub struct Position(pub Vec2);
-// pub struct Velocity(pub Vec2);
-// pub struct Hitbox(pub Rect);
-// pub struct IsEnemy(pub bool);
-// pub struct IsDead(pub bool);
+// Common Components
+pub struct Position(pub Vec2);
+pub struct Velocity(pub Vec2);
+pub struct Hitbox(pub Rect);
+pub struct IsEnemy(pub bool);
+pub struct IsDead(pub bool);
+pub struct Health(pub i32);
 
 enum GameState {
 	Play,

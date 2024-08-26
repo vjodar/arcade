@@ -3,7 +3,7 @@ use hecs::{ World };
 use crate::{
     context::Context,
     utils::{ Timer, TimerResult },
-    shmup_construction_kit::enemy::{ Enemy, EnemyBundle },
+    shmup::enemy::{ Enemy, EnemyBundle },
 };
 
 #[derive(Debug, Clone)]

@@ -4,7 +4,7 @@ use crate::{
     context::Context,
     assets::Sprite,
 	utils::{ Timer, TimerResult },
-	shmup_construction_kit::bullet::{ BulletSpawnParams, BulletSize },
+	shmup::bullet::{ BulletSpawnParams, BulletSize },
 };
 
 #[derive(Copy, Clone, Debug)]

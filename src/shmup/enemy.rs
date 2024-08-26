@@ -3,7 +3,7 @@ use crate::{
     assets::Sprite,
     context::Context,
     utils::rect_centered,
-    shmup_construction_kit::{
+    shmup::{
 		Position,
 		Hitbox,
 		Health,

@@ -2,7 +2,7 @@ use macroquad::prelude::{ Vec2, vec2 };
 use crate::{    
     utils::{ Timer, TimerResult },
     context::Context,
-    shmup_construction_kit::{
+    shmup::{
         movement_pattern::MovementPattern,
         bullet::BulletSpawnParams,
         bullet_pattern::BulletPattern,

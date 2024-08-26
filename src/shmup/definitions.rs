@@ -1,6 +1,5 @@
 use macroquad::prelude::Rect;
-use crate::shmup_construction_kit::{
-    ShmupDefinitions,
+use crate::shmup::{
     emitter::{ EmitterData, Aim::*, BulletSplit::* },
     bullet_pattern::{ EmitterEntry, PatternData },
     ai::{ AiData, AiAction::* },
@@ -8,7 +7,16 @@ use crate::shmup_construction_kit::{
     scheduler::ScheduleData,
 };
 
-pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
+#[derive(Debug)]
+pub struct ShmupDefinitions {
+    pub emitter_data: Vec<EmitterData>,
+    pub pattern_data: Vec<PatternData>,
+    pub ai_data: Vec<AiData>,
+    pub enemy_data: Vec<EnemyData>,
+    pub schedule_data: Vec<ScheduleData>,
+}
+
+pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
     emitter_data: vec![
         EmitterData {
             aim: Angle(
@@ -1049,7 +1057,7 @@ pub fn get_definitions() -> ShmupDefinitions { ShmupDefinitions {
     ],
     enemy_data: vec![
         EnemyData {
-            sprite_id: "shmup_enemy_01",
+            sprite_id: "shmup_enemy_05",
             hitbox: Rect {
                 x: 1.0,
                 y: 0.0,

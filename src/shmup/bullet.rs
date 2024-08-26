@@ -3,7 +3,7 @@ use hecs::World;
 use crate::{
     utils::rect_centered,
     assets::Sprite,
-	shmup_construction_kit::{
+	shmup::{
 		Position,
 		Velocity,
 		Hitbox,
