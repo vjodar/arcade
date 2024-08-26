@@ -1,4 +1,5 @@
 use macroquad::prelude::*;
+use hecs::Entity;
 use crate::shmup_construction_kit::*;
 
 pub enum EditEmitterEntryState {
@@ -111,11 +112,11 @@ pub enum State {
         substate: EditPatternState,
         current_pattern_i: usize,
         pattern: BulletPattern,
-        preview_enemy: Enemy,        
+        preview_enemy: Entity,        
     },
 	EditAi {
         current_ai_i: usize,
-        enemy: Enemy,
+        enemy: Entity,
         spawn_pos: Vec2,
         movement_lines: Vec<(Vec2, Vec2)>,
         substate: EditAiState,
@@ -123,12 +124,12 @@ pub enum State {
     EditEnemies {
         substate: EditEnemyState,
         current_enemy_i: usize,
-        enemy: Enemy,
+        enemy: Entity,
     },
     EditSchedule {
 		substate: EditScheduleState,
         scroll: f32,
-        enemies: Vec<Enemy>,
+        enemies: Vec<Entity>,
         stamp_grid: StampGrid,
         selected_ids: Vec<usize>,
     },
@@ -146,6 +147,8 @@ pub struct StampGrid {
 
 impl StampGrid {
     pub fn new(enemy_i: usize, ctx: &Context) -> Self {
+		let (enemy_sprite, ..) = Enemy::new(0, Vec2::ZERO, ctx);
+		
         Self {
             position: SCREEN_RECT.center(),
             size: [1, 1],
@@ -153,7 +156,7 @@ impl StampGrid {
             sheer: Vec2::ZERO,
             array: vec![Vec2::ZERO],
             enemy_i,
-            enemy_sprite: Enemy::new(0, Vec2::ZERO, ctx).sprite,
+            enemy_sprite,
         }
     }
     
@@ -191,7 +194,8 @@ impl StampGrid {
     }
     
     pub fn set_enemy_i(&mut self, enemy_i: usize, ctx: &Context) {
+		let (sprite, ..) = Enemy::new(enemy_i, Vec2::ZERO, ctx);
         self.enemy_i = enemy_i;
-        self.enemy_sprite = Enemy::new(enemy_i, Vec2::ZERO, ctx).sprite;
+        self.enemy_sprite = sprite;
     }
 }

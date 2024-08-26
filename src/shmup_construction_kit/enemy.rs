@@ -4,8 +4,10 @@ use crate::{
     context::Context,
     utils::rect_centered,
     shmup_construction_kit::{
-        ai::{ Ai, AiState },
-        bullet::BulletSpawnParams,
+		Position,
+		Hitbox,
+		Health,
+        ai::Ai,
     },
 };
 
@@ -28,45 +30,28 @@ impl EnemyData {
     }
 }
 
-pub struct Enemy {
-	pub sprite: Sprite,	
-    pub body: Rect,
-	pub hitbox: Rect,
-    pub ai: Ai,
-	pub health: i32,
-}
+pub type EnemyBundle = (
+	Sprite,
+	Position,
+	Hitbox,
+	Ai,
+	Health,
+);
 
+pub struct Enemy;
 impl Enemy {
-	pub fn new(id: usize, position: Vec2, ctx: &Context) -> Self {
-        let data = &ctx.shmup_definitions.enemy_data[id];
-        let sprite = ctx.assets.get_sprite(data.sprite_id).flip_y(true);        
-        let body = rect_centered(position, sprite.size(), None);
+	pub fn new(id: usize, position: Vec2, ctx: &Context) -> EnemyBundle {
+		let data = &ctx.shmup_definitions.enemy_data[id];
+        let sprite = ctx.assets.get_sprite(data.sprite_id).flip_y(true);
+		let hitbox = rect_centered(position, data.hitbox.size(), Some(data.hitbox.point()));
+		let ai = Ai::new(data.ai_id, position, ctx);
 		
-		Self {
+		(
 			sprite,
-			body,
-            hitbox: rect_centered(position, data.hitbox.size(), Some(data.hitbox.point())),
-            ai: Ai::new(data.ai_id, position, ctx),
-			health: data.health,
-		}
+			Position(position),
+			Hitbox(hitbox),
+			ai,
+			Health(data.health),
+		)
 	}
-    
-    pub fn update(
-        &mut self, 
-        player_position: Vec2,
-        ctx: &Context,
-        new_bullets: &mut Vec<BulletSpawnParams>
-    ) -> bool {
-        self.ai.update(&mut self.body, player_position, ctx, new_bullets);
-        match self.ai.state {
-            AiState::Complete => false,
-            _ => true,
-        }
-    }
-    
-    // Used to change sprites in shmup_construction_kit
-    pub fn set_sprite(&mut self, sprite: Sprite) {
-        self.body = rect_centered(self.body.center(), sprite.size(), None);
-        self.sprite = sprite.flip_y(true);
-    }
 }

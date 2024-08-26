@@ -35,6 +35,7 @@ pub struct Velocity(pub Vec2);
 pub struct Hitbox(pub Rect);
 pub struct IsEnemy(pub bool);
 pub struct IsDead(pub bool);
+pub struct Health(pub i32);
 
 #[derive(Debug)]
 pub struct ShmupDefinitions {
@@ -143,8 +144,11 @@ impl ShmupConstructionKit {
                 } else if ui.btn_press(K::W, "Edit Bullet Patterns") {
                     let i = self.cache.pattern;
                     let pos = enemy_position - vec2(0.0, SCREEN_RECT.h * 0.25);
-                    let mut preview_enemy = Enemy::new(0, pos, ctx);
-                    preview_enemy.set_sprite(ctx.assets.get_sprite(self.cache.sprite));
+                    let preview_enemy_bundle = Enemy::new(0, pos, ctx);
+					let preview_enemy = self.world.spawn(preview_enemy_bundle);
+					let sprite = ctx.assets.get_sprite(self.cache.sprite);
+                    Systems::set_enemy_sprite(&mut self.world, &preview_enemy, sprite);
+					
                     self.state = State::EditBulletPatterns {
                         substate: EditPatternState::SelectPattern,
                         current_pattern_i: i,
@@ -154,10 +158,13 @@ impl ShmupConstructionKit {
                 } else if ui.btn_press(K::E, "Edit AI") {
                     let spawn_pos = vec2(SCREEN_RECT.center().x, SCREEN_RECT.top());
                     let i = self.cache.ai;
-                    let mut enemy = Enemy::new(0, spawn_pos, ctx);
-                    enemy.set_sprite(ctx.assets.get_sprite(self.cache.sprite));
-                    enemy.ai = Ai::new(i, spawn_pos, ctx);
-                    let movement_lines = enemy.ai.movement_lines();
+                    let enemy_bundle = Enemy::new(0, spawn_pos, ctx);
+					let enemy = self.world.spawn(enemy_bundle);
+					let sprite = ctx.assets.get_sprite(self.cache.sprite);
+                    Systems::set_enemy_sprite(&mut self.world, &enemy, sprite);
+					let (enemy_ai, _) = Systems::get_enemy_ai(&mut self.world, &enemy);
+                    *enemy_ai = Ai::new(i, spawn_pos, ctx);					
+                    let movement_lines = create_movement_lines(enemy_ai);
                     
                     self.state = State::EditAi {
                         current_ai_i: i,
@@ -171,13 +178,13 @@ impl ShmupConstructionKit {
                     self.state = State::EditEnemies {
                         substate: EditEnemyState::SelectEnemy,
                         current_enemy_i: i,
-                        enemy: Enemy::new(i, enemy_position, ctx),
+                        enemy: self.world.spawn(Enemy::new(i, enemy_position, ctx)),
                     };
                 } else if ui.btn_press(K::T, "Edit Enemy Schedule") {
                     let scroll = 300.0;
-                    let canvas_enemy = |d: &ScheduleData| Enemy::new(
-                        d.enemy_id, vec2(d.x + SCREEN_RECT.x, d.y + scroll), ctx
-                    );
+                    let canvas_enemy = |d: &ScheduleData| self.world.spawn(
+						Enemy::new(d.enemy_id, vec2(d.x + SCREEN_RECT.x, d.y + scroll), ctx)
+					);
                     
                     self.state = State::EditSchedule {
                         substate: EditScheduleState::Scroll,
@@ -388,7 +395,7 @@ impl ShmupConstructionKit {
                 if rebuild {
                     *current_emitter_i = current_i;
                     *emitter = Emitter::new(current_i, ctx);
-                    self.clear_bullets();
+                    Systems::clear_bullets(&mut self.world);
                 }
             },
         	
@@ -406,7 +413,8 @@ impl ShmupConstructionKit {
 				// Update currently selected bullet pattern and all bullets 
                 pattern.update(&enemy_position, &target, &mut self.new_bullets);
 				Bullet::spawn_batch(&mut self.world, &mut self.new_bullets);
-                preview_enemy.sprite.draw(preview_enemy.body.center());
+				Systems::draw_sprite(&mut self.world, preview_enemy);
+				
 				self.preview_player.sprite.draw(target);
                 
                 let ui = &mut self.ui;
@@ -443,7 +451,8 @@ impl ShmupConstructionKit {
                             let mut spr_i = sprite_names.iter().position(|id| id == sprite_id).unwrap();
                             let max_i = sprite_names.len() - 1;
                             if cycle_index(ui, &mut spr_i, max_i) {
-                                preview_enemy.set_sprite(ctx.assets.get_sprite(sprite_names[spr_i]));
+                                let sprite = ctx.assets.get_sprite(sprite_names[spr_i]);
+								Systems::set_enemy_sprite(&mut self.world, preview_enemy, sprite);
                                 *sprite_id = sprite_names[spr_i];
                             }
                         });
@@ -535,7 +544,7 @@ impl ShmupConstructionKit {
                 if rebuild {
                     *current_pattern_i = current_i;
                     *pattern = BulletPattern::new(current_i, ctx);
-                    self.clear_bullets();
+                    Systems::clear_bullets(&mut self.world);
                 }
 			},
 		
@@ -545,11 +554,13 @@ impl ShmupConstructionKit {
                 ref mut spawn_pos,
                 ref mut movement_lines,
                 ref mut substate,
-            } => {                
+            } => {				
+				let world = &mut self.world;
                 movement_lines.iter().for_each(|(v1, v2)| draw_line(v1.x, v1.y, v2.x, v2.y, 1.0, LIME));
-                enemy.update(target, ctx, &mut self.new_bullets);
+				let (ai, pos) = Systems::get_enemy_ai(world, enemy);
+				ai.update(pos, target, ctx, &mut self.new_bullets);				
+				Systems::draw_sprite(world, enemy);
 				Bullet::spawn_batch(&mut self.world, &mut self.new_bullets);
-                enemy.sprite.draw(enemy.body.center());
 				self.preview_player.sprite.draw(target);
                 
                 let ai_data =  &mut ctx.shmup_definitions.ai_data;
@@ -593,7 +604,8 @@ impl ShmupConstructionKit {
                             let mut spr_i = sprite_names.iter().position(|id| id == sprite_id).unwrap();
                             let max_i = sprite_names.len() - 1;
                             if cycle_index(ui, &mut spr_i, max_i) {
-                                enemy.set_sprite(ctx.assets.get_sprite(sprite_names[spr_i]));
+                                let sprite = ctx.assets.get_sprite(sprite_names[spr_i]);
+								Systems::set_enemy_sprite(&mut self.world, enemy, sprite);
                                 *sprite_id = sprite_names[spr_i];
                             }
                         });
@@ -816,10 +828,11 @@ impl ShmupConstructionKit {
                 
                 if rebuild {
                     *current_ai_i = current_i;
-                    enemy.body.move_to(*spawn_pos - enemy.body.size() * 0.5);
-                    enemy.ai = Ai::new(current_i, *spawn_pos, ctx);
-                    *movement_lines = enemy.ai.movement_lines();
-                    self.clear_bullets();
+					let (ai, pos) = Systems::get_enemy_ai(&mut self.world, enemy);
+                    *ai = Ai::new(current_i, *spawn_pos, ctx);
+					*pos = *spawn_pos;
+                    *movement_lines = create_movement_lines(ai);
+                    Systems::clear_bullets(&mut self.world);
                 }
             }
 			
@@ -832,8 +845,9 @@ impl ShmupConstructionKit {
                 let mut current_i = *current_enemy_i;
                 let mut rebuild = false;
                 
-                enemy.sprite.draw(enemy.body.center());
-                let Rect { x, y, w, h } = enemy.hitbox;
+				Systems::draw_sprite(&mut self.world, enemy);
+                let Rect { x, y, w, h } = Systems::get_enemy_hitbox(&mut self.world, enemy);
+				
                 let Color { r, g, b, .. } = RED;
                 draw_rectangle(x, y, w, h, Color::new(r, g, b, 0.5));
                 
@@ -882,7 +896,7 @@ impl ShmupConstructionKit {
                         if back_btn(ui) { *substate = S::SelectEnemy }
                     },                    
                     S::EditHitbox => {
-                        let Vec2 { x: max_w, y: max_h } = enemy.body.size();
+                        let Vec2 { x: max_w, y: max_h } = Systems::get_enemy_size(&mut self.world, enemy);
                         let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
                         let r = &mut enemy_data[current_i].hitbox;
                         let old = *r;
@@ -903,8 +917,8 @@ impl ShmupConstructionKit {
                 
                 if rebuild {
                     *current_enemy_i = current_i;
-                    *enemy = Enemy::new(current_i, enemy_position, ctx);
-                    self.clear_bullets();
+                    *enemy = self.world.spawn(Enemy::new(current_i, enemy_position, ctx));
+                    Systems::clear_bullets(&mut self.world);
                 }
             }
             
@@ -919,7 +933,7 @@ impl ShmupConstructionKit {
                 let ui = &mut self.ui;
                 
                 // Draw enemies
-                enemies.iter().for_each(|e| e.sprite.draw(e.body.center()));
+                enemies.iter().for_each(|id| Systems::draw_sprite(&mut self.world, id));
                 
                 use EditScheduleState as ESS;
                 use SelectState as SS;
@@ -931,9 +945,10 @@ impl ShmupConstructionKit {
                             let mut scroll_inc = None;
                             if ui.btn_down(K::Up, "Scroll Up") { scroll_inc = Some(inc) };
                             if ui.btn_down(K::Down, "Scroll Down") { scroll_inc = Some(-inc) };
-                            if let Some(delta) = scroll_inc {
-                                *scroll += delta;
-                                enemies.iter_mut().for_each(|e| e.body.y += delta);
+                            if let Some(dy) = scroll_inc {
+                                *scroll += dy;
+								let delta = vec2(0.0, dy);
+                                enemies.iter_mut().for_each(|id| move_enemy(&mut self.world, id, delta));
                             }
                         });                        
                         if ui.btn_press(K::Q, "Selection Tool") {
@@ -954,7 +969,7 @@ impl ShmupConstructionKit {
                                         
                                         let (x, y) = (&mut p1.x, &mut p1.y);
                                         adjust_position(ui, "Move Cursor", x, y, Some(5.0));
-                                        scroll_clamp(x, y, scroll, enemies);                                        
+                                        scroll_clamp(&mut self.world, x, y, scroll, enemies);                                        
                                         
                                         if ui.btn_press(K::Space, "Create Selection Area") { 
                                             *esrs = ESRS::RectBottomRight(*p1, *p1 + vec2(1.0, 1.0));
@@ -963,7 +978,7 @@ impl ShmupConstructionKit {
                                     ESRS::RectBottomRight(ref mut p1, ref mut p2) => {
                                         let (x, y) = (&mut p2.x, &mut p2.y);
                                         adjust_position(ui, "Draw Selection Area", x, y, Some(5.0));
-                                        p1.y += scroll_clamp(x, y, scroll, enemies);
+                                        p1.y += scroll_clamp(&mut self.world, x, y, scroll, enemies);
                                         
                                         let [w, h] = (*p2 - *p1).to_array();
                                         draw_rectangle_lines(p1.x, p1.y, w, h, 2.0, LIME);
@@ -980,7 +995,7 @@ impl ShmupConstructionKit {
                                             }
                                             selected_ids.clear();
                                             selected_ids.extend(enemies.iter().enumerate().filter_map(|(i, e)| {
-                                                if r.overlaps(&e.body) { Some(i) } else { None }
+                                                if r.overlaps(&enemy_body(&mut self.world, e)) { Some(i) } else { None }
                                             }));
                                             match selected_ids.len() > 0 {
                                                 true => *select_state = SS::EditSelectedEnemies,
@@ -991,10 +1006,11 @@ impl ShmupConstructionKit {
                                 }
                                 
                                 fn scroll_clamp(
+									world: &mut World,
                                     x: &mut f32, 
                                     y: &mut f32, 
                                     scroll: &mut f32, 
-                                    enemies: &mut [Enemy]
+                                    enemies: &mut [Entity]
                                 ) -> f32 {
                                     let sr = SCREEN_RECT;
                                     let y_prev = *y;
@@ -1003,7 +1019,7 @@ impl ShmupConstructionKit {
                                     let dy = *y - y_prev;
                                     if dy != 0.0 {  
                                         *scroll += dy;
-                                        enemies.iter_mut().for_each(|e| e.body.y += dy);
+                                        enemies.iter_mut().for_each(|id| move_enemy(world, id, vec2(0.0, dy)));
                                     }
                                     
                                     dy
@@ -1011,7 +1027,7 @@ impl ShmupConstructionKit {
                             },
                             SS::EditSelectedEnemies => {
                                 // Highlight all selected enemies 
-                                for Rect { x, y, w, h } in selected_ids.iter().map(|i| enemies[*i].body) {
+                                for Rect { x, y, w, h } in selected_ids.iter().map(|i| enemy_body(&mut self.world, &enemies[*i])) {
                                     draw_rectangle_lines(x, y, w, h, 2.0, LIME);
                                 }
                                 
@@ -1120,20 +1136,35 @@ impl ShmupConstructionKit {
                 }
 				
 				if rebuild {
-					let canvas_enemy = |d: &ScheduleData| Enemy::new(
-						d.enemy_id, vec2(d.x + SCREEN_RECT.x, d.y + *scroll), ctx
-					);
+					self.world.clear();
 					enemies.clear();
+					let canvas_enemy = |d: &ScheduleData| self.world.spawn(
+						Enemy::new(d.enemy_id, vec2(d.x + SCREEN_RECT.x, d.y + *scroll), ctx)
+					);
 					enemies.extend(ctx.shmup_definitions.schedule_data.iter().map(canvas_enemy));
+				}
+				
+				fn move_enemy(world: &mut World, enemy: &Entity, delta: Vec2) {
+					let query = world.query_one_mut::<&mut Position>(*enemy);
+					let Position(ref mut pos) = query.unwrap();
+					*pos += delta;
+				}
+				
+				fn enemy_body(world: &mut World, enemy: &Entity) -> Rect {
+					let query = world.query_one_mut::<(&Position, &Sprite)>(*enemy);
+					let (Position(ref pos), spr) = query.unwrap();
+					let size = spr.size();
+					Rect::new(pos.x, pos.y, size.x, size.y).offset(size * -0.5)					
 				}
             },
         }
  
         // Update and draw bullets 
-		self.update_positions();
-		self.update_sprites();
-		self.remove_offscreen_bullets();
-		self.draw_bullets();
+		let world = &mut self.world;
+		Systems::update_positions(world);
+		Systems::update_sprites(world);
+		Systems::remove_offscreen_bullets(world);
+		Systems::draw_bullets(world);
         
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export_definitions(&ctx.shmup_definitions) { panic!("{e}") }
@@ -1148,7 +1179,7 @@ impl ShmupConstructionKit {
                 _ => (),
             }
 			self.state = State::SelectEditor;
-            self.clear_bullets();
+			self.world.clear();
 		}
         
         // Draw UI 
@@ -1159,23 +1190,55 @@ impl ShmupConstructionKit {
             false => None,
         }
 	}
+}
+
+struct Systems;
+impl Systems {			
+	fn get_enemy_hitbox(world: &mut World, enemy: &Entity) -> Rect {
+		let query = world.query_one_mut::<&Hitbox>(*enemy);
+		let Hitbox(ref rect) = query.unwrap();
+		*rect
+	}
 	
-	fn update_positions(&mut self) {
-		let query = self.world.query_mut::<(&mut Position, &Velocity)>();
+	fn get_enemy_size(world: &mut World, enemy: &Entity) -> Vec2 {
+		let query = world.query_one_mut::<&Sprite>(*enemy);
+		let spr = query.unwrap();
+		spr.size()
+	}
+	
+	fn get_enemy_ai<'a>(world: &'a mut World, enemy: &'a Entity) -> (&'a mut Ai, &'a mut Vec2) {
+		let query = world.query_one_mut::<(&mut Ai, &mut Position)>(*enemy);
+		let (ai, Position(ref mut pos)) = query.unwrap();
+		(ai, pos)
+	}
+	
+	fn draw_sprite(world: &mut World, entity: &Entity) {
+		let query = world.query_one_mut::<(&Sprite, &Position)>(*entity);
+		let (spr, Position(ref pos)) = query.unwrap();
+		spr.draw(*pos);
+	}
+	
+	fn set_enemy_sprite(world: &mut World, enemy: &Entity, sprite: Sprite) {
+		let query = world.query_one_mut::<&mut Sprite>(*enemy);
+		let spr = query.unwrap();
+		*spr = sprite.flip_y(true);
+	}
+	
+	fn update_positions(world: &mut World) {
+		let query = world.query_mut::<(&mut Position, &Velocity)>();
 		for (_, (Position(ref mut pos), Velocity(ref vel))) in query {
 			*pos += *vel * get_frame_time();
 		}
 	}
 	
-	fn update_sprites(&mut self) {
-		for (_, spr) in self.world.query_mut::<&mut Sprite>() {
-			spr.update();
-		}
+	fn update_sprites(world: &mut World) {
+		world.query_mut::<&mut Sprite>().into_iter().for_each(|(_, spr)| spr.update());
 	}
 	
-	fn remove_offscreen_bullets(&mut self) {
-		let bullets = self.world
+	fn remove_offscreen_bullets(world: &mut World) {
+		let bullets = world
 			.query_mut::<&Position>()
+			.with::<&BulletSize>()
 			.into_iter()
 			.filter_map(|(id, Position(ref pos))| match SCREEN_RECT.contains(*pos) {
 				true => None,
@@ -1183,36 +1246,56 @@ impl ShmupConstructionKit {
 			})
 			.collect();
 			
-		self.despawn_entities(bullets);
+		Self::despawn_entities(world, bullets);
 	}
 	
 	/// Simplest and Most readable Rust ECS code:
-	fn draw_bullets(&mut self) {
+	fn draw_bullets(world: &mut World) {
 		use BulletSize as S;
-		let w = &mut self.world;
 		let f = |(_, (_, s, Position(p))): (Entity, (&BulletSize, &Sprite, &Position))| s.draw(*p);
 		type Q<'a> = (&'a BulletSize, &'a Sprite, &'a Position);
-		w.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Player).for_each(f);
-		w.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Large).for_each(f);
-		w.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Medium).for_each(f);
-		w.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Small).for_each(f);
+		world.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Player).for_each(f);
+		world.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Large).for_each(f);
+		world.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Medium).for_each(f);
+		world.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Small).for_each(f);
 	}
 	
-	fn clear_bullets(&mut self) {
-		let bullets: Vec<_> = self.world
+	fn clear_bullets(world: &mut World) {
+		let bullets: Vec<_> = world
 			.query_mut::<&BulletSize>()
 			.into_iter()
 			.map(|(id, _)| id)
 			.collect();
 		
-		self.despawn_entities(bullets);
+		Self::despawn_entities(world, bullets);
 	}
 	
-	fn despawn_entities(&mut self, entities: Vec<Entity>) {
+	fn despawn_entities(world: &mut World, entities: Vec<Entity>) {
 		for id in entities {
-			if let Err(err) = self.world.despawn(id) { panic!("{err}") }
+			if let Err(err) = world.despawn(id) { panic!("{err}") }
 		}
 	}
+}
+
+// Returns a vec of lines representing all movement patterns in AI
+pub fn create_movement_lines(ai: &mut Ai) -> Vec<(Vec2, Vec2)> {
+	let spawn = ai.spawn_position;
+	let mut current = spawn;
+	let mut prev_point = spawn;
+	let mut lines = Vec::new();
+		
+	for action in ai.sequence.iter() {
+		if let AiState::MoveToDestination(pattern) = AiState::from(action, spawn, current) {
+			for next_point in pattern.points {
+				lines.push((prev_point, next_point));
+				prev_point = next_point;
+			}
+			let (_, last_in_pattern) = lines.last().unwrap();
+			current = *last_in_pattern;
+		}
+	}
+	
+	lines
 }
 
 fn back_btn(ui: &mut Ui) -> bool {

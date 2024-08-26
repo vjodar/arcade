@@ -1,4 +1,4 @@
-use macroquad::prelude::{ Vec2, vec2, Rect };
+use macroquad::prelude::{ Vec2, vec2 };
 use crate::{    
     utils::{ Timer, TimerResult },
     context::Context,
@@ -48,7 +48,7 @@ pub enum AiState {
 }
 
 impl AiState {
-    fn from(action: &AiAction, spawn_position: Vec2, current_position: Vec2) -> Self {
+    pub fn from(action: &AiAction, spawn_position: Vec2, current_position: Vec2) -> Self {
         match action {
             AiAction::MoveToDestination { destination, curve_handle, movespeed } => {
                 let (dest_x, dest_y) = *destination;
@@ -71,10 +71,10 @@ struct LoopData {
 
 pub struct Ai {
     pub state: AiState,
-    sequence: Vec<AiAction>,
+    pub sequence: Vec<AiAction>,
+    pub spawn_position: Vec2,
     current_i: usize,
     bullet_pattern: Option<BulletPattern>,
-    spawn_position: Vec2,
     loop_stack: Vec<LoopData>,
 }
 
@@ -96,21 +96,21 @@ impl Ai {
     
     pub fn update(
         &mut self, 
-        body: &mut Rect, 
+        position: &mut Vec2,
         player_position: Vec2,
         ctx: &Context,
         new_bullets: &mut Vec<BulletSpawnParams>
     ) {
-        let current_position = body.center();
-        
         if let Some(ref mut b_pattern) = self.bullet_pattern {
-            b_pattern.update(&current_position, &player_position, new_bullets);
+            b_pattern.update(position, &player_position, new_bullets);
         }
+		
+		let current_position = *position;
         
         match self.state {
             AiState::MoveToDestination(ref mut m_pattern) => {
                 match m_pattern.update(current_position) {
-                    Some(pos) => body.move_to(pos - body.size() * 0.5),
+                    Some(pos) => *position = pos,
                     None => self.state = self.get_next_state(current_position, None),
                 }
             },
@@ -163,26 +163,5 @@ impl Ai {
             None => AiState::Complete,
             Some(a) => AiState::from(a, self.spawn_position, current_position),
         }
-    }
-
-    // Returns a vec of lines representing all movement patterns in AI (for drawing in ShmupConstructionKit)
-    pub fn movement_lines(&self) -> Vec<(Vec2, Vec2)> {
-        let spawn = self.spawn_position;
-        let mut current = spawn;
-        let mut prev_point = spawn;
-        let mut lines = Vec::new();
-            
-        for action in self.sequence.iter() {
-            if let AiState::MoveToDestination(pattern) = AiState::from(action, spawn, current) {
-                for next_point in pattern.points {
-                    lines.push((prev_point, next_point));
-                    prev_point = next_point;
-                }
-                let (_, last_in_pattern) = lines.last().unwrap();
-                current = *last_in_pattern;
-            }
-        }
-        
-        lines
     }
 }

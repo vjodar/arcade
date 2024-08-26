@@ -1,5 +1,5 @@
 use macroquad::prelude::*;
-// use hecs::{ World, Entity };
+use hecs::{ World };
 use crate::{
     // SCREEN_RECT,
     context::Context,
@@ -33,7 +33,7 @@ enum GameState {
 
 pub struct Shmup {
 	state: GameState,
-    // world: World,
+    world: World,
     // player: Entity,
     scheduler: Scheduler,
 }
@@ -42,12 +42,12 @@ impl Shmup {
 	pub fn new(ctx: &Context) -> Self {
         let scheduler = Scheduler::new(ctx);
         
-        // let mut world = World::new();
+        let world = World::new();
         // let player = Player::spawn(&mut world, ctx);
         
 		Self {
 			state: GameState::Play,
-            // world,
+            world,
             // player,      
             scheduler,
 		}
@@ -74,7 +74,7 @@ impl Shmup {
                 // self.update_sprites();
                 // self.draw_sprites();
 				
-				self.scheduler.update();
+				self.scheduler.update(&mut self.world);
 			}
 		}
 		

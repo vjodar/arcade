@@ -1,8 +1,9 @@
 use macroquad::prelude::*;
+use hecs::{ World };
 use crate::{
     context::Context,
     utils::{ Timer, TimerResult },
-    shmup_construction_kit::enemy::Enemy,
+    shmup_construction_kit::enemy::{ Enemy, EnemyBundle },
 };
 
 #[derive(Debug, Clone)]
@@ -14,9 +15,8 @@ pub struct ScheduleData {
 
 // Scheduler will create all Enemies and pair them with spawn timers.
 // Spawn timers are calculated using the ScheduleData.y and Schedulers' scroll speed.
-// Once an enemy's spawn timer elapses, it will simply be moved from the Scheduler into 
-// the enemies vec from where it will be updated and drawn to the screen.
-pub struct Scheduler(pub Vec<Option<(Enemy, Timer)>>);
+// Once an enemy's spawn timer elapses, it will simply be moved from the Scheduler into the World.
+pub struct Scheduler(pub Vec<Option<(EnemyBundle, Timer)>>);
 impl Scheduler {
     pub const SCROLL_SPEED: f32 = 30.0; // Speed (px/sec) at which the screen scrolls
     pub const START_DELAY: f32 = 0.0; 
@@ -32,18 +32,18 @@ impl Scheduler {
         Self(ctx.shmup_definitions.schedule_data.iter().map(to_schedule_entry).collect())
     }
     
-    pub fn update(&mut self) -> Vec<Enemy> {
-        let mut spawned_enemies = Vec::new();
+    pub fn update(&mut self, world: &mut World) {		
+		let iter = self.0.iter_mut().filter_map(|entry| match entry.take() {
+			Some((enemy, ref mut timer)) => match timer.update() {
+				TimerResult::Elapsed => Some(enemy),
+				_ => {
+					*entry = Some((enemy, *timer));
+					None
+				},
+			},
+			None => None,
+		});
         
-        for entry in self.0.iter_mut() {
-            if let Some((enemy, ref mut timer)) = entry.take() {
-                match timer.update() {
-                    TimerResult::Elapsed => spawned_enemies.push(enemy),
-                    _ => *entry = Some((enemy, *timer)),
-                }
-            }
-        }
-        
-        spawned_enemies
+		world.spawn_batch(iter);
     }
 }
