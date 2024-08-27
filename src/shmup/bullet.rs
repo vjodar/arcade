@@ -57,7 +57,7 @@ impl Bullet {
             params.sprite,
             Position(pos),
             Velocity(params.velocity),
-            params.size,
+            params.size,			
             Hitbox(hitbox),
             IsEnemyBullet(params.is_enemy),
             Despawn(false),

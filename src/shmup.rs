@@ -79,11 +79,15 @@ impl Shmup {
                 // // self.update_player_bullets();
                 
                 let world = &mut self.world;
+				
+				
+				
                 update_enemy_ai(world, self.player, ctx, &mut self.new_bullets);
                 update_positions(world);
                 collide_enemy_bullets(world, self.player);
                 update_sprites(world);
                 despawn_offscreen_bullets(world);
+                despawn_dead_enemies(world);
                 despawn_entities(world);
                 draw_sprites(world, self.player);
                 _draw_hitboxes(world);
@@ -131,6 +135,45 @@ fn update_enemy_ai(
     Bullet::spawn_batch(world, new_bullets);
 }
 
+// Moves player bullets and damages enemies along their paths. Uses collision module to prevent
+// tunneling due to very high velocities of player bullets.
+fn move_and_collide_player_bullets(world: &mut World) {
+	let mut enemies: Vec<_> = world
+		.query_mut::<(&Position, &Hitbox)>()
+		.with::<&Ai>()
+		.into_iter()
+		.map(|(id, (Position(p), Hitbox(r)))| (id, r.offset(*p)))
+		.collect();
+		
+	let mut damaged_enemies = Vec::new();
+	
+	type Q<'a> = (&'a mut Position, &'a Hitbox, &'a Velocity, &'a IsEnemyBullet, &'a mut Despawn);
+	let query = world.query_mut::<Q>().with::<&BulletSize>();
+	for (_, (position, hitbox, velocity, IsEnemyBullet(is_enemy), &mut Despawn(ref mut despawn))) in query {
+		if !is_enemy || *despawn { continue }
+		
+		let (Position(ref mut pos), Hitbox(bullet), Velocity(vel)) = (position, hitbox, velocity);
+		let delta = *vel * get_frame_time();
+		let dest = bullet.offset(*pos).point() + delta;
+		let enemy_hitboxes = enemies.iter().map(|(_, r)| *r);
+		
+		match collision::check(bullet, dest, enemy_hitboxes) {
+			None => *pos += delta,
+			Some(result) => {
+				let (id, _) = enemies[result.index];
+				damaged_enemies.push(id);
+				*despawn = true;
+			}
+		}
+	}
+	
+	for id in damaged_enemies {
+		let query = world.query_one_mut::<&mut Health>(id);
+		let Health(ref mut hp) = query.unwrap();
+		*hp -= 1;
+	}
+}
+
 fn collide_enemy_bullets(world: &mut World, player: Entity) {
     let query = world.query_one_mut::<(&Hitbox, &Position)>(player);
     let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
@@ -157,6 +200,10 @@ fn despawn_offscreen_bullets(world: &mut World) {
             *despawn = true;
         }
     }
+}
+
+fn despawn_dead_enemies(world: &mut World) {
+    
 }
 
 fn despawn_entities(world: &mut World) {
