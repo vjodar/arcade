@@ -800,10 +800,7 @@ impl ShmupConstructionKit {
                 let mut rebuild = false;
                 
 				Systems::draw_sprite(&mut self.world, enemy);
-                let Rect { x, y, w, h } = Systems::get_enemy_hitbox(&mut self.world, enemy);
-				
-                let Color { r, g, b, .. } = RED;
-                draw_rectangle(x, y, w, h, Color::new(r, g, b, 0.5));
+                Systems::draw_hitbox(&mut self.world, enemy);
                 
                 let ui = &mut self.ui;
                 use EditEnemyState as S;
@@ -850,19 +847,18 @@ impl ShmupConstructionKit {
                         if back_btn(ui) { *substate = S::SelectEnemy }
                     },                    
                     S::EditHitbox => {
-                        let Vec2 { x: max_w, y: max_h } = Systems::get_enemy_size(&mut self.world, enemy);
                         let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
                         let r = &mut enemy_data[current_i].hitbox;
                         let old = *r;
                         ui.tree(&format!("Hitbox: {r:?}"), |ui| {
-                            if ui.btn_press(K::Left, "-x") { r.x = (r.x - inc).max(-max_w) }
-                            if ui.btn_press(K::Right, "+x") { r.x = (r.x + inc).min(max_w) }
-                            if ui.btn_press(K::Up, "-y") { r.y = (r.y - inc).max(-max_h) }
-                            if ui.btn_press(K::Down, "+y") { r.y = (r.y + inc).min(max_h) }
+                            if ui.btn_press(K::Left, "-x") { r.x -= inc }
+                            if ui.btn_press(K::Right, "+x") { r.x += inc }
+                            if ui.btn_press(K::Up, "-y") { r.y -= inc }
+                            if ui.btn_press(K::Down, "+y") { r.y += inc }
                             if ui.btn_press(K::A, "-w") { r.w = (r.w - inc).max(1.0) }
-                            if ui.btn_press(K::D, "+w") { r.w = (r.w + inc).min(max_w) }
+                            if ui.btn_press(K::D, "+w") { r.w += inc }
                             if ui.btn_press(K::W, "-h") { r.h = (r.h - inc).max(1.0) }
-                            if ui.btn_press(K::S, "+h") { r.h = (r.h + inc).min(max_h) }
+                            if ui.btn_press(K::S, "+h") { r.h += inc }
                             if *r != old { rebuild = true }
                         });
                         if back_btn(ui) { *substate = S::SelectEnemy }
@@ -1148,16 +1144,12 @@ impl ShmupConstructionKit {
 
 struct Systems;
 impl Systems {			
-	fn get_enemy_hitbox(world: &mut World, enemy: &Entity) -> Rect {
-		let query = world.query_one_mut::<&Hitbox>(*enemy);
-		let Hitbox(ref rect) = query.unwrap();
-		*rect
-	}
-	
-	fn get_enemy_size(world: &mut World, enemy: &Entity) -> Vec2 {
-		let query = world.query_one_mut::<&Sprite>(*enemy);
-		let spr = query.unwrap();
-		spr.size()
+	fn draw_hitbox(world: &mut World, enemy: &Entity) {
+        let query = world.query_one_mut::<(&Hitbox, &Position)>(*enemy);
+        let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
+        let Rect { x, y, w, h } = rect.offset(*pos);
+        let Color { r, g, b, .. } = RED;
+        draw_rectangle(x, y, w, h, Color::new(r, g, b, 0.5));
 	}
 	
 	fn get_enemy_ai<'a>(world: &'a mut World, enemy: &'a Entity) -> (&'a mut Ai, &'a mut Vec2) {
@@ -1167,7 +1159,7 @@ impl Systems {
 	}
 	
 	fn draw_sprite(world: &mut World, entity: &Entity) {
-		let query = world.query_one_mut::<(&Sprite, &Position)>(*entity);
+		let query = world.query_one_mut::<(&Sprite, &Position)>(*entity); 
 		let (spr, Position(ref pos)) = query.unwrap();
 		spr.draw(*pos);
 	}

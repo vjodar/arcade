@@ -2,11 +2,11 @@ use macroquad::prelude::*;
 use crate::{
     assets::Sprite,
     context::Context,
-    utils::rect_centered,
     shmup::{
-		Position,
-		Hitbox,
-		Health,
+        Position,
+        Hitbox,
+        Health,
+        Despawn,
         ai::Ai,
     },
 };
@@ -31,11 +31,12 @@ impl EnemyData {
 }
 
 pub type EnemyBundle = (
-	Sprite,
-	Position,
-	Hitbox,
-	Ai,
-	Health,
+    Sprite,
+    Position,
+    Hitbox,
+    Ai,
+    Health,
+    Despawn,
 );
 
 pub struct Enemy;
@@ -43,15 +44,15 @@ impl Enemy {
 	pub fn new(id: usize, position: Vec2, ctx: &Context) -> EnemyBundle {
 		let data = &ctx.shmup_definitions.enemy_data[id];
         let sprite = ctx.assets.get_sprite(data.sprite_id).flip_y(true);
-		let hitbox = rect_centered(position, data.hitbox.size(), Some(data.hitbox.point()));
 		let ai = Ai::new(data.ai_id, position, ctx);
 		
 		(
-			sprite,
-			Position(position),
-			Hitbox(hitbox),
-			ai,
-			Health(data.health),
+            sprite,
+            Position(position),
+            Hitbox(data.hitbox),
+            ai,
+            Health(data.health),
+            Despawn(false),
 		)
 	}
 }

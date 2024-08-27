@@ -1059,10 +1059,10 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             sprite_id: "shmup_enemy_05",
             hitbox: Rect {
-                x: 1.0,
-                y: 0.0,
-                w: 28.0,
-                h: 19.0,
+                x: -29.0,
+                y: -3.0,
+                w: 58.0,
+                h: 21.0,
             },
             ai_id: 0,
             health: 10,
@@ -1070,10 +1070,10 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             sprite_id: "shmup_boss",
             hitbox: Rect {
-                x: 0.0,
-                y: -4.0,
-                w: 188.0,
-                h: 40.0,
+                x: -95.0,
+                y: -25.0,
+                w: 190.0,
+                h: 41.0,
             },
             ai_id: 1,
             health: 10,
@@ -1081,10 +1081,10 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             sprite_id: "shmup_enemy_00",
             hitbox: Rect {
-                x: 0.0,
-                y: 4.0,
-                w: 34.0,
-                h: 20.0,
+                x: -18.0,
+                y: -5.0,
+                w: 36.0,
+                h: 21.0,
             },
             ai_id: 4,
             health: 10,
@@ -1092,10 +1092,10 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             sprite_id: "shmup_enemy_04",
             hitbox: Rect {
-                x: 0.0,
-                y: 5.0,
+                x: -20.0,
+                y: -5.0,
                 w: 40.0,
-                h: 20.0,
+                h: 21.0,
             },
             ai_id: 0,
             health: 10,
@@ -1103,10 +1103,10 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             sprite_id: "shmup_enemy_05",
             hitbox: Rect {
-                x: 0.0,
-                y: 6.0,
+                x: -28.0,
+                y: -4.0,
                 w: 56.0,
-                h: 22.0,
+                h: 23.0,
             },
             ai_id: 0,
             health: 10,
@@ -1114,10 +1114,10 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             sprite_id: "shmup_enemy_06",
             hitbox: Rect {
-                x: 0.0,
-                y: 1.0,
+                x: -26.0,
+                y: -9.0,
                 w: 52.0,
-                h: 20.0,
+                h: 22.0,
             },
             ai_id: 0,
             health: 10,
@@ -1125,8 +1125,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             sprite_id: "shmup_enemy_07",
             hitbox: Rect {
-                x: 0.0,
-                y: 0.0,
+                x: -30.0,
+                y: -13.0,
                 w: 60.0,
                 h: 24.0,
             },
@@ -1136,8 +1136,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             sprite_id: "shmup_enemy_09",
             hitbox: Rect {
-                x: 0.0,
-                y: -4.0,
+                x: -30.0,
+                y: -20.0,
                 w: 60.0,
                 h: 28.0,
             },
@@ -1146,111 +1146,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         },
     ],
     schedule_data: vec![
-        ScheduleData {
-            enemy_id: 2,
-            x: 202.0,
-            y: -220.0,
-        },
-        ScheduleData {
-            enemy_id: 2,
-            x: 242.0,
-            y: -180.0,
-        },
-        ScheduleData {
-            enemy_id: 2,
-            x: 282.0,
-            y: -140.0,
-        },
-        ScheduleData {
-            enemy_id: 2,
-            x: 162.0,
-            y: -180.0,
-        },
-        ScheduleData {
-            enemy_id: 2,
-            x: 202.0,
-            y: -140.0,
-        },
-        ScheduleData {
-            enemy_id: 2,
-            x: 242.0,
-            y: -100.0,
-        },
-        ScheduleData {
-            enemy_id: 2,
-            x: 122.0,
-            y: -140.0,
-        },
-        ScheduleData {
-            enemy_id: 2,
-            x: 162.0,
-            y: -100.0,
-        },
-        ScheduleData {
-            enemy_id: 2,
-            x: 202.0,
-            y: -60.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 82.0,
-            y: -235.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 102.0,
-            y: -235.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 122.0,
-            y: -235.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 62.0,
-            y: -195.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 82.0,
-            y: -195.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 102.0,
-            y: -195.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 279.0,
-            y: -241.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 299.0,
-            y: -241.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 319.0,
-            y: -241.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 299.0,
-            y: -201.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 319.0,
-            y: -201.0,
-        },
-        ScheduleData {
-            enemy_id: 0,
-            x: 339.0,
-            y: -201.0,
-        },
         ScheduleData {
             enemy_id: 0,
             x: 202.0,

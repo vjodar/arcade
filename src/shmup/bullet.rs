@@ -1,24 +1,14 @@
 use macroquad::prelude::*;
 use hecs::World;
 use crate::{
-    utils::rect_centered,
     assets::Sprite,
 	shmup::{
 		Position,
 		Velocity,
 		Hitbox,
-		IsEnemy,
-		IsDead,
+		Despawn,
 	},
 };
-
-#[derive(Copy, Clone, PartialEq)]
-pub enum BulletSize {
-    Small,
-    Medium,
-    Large,
-    Player,
-}
 
 pub struct BulletSpawnParams {
     pub sprite: Sprite,
@@ -28,29 +18,53 @@ pub struct BulletSpawnParams {
     pub is_enemy: bool,
 }
 
+// Components
+#[derive(Copy, Clone, PartialEq)]
+pub enum BulletSize {
+    Small,
+    Medium,
+    Large,
+    Player,
+}
+pub struct IsEnemyBullet(pub bool);
+
+// Entity
+pub type BulletBundle = (
+    Sprite,
+    Position,
+    Velocity,
+    BulletSize,
+    Hitbox,
+    IsEnemyBullet,
+    Despawn,
+);
+
 pub struct Bullet;
 impl Bullet {
-    pub fn spawn_batch(world: &mut World, params: &mut Vec<BulletSpawnParams>) {
-        let bullets_iter = params.drain(..).map(|p| {
-            let pos = p.position;
-            let hitbox = match p.size {
-                BulletSize::Small => rect_centered(pos, vec2(3.0, 3.0), None),
-                BulletSize::Medium => rect_centered(pos, vec2(5.0, 5.0), None),
-                BulletSize::Large => rect_centered(pos, vec2(6.0, 6.0), None),
-                BulletSize::Player => rect_centered(pos, p.sprite.size(), None),
+    pub fn new(params: BulletSpawnParams) -> BulletBundle {
+        let pos = params.position;
+        let hitbox = {
+            let size = params.sprite.size() - match params.size {
+                BulletSize::Small => vec2(2.0, 2.0),
+                BulletSize::Medium => vec2(4.0, 4.0),
+                BulletSize::Large => vec2(4.0, 4.0),
+                BulletSize::Player => Vec2::ZERO,
             };
-            
-            (
-                p.sprite,
-                Position(pos),
-                Velocity(p.velocity),
-                p.size,
-                Hitbox(hitbox),
-                IsEnemy(p.is_enemy),
-                IsDead(false),
-            )
-        });
+            Rect::new(0.0, 0.0, size.x, size.y).offset(size * -0.5)            
+        };
         
-        world.spawn_batch(bullets_iter);
+        (
+            params.sprite,
+            Position(pos),
+            Velocity(params.velocity),
+            params.size,
+            Hitbox(hitbox),
+            IsEnemyBullet(params.is_enemy),
+            Despawn(false),
+        )
+    }
+    
+    pub fn spawn_batch(world: &mut World, params: &mut Vec<BulletSpawnParams>) {
+        world.spawn_batch(params.drain(..).map(Self::new));
     }
 }
