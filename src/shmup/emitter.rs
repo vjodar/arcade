@@ -61,7 +61,6 @@ pub struct EmitterData {
 	pub bullet_sprite: &'static str, 		// Name of bullet's sprite 
 	pub bullet_speed: f32,					// Bullet's movespeed 
 	pub bullet_split: Option<BulletSplit>,	// Bullet modifiers
-	pub is_enemy: bool,						// Bullet fired from enemy (false if from player)
 }
 
 impl EmitterData {
@@ -75,7 +74,6 @@ impl EmitterData {
 			bullet_sprite: "shmup_bullet_small",
 			bullet_speed: 60.0,
 			bullet_split: None,
-			is_enemy: true,
 		}
 	}
 
@@ -187,7 +185,6 @@ pub struct Emitter {
 	pub bullet_sprite: Sprite,
     pub bullet_size: BulletSize,
 	pub bullet_speed: Vec2,
-	pub is_enemy: bool,
 	pub bullet_data: Vec<(Timer, Vec2, f32)>,
 }
 
@@ -212,11 +209,15 @@ impl Emitter {
             },
 			bullet_speed: Vec2::splat(data.bullet_speed),
 			bullet_data: data.generate_bullet_data(),
-			is_enemy: data.is_enemy,  
 		}
 	}
 
-	pub fn update(&mut self, position: &Vec2, target: &Vec2, receiver: &mut Vec<BulletSpawnParams>) {
+	pub fn update(
+        &mut self, 
+        position: &Vec2, 
+        target: &Vec2, 
+        bullets: &mut Vec<BulletSpawnParams>,
+    ) {
 		match self.state {
 			EmitterState::Emit(emit_angle) => { 
                 let new_bullets_iter = self.bullet_data
@@ -228,13 +229,12 @@ impl Emitter {
                             let size = self.bullet_size;
 							let position = *position + *pos;
                             let velocity = Vec2::from_angle(emit_angle + *angle) * self.bullet_speed;
-							let is_enemy = self.is_enemy;
-							Some(BulletSpawnParams { sprite, size, position, velocity, is_enemy })
+							Some(BulletSpawnParams { sprite, size, position, velocity })
                         },
                         _ => None,
                     });
                     
-                receiver.extend(new_bullets_iter);
+                bullets.extend(new_bullets_iter);
                 
                 if self.bullet_data.iter().all(|(timer, ..)| !timer.is_running()) {
 					self.cooldown_timer.reset();
@@ -248,10 +248,4 @@ impl Emitter {
 			},
 		}
 	}
-    
-    // pub fn reset(&mut self) {
-        // self.cooldown_timer.elapse();
-        // self.bullet_data.iter_mut().for_each(|(timer, ..)| timer.reset());
-        // self.state = EmitterState::Cooldown;
-    // }
 }

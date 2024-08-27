@@ -41,7 +41,12 @@ impl BulletPattern {
         Self(ctx.shmup_definitions.pattern_data[id].emitter_entries.iter().map(f).collect())
 	}
 	
-	pub fn update(&mut self, enemy_position: &Vec2, target: &Vec2, receiver: &mut Vec<BulletSpawnParams>) {
+	pub fn update(
+        &mut self, 
+        enemy_position: &Vec2, 
+        target: &Vec2,
+        bullets: &mut Vec<BulletSpawnParams>,
+    ) {
 		let BulletPattern(ref mut pattern) = self;
 		
 		for (emitter, position, timer) in pattern.iter_mut() {
@@ -50,17 +55,9 @@ impl BulletPattern {
 				TimerResult::Running => (),
 				TimerResult::Stopped => {
 					let position = *position + *enemy_position;
-					emitter.update(&position, &target, receiver);
+					emitter.update(&position, &target, bullets);
 				},
 			}
 		}
 	}
-    
-    // pub fn reset(&mut self) {        
-        // for (emitter, _, timer) in self.0.iter_mut() {
-            // emitter.reset();
-            // timer.reset();
-            // timer.start();
-        // }
-    // }
 }

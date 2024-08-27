@@ -99,10 +99,10 @@ impl Ai {
         position: &mut Vec2,
         player_position: Vec2,
         ctx: &Context,
-        new_bullets: &mut Vec<BulletSpawnParams>
+        bullets: &mut Vec<BulletSpawnParams>,
     ) {
         if let Some(ref mut b_pattern) = self.bullet_pattern {
-            b_pattern.update(position, &player_position, new_bullets);
+            b_pattern.update(position, &player_position, bullets);
         }
 		
 		let current_position = *position;

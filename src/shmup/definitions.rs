@@ -29,7 +29,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             bullet_sprite: "shmup_bullet_player",
             bullet_speed: 1000.0,
             bullet_split: None,
-            is_enemy: false,
         },
         EmitterData {
             aim: Target,
@@ -40,7 +39,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             bullet_sprite: "shmup_bullet_medium",
             bullet_speed: 200.0,
             bullet_split: None,
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -58,7 +56,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     angle: 6.283184,
                 },
             ),
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -76,7 +73,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     angle: 4.712388,
                 },
             ),
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -94,7 +90,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     angle: 4.712388,
                 },
             ),
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -107,7 +102,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             bullet_sprite: "shmup_bullet_large",
             bullet_speed: 150.0,
             bullet_split: None,
-            is_enemy: true,
         },
         EmitterData {
             aim: Target,
@@ -123,7 +117,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     angle: 4.712388,
                 },
             ),
-            is_enemy: true,
         },
         EmitterData {
             aim: Target,
@@ -139,7 +132,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     angle: 4.712388,
                 },
             ),
-            is_enemy: true,
         },
         EmitterData {
             aim: Target,
@@ -155,7 +147,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     radius: 10.0,
                 },
             ),
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -168,7 +159,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             bullet_sprite: "shmup_bullet_large",
             bullet_speed: 150.0,
             bullet_split: None,
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -181,7 +171,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             bullet_sprite: "shmup_bullet_large",
             bullet_speed: 150.0,
             bullet_split: None,
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -194,7 +183,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             bullet_sprite: "shmup_bullet_large",
             bullet_speed: 150.0,
             bullet_split: None,
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -213,7 +201,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     angle: 0.0,
                 },
             ),
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -226,7 +213,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             bullet_sprite: "shmup_bullet_medium",
             bullet_speed: 120.0,
             bullet_split: None,
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -245,7 +231,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     angle: -0.5235987,
                 },
             ),
-            is_enemy: true,
         },
         EmitterData {
             aim: Angle(
@@ -264,7 +249,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     angle: 0.5235987,
                 },
             ),
-            is_enemy: true,
         },
     ],
     pattern_data: vec![

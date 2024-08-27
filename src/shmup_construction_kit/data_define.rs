@@ -43,7 +43,6 @@ pub enum EditEmitterState {
     EditBulletSprite,
     EditBulletSpeed,
     EditBulletSplit(EditBulletSplitState),
-    EditIsEnemy,
 }
 
 pub enum NewAction {

@@ -12,7 +12,11 @@ use crate::{
     SCREEN_RECT,
 	shmup::{
         definitions::ShmupDefinitions,
-		bullet::{ Bullet, BulletSize, BulletSpawnParams },
+		bullet::{ 
+            BulletSize, 
+            BulletSpawnParams, 
+            EnemyBulletBundle,
+        },
 		emitter::*,
 		bullet_pattern::*,
 		ai::*,
@@ -161,7 +165,6 @@ impl ShmupConstructionKit {
                 let ui = &mut self.ui;
                 
                 emitter.update(&enemy_position, &target, &mut self.new_bullets);
-				Bullet::spawn_batch(&mut self.world, &mut self.new_bullets);
 				self.preview_player.sprite.draw(target);
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
@@ -183,7 +186,6 @@ impl ShmupConstructionKit {
                             if ui.btn_press(K::F, "Edit bullet_split") { 
                                 *substate = S::EditBulletSplit(EditBulletSplitState::SelectSplit);
                             }
-                            if ui.btn_press(K::G, "Edit is_enemy") { *substate = S::EditIsEnemy }
                         });
                         if ui.btn_press(K::N, "Create New Emitter") {
                             emitter_data.push(EmitterData::new());
@@ -334,16 +336,6 @@ impl ShmupConstructionKit {
 							},
                         }
                     },
-                    S::EditIsEnemy => {
-                        let is_enemy = &mut emitter_data[current_i].is_enemy;
-                        ui.tree(&format!("is_enemy: {is_enemy}"), |ui| {
-                            if ui.btn_press(K::Space, "Toggle") {
-                                *is_enemy = !*is_enemy;
-                                rebuild = true;
-                            }
-                        });
-                        if back_btn(ui) { *substate = S::SelectEmitter }
-                    },
                 }
                 
                 if rebuild {
@@ -366,7 +358,6 @@ impl ShmupConstructionKit {
 				
 				// Update currently selected bullet pattern and all bullets 
                 pattern.update(&enemy_position, &target, &mut self.new_bullets);
-				Bullet::spawn_batch(&mut self.world, &mut self.new_bullets);
 				Systems::draw_sprite(&mut self.world, preview_enemy);
 				
 				self.preview_player.sprite.draw(target);
@@ -514,7 +505,6 @@ impl ShmupConstructionKit {
 				let (ai, pos) = Systems::get_enemy_ai(world, enemy);
 				ai.update(pos, target, ctx, &mut self.new_bullets);				
 				Systems::draw_sprite(world, enemy);
-				Bullet::spawn_batch(&mut self.world, &mut self.new_bullets);
 				self.preview_player.sprite.draw(target);
                 
                 let ai_data =  &mut ctx.shmup_definitions.ai_data;
@@ -1111,6 +1101,7 @@ impl ShmupConstructionKit {
  
         // Update and draw bullets 
 		let world = &mut self.world;
+        Systems::spawn_new_bullets(world, &mut self.new_bullets);
 		Systems::update_positions(world);
 		Systems::update_sprites(world);
 		Systems::remove_offscreen_bullets(world);
@@ -1143,7 +1134,11 @@ impl ShmupConstructionKit {
 }
 
 struct Systems;
-impl Systems {			
+impl Systems {		
+    fn spawn_new_bullets(world: &mut World, new_bullets: &mut Vec<BulletSpawnParams>) {
+        world.spawn_batch(new_bullets.drain(..).map(EnemyBulletBundle::from));
+    }
+
 	fn draw_hitbox(world: &mut World, enemy: &Entity) {
         let query = world.query_one_mut::<(&Hitbox, &Position)>(*enemy);
         let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
