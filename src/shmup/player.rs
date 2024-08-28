@@ -15,7 +15,7 @@ use crate::{
 };
 
 // Components
-pub struct BeamDamageTimer(pub Timer);
+pub struct FireHoldTimer(pub Timer);
 pub enum PlayerState {
 	Idle,
 	Spreadshot,	
@@ -30,7 +30,7 @@ pub type PlayerBundle = (
     Velocity,
     Hitbox,
     BulletPattern,
-    BeamDamageTimer,
+    FireHoldTimer,
 );
 
 pub struct Player;
@@ -42,13 +42,13 @@ impl Player {
 	pub const BEAM_DAMAGE: i32 = 2;
     
     const HITBOX: Rect = Rect { x: -2.0, y: -11.0, w: 4.0, h: 4.0 };
-    const BEAM_DAMAGE_RATE: f32 = 0.25;
+    const FIRE_HOLD_DURATION: f32 = 0.5;
     
     pub fn new(ctx: &Context) -> PlayerBundle {
         let spawn = SCREEN_RECT.center();
         let sprite = ctx.assets.get_sprite("shmup_player");
         let bullet_pattern = BulletPattern::new(0, ctx);
-        let beam_damage_timer = Timer::new(Self::BEAM_DAMAGE_RATE, true);
+        let fire_hold_timer = Timer::new(Self::FIRE_HOLD_DURATION, false);
         
         (
             PlayerState::Idle,
@@ -57,7 +57,7 @@ impl Player {
             Velocity(Vec2::ZERO),
             Hitbox(Self::HITBOX),
             bullet_pattern,
-            BeamDamageTimer(beam_damage_timer),
+            FireHoldTimer(fire_hold_timer),
         )
     }
 }
