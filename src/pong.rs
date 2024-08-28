@@ -15,12 +15,12 @@ use crate::{
 };
 
 const DEFAULT_PLAYER_COUNT: u8 = 1;
-const PADDLE_SIZE: Vec2 = Vec2 { x: 10.0, y: 44.0 };
-const PADDLE_WALL_GAP: f32 = 30.0;
-const PADDLE_MOVESPEED: f32 = 8.0 * FRAMERATE;
+const PADDLE_SIZE: Vec2 = Vec2 { x: 6.0, y: 22.0 };
+const PADDLE_WALL_GAP: f32 = 15.0;
+const PADDLE_MOVESPEED: f32 = 4.0 * FRAMERATE;
 const PADDLE_AI_MOVE_TIMER: f32 = 0.25;
-const BALL_SIZE: Vec2 = Vec2 { x: 12.0, y: 12.0 };
-const BALL_SERVE_SPEED: f32 = 3.0 * FRAMERATE;
+const BALL_SIZE: Vec2 = Vec2 { x: 6.0, y: 6.0 };
+const BALL_SERVE_SPEED: f32 = 1.5 * FRAMERATE;
 const BALL_SERVE_TIMER: f32 = 1.0;
 const BALL_SPEED_UP_TIMER: f32 = 0.5;
 const BALL_SPEED_UP_MULTIPLIER: f32 = 1.025;
@@ -170,13 +170,13 @@ impl Pong {
         let winner_text = (
             Text {
                 string: format!("{winner_string}"),
-                params: TextParams { x, y, size: 48, bg_color, ..Default::default() },
+                params: TextParams { x, y, size: 16, bg_color, ..Default::default() },
             },
         );        
         let main_menu_text = (
             Text {
                 string: format!("Space: Return to Menu"),
-                params: TextParams { x, y: y + 32.0, size: 32, bg_color, ..Default::default() },
+                params: TextParams { x, y: y + 32.0, size: 16, bg_color, ..Default::default() },
             },
         );
         
@@ -432,7 +432,7 @@ fn spawn_scoreboards(world: &mut World) {
         Scoreboard(start_score),
         Text {
             string: format!("{start_score}"),
-            params: TextParams { x, y, size: 48, ..default_params },
+            params: TextParams { x, y, size: 32, ..default_params },
         },
     );
     
@@ -442,7 +442,7 @@ fn spawn_scoreboards(world: &mut World) {
         Scoreboard(start_score),
         Text {
             string: format!("{start_score}"),
-            params: TextParams { x, y, size: 48, ..default_params },
+            params: TextParams { x, y, size: 32, ..default_params },
         },
     );
     
@@ -480,14 +480,14 @@ fn spawn_title_screen_entities(world: &mut World) {
     let title_text = (
         Text {
             string: format!("Pong"),
-            params: TextParams { x, y: y * 0.5, size: 64, ..Default::default() },
+            params: TextParams { x, y: y * 0.5, size: 32, ..Default::default() },
         },
     );
     
     let player_count_text = (
         Text {
           string: format!("Player Count: {DEFAULT_PLAYER_COUNT}"),
-          params: TextParams { x, y, size: 32, ..Default::default() },
+          params: TextParams { x, y, size: 16, ..Default::default() },
         },
         PlayerCountText,
     );
@@ -502,7 +502,7 @@ fn spawn_title_screen_entities(world: &mut World) {
     let start_text = (
         Text {
             string: format!("Spacebar to Start"),
-            params: TextParams { x, y: y * 1.5, size: 32, ..Default::default() },
+            params: TextParams { x, y: y * 1.5, size: 16, ..Default::default() },
         },
     );    
     

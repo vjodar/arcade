@@ -64,11 +64,11 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
 		
-		if !is_key_pressed(KeyCode::Key1) {
+		if is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
 		}
 		
-		if is_key_pressed(KeyCode::Key2) {
+		if !is_key_pressed(KeyCode::Key2) {
 			return Some("Pong");
 		}
 		
