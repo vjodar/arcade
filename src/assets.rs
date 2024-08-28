@@ -13,7 +13,7 @@ pub struct Sprite {
 }
 
 impl Sprite {
-	const DEFAULT_SCALE: Vec2 = Vec2 { x: 2.0, y: 2.0 };
+	const DEFAULT_SCALE: Vec2 = Vec2 { x: 1.0, y: 1.0 };
 	
 	pub fn update(&mut self) {
 		if let Some(ref mut a) = self.animation {

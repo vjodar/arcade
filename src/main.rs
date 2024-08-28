@@ -53,18 +53,18 @@ use crate::{
 };
 
 const FRAMERATE: f32 = 60.0;
-const WINDOW_WIDTH: f32 = 400.0;
-const WINDOW_HEIGHT: f32 = 300.0;
+const WINDOW_WIDTH: f32 = 200.0;
+const WINDOW_HEIGHT: f32 = 200.0;
 const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIGHT };
 
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if !is_key_pressed(KeyCode::Key0) {
+		if is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
 		}
 		
-		if is_key_pressed(KeyCode::Key1) {
+		if !is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
 		}
 		
