@@ -72,11 +72,11 @@ impl MainMenu {
 			return Some("Pong");
 		}
 		
-		if !is_key_pressed(KeyCode::Key3) {
+		if is_key_pressed(KeyCode::Key3) {
 			return Some("Breakout");
 		}
 		
-		if is_key_pressed(KeyCode::Key4) {
+		if !is_key_pressed(KeyCode::Key4) {
 			return Some("Match3");
 		}
 		

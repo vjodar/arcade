@@ -9,13 +9,13 @@ fn gen_count() -> usize {
 	return rnd(min, max);
 }
 
-const SIZE: (f32, f32) = (5.0, 15.0);
+const SIZE: (f32, f32) = (3.0, 9.0);
 fn gen_size() -> f32 {
 	let (min, max) = SIZE;
 	return rnd(min, max);
 }
 
-const POSITION_RANGE: (f32, f32) = (-25.0, 25.0);
+const POSITION_RANGE: (f32, f32) = (-12.0, 12.0);
 fn gen_position(x: f32, y: f32) -> Vec2 {
 	let (min, max) = POSITION_RANGE;
 	let x = x + rnd(min, max);
@@ -23,7 +23,7 @@ fn gen_position(x: f32, y: f32) -> Vec2 {
 	return vec2(x, y);
 }
 
-const FLOAT_SPEED_X: (f32, f32) = (-60.0, 60.0);
+const FLOAT_SPEED_X: (f32, f32) = (-30.0, 30.0);
 const FLOAT_SPEED_Y: (f32, f32) = (-240.0, -120.0);
 fn gen_float_velocity() -> Vec2 {
 	let (min_x, max_x) = FLOAT_SPEED_X;

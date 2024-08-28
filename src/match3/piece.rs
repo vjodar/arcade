@@ -3,8 +3,8 @@ use crate::{
 	FRAMERATE,
 };
 
-const PIECE_SPRITE_SIZE: f32 = 18.0;
-const PIECE_BORDER: f32 = 4.0; // Space between pieces 	
+const PIECE_SPRITE_SIZE: f32 = 9.0;
+const PIECE_BORDER: f32 = 3.5; // Space between pieces 	
 const COLORS: [Color; 6] = [RED, LIME, BLUE, VIOLET, ORANGE, GRAY];
 
 #[derive(Copy, Clone, PartialEq)]
@@ -37,9 +37,9 @@ pub struct Piece {
 
 impl Piece {
 	pub const SIZE: f32 = PIECE_SPRITE_SIZE + PIECE_BORDER;
-	pub const MIN_SPEED: f32 = 2.0 * FRAMERATE;
-	pub const ACCEL: f32 = 8.0 * FRAMERATE;
-	pub const SWAP_SPEED: f32 = 3.0 * FRAMERATE;
+	pub const MIN_SPEED: f32 = 1.0 * FRAMERATE;
+	pub const ACCEL: f32 = 4.0 * FRAMERATE;
+	pub const SWAP_SPEED: f32 = 1.5 * FRAMERATE;
 	
 	pub fn new(x: f32, y: f32, piece_type: PieceType) -> Self {		
 		return Self {

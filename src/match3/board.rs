@@ -4,6 +4,7 @@ use std::collections::{
 };
 use macroquad::prelude::*;
 use crate::{
+    SCREEN_RECT,
 	utils::*,
 	get_virtual_mouse,
 	match3::{
@@ -12,8 +13,8 @@ use crate::{
 	},
 };
 
-const BOARD_W: i32 = 8;
-const BOARD_H: i32 = 6;
+const BOARD_W: i32 = 7;
+const BOARD_H: i32 = 7;
 const TIME_LIMIT: f32 = 100.0;
 
 // While evaluating a piece in a subgraph, these offsets are used to get the 
@@ -92,7 +93,7 @@ enum BoardState {
 	Gameover {
 		pop_timer: Timer,
 		scale: f32,
-		text: String,
+		gameover_text: String,
 	},
 }
 
@@ -158,11 +159,11 @@ impl BoardState {
 		return Self::pop(pieces, bombs);
 	}
 	
-	fn gameover(text: String) -> Self {
+	fn gameover(gameover_text: String) -> Self {
 		return Self::Gameover {
 			pop_timer: Timer::new(0.3, true),
 			scale: 1.0,
-			text,
+			gameover_text,
 		}
 	}
 }
@@ -456,12 +457,12 @@ impl Board {
 		
 			// Pop all pieces into bubbles. Once all bubbles are offscreen, return game over 
 			// text and final score to switch to game over screen.
-			BoardState::Gameover { ref mut pop_timer, ref mut scale, ref text } => {				
+			BoardState::Gameover { ref mut pop_timer, ref mut scale, ref gameover_text } => {				
 				match pop_timer.update() {					
 					TimerResult::Running => *scale += get_frame_time() * 3.0,
 					
 					TimerResult::Stopped => if self.bubbles.len() == 0 {
-						return Some((String::from(text), self.score));
+						return Some((String::from(gameover_text), self.score));
 					},
 					
 					TimerResult::Elapsed => {
@@ -482,8 +483,8 @@ impl Board {
 			let time = (TIME_LIMIT - self.timer.current()) as i32 + 1;
 			let timer_text = &format!("Time: {}", time);
 			let score_text = &format!("Score: {}", self.score);
-			draw_text_aligned(timer_text, 399.0, 1.0, 30, TextAlign::TopRight);
-			draw_text_aligned(score_text, 1.0, 1.0, 30, TextAlign::TopLeft);
+			draw_text_aligned(timer_text, SCREEN_RECT.right() - 1.0, 1.0, 16, TextAlign::TopRight);
+			draw_text_aligned(score_text, 1.0, 1.0, 16, TextAlign::TopLeft);
 		}
 		
 		match self.state {
@@ -515,13 +516,13 @@ impl Board {
 					p.draw(if pieces.contains(&i) { Some(scale) } else { None });
 				}
 			}
-			BoardState::Gameover { scale, ref pop_timer, ref text } => {				
+			BoardState::Gameover { scale, ref pop_timer, ref gameover_text } => {
 				match pop_timer.is_running() {
 					true => self.pieces.iter().for_each(|p| p.draw(Some(scale))),
 					false => {
 						let score_text = &format!("{} bubbles popped", self.score);
-						draw_text_aligned(text, 200.0, 100.0, 50, TextAlign::Center);
-						draw_text_aligned(score_text, 200.0, 150.0, 30, TextAlign::Center);
+                        text(gameover_text, 100.0, 50.0, 32);
+                        text(score_text, 100.0, 75.0, 16);
 					},
 				}
 			}

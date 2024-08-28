@@ -4,6 +4,7 @@ mod bubble;
 
 use macroquad::prelude::*;
 use crate::{
+    SCREEN_RECT,
 	utils::*,
 	match3::{
 		board::*,
@@ -15,7 +16,7 @@ enum State {
 	Title,
 	Play,
 	Gameover {
-		text: String,
+		gameover_text: String,
 		score: usize,
 	},
 }
@@ -51,31 +52,30 @@ impl Match3 {
 					self.state = State::Play;
 				}
 				
-				let center = TextAlign::Center;
-				draw_text_aligned("Match 3", 200.0, 100.0, 50, center);
-				draw_text_aligned("*Swap pieces and match 3", 200.0, 140.0, 30, center);
-				draw_text_aligned(" in a row to score points", 200.0, 160.0, 30, center);
-				draw_text_aligned("*Match 4 or more for", 200.0, 185.0, 30, center);
-				draw_text_aligned(" special bomb pieces", 200.0, 205.0, 30, center);
-				draw_text_aligned("Start: SPACEBAR", 200.0, 230.0, 25, center);	
+                let Vec2 { x, y } = SCREEN_RECT.center();
+				text("Match 3", x, y * 0.5, 32);
+				text("*Swap pieces and match 3", x, y * 0.7, 16);
+				text(" in a row to score points", x, y * 0.9, 16);
+				text("*Match 4 or more for", x, y * 1.1, 16);
+				text(" special bomb pieces", x, y * 1.3, 16);
+				text("Start: SPACEBAR", x, y * 1.5, 16);	
 			},
 			
 			State::Play => {				
 				let res = self.board.update();
 				self.board.draw();
 				
-				if let Some((text, score)) = res {
-					self.state = State::Gameover { text, score };
+				if let Some((gameover_text, score)) = res {
+					self.state = State::Gameover { gameover_text, score };
 				}
 			},
 			
-			State::Gameover { ref text, ref score } => {				
-				let center = TextAlign::Center;
+			State::Gameover { ref gameover_text, ref score } => {
 				let score_text = &format!("{} bubbles popped", score);
-				draw_text_aligned(text, 200.0, 100.0, 50, center);
-				draw_text_aligned(score_text, 200.0, 150.0, 30, center);
-				draw_text_aligned("Play Again: SPACEBAR", 200.0, 200.0, 25, center);
-				draw_text_aligned("Main Menu: BACKSPACE", 200.0, 230.0, 25, center);
+				text(gameover_text, 100.0, 50.0, 32);
+				text(score_text, 100.0, 75.0, 16);
+				text("Play Again: SPACEBAR", 100.0, 100.0, 16);
+				text("Main Menu: BACKSPACE", 100.0, 115.0, 16);
 				
 				if is_key_pressed(KeyCode::Space) {
 					*self = Self::new();
