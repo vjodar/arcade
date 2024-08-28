@@ -1,13 +1,11 @@
 use macroquad::prelude::*;
-use crate::{FRAMERATE, WINDOW_WIDTH};
+use crate::{FRAMERATE, WINDOW_WIDTH, SCREEN_RECT};
 	
-const PADDLE_WIDTH: f32 = 50.;
-const PADDLE_HEIGHT: f32 = 10.;
-const SPAWN_X: f32 = 200. - PADDLE_WIDTH * 0.5;
-const SPAWN_Y: f32 = 270. - PADDLE_HEIGHT * 0.5;
-const BASE_SPEED: f32 = 6. * FRAMERATE;
-const EXPAND_AMOUNT: f32 = 10.;
-const SPEED_INCREMENT: f32 = 0.5 * FRAMERATE;
+const PADDLE_WIDTH: f32 = 25.;
+const PADDLE_HEIGHT: f32 = 5.;
+const BASE_SPEED: f32 = 3. * FRAMERATE;
+const EXPAND_AMOUNT: f32 = 5.;
+const SPEED_INCREMENT: f32 = 0.25 * FRAMERATE;
 
 pub struct Paddle {
 	collider: Rect,
@@ -16,8 +14,10 @@ pub struct Paddle {
 
 impl Paddle {
 	pub fn new() -> Self {
+        let x = SCREEN_RECT.center().x - PADDLE_WIDTH * 0.5;
+        let y = SCREEN_RECT.bottom() * 0.95 - PADDLE_HEIGHT * 0.5;
 		Self {
-			collider: Rect::new(SPAWN_X, SPAWN_Y, PADDLE_WIDTH, PADDLE_HEIGHT),
+			collider: Rect::new(x, y, PADDLE_WIDTH, PADDLE_HEIGHT),
 			speed: BASE_SPEED,
 		}
 	}

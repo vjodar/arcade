@@ -7,9 +7,9 @@ use crate::{
 	},
 };
 
-const FALL_SPEED: f32 = 2. * FRAMERATE;
-const POWERUP_WIDTH: f32 = 20.;
-const POWERUP_HEIGHT: f32 = 10.;
+const FALL_SPEED: f32 = 1. * FRAMERATE;
+const POWERUP_WIDTH: f32 = 10.;
+const POWERUP_HEIGHT: f32 = 5.;
 
 enum Effect {
 	BigBall,

@@ -68,11 +68,11 @@ impl MainMenu {
 			return Some("FlappyBird");
 		}
 		
-		if !is_key_pressed(KeyCode::Key2) {
+		if is_key_pressed(KeyCode::Key2) {
 			return Some("Pong");
 		}
 		
-		if is_key_pressed(KeyCode::Key3) {
+		if !is_key_pressed(KeyCode::Key3) {
 			return Some("Breakout");
 		}
 		

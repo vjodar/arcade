@@ -6,8 +6,8 @@ use crate::{
 	},
 };
 
-pub const BRICK_WIDTH: f32 = 32.;
-pub const BRICK_HEIGHT: f32 = 12.;
+pub const BRICK_WIDTH: f32 = 16.;
+pub const BRICK_HEIGHT: f32 = 6.;
 
 pub struct Brick {
 	collider: Rect,

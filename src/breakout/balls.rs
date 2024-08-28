@@ -2,6 +2,7 @@ mod ball;
 
 use macroquad::prelude::*;
 use crate::{
+    SCREEN_RECT,
 	breakout::{
 		balls::ball::Ball,
 		paddle::Paddle,
@@ -31,7 +32,9 @@ impl Balls {
 	pub fn serve_new_ball(&mut self) {
 		let pi = std::f32::consts::PI;
 		let angle = rand::gen_range(1.1 * pi, 1.9 * pi);
-		self.array.push(Ball::new(200., 250., angle));
+        let x = SCREEN_RECT.center().x;
+        let y = SCREEN_RECT.bottom() * 0.9;
+		self.array.push(Ball::new(x, y, angle));
 	}
 	
 	pub fn is_empty(&self) -> bool {
