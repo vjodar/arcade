@@ -8,7 +8,7 @@ pub struct MovementPattern {
 }
 
 impl MovementPattern {
-    const STEP_DISTANCE: f32 = 20.0; // Used to find amount of subdivisions per waypoint
+    const STEP_DISTANCE: f32 = 10.0; // Used to find amount of subdivisions per waypoint
     
     pub fn new(start: Vec2, end: Vec2, handle: Option<Vec2>, movespeed: f32) -> Self {
         let points = match handle {

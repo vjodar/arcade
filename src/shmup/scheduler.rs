@@ -18,7 +18,7 @@ pub struct ScheduleData {
 // Once an enemy's spawn timer elapses, it will simply be moved from the Scheduler into the World.
 pub struct Scheduler(pub Vec<Option<(EnemyBundle, Timer)>>);
 impl Scheduler {
-    pub const SCROLL_SPEED: f32 = 30.0; // Speed (px/sec) at which the screen scrolls
+    pub const SCROLL_SPEED: f32 = 15.0; // Speed (px/sec) at which the screen scrolls
     pub const START_DELAY: f32 = 0.0; 
     
     pub fn new(ctx: &Context) -> Self {

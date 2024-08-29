@@ -69,8 +69,8 @@ impl ShmupConstructionKit {
             },
 			preview_player: PreviewPlayer {
 				sprite: ctx.assets.get_sprite("shmup_player"),
-				position: vec2(200.0, 250.0),
-				velocity: vec2(90.0, 0.0),
+				position: vec2(SCREEN_RECT.center().x, SCREEN_RECT.bottom() * 0.9),
+				velocity: vec2(45.0, 0.0),
 			},
 		}
 	}
@@ -90,7 +90,8 @@ impl ShmupConstructionKit {
 		match self.state {	
             State::SelectEditor => {
                 let ui = &mut self.ui;
-                text_ex("Select Editor", TextParams { x: 200., y: 150., size: 32, ..Default::default() });
+                let Vec2 { x, y } = SCREEN_RECT.center();
+                text_ex("Select Editor", TextParams { x, y, size: 16, ..Default::default() });
                 
                 if ui.btn_press(K::Q, "Edit Emitters") {
                     let i = self.cache.emitter;
@@ -139,7 +140,7 @@ impl ShmupConstructionKit {
                         enemy: self.world.spawn(Enemy::new(i, enemy_position, ctx)),
                     };
                 } else if ui.btn_press(K::T, "Edit Enemy Schedule") {
-                    let scroll = 300.0;
+                    let scroll = SCREEN_RECT.h;
                     let canvas_enemy = |d: &ScheduleData| self.world.spawn(
 						Enemy::new(d.enemy_id, vec2(d.x + SCREEN_RECT.x, d.y + scroll), ctx)
 					);
