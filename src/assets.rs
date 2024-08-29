@@ -174,6 +174,8 @@ pub struct Assets {
     sprites: SpriteMap,
     sprite_names: SpriteNames,
     
+    font_small: Font,
+    
 	// sounds: HashMap<&'static str, Sound>,
 }
 
@@ -184,6 +186,7 @@ impl Assets {
         Self {
             sprites,
             sprite_names,
+            font_small: load_ttf_font("assets/pico-8-mono.ttf").await.unwrap(),
         }
     }
     
