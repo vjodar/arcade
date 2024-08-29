@@ -1,7 +1,7 @@
 //! Mininal, stateless, text-only Immediate Mode UI module because macroquad::ui is buggy
 
 use macroquad::prelude::*;
-use crate::utils::{ TextParams, TextAlign, text_ex };
+use crate::text::{ Text, TextAlign };
 
 enum ButtonAction {
     Down,
@@ -16,28 +16,35 @@ struct Label {
 
 pub struct Ui {
     cursor: Vec2,
-    labels: Vec<Label>,    
-    text_params: TextParams,
+    labels: Vec<Label>,
+    font: Option<Font>,
+    text: Text,
     height_increment: f32,
     tab_width: f32,
 }
 
 impl Ui {    
-    pub fn new() -> Self {
+    pub fn new(custom_font: Option<(Font, u16)>) -> Self {
+        let (font, font_size) = match custom_font {
+            Some((f, s)) => (Some(f), s),
+            None => (None, 16),
+        };
         let Color { r, g, b, .. } = BLACK;
-        let text_params = TextParams { 
+        let text = Text { 
+            font_size,
 			align: TextAlign::TopLeft, 
 			bg_color: Some(Color::new(r, g, b, 0.7)),
 			..Default::default() 
 		};
-        let TextDimensions { height, .. } = measure_text("|", None, text_params.size, 1.0);
+        let TextDimensions { height, .. } = measure_text("H", font.as_ref(), font_size, 1.0);
         let height_increment = height + 1.0;
         let tab_width = height_increment;
         
         Self {
             cursor: Vec2::ZERO,
             labels: Vec::new(),
-            text_params,
+            font,
+            text,
             height_increment,
             tab_width,
         }
@@ -71,21 +78,19 @@ impl Ui {
     
     /// Draws all elements then clears the labels vec and reset's cursor for next render pass.
     pub fn draw(&mut self) {
-        for Label { position, text, color } in self.labels.iter() {
-            let Vec2 { x, y } = *position;
-            text_ex(text, TextParams { x, y, text_color: *color, ..self.text_params });
+        for Label { position, text, color } in self.labels.drain(..) {
+            let Vec2 { x, y } = position;
+            Text { x, y, color, ..self.text }.draw(&text, self.font.as_ref());
         }
-        
-        self.labels.clear();
         self.cursor = Vec2::ZERO;
     }
     
     fn button(&mut self, key: KeyCode, text: &str, action: ButtonAction) -> bool {
         let key_str = &format!("[{key:?}]");
-        let TextDimensions { width, .. } = measure_text(key_str, None, self.text_params.size, 1.0);
+        let measure = measure_text(key_str, self.font.as_ref(), self.text.font_size, 1.0);
         self.colored_label(key_str, ORANGE);
         self.cursor.y -= self.height_increment;
-        self.indent(width, |ui| { ui.label(text) });
+        self.indent(measure.width, |ui| { ui.label(text) });
         match action {
             ButtonAction::Down => is_key_down(key),
             ButtonAction::Press => is_key_pressed(key),

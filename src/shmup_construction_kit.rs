@@ -57,7 +57,7 @@ impl ShmupConstructionKit {
 	pub fn new(ctx: &Context) -> Self {		
 		Self {
 			state: State::SelectEditor,
-            ui: Ui::new(),
+            ui: Ui::new(Some(ctx.assets.get_font("small"))),
 			world: World::new(),
 			new_bullets: Vec::new(),
             cache: Cache {

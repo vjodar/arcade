@@ -62,8 +62,9 @@ impl Sprite {
 	}
 }
 
-type SpriteMap = HashMap<&'static str, Sprite>;
 type SpriteNames = HashMap<&'static str, Vec<&'static str>>;
+type SpriteMap = HashMap<&'static str, Sprite>;
+type FontMap = HashMap<&'static str, (Font, u16)>;
 
 // Sprite Definitions. Organized into categories so that, in addition to the HashMap of sprites,
 // users can also get lists of names within categories. 
@@ -154,7 +155,7 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
 		
         for (name, mut opt_anim) in def.into_iter() {
             let texture = load_texture(&format!("assets/{name}.png")).await.unwrap();
-            texture.set_filter(FilterMode::Nearest);            
+            texture.set_filter(FilterMode::Nearest);
 			let sprite = Sprite {
 				texture,
 				animation: opt_anim.take(),
@@ -170,24 +171,44 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     (sprites, names)
 }
 
+async fn create_fonts() -> FontMap {
+    let defs = HashMap::from([
+        ("small", ("assets/pico-8-mono.ttf", 4)),
+    ]);
+    
+    let mut font_map = HashMap::new();
+    
+    for (key, (path, base_size)) in defs.into_iter() {
+        let mut font = load_ttf_font(path).await.unwrap();
+        font.set_filter(FilterMode::Nearest);
+        font_map.insert(key, (font, base_size));
+    }
+    
+    font_map 
+}
+
 pub struct Assets {
-    sprites: SpriteMap,
     sprite_names: SpriteNames,
     
-    font_small: Font,
-    
+    sprites: SpriteMap,    
+    fonts: FontMap,    
 	// sounds: HashMap<&'static str, Sound>,
 }
 
 impl Assets {    
     pub async fn new() -> Self {        
         let (sprites, sprite_names) = create_sprites().await;
+        let fonts = create_fonts().await;
         
         Self {
             sprites,
             sprite_names,
-            font_small: load_ttf_font("assets/pico-8-mono.ttf").await.unwrap(),
+            fonts,
         }
+    }
+    
+    pub fn get_sprite_names(&self, category: &str) -> &[&'static str] {
+        &self.sprite_names[category]
     }
     
     pub fn get_sprite(&self, name: &str) -> Sprite {
@@ -197,7 +218,10 @@ impl Assets {
         }
     }
     
-    pub fn get_sprite_names(&self, category: &str) -> &[&'static str] {
-        &self.sprite_names[category]
+    pub fn get_font(&self, name: &str) -> (Font, u16) {
+        match self.fonts.get(name) {
+            Some((ref font, ref base_size)) => (font.clone(), *base_size),
+            None => panic!("No font with name {name} found"),
+        }
     }
 }
