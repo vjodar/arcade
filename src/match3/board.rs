@@ -5,7 +5,8 @@ use std::collections::{
 use macroquad::prelude::*;
 use crate::{
     SCREEN_RECT,
-	utils::*,
+    text::{ TextParams, TextAlign::* },
+	utils::{ Timer, TimerResult },
 	get_virtual_mouse,
 	match3::{
 		piece::*,
@@ -483,8 +484,9 @@ impl Board {
 			let time = (TIME_LIMIT - self.timer.current()) as i32 + 1;
 			let timer_text = &format!("Time: {}", time);
 			let score_text = &format!("Score: {}", self.score);
-			draw_text_aligned(timer_text, SCREEN_RECT.right() - 1.0, 1.0, 16, TextAlign::TopRight);
-			draw_text_aligned(score_text, 1.0, 1.0, 16, TextAlign::TopLeft);
+            let (x, y) = (SCREEN_RECT.right() - 1.0, 1.0);
+            TextParams::new(x, y).font_size(16).align(TopRight).draw(timer_text, None);
+            TextParams::new(1.0, y).font_size(16).align(TopLeft).draw(score_text, None);
 		}
 		
 		match self.state {
@@ -521,8 +523,9 @@ impl Board {
 					true => self.pieces.iter().for_each(|p| p.draw(Some(scale))),
 					false => {
 						let score_text = &format!("{} bubbles popped", self.score);
-                        text(gameover_text, 100.0, 50.0, 32);
-                        text(score_text, 100.0, 75.0, 16);
+                        let x = 100.0;
+                        TextParams::new(x, 50.0).font_size(32).draw(gameover_text, None);
+                        TextParams::new(x, 75.0).font_size(16).draw(score_text, None);
 					},
 				}
 			}

@@ -42,7 +42,7 @@ mod ui;
 use macroquad::prelude::*;
 use crate::{
 	context::Context,
-	utils::text,
+	text::TextParams,
 	shmup_construction_kit::ShmupConstructionKit,
 	
 	flappy_bird::FlappyBird,
@@ -61,7 +61,7 @@ const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIG
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if !is_key_pressed(KeyCode::Key0) {
+		if is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
 		}
 		
@@ -89,7 +89,8 @@ impl MainMenu {
 			return Some("Shmup");
 		} 
 		
-		text("Main Menu", WINDOW_WIDTH * 0.5, WINDOW_HEIGHT * 0.5, 32);
+        let Vec2 { x, y } = SCREEN_RECT.center();
+        TextParams::new(x, y).font_size(32).draw("MainMenu", None);
 		
 		None
 	}

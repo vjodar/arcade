@@ -5,11 +5,10 @@ use crate::{
     SCREEN_RECT,
     Context,
     assets::*,
+    text::TextParams,
     utils::{ 
         Timer, 
         TimerResult,
-        text_ex,
-        TextParams,
     },
 };
 
@@ -87,7 +86,7 @@ fn spawn_gameover_text(world: &mut World) {
     let text = (
         Text {
             string: String::from("Game Over"),
-            params: TextParams { x, y, size: 32, bg_color: Some(BLACK), ..Default::default() },
+            params: TextParams::new(x, y).font_size(32),
         },
     );
     world.spawn(text);
@@ -99,7 +98,7 @@ fn spawn_play_again_text(world: &mut World) {
     let text = (
         Text {
             string: String::from("Spacebar to play again"),
-            params: TextParams { x, y, size: 16, bg_color: Some(BLACK), ..Default::default() },
+            params: TextParams::new(x, y).font_size(16),
         },
     );
     world.spawn(text);
@@ -113,7 +112,7 @@ fn spawn_scoreboard(world: &mut World) {
         Score(score),
         Text {
             string: format!("Score: {score}"),
-            params: TextParams { x, y, size: 16, bg_color: Some(BLACK), ..Default::default() },
+            params: TextParams::new(x, y).font_size(16),
         },
     );
     world.spawn(scoreboard);
@@ -125,7 +124,7 @@ fn spawn_title_text(world: &mut World) {
         Title,
         Text {
             string: format!("Flappy Bird"),
-            params: TextParams { x, y, size: 32, bg_color: Some(BLACK), ..Default::default() },
+            params: TextParams::new(x, y).font_size(16),
         }
     );
     world.spawn(title_text);
@@ -135,7 +134,7 @@ fn spawn_title_text(world: &mut World) {
         Title,
         Text {
             string: format!("Spacebar to Start"),
-            params: TextParams { x, y, size: 16, bg_color: Some(BLACK), ..Default::default() },
+            params: TextParams::new(x, y).font_size(16),
         },
     );
     world.spawn(start_text);
@@ -244,7 +243,7 @@ impl FlappyBird {
 fn draw_text(world: &mut World) {
     let query = world.query_mut::<&Text>();
     for (_, Text { ref string, ref params }) in query {
-        text_ex(string, *params);
+        params.draw(string, None);
     }
 }
 

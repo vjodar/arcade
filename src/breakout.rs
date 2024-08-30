@@ -6,7 +6,7 @@ mod powerup;
 use macroquad::prelude::*;
 use crate::{
     SCREEN_RECT,
-	utils::*,
+	text::TextParams,
 	breakout::{
 		paddle::Paddle,
 		balls::Balls,
@@ -60,9 +60,9 @@ impl Breakout {
 		}
 		
         let Vec2 { x, y } = SCREEN_RECT.center();
-		text("Breakout", x, y * 0.8, 32);
-		text("Move paddle with ARROW KEYS", x, y, 16);
-		text("Start: SPACEBAR", x, y * 1.2, 16);
+        TextParams::new(x, y * 0.8).font_size(32).draw("Breakout", None);
+        TextParams::new(x, y).draw("Move paddle with ARROW KEYS", None);
+        TextParams::new(x, y * 1.2).draw("Start: SPACEBAR", None);
 	}
 	
 	fn update_play(&mut self) {		
@@ -101,9 +101,9 @@ impl Breakout {
 		}
 		
         let Vec2 { x, y } = SCREEN_RECT.center();
-		text(&self.gameover_text, x, y * 0.8, 32);
-		text("Play Again: SPACEBAR", x, y, 16);
-		text("Main Menu: BACKSPACE", x, y * 1.2, 16);
+        TextParams::new(x, y * 0.8).font_size(32).draw(&self.gameover_text, None);
+        TextParams::new(x, y).draw("Play Again: SPACEBAR", None);
+        TextParams::new(x, y * 1.2).draw("Main Menu: BACKSPACE", None);
 	}
 	
 	fn update_powerups(&mut self) {

@@ -7,7 +7,7 @@ use data_define::*;
 use crate::{
     context::Context,
 	assets::Sprite,
-    utils::{ text_ex, TextParams },
+    text::TextParams,
     ui::Ui,
     SCREEN_RECT,
 	shmup::{
@@ -91,7 +91,7 @@ impl ShmupConstructionKit {
             State::SelectEditor => {
                 let ui = &mut self.ui;
                 let Vec2 { x, y } = SCREEN_RECT.center();
-                text_ex("Select Editor", TextParams { x, y, size: 16, ..Default::default() });
+                TextParams::new(x, y).font_size(16).draw("Select Editor", None);
                 
                 if ui.btn_press(K::Q, "Edit Emitters") {
                     let i = self.cache.emitter;

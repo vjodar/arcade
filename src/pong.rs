@@ -4,10 +4,9 @@ use crate::{
     FRAMERATE,
     SCREEN_RECT,
 	collision,
+    text::TextParams,
     utils::{
         rect_centered,
-        text_ex,
-        TextParams,
         Timer, 
         TimerResult,
         rnd_sign,
@@ -166,17 +165,17 @@ impl Pong {
     
     fn transition_to_gameover(&mut self, winner_string: &str) {
         let Vec2 { x, y } = SCREEN_RECT.center();
-        let bg_color = Some(BLACK);
+        let bgc = Some(BLACK);
         let winner_text = (
             Text {
                 string: format!("{winner_string}"),
-                params: TextParams { x, y, size: 16, bg_color, ..Default::default() },
+                params: TextParams::new(x, y).bg_color(bgc),
             },
         );        
         let main_menu_text = (
             Text {
                 string: format!("Space: Return to Menu"),
-                params: TextParams { x, y: y + 32.0, size: 16, bg_color, ..Default::default() },
+                params: TextParams::new(x, y + 32.0).bg_color(bgc),
             },
         );
         
@@ -388,7 +387,7 @@ impl Pong {
     fn draw_text(&mut self) {
         let query = self.world.query_mut::<&Text>();
         for (_, Text { ref string, ref params }) in query {
-            text_ex(string, *params);
+            params.draw(string, None);
         }
     }
 }
@@ -422,9 +421,7 @@ fn spawn_ai_paddle(world: &mut World, side: Side) {
 }
 
 fn spawn_scoreboards(world: &mut World) {
-    let start_score = 0;
-    let default_params = TextParams::default();
-    
+    let start_score = 0;    
     let x = SCREEN_RECT.w * 0.25;
     let y = SCREEN_RECT.h * 0.25;
     let left_scoreboard = (
@@ -432,7 +429,7 @@ fn spawn_scoreboards(world: &mut World) {
         Scoreboard(start_score),
         Text {
             string: format!("{start_score}"),
-            params: TextParams { x, y, size: 32, ..default_params },
+            params: TextParams::new(x, y).font_size(32),
         },
     );
     
@@ -442,7 +439,7 @@ fn spawn_scoreboards(world: &mut World) {
         Scoreboard(start_score),
         Text {
             string: format!("{start_score}"),
-            params: TextParams { x, y, size: 32, ..default_params },
+            params: TextParams::new(x, y).font_size(32),
         },
     );
     
@@ -480,14 +477,14 @@ fn spawn_title_screen_entities(world: &mut World) {
     let title_text = (
         Text {
             string: format!("Pong"),
-            params: TextParams { x, y: y * 0.5, size: 32, ..Default::default() },
+            params: TextParams::new(x, y * 0.5).font_size(32),
         },
     );
     
     let player_count_text = (
         Text {
           string: format!("Player Count: {DEFAULT_PLAYER_COUNT}"),
-          params: TextParams { x, y, size: 16, ..Default::default() },
+          params: TextParams::new(x, y),
         },
         PlayerCountText,
     );
@@ -495,14 +492,14 @@ fn spawn_title_screen_entities(world: &mut World) {
     let adjust_count_text = (
         Text {
             string: format!("Adjust with UP/DOWN"),
-            params: TextParams { x, y: y + 20.0, size: 16, ..Default::default() },
+            params: TextParams::new(x, y + 20.0),
         },
     );
     
     let start_text = (
         Text {
             string: format!("Spacebar to Start"),
-            params: TextParams { x, y: y * 1.5, size: 16, ..Default::default() },
+            params: TextParams::new(x, y + 20.0),
         },
     );    
     
