@@ -65,6 +65,8 @@ pub enum EditSequenceState {
 	SelectAction,
     NewAction(NewAction),
 	EditAction(EditActionState),
+    /// Insert another AI into current sequence. Will update loop indexes appropriately
+    InsertAI(usize),
 }
 
 pub enum EditAiState {

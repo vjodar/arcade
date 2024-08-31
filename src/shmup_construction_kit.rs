@@ -54,7 +54,7 @@ pub struct ShmupConstructionKit {
 }
 
 impl ShmupConstructionKit {
-	pub fn new(ctx: &Context) -> Self {		
+	pub fn new(ctx: &Context) -> Self {
 		Self {
 			state: State::SelectEditor,
             ui: Ui::new(Some(ctx.assets.get_font("small"))),
@@ -514,6 +514,8 @@ impl ShmupConstructionKit {
 				let ui = &mut self.ui;
 				
 				use EditAiState as S;
+                use EditSequenceState as ES;
+                use EditActionState as EAS;
 				match substate {
 					S::SelectAi => {
 						ui.tree("Select AI", |ui| {
@@ -556,219 +558,254 @@ impl ShmupConstructionKit {
                         });
 						if back_btn(ui) { *substate = S::SelectAi }
 					},
-					S::EditSequence { ref mut sequence_i, ref mut edit_substate } => {
-                        let sequence = &mut ai_data[current_i].sequence;
-                        
-						use EditSequenceState as ES;
-                        use EditActionState as EAS;
-                        match edit_substate {
-                            ES::SelectAction => {
-                                ui.tree("Select Action", |ui| {
-                                    cycle_index(ui, sequence_i, sequence.len() - 1);
-                                });
-                                ui.tree(&format!("Action #{sequence_i}: {:?}", sequence[*sequence_i]), |ui| {
-                                    if let AiAction::StopFiring = sequence[*sequence_i] {
-                                        // StopFiring has nothing to edit 
-                                    } else if ui.btn_press(K::Space, "Edit Action") {
-                                        *edit_substate = ES::EditAction(EAS::SelectProperty);                                       
-                                    }
-                                    if ui.btn_press(K::Q, "Change Action") {
-                                        *edit_substate = ES::NewAction(NewAction::Change);
-                                    }
-                                    if ui.btn_press(K::W, "Insert Action After") {
-                                        *edit_substate = ES::NewAction(NewAction::Insert);
-                                    }
-                                    if sequence.len() > 1 && ui.btn_press(K::E, "Remove Action") {
-                                        let i = *sequence_i;
-                                        sequence.remove(i);
-                                        if i > 0 { *sequence_i -= 1 }
-                                        rebuild = true;
-                                    } 
-                                });
-                                if back_btn(ui) { *substate = S::SelectAi }
-                            },
-                            ES::NewAction(ref operation) => {
-                                let mut action = None;
-                                ui.tree("Select New Action", |ui| {
-                                    if ui.btn_press(K::Q, "MoveToDestination") {
-                                        action = Some(AiAction::MoveToDestination {
-                                            destination: (0.0, 0.0),
-                                            curve_handle: None,
-                                            movespeed: 120.0,
-                                        });
-                                    }
-                                    if ui.btn_press(K::W, "PauseMovement") {
-                                        action = Some(AiAction::PauseMovement(1.0));
-                                    }
-                                    if ui.btn_press(K::E, "FireBulletPattern") {
-                                        action = Some(AiAction::FireBulletPattern(0));
-                                    }
-                                    if ui.btn_press(K::R, "StopFiring") {
-                                        action = Some(AiAction::StopFiring);
-                                    }
-                                    if ui.btn_press(K::T, "Loop") {
-                                        action = Some(AiAction::Loop {
-                                            jump_i: 0,
-                                            count: Some(1),
-                                        });
-                                    }
-                                });
-                                
-                                let mut back_to_selection = back_btn(ui);
-                                if let Some(a) = action {
-                                    match operation {
-                                        NewAction::Change => sequence[*sequence_i] = a,
-                                        NewAction::Insert => {
-                                            *sequence_i += 1;
-                                            sequence.insert(*sequence_i, a);
-                                        },
-                                    }
+					S::EditSequence { ref mut sequence_i, ref mut edit_substate } => match edit_substate {
+                        ES::SelectAction => {
+                            let sequence = &mut ai_data[current_i].sequence;
+                            
+                            ui.tree("Select Action", |ui| {
+                                cycle_index(ui, sequence_i, sequence.len() - 1);
+                            });
+                            ui.tree(&format!("Action #{sequence_i}: {:?}", sequence[*sequence_i]), |ui| {
+                                if let AiAction::StopFiring = sequence[*sequence_i] {
+                                    // StopFiring has nothing to edit 
+                                } else if ui.btn_press(K::Space, "Edit Action") {
+                                    *edit_substate = ES::EditAction(EAS::SelectProperty);                                       
+                                }
+                                if ui.btn_press(K::Q, "Change Action") {
+                                    *edit_substate = ES::NewAction(NewAction::Change);
+                                }
+                                if ui.btn_press(K::W, "Insert Action After") {
+                                    *edit_substate = ES::NewAction(NewAction::Insert);
+                                }
+                                if sequence.len() > 1 && ui.btn_press(K::T, "Remove Action") {
+                                    let i = *sequence_i;
+                                    sequence.remove(i);
+                                    if i > 0 { *sequence_i -= 1 }
                                     rebuild = true;
+                                } 
+                                if ui.btn_press(K::A, "Insert AI Sequence") {
+                                    *edit_substate = ES::InsertAI(0);
+                                }
+                            });
+                            if back_btn(ui) { *substate = S::SelectAi }
+                        },
+                        ES::NewAction(ref operation) => {
+                            let sequence = &mut ai_data[current_i].sequence;                            
+                            let mut action = None;
+                            let mut back_to_selection = back_btn(ui);
+                            
+                            ui.tree("Select New Action", |ui| {
+                                if ui.btn_press(K::Q, "MoveToDestination") {
+                                    action = Some(AiAction::MoveToDestination {
+                                        destination: (0.0, 0.0),
+                                        curve_handle: None,
+                                        movespeed: 120.0,
+                                    });
+                                }
+                                if ui.btn_press(K::W, "PauseMovement") {
+                                    action = Some(AiAction::PauseMovement(1.0));
+                                }
+                                if ui.btn_press(K::E, "FireBulletPattern") {
+                                    action = Some(AiAction::FireBulletPattern(0));
+                                }
+                                if ui.btn_press(K::R, "StopFiring") {
+                                    action = Some(AiAction::StopFiring);
                                     back_to_selection = true;
                                 }
-                                
-                                if back_to_selection {
-                                    *edit_substate = ES::SelectAction;
+                                if ui.btn_press(K::T, "Loop") {
+                                    action = Some(AiAction::Loop {
+                                        jump_i: 0,
+                                        count: Some(1),
+                                    });
                                 }
-                            },
-                            ES::EditAction(ref mut ea_state) => match sequence[*sequence_i] {
-                                AiAction::MoveToDestination { 
-                                    ref mut destination, 
-                                    ref mut curve_handle, 
-                                    ref mut movespeed 
-                                } => {
-                                    ui.tree(&format!("Action #{sequence_i}: MoveToDestination"), |ui| match ea_state {
-                                        EAS::SelectProperty =>  {
-                                            if ui.btn_press(K::Q, &format!("Edit destination: {destination:?}")) {
+                            });
+                            
+                            if let Some(a) = action {
+                                match operation {
+                                    NewAction::Change => sequence[*sequence_i] = a,
+                                    NewAction::Insert => {
+                                        *sequence_i += 1;
+                                        sequence.insert(*sequence_i, a);
+                                    },
+                                }
+                                rebuild = true;
+                                *edit_substate = ES::EditAction(EAS::SelectProperty); 
+                            }
+                            
+                            if back_to_selection {
+                                *edit_substate = ES::SelectAction;
+                            }
+                        },
+                        ES::EditAction(ref mut ea_state) => match ai_data[current_i].sequence[*sequence_i] {
+                            AiAction::MoveToDestination { 
+                                ref mut destination, 
+                                ref mut curve_handle, 
+                                ref mut movespeed 
+                            } => {
+                                ui.tree(&format!("Action #{sequence_i}: MoveToDestination"), |ui| match ea_state {
+                                    EAS::SelectProperty =>  {
+                                        if ui.btn_press(K::Q, &format!("Edit destination: {destination:?}")) {
+                                            *ea_state = EAS::MovementDestination;
+                                        }
+                                        if ui.btn_press(K::W, &format!("Edit curve_handle: {curve_handle:?}")) {
+                                            *ea_state = EAS::MovementCurveHandle;
+                                        }
+                                        if ui.btn_press(K::E, &format!("Edit movespeed: {movespeed:?}")) {
+                                            *ea_state = EAS::MovementMovespeed;
+                                        }
+                                    },
+                                    EAS::MovementDestination => {
+                                        if ui.btn_press(K::Q, "Edit Curve Handle") {
+                                            *ea_state = EAS::MovementCurveHandle;
+                                        }
+                                        let title = &format!("Destination: {destination:?}");
+                                        let (x, y) = destination;
+                                        if adjust_position(ui, title, x, y, None) { rebuild = true }
+                                        draw_circle(*x + spawn_pos.x, *y + spawn_pos.y, 5.0, LIME);
+                                    },
+                                    EAS::MovementCurveHandle => { 
+                                        ui.tree(&format!("Curve Handle: {curve_handle:?}"), |ui| {
+                                            if ui.btn_press(K::Q, "Edit Destination") {
                                                 *ea_state = EAS::MovementDestination;
                                             }
-                                            if ui.btn_press(K::W, &format!("Edit curve_handle: {curve_handle:?}")) {
-                                                *ea_state = EAS::MovementCurveHandle;
-                                            }
-                                            if ui.btn_press(K::E, &format!("Edit movespeed: {movespeed:?}")) {
-                                                *ea_state = EAS::MovementMovespeed;
-                                            }
-                                        },
-                                        EAS::MovementDestination => {
-                                            if ui.btn_press(K::Q, "Edit Curve Handle") {
-                                                *ea_state = EAS::MovementCurveHandle;
-                                            }
-                                            let title = &format!("Destination: {destination:?}");
-                                            let (x, y) = destination;
-                                            if adjust_position(ui, title, x, y, None) { rebuild = true }
-                                            draw_circle(*x + spawn_pos.x, *y + spawn_pos.y, 5.0, LIME);
-                                        },
-                                        EAS::MovementCurveHandle => { 
-                                            ui.tree(&format!("Curve Handle: {curve_handle:?}"), |ui| {
-                                                if ui.btn_press(K::Q, "Edit Destination") {
-                                                    *ea_state = EAS::MovementDestination;
-                                                }
-                                                if ui.btn_press(K::W, "Toggle On/Off") {
-                                                    *curve_handle = match curve_handle {
-                                                        None => Some((0.0, 0.0)),
-                                                        Some(..) => None,
-                                                    };
-                                                    rebuild = true;
-                                                }                             
-                                                if let Some(ref mut handle_pos) = curve_handle {
-                                                    let (x, y) = handle_pos;
-                                                    if adjust_position(ui, "Handle Position", x, y, None) { 
-                                                        rebuild = true 
-                                                    }
-                                                    draw_circle(*x + spawn_pos.x, *y + spawn_pos.y, 5.0, LIME);
-                                                }
-                                            });
-                                        },
-                                        EAS::MovementMovespeed => { 
-                                            if adjust_bounded_f32(ui, "Movespeed", movespeed, 1.0, 1.0) {
+                                            if ui.btn_press(K::W, "Toggle On/Off") {
+                                                *curve_handle = match curve_handle {
+                                                    None => Some((0.0, 0.0)),
+                                                    Some(..) => None,
+                                                };
                                                 rebuild = true;
+                                            }                             
+                                            if let Some(ref mut handle_pos) = curve_handle {
+                                                let (x, y) = handle_pos;
+                                                if adjust_position(ui, "Handle Position", x, y, None) { 
+                                                    rebuild = true 
+                                                }
+                                                draw_circle(*x + spawn_pos.x, *y + spawn_pos.y, 5.0, LIME);
                                             }
-                                        },
-                                        _ => unreachable!(),
-                                    });
-                                    
-                                    if back_btn(ui) {
-                                        if let EAS::SelectProperty = ea_state {
-                                            *edit_substate = ES::SelectAction;
-                                        } else {
-                                            *ea_state = EAS::SelectProperty;
-                                        }
-                                    }
-                                },
-                                AiAction::PauseMovement(ref mut duration) => match ea_state {
-                                    EAS::SelectProperty => *ea_state = EAS::PauseDuration,
-                                    EAS::PauseDuration => {
-                                        ui.tree(&format!("Action #{sequence_i}: PauseMovement"), |ui| {
-                                            if adjust_bounded_f32(ui, "Pause Duration", duration, 0.1, 0.0) {
-                                                rebuild = true;
-                                            }                                            
                                         });
-                                        if back_btn(ui) { *edit_substate = ES::SelectAction }
+                                    },
+                                    EAS::MovementMovespeed => { 
+                                        if adjust_bounded_f32(ui, "Movespeed", movespeed, 1.0, 1.0) {
+                                            rebuild = true;
+                                        }
                                     },
                                     _ => unreachable!(),
-                                },
-                                AiAction::FireBulletPattern(ref mut pattern_i) => match ea_state {
-                                    EAS::SelectProperty => *ea_state = EAS::FireBulletPatternIndex,
-                                    EAS::FireBulletPatternIndex => {
-                                        ui.tree(&format!("Action #{sequence_i}: FireBulletPattern"), |ui| {
-                                            ui.tree(&format!("Edit Bullet Pattern Index: {pattern_i}"), |ui| {
-                                                let max_i = ctx.shmup_definitions.pattern_data.len() - 1;
-                                                if cycle_index(ui, pattern_i, max_i) { rebuild = true }
-                                            });                                            
-                                        });
-                                        if back_btn(ui) { *edit_substate = ES::SelectAction }
-                                    },
-                                    _ => unreachable!(),
-                                },
-                                AiAction::Loop { ref mut jump_i, ref mut count } => {
-                                    ui.tree(&format!("Action #{sequence_i}: Loop"), |ui| match ea_state {
-                                        EAS::SelectProperty => {
-                                            if ui.btn_press(K::Q, &format!("Edit Loop jump_i: {jump_i:?}")) {
-                                                *ea_state = EAS::LoopIndex;
-                                            }
-                                            if ui.btn_press(K::W, &format!("Edit Loop count: {count:?}")) {
-                                                *ea_state = EAS::LoopCount;
-                                            }
-                                        },
-                                        EAS::LoopIndex => {
-                                            ui.tree(&format!("Edit Loop Jump Index: {jump_i}"), |ui| {
-                                                let max_i = *sequence_i - 1; // Can't only jump back
-                                                if cycle_index(ui, jump_i, max_i) { rebuild = true }
-                                            }); 
-                                        },
-                                        EAS::LoopCount => {
-                                            ui.tree(&format!("Edit Loop Count: {count:?}"), |ui| {
-                                                if ui.btn_press(K::Q, "Toggle Finite/Infinite") {
-                                                    *count = match count {
-                                                        Some(..) => None,
-                                                        None => Some(1),
-                                                    };
-                                                    rebuild = true;
-                                                }
-                                                if let Some(ref mut c) = count {
-                                                    let mut c_i32 = *c as i32;
-                                                    if adjust_bounded_i32(ui, "Amount", &mut c_i32, 1, 1) {
-                                                        *c = (c_i32 as u8).max(1);
-                                                        rebuild = true;
-                                                    }
-                                                }
-                                            });
-                                        },
-                                        _ => unreachable!(),
-                                    });
-                                    
-                                    if back_btn(ui) {
-                                        if let EAS::SelectProperty = ea_state {
-                                            *edit_substate = ES::SelectAction;
-                                        } else {
-                                            *ea_state = EAS::SelectProperty;
-                                        }
+                                });
+                                
+                                if back_btn(ui) {
+                                    if let EAS::SelectProperty = ea_state {
+                                        *edit_substate = ES::SelectAction;
+                                    } else {
+                                        *ea_state = EAS::SelectProperty;
                                     }
-                                },
-                                AiAction::StopFiring => unreachable!(),
+                                }
                             },
+                            AiAction::PauseMovement(ref mut duration) => match ea_state {
+                                EAS::SelectProperty => *ea_state = EAS::PauseDuration,
+                                EAS::PauseDuration => {
+                                    ui.tree(&format!("Action #{sequence_i}: PauseMovement"), |ui| {
+                                        if adjust_bounded_f32(ui, "Pause Duration", duration, 0.1, 0.0) {
+                                            rebuild = true;
+                                        }                                            
+                                    });
+                                    if back_btn(ui) { *edit_substate = ES::SelectAction }
+                                },
+                                _ => unreachable!(),
+                            },
+                            AiAction::FireBulletPattern(ref mut pattern_i) => match ea_state {
+                                EAS::SelectProperty => *ea_state = EAS::FireBulletPatternIndex,
+                                EAS::FireBulletPatternIndex => {
+                                    ui.tree(&format!("Action #{sequence_i}: FireBulletPattern"), |ui| {
+                                        ui.tree(&format!("Edit Bullet Pattern Index: {pattern_i}"), |ui| {
+                                            let max_i = ctx.shmup_definitions.pattern_data.len() - 1;
+                                            if cycle_index(ui, pattern_i, max_i) { rebuild = true }
+                                        });                                            
+                                    });
+                                    if back_btn(ui) { *edit_substate = ES::SelectAction }
+                                },
+                                _ => unreachable!(),
+                            },
+                            AiAction::Loop { ref mut jump_i, ref mut count } => {
+                                ui.tree(&format!("Action #{sequence_i}: Loop"), |ui| match ea_state {
+                                    EAS::SelectProperty => {
+                                        if ui.btn_press(K::Q, &format!("Edit Loop jump_i: {jump_i:?}")) {
+                                            *ea_state = EAS::LoopIndex;
+                                        }
+                                        if ui.btn_press(K::W, &format!("Edit Loop count: {count:?}")) {
+                                            *ea_state = EAS::LoopCount;
+                                        }
+                                    },
+                                    EAS::LoopIndex => {
+                                        ui.tree(&format!("Edit Loop Jump Index: {jump_i}"), |ui| {
+                                            let max_i = *sequence_i - 1; // Can't only jump back
+                                            if cycle_index(ui, jump_i, max_i) { rebuild = true }
+                                        }); 
+                                    },
+                                    EAS::LoopCount => {
+                                        ui.tree(&format!("Edit Loop Count: {count:?}"), |ui| {
+                                            if ui.btn_press(K::Q, "Toggle Finite/Infinite") {
+                                                *count = match count {
+                                                    Some(..) => None,
+                                                    None => Some(1),
+                                                };
+                                                rebuild = true;
+                                            }
+                                            if let Some(ref mut c) = count {
+                                                let mut c_i32 = *c as i32;
+                                                if adjust_bounded_i32(ui, "Amount", &mut c_i32, 1, 1) {
+                                                    *c = (c_i32 as u8).max(1);
+                                                    rebuild = true;
+                                                }
+                                            }
+                                        });
+                                    },
+                                    _ => unreachable!(),
+                                });
+                                
+                                if back_btn(ui) {
+                                    if let EAS::SelectProperty = ea_state {
+                                        *edit_substate = ES::SelectAction;
+                                    } else {
+                                        *ea_state = EAS::SelectProperty;
+                                    }
+                                }
+                            },
+                            AiAction::StopFiring => unreachable!(),
+                        },
+                        ES::InsertAI(ref mut other_ai_i) => {
+                            ui.tree(&format!("Insert AI #{other_ai_i}"), |ui| {
+                                let max_i = ai_data.len() - 1;
+                                cycle_index(ui, other_ai_i, max_i);
+                            });
+                            
+                            let mut back_to_selection = back_btn(ui);
+                            
+                            // Insert entire AI into current sequence, update any loop jump_i's
+                            // past newly added actions
+                            if ui.btn_press(K::Space, "Insert into current sequence") {
+                                let middle = ai_data[*other_ai_i].sequence.clone();
+                                let offset = middle.len();
+                                let mut left = ai_data[current_i].sequence.clone();
+                                let mut right = left.split_off(*sequence_i + 1);
+                                for ai_action in right.iter_mut() {
+                                    if let AiAction::Loop { ref mut jump_i, .. } = ai_action {
+                                        *jump_i += offset;
+                                    }
+                                }
+                                ai_data[current_i].sequence = vec![left, middle, right]
+                                    .into_iter()
+                                    .flatten()
+                                    .collect();
+                                    
+                                rebuild = true;
+                                back_to_selection = true;
+                            }
+                            
+                            if back_to_selection {
+                                *edit_substate = ES::SelectAction;
+                            }
                         }
-					},
+                    },
 				}
                 
                 if rebuild {
@@ -1257,11 +1294,11 @@ fn cycle_index(ui: &mut Ui, current_i: &mut usize, max_i: usize) -> bool {
 // Helper functions to edit data properties
 fn adjust_angle(ui: &mut Ui, prop_name: &str, angle: &mut f32) -> bool {
     let mut adjusted = false;
-    ui.tree(&format!("Edit {prop_name}: {:.1}°", angle.to_degrees()), |ui| {
+    ui.tree(&format!("Edit {prop_name}: {:.1}", angle.to_degrees()), |ui| {
         let old = *angle;
         let inc: f32 = if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
-        if ui.btn_down(KeyCode::Up, &format!("+{inc}°")) { *angle += inc.to_radians() }
-        if ui.btn_down(KeyCode::Down, &format!("-{inc}°")) { *angle -= inc.to_radians() }
+        if ui.btn_down(KeyCode::Up, &format!("+{inc}")) { *angle += inc.to_radians() }
+        if ui.btn_down(KeyCode::Down, &format!("-{inc}")) { *angle -= inc.to_radians() }
         adjusted = *angle != old;
     });
     adjusted 

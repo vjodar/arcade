@@ -44,12 +44,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             aim: Angle(
                 -1.5707964,
             ),
-            shot_count: 8,
-            shot_interval: 1.5000001,
+            shot_count: 16,
+            shot_interval: 0.29999995,
             loop_interval: 0.0,
             sweep_angle: 6.2831845,
             bullet_sprite: "shmup_bullet_small",
-            bullet_speed: 12.5,
+            bullet_speed: 20.5,
             bullet_split: Some(
                 Spread {
                     count: 12,
@@ -65,7 +65,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.5,
             loop_interval: 0.5,
             sweep_angle: 6.1086516,
-            bullet_sprite: "shmup_bullet_medium",
+            bullet_sprite: "shmup_bullet_large",
             bullet_speed: 50.0,
             bullet_split: Some(
                 Spread {
@@ -82,7 +82,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.5,
             loop_interval: 0.5,
             sweep_angle: -6.1086516,
-            bullet_sprite: "shmup_bullet_medium",
+            bullet_sprite: "shmup_bullet_large",
             bullet_speed: 50.0,
             bullet_split: Some(
                 Spread {
@@ -97,16 +97,16 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ),
             shot_count: 1,
             shot_interval: 0.0,
-            loop_interval: 0.060000025,
+            loop_interval: 0.03000003,
             sweep_angle: 0.0,
-            bullet_sprite: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_small",
             bullet_speed: 75.0,
             bullet_split: None,
         },
         EmitterData {
             aim: Target,
-            shot_count: 6,
-            shot_interval: 0.09999997,
+            shot_count: 12,
+            shot_interval: 0.049999997,
             loop_interval: 2.0000002,
             sweep_angle: 1.2217304,
             bullet_sprite: "shmup_bullet_large",
@@ -120,8 +120,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         },
         EmitterData {
             aim: Target,
-            shot_count: 6,
-            shot_interval: 0.09999997,
+            shot_count: 12,
+            shot_interval: 0.049999997,
             loop_interval: 2.0000002,
             sweep_angle: -1.2217304,
             bullet_sprite: "shmup_bullet_large",
@@ -138,9 +138,9 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_count: 4,
             shot_interval: 0.2,
             loop_interval: 2.4999998,
-            sweep_angle: 0.5235988,
+            sweep_angle: 1.5707966,
             bullet_sprite: "shmup_bullet_medium",
-            bullet_speed: 75.0,
+            bullet_speed: 45.0,
             bullet_split: Some(
                 Circle {
                     count: 11,
@@ -156,7 +156,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.030000014,
             loop_interval: 100.0,
             sweep_angle: 3.1415923,
-            bullet_sprite: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_small",
             bullet_speed: 75.0,
             bullet_split: None,
         },
@@ -168,7 +168,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             shot_interval: 0.030000014,
             loop_interval: 100.0,
             sweep_angle: -3.1415923,
-            bullet_sprite: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_small",
             bullet_speed: 75.0,
             bullet_split: None,
         },
@@ -178,9 +178,9 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ),
             shot_count: 1,
             shot_interval: 0.0,
-            loop_interval: 0.060000025,
+            loop_interval: 0.03000003,
             sweep_angle: 0.0,
-            bullet_sprite: "shmup_bullet_large",
+            bullet_sprite: "shmup_bullet_small",
             bullet_speed: 75.0,
             bullet_split: None,
         },
@@ -456,10 +456,10 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        25.0,
+                        80.0,
                     ),
                     curve_handle: None,
-                    movespeed: 30.0,
+                    movespeed: 15.0,
                 },
                 FireBulletPattern(
                     2,
@@ -470,12 +470,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         50.0,
-                        62.5,
+                        50.0,
                     ),
                     curve_handle: Some(
                         (
                             40.0,
-                            35.0,
+                            70.0,
                         ),
                     ),
                     movespeed: 30.0,
@@ -483,12 +483,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        25.0,
+                        20.0,
                     ),
                     curve_handle: Some(
                         (
                             40.0,
-                            35.0,
+                            30.0,
                         ),
                     ),
                     movespeed: 30.0,
@@ -496,12 +496,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         -50.0,
-                        62.5,
+                        50.0,
                     ),
                     curve_handle: Some(
                         (
                             -40.0,
-                            35.0,
+                            30.0,
                         ),
                     ),
                     movespeed: 30.0,
@@ -509,12 +509,38 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        25.0,
+                        80.0,
                     ),
                     curve_handle: Some(
                         (
                             -40.0,
-                            35.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        -50.0,
+                        50.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        20.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            30.0,
                         ),
                     ),
                     movespeed: 30.0,
@@ -522,12 +548,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         50.0,
-                        62.5,
+                        50.0,
                     ),
                     curve_handle: Some(
                         (
                             40.0,
-                            35.0,
+                            30.0,
                         ),
                     ),
                     movespeed: 30.0,
@@ -535,12 +561,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        85.0,
+                        80.0,
                     ),
                     curve_handle: Some(
                         (
-                            33.0,
-                            80.0,
+                            40.0,
+                            70.0,
                         ),
                     ),
                     movespeed: 30.0,
@@ -548,12 +574,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         -50.0,
-                        62.5,
+                        110.0,
                     ),
                     curve_handle: Some(
                         (
-                            -32.0,
-                            80.0,
+                            -40.0,
+                            90.0,
                         ),
                     ),
                     movespeed: 30.0,
@@ -561,12 +587,90 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        25.0,
+                        140.0,
                     ),
                     curve_handle: Some(
                         (
                             -40.0,
-                            35.0,
+                            130.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        50.0,
+                        110.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            130.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        80.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            90.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        50.0,
+                        110.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            90.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        140.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            130.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        -50.0,
+                        110.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            130.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        80.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            90.0,
                         ),
                     ),
                     movespeed: 30.0,
@@ -579,7 +683,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        50.0,
+                        60.0,
                     ),
                     curve_handle: None,
                     movespeed: 60.0,
@@ -592,13 +696,13 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 ),
                 MoveToDestination {
                     destination: (
-                        -75.0,
-                        50.0,
+                        -70.0,
+                        70.0,
                     ),
                     curve_handle: Some(
                         (
                             -50.0,
-                            80.0,
+                            100.0,
                         ),
                     ),
                     movespeed: 75.0,
@@ -606,25 +710,25 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        50.0,
+                        60.0,
                     ),
                     curve_handle: Some(
                         (
                             -50.0,
-                            20.0,
+                            25.0,
                         ),
                     ),
                     movespeed: 75.0,
                 },
                 MoveToDestination {
                     destination: (
-                        75.0,
-                        50.0,
+                        70.0,
+                        70.0,
                     ),
                     curve_handle: Some(
                         (
                             50.0,
-                            80.0,
+                            100.0,
                         ),
                     ),
                     movespeed: 75.0,
@@ -632,7 +736,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        50.0,
+                        60.0,
                     ),
                     curve_handle: Some(
                         (
@@ -702,74 +806,13 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         },
         AiData {
             sequence: vec![
+                PauseMovement(
+                    1.0,
+                ),
                 MoveToDestination {
                     destination: (
                         0.0,
-                        100.0 * 0.5,
-                    ),
-                    curve_handle: None,
-                    movespeed: 15.0,
-                },
-                FireBulletPattern(
-                    1,
-                ),
-                PauseMovement(
-                    1.5000001,
-                ),
-                MoveToDestination {
-                    destination: (
-                        -10.0 * 0.5,
-                        80.0 * 0.5,
-                    ),
-                    curve_handle: None,
-                    movespeed: 5.0,
-                },
-                MoveToDestination {
-                    destination: (
-                        15.0 * 0.5,
-                        90.0 * 0.5,
-                    ),
-                    curve_handle: None,
-                    movespeed: 5.0,
-                },
-                MoveToDestination {
-                    destination: (
-                        -15.0 * 0.5,
-                        90.0 * 0.5,
-                    ),
-                    curve_handle: None,
-                    movespeed: 5.0,
-                },
-                MoveToDestination {
-                    destination: (
-                        10.0 * 0.5,
-                        80.0 * 0.5,
-                    ),
-                    curve_handle: None,
-                    movespeed: 5.0,
-                },
-                MoveToDestination {
-                    destination: (
-                        0.0 * 0.5,
-                        100.0 * 0.5,
-                    ),
-                    curve_handle: None,
-                    movespeed: 5.0,
-                },
-                Loop {
-                    jump_i: 3,
-                    count: Some(
-                        1,
-                    ),
-                },
-                StopFiring,
-                PauseMovement(
-                    2.0,
-                ),
-                MoveToDestination {
-                    destination: (
-                        0.0 * 0.5,
-                        50.0 * 0.5,
+                        80.0,
                     ),
                     curve_handle: None,
                     movespeed: 15.0,
@@ -782,65 +825,13 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 ),
                 MoveToDestination {
                     destination: (
-                        100.0 * 0.5,
-                        125.0 * 0.5,
+                        50.0,
+                        50.0,
                     ),
                     curve_handle: Some(
                         (
-                            80.0 * 0.5,
-                            70.0 * 0.5,
-                        ),
-                    ),
-                    movespeed: 30.0,
-                },
-                MoveToDestination {
-                    destination: (
-                        0.0 * 0.5,
-                        50.0 * 0.5,
-                    ),
-                    curve_handle: Some(
-                        (
-                            80.0 * 0.5,
-                            70.0 * 0.5,
-                        ),
-                    ),
-                    movespeed: 30.0,
-                },
-                MoveToDestination {
-                    destination: (
-                        -100.0 * 0.5,
-                        125.0 * 0.5,
-                    ),
-                    curve_handle: Some(
-                        (
-                            -80.0 * 0.5,
-                            70.0 * 0.5,
-                        ),
-                    ),
-                    movespeed: 30.0,
-                },
-                MoveToDestination {
-                    destination: (
-                        0.0 * 0.5,
-                        50.0 * 0.5,
-                    ),
-                    curve_handle: Some(
-                        (
-                            -80.0 * 0.5,
-                            70.0 * 0.5,
-                        ),
-                    ),
-                    movespeed: 30.0,
-                },
-                MoveToDestination {
-                    destination: (
-                        100.0 * 0.5,
-                        125.0 * 0.5,
-                    ),
-                    curve_handle: Some(
-                        (
-                            80.0 * 0.5,
-                            70.0 * 0.5,
+                            40.0,
+                            70.0,
                         ),
                     ),
                     movespeed: 30.0,
@@ -848,171 +839,260 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        170.0 * 0.5,
+                        20.0,
                     ),
                     curve_handle: Some(
                         (
-                            66.0 * 0.5,
-                            160.0 * 0.5,
+                            40.0,
+                            30.0,
                         ),
                     ),
                     movespeed: 30.0,
                 },
                 MoveToDestination {
                     destination: (
-                        -100.0 * 0.5,
-                        125.0 * 0.5,
+                        -50.0,
+                        50.0,
                     ),
                     curve_handle: Some(
                         (
-                            -64.0 * 0.5,
-                            160.0 * 0.5,
+                            -40.0,
+                            30.0,
                         ),
                     ),
                     movespeed: 30.0,
                 },
                 MoveToDestination {
                     destination: (
-                        0.0 * 0.5,
-                        50.0 * 0.5,
+                        0.0,
+                        80.0,
                     ),
                     curve_handle: Some(
                         (
-                            -80.0 * 0.5,
-                            70.0 * 0.5,
+                            -40.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        -50.0,
+                        50.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        20.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            30.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        50.0,
+                        50.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            30.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        80.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            70.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        -50.0,
+                        110.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            90.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        140.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            130.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        50.0,
+                        110.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            130.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        80.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            90.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        50.0,
+                        110.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            90.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        140.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            130.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        -50.0,
+                        110.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            130.0,
+                        ),
+                    ),
+                    movespeed: 30.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        80.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            90.0,
                         ),
                     ),
                     movespeed: 30.0,
                 },
                 StopFiring,
-                PauseMovement(
-                    2.0,
-                ),
                 MoveToDestination {
                     destination: (
-                        0.0 * 0.5,
-                        100.0 * 0.5,
+                        0.0,
+                        50.0,
                     ),
                     curve_handle: None,
                     movespeed: 15.0,
                 },
                 FireBulletPattern(
-                    3,
+                    1,
                 ),
                 PauseMovement(
-                    1.0,
+                    1.5000001,
                 ),
                 MoveToDestination {
                     destination: (
-                        -150.0 * 0.5,
-                        100.0 * 0.5,
+                        -5.0,
+                        40.0,
                     ),
-                    curve_handle: Some(
-                        (
-                            -100.0 * 0.5,
-                            160.0 * 0.5,
-                        ),
-                    ),
-                    movespeed: 75.0,
+                    curve_handle: None,
+                    movespeed: 5.0,
                 },
                 MoveToDestination {
                     destination: (
-                        0.0 * 0.5,
-                        100.0 * 0.5,
+                        7.5,
+                        45.0,
                     ),
-                    curve_handle: Some(
-                        (
-                            -100.0 * 0.5,
-                            40.0 * 0.5,
-                        ),
-                    ),
-                    movespeed: 75.0,
+                    curve_handle: None,
+                    movespeed: 5.0,
                 },
                 MoveToDestination {
                     destination: (
-                        150.0 * 0.5,
-                        100.0 * 0.5,
+                        -7.5,
+                        45.0,
                     ),
-                    curve_handle: Some(
-                        (
-                            100.0 * 0.5,
-                            160.0 * 0.5,
-                        ),
-                    ),
-                    movespeed: 75.0,
+                    curve_handle: None,
+                    movespeed: 5.0,
                 },
                 MoveToDestination {
                     destination: (
-                        0.0 * 0.5,
-                        100.0 * 0.5,
+                        5.0,
+                        40.0,
                     ),
-                    curve_handle: Some(
-                        (
-                            100.0 * 0.5,
-                            50.0 * 0.5,
-                        ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        50.0,
                     ),
-                    movespeed: 75.0,
+                    curve_handle: None,
+                    movespeed: 5.0,
                 },
                 Loop {
-                    jump_i: 27,
+                    jump_i: 23,
                     count: Some(
-                        3,
+                        1,
                     ),
                 },
                 StopFiring,
-                PauseMovement(
-                    2.0,
-                ),
-                MoveToDestination {
-                    destination: (
-                        0.0 * 0.5,
-                        70.0 * 0.5,
-                    ),
-                    curve_handle: None,
-                    movespeed: 15.0,
-                },
-                FireBulletPattern(
-                    4,
-                ),
-                PauseMovement(
-                    1.0,
-                ),
-                MoveToDestination {
-                    destination: (
-                        -115.0 * 0.5,
-                        70.0 * 0.5,
-                    ),
-                    curve_handle: None,
-                    movespeed: 60.0,
-                },
-                MoveToDestination {
-                    destination: (
-                        115.0 * 0.5,
-                        70.0 * 0.5,
-                    ),
-                    curve_handle: None,
-                    movespeed: 60.0,
-                },
-                Loop {
-                    jump_i: 37,
-                    count: Some(
-                        5,
-                    ),
-                },
-                StopFiring,
-                MoveToDestination {
-                    destination: (
-                        0.0 * 0.5,
-                        70.0 * 0.5,
-                    ),
-                    curve_handle: None,
-                    movespeed: 30.0,
-                },
-                Loop {
-                    jump_i: 0,
-                    count: None,
-                },
             ],
         },
         AiData {
@@ -1059,7 +1139,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 95.0,
                 h: 20.5,
             },
-            ai_id: 1,
+            ai_id: 4,
             health: 10,
         },
         EnemyData {
@@ -1131,14 +1211,9 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
     ],
     schedule_data: vec![
         ScheduleData {
-            enemy_id: 0,
-            x: 101.0,
-            y: -2.0,
-        },
-        ScheduleData {
             enemy_id: 1,
-            x: 64.0,
-            y: -11.5,
+            x: 102.0,
+            y: -46.5,
         },
     ],
 } }
