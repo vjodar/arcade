@@ -55,6 +55,8 @@ pub struct ShmupConstructionKit {
 
 impl ShmupConstructionKit {
 	pub fn new(ctx: &Context) -> Self {
+        request_new_screen_size(800.0, 800.0);
+        
 		Self {
 			state: State::SelectEditor,
             ui: Ui::new(Some(ctx.assets.get_font("small"))),
@@ -580,7 +582,9 @@ impl ShmupConstructionKit {
                                 if sequence.len() > 1 && ui.btn_press(K::T, "Remove Action") {
                                     let i = *sequence_i;
                                     sequence.remove(i);
-                                    if i > 0 { *sequence_i -= 1 }
+                                    recalculate_jump_i(sequence, i, UsizeOp::Sub(1));
+                                    if i > 0 { *sequence_i -= 1 }                                    
+                                    
                                     rebuild = true;
                                 } 
                                 if ui.btn_press(K::A, "Insert AI Sequence") {
@@ -626,6 +630,7 @@ impl ShmupConstructionKit {
                                     NewAction::Insert => {
                                         *sequence_i += 1;
                                         sequence.insert(*sequence_i, a);
+                                        recalculate_jump_i(sequence, *sequence_i + 1, UsizeOp::Add(1));
                                     },
                                 }
                                 rebuild = true;
@@ -783,20 +788,21 @@ impl ShmupConstructionKit {
                             // Insert entire AI into current sequence, update any loop jump_i's
                             // past newly added actions
                             if ui.btn_press(K::Space, "Insert into current sequence") {
-                                let middle = ai_data[*other_ai_i].sequence.clone();
+                                let insert_i = *sequence_i + 1;
+                                let mut middle = ai_data[*other_ai_i].sequence.clone();
                                 let offset = middle.len();
                                 let mut left = ai_data[current_i].sequence.clone();
-                                let mut right = left.split_off(*sequence_i + 1);
-                                for ai_action in right.iter_mut() {
-                                    if let AiAction::Loop { ref mut jump_i, .. } = ai_action {
-                                        *jump_i += offset;
-                                    }
-                                }
+                                let mut right = left.split_off(insert_i);
+                                
+                                recalculate_jump_i(&mut middle, 0, UsizeOp::Add(insert_i));
+                                recalculate_jump_i(&mut right, 0, UsizeOp::Add(offset));
+                                
                                 ai_data[current_i].sequence = vec![left, middle, right]
                                     .into_iter()
                                     .flatten()
                                     .collect();
                                     
+                                
                                 rebuild = true;
                                 back_to_selection = true;
                             }
@@ -815,6 +821,24 @@ impl ShmupConstructionKit {
 					*pos = *spawn_pos;
                     *movement_lines = create_movement_lines(ai);
                     Systems::clear_bullets(&mut self.world);
+                }
+                
+                enum UsizeOp {
+                    Add(usize),
+                    Sub(usize),
+                }
+                fn recalculate_jump_i(sequence: &mut [AiAction], skip: usize, offset: UsizeOp) {
+                    for action in sequence.iter_mut().skip(skip) {
+                        if let AiAction::Loop { ref mut jump_i, .. } = action {
+                            match offset {
+                                UsizeOp::Add(n) => *jump_i += n,
+                                UsizeOp::Sub(n) => *jump_i = match *jump_i < n {
+                                    true => 0,
+                                    false => *jump_i - n,
+                                },
+                            };
+                        }                        
+                    }
                 }
             }
 			

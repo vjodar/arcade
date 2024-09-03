@@ -96,15 +96,15 @@ impl Shmup {
                 collide_enemy_bullets(world, player);
                 update_sprites(world);
                 
+                despawn_offscreen_bullets(world);
+                despawn_dead_enemies(world);
+                despawn_entities(world);
+                
                 draw_enemy_sprites(world);
                 draw_player_beam(world, player);
                 draw_player_sprite(world, player);
                 draw_bullet_sprites(world);
-                _draw_hitboxes(world);
-                
-                despawn_offscreen_bullets(world);
-                despawn_dead_enemies(world);
-                despawn_entities(world);
+                // _draw_hitboxes(world);
 				
 				self.scheduler.update(world);
 			}
@@ -315,6 +315,8 @@ fn collide_enemy_bullets(world: &mut World, player: Entity) {
         
         if enemy_hitbox.overlaps(&player_hitbox) {
             println!("Hit Player!"); // TODO
+            let Rect { x, y, w, h } = SCREEN_RECT;
+            draw_rectangle(x, y, w, h, RED);
             *despawn = true;
         }
     }

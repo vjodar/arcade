@@ -42,7 +42,7 @@ impl Player {
 	pub const BEAM_WIDTH: f32 = 10.0;
 	pub const BEAM_DAMAGE: i32 = 0;
     
-    const HITBOX: Rect = Rect { x: -1.0, y: -5.5, w: 2.0, h: 2.0 };
+    const HITBOX: Rect = Rect { x: -1.0, y: -5.0, w: 2.0, h: 2.0 };
     const FIRE_HOLD_DURATION: f32 = 0.5;
     
     pub fn new(ctx: &Context) -> PlayerBundle {
