@@ -41,31 +41,61 @@ fn spawn_bird(world: &mut World, ctx: &Context) -> Entity {
 const PIPE_GAP: f32 = 50.0;
 const PIPE_MOVESPEED: f32 = -100.0;
 fn spawn_pipes_and_checkpoint(world: &mut World, ctx: &Context) {
-    let bottom_sprite = ctx.assets.get_sprite("flappy_pipe");
-	let top_sprite = bottom_sprite.clone_sprite().flip_y(true);
-    let [w, h] = top_sprite.size().to_array();
-    let x = SCREEN_RECT.right();
-    let vel = vec2(PIPE_MOVESPEED, 0.0);
+    let bottom_end_sprite = ctx.assets.get_sprite("flappy_pipe_end");
+    let mut bottom_base_sprite = ctx.assets.get_sprite("flappy_pipe_base");
+    let top_end_sprite = bottom_end_sprite.clone_sprite().flip_y(true);
+    let mut top_base_sprite = bottom_base_sprite.clone_sprite();
+    let [end_w, end_h] = top_end_sprite.size().to_array();
+    let base_w = top_end_sprite.size().x;
 	let bottom_y = rand::gen_range(PIPE_GAP * 1.5, SCREEN_RECT.h - PIPE_GAP * 0.5);
-	let top_y = bottom_y - PIPE_GAP - h;
-    let bottom_pipe = (
-        Pipe,
-        bottom_sprite,
-        Collider(Rect::new(x, bottom_y, w, h)),
-        Velocity(vel),
-        DamageSource,
-    );
-    let top_pipe = (
-        Pipe,
-        top_sprite,
-        Collider(Rect::new(x, top_y, w, h)),
-        Velocity(vel),
-        DamageSource,
-    );
-    world.spawn_batch([top_pipe, bottom_pipe]);
+    let x = SCREEN_RECT.right();
+    let top_y = bottom_y - PIPE_GAP - end_h;
+    let vel = vec2(PIPE_MOVESPEED, 0.0);
+    let bottom_base_collider = {
+        let base_y = bottom_y + end_h;
+        let h = SCREEN_RECT.bottom() - base_y;
+        Rect::new(x, base_y, base_w, h)
+    };
+    let top_base_collider = Rect::new(x, SCREEN_RECT.top(), base_w, top_y);
+    
+    // Resize base sprites to fit their colliders
+    bottom_base_sprite.set_size(bottom_base_collider.size());
+    top_base_sprite.set_size(top_base_collider.size());
+    
+    let pipes = [
+        ( // bottom pipe end
+            Pipe,
+            bottom_end_sprite,
+            Collider(Rect::new(x, bottom_y, end_w, end_h)),
+            Velocity(vel),
+            DamageSource,
+        ),
+        ( // bottom pipe base
+            Pipe,
+            bottom_base_sprite,
+            Collider(bottom_base_collider),
+            Velocity(vel),
+            DamageSource,
+        ),
+        ( // top pipe end 
+            Pipe, 
+            top_end_sprite,
+            Collider(Rect::new(x, top_y, end_w, end_h)),
+            Velocity(vel),
+            DamageSource,
+        ),
+        ( // top pipe base 
+            Pipe,
+            top_base_sprite,
+            Collider(top_base_collider),
+            Velocity(vel),
+            DamageSource,
+        ),
+    ];
+    world.spawn_batch(pipes);
     
     let checkpoint = (
-		Collider(Rect::new(x + w, 0.0, 1.0, SCREEN_RECT.h)),
+		Collider(Rect::new(x + end_w, 0.0, 1.0, SCREEN_RECT.h)),
 		Velocity(vel),
 		ScoreCounted(false),
 	);
@@ -86,7 +116,7 @@ fn spawn_gameover_text(world: &mut World) {
     let text = (
         Text {
             string: String::from("Game Over"),
-            params: TextParams::new(x, y).font_size(32),
+            params: TextParams::new(x, y).font_size(32).bg_color(Some(BLACK)),
         },
     );
     world.spawn(text);
@@ -98,7 +128,7 @@ fn spawn_play_again_text(world: &mut World) {
     let text = (
         Text {
             string: String::from("Spacebar to play again"),
-            params: TextParams::new(x, y).font_size(16),
+            params: TextParams::new(x, y).bg_color(Some(BLACK)),
         },
     );
     world.spawn(text);
@@ -112,7 +142,7 @@ fn spawn_scoreboard(world: &mut World) {
         Score(score),
         Text {
             string: format!("Score: {score}"),
-            params: TextParams::new(x, y).font_size(16),
+            params: TextParams::new(x, y).bg_color(Some(BLACK)),
         },
     );
     world.spawn(scoreboard);
@@ -124,7 +154,7 @@ fn spawn_title_text(world: &mut World) {
         Title,
         Text {
             string: format!("Flappy Bird"),
-            params: TextParams::new(x, y).font_size(16),
+            params: TextParams::new(x, y).bg_color(Some(BLACK)),
         }
     );
     world.spawn(title_text);
@@ -134,7 +164,7 @@ fn spawn_title_text(world: &mut World) {
         Title,
         Text {
             string: format!("Spacebar to Start"),
-            params: TextParams::new(x, y).font_size(16),
+            params: TextParams::new(x, y).bg_color(Some(BLACK)),
         },
     );
     world.spawn(start_text);

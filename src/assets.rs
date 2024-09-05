@@ -60,6 +60,10 @@ impl Sprite {
 	pub fn set_flip_y(&mut self, b: bool) {
 		self.flip_y = b;
 	}
+    
+    pub fn set_size(&mut self, size: Vec2) {
+        self.scale = size / self.size();
+    }
 }
 
 type SpriteNames = HashMap<&'static str, Vec<&'static str>>;
@@ -74,7 +78,8 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     
     defs.insert("flappy_bird", vec![
         ("flappy_bird", None),
-        ("flappy_pipe", None),
+        ("flappy_pipe_end", None),
+        ("flappy_pipe_base", None),
     ]); 
     
     defs.insert("shmup_bullet", vec![
@@ -155,7 +160,6 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
 		
         for (name, mut opt_anim) in def.into_iter() {
             let texture = load_texture(&format!("assets/{name}.png")).await.unwrap();
-            texture.set_filter(FilterMode::Nearest);
 			let sprite = Sprite {
 				texture,
 				animation: opt_anim.take(),
@@ -168,6 +172,8 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
         }
     }
     
+    build_textures_atlas();
+    
     (sprites, names)
 }
 
@@ -179,8 +185,7 @@ async fn create_fonts() -> FontMap {
     let mut font_map = HashMap::new();
     
     for (key, (path, base_size)) in defs.into_iter() {
-        let mut font = load_ttf_font(path).await.unwrap();
-        font.set_filter(FilterMode::Nearest);
+        let font = load_ttf_font(path).await.unwrap();
         font_map.insert(key, (font, base_size));
     }
     
@@ -196,7 +201,10 @@ pub struct Assets {
 }
 
 impl Assets {    
-    pub async fn new() -> Self {        
+    pub async fn new() -> Self {
+    
+        set_default_filter_mode(FilterMode::Nearest);
+        
         let (sprites, sprite_names) = create_sprites().await;
         let fonts = create_fonts().await;
         
