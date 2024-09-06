@@ -10,6 +10,10 @@ use crate::{
     text::TextParams,
     ui::Ui,
     SCREEN_RECT,
+    physics::{
+        Position,
+        Velocity,
+    },
 	shmup::{
         definitions::ShmupDefinitions,
 		bullet::{ 
@@ -22,8 +26,6 @@ use crate::{
 		ai::*,
         enemy::*,
         scheduler::*,
-        Position,
-        Velocity,
         Hitbox,
 	},
 };

@@ -2,8 +2,8 @@ use macroquad::prelude::*;
 use crate::{
     assets::Sprite,
     context::Context,
+    physics::Position,
     shmup::{
-        Position,
         Hitbox,
         Health,
         Despawn,

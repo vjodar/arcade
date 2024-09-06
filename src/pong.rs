@@ -499,7 +499,7 @@ fn spawn_title_screen_entities(world: &mut World) {
     let start_text = (
         Text {
             string: format!("Spacebar to Start"),
-            params: TextParams::new(x, y + 20.0),
+            params: TextParams::new(x, y + 40.0),
         },
     );    
     

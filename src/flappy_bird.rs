@@ -10,12 +10,12 @@ use crate::{
         Timer, 
         TimerResult,
     },
+    physics::Velocity,
 };
 
 struct Bird;
 struct Pipe;
 struct Collider(Rect);
-struct Velocity(Vec2);
 struct ScoreCounted(bool);
 struct DamageSource;
 struct Text {
@@ -33,7 +33,7 @@ fn spawn_bird(world: &mut World, ctx: &Context) -> Entity {
             Bird,
             sprite,
             Collider(Rect::new(50.0, 50.0, w, h)),
-            Velocity(Vec2::ZERO),            
+            Velocity(Vec2::ZERO),
         )        
     )
 }

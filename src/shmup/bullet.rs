@@ -1,9 +1,11 @@
 use macroquad::prelude::*;
 use crate::{
     assets::Sprite,
+    physics::{
+        Position,
+        Velocity,
+    },
 	shmup::{
-		Position,
-		Velocity,
 		Hitbox,
 		Despawn,
 	},

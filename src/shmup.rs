@@ -16,6 +16,11 @@ use crate::{
     assets::Sprite,
     collision,
     utils::TimerResult,
+    physics::{
+        Position,
+        Velocity,
+        apply_velocity,
+    },
 	shmup::{
         player::{
             Player,
@@ -39,8 +44,8 @@ use crate::{
 };
 
 // Common Components
-pub struct Position(pub Vec2);
-pub struct Velocity(pub Vec2);
+// pub struct Position(pub Vec2);
+// pub struct Velocity(pub Vec2);
 pub struct Hitbox(pub Rect);
 pub struct Despawn(pub bool);
 pub struct Health(pub i32);
@@ -84,7 +89,7 @@ impl Shmup {
                 let new_enemy_bullets = &mut self.new_enemy_bullets;
                 let enemy_hitboxes = &get_enemy_hitboxes(world);
                 
-                update_positions(world);
+                apply_velocity(world);
                 process_player_attack_input(world, player);
                 process_player_movement_input(world, player);
                 update_player_spreadshot_attack(world, player, new_player_bullets);
@@ -128,13 +133,6 @@ fn get_enemy_hitboxes(world: &mut World) -> Vec<(Entity, Rect)> {
 }
 
 // Systems
-fn update_positions(world: &mut World) {
-    let query = world.query_mut::<(&mut Position, &Velocity)>();
-    for (_, (Position(ref mut pos), Velocity(ref vel))) in query {
-        *pos += *vel * get_frame_time();
-    }
-}
-
 fn process_player_movement_input(world: &mut World, player: Entity) {
     let query = world.query_one_mut::<(&PlayerState, &mut Velocity)>(player);
     let (player_state, Velocity(ref mut vel)) = query.unwrap();

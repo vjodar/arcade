@@ -7,9 +7,11 @@ use crate::{
     utils::{
         Timer,
     },
-    shmup::{
+    physics::{
         Position,
         Velocity,
+    },
+    shmup::{
         Hitbox,
         bullet_pattern::BulletPattern,
     },
