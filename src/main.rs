@@ -2,6 +2,7 @@ mod assets;
 mod utils;
 mod text;
 mod physics;
+mod particle_editor;
 
 mod context {
     use crate::{
@@ -45,6 +46,7 @@ use crate::{
 	context::Context,
 	text::TextParams,
 	shmup_construction_kit::ShmupConstructionKit,
+    particle_editor::ParticleEditor,
 	
 	flappy_bird::FlappyBird,
     pong::Pong,
@@ -65,6 +67,10 @@ impl MainMenu {
 		if is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
 		}
+        
+        if !is_key_pressed(KeyCode::Q) {
+            return Some("ParticleEditor");
+        }
 		
 		if is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
@@ -106,6 +112,7 @@ enum App {
 	Match3App(Match3),
 	ShmupApp(Shmup),
 	ShmupConstructionKitApp(ShmupConstructionKit),
+    ParticleEditorApp(ParticleEditor),
 }
 
 impl App {
@@ -121,6 +128,7 @@ impl App {
 			"Match3" => Match3App(Match3::new()),
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
+            "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -138,6 +146,7 @@ impl App {
 			Match3App(app) => app.update(),
 			ShmupApp(app) => app.update(ctx),
 			ShmupConstructionKitApp(app) => app.update(ctx),
+            ParticleEditorApp(app) => app.update(),
 		}
 	}
 }
