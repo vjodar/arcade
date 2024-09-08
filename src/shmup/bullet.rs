@@ -5,7 +5,6 @@ use crate::{
 		Position,
 		Velocity,
 		Hitbox,
-		Despawn,
 	},
 };
 
@@ -36,7 +35,6 @@ pub type EnemyBulletBundle = (
     Velocity,
     BulletSize,
     Hitbox,
-    Despawn,
 );
 pub type PlayerBulletBundle = (
     PlayerBullet,
@@ -45,12 +43,11 @@ pub type PlayerBulletBundle = (
     TunnelingVelocity,
     BulletSize,
     Hitbox,
-    Despawn,
 );
 
 impl From<BulletSpawnParams> for EnemyBulletBundle {
     fn from(params: BulletSpawnParams) -> Self {
-        let hitbox = new_hitbox(&params);
+        let hitbox = new_bullet_hitbox(&params);
         (
             EnemyBullet,
             params.sprite,
@@ -58,14 +55,13 @@ impl From<BulletSpawnParams> for EnemyBulletBundle {
             Velocity(params.velocity),
             params.size,
             Hitbox(hitbox),
-            Despawn(false),
         )
     }
 }
 
 impl From<BulletSpawnParams> for PlayerBulletBundle {
     fn from(params: BulletSpawnParams) -> Self {
-        let hitbox = new_hitbox(&params);
+        let hitbox = new_bullet_hitbox(&params);
         (
             PlayerBullet,
             params.sprite,
@@ -73,12 +69,11 @@ impl From<BulletSpawnParams> for PlayerBulletBundle {
             TunnelingVelocity(params.velocity),
             params.size,
             Hitbox(hitbox),
-            Despawn(false),
         )
     }
 }
 
-fn new_hitbox(params: &BulletSpawnParams) -> Rect {
+fn new_bullet_hitbox(params: &BulletSpawnParams) -> Rect {
     let size = params.sprite.size() - match params.size {
         BulletSize::Small => vec2(2.0, 2.0),
         BulletSize::Medium => vec2(4.0, 4.0),

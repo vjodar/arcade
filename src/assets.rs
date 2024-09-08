@@ -172,8 +172,6 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
         }
     }
     
-    build_textures_atlas();
-    
     (sprites, names)
 }
 
@@ -201,8 +199,7 @@ pub struct Assets {
 }
 
 impl Assets {    
-    pub async fn new() -> Self {
-    
+    pub async fn new() -> Self {    
         set_default_filter_mode(FilterMode::Nearest);
         
         let (sprites, sprite_names) = create_sprites().await;

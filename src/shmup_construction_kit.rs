@@ -2,7 +2,7 @@ mod data_define;
 
 use std::{ io, fs };
 use macroquad::prelude::*;
-use hecs::{ World, Entity };
+use hecs::{ World, Entity, CommandBuffer };
 use data_define::*;
 use crate::{
     context::Context,
@@ -14,8 +14,7 @@ use crate::{
         definitions::ShmupDefinitions,
 		bullet::{ 
             BulletSize, 
-            BulletSpawnParams, 
-            EnemyBulletBundle,
+            TunnelingVelocity,
         },
 		emitter::*,
 		bullet_pattern::*,
@@ -48,7 +47,7 @@ pub struct ShmupConstructionKit {
 	state: State,
     ui: Ui,
 	world: World,
-	new_bullets: Vec<BulletSpawnParams>,
+    command_buffer: CommandBuffer,
     cache: Cache,
 	preview_player: PreviewPlayer,
 }
@@ -61,7 +60,7 @@ impl ShmupConstructionKit {
 			state: State::SelectEditor,
             ui: Ui::new(Some(ctx.assets.get_font("small"))),
 			world: World::new(),
-			new_bullets: Vec::new(),
+            command_buffer: CommandBuffer::new(),
             cache: Cache {
                 emitter: 0,
                 pattern: 0,
@@ -167,7 +166,7 @@ impl ShmupConstructionKit {
                 let mut rebuild = false;
                 let ui = &mut self.ui;
                 
-                emitter.update(&enemy_position, &target, &mut self.new_bullets);
+                emitter.update(&enemy_position, &target, &mut self.command_buffer);
 				self.preview_player.sprite.draw(target);
                 draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
                 
@@ -344,7 +343,7 @@ impl ShmupConstructionKit {
                 if rebuild {
                     *current_emitter_i = current_i;
                     *emitter = Emitter::new(current_i, ctx);
-                    Systems::clear_bullets(&mut self.world);
+                    Systems::clear_bullets(&mut self.world, &mut self.command_buffer);
                 }
             },
         	
@@ -360,7 +359,7 @@ impl ShmupConstructionKit {
 				let mut rebuild = false;
 				
 				// Update currently selected bullet pattern and all bullets 
-                pattern.update(&enemy_position, &target, &mut self.new_bullets);
+                pattern.update(&enemy_position, &target, &mut self.command_buffer);
 				Systems::draw_sprite(&mut self.world, preview_enemy);
 				
 				self.preview_player.sprite.draw(target);
@@ -492,7 +491,7 @@ impl ShmupConstructionKit {
                 if rebuild {
                     *current_pattern_i = current_i;
                     *pattern = BulletPattern::new(current_i, ctx);
-                    Systems::clear_bullets(&mut self.world);
+                    Systems::clear_bullets(&mut self.world, &mut self.command_buffer);
                 }
 			},
 		
@@ -506,7 +505,7 @@ impl ShmupConstructionKit {
 				let world = &mut self.world;
                 movement_lines.iter().for_each(|(v1, v2)| draw_line(v1.x, v1.y, v2.x, v2.y, 1.0, LIME));
 				let (ai, pos) = Systems::get_enemy_ai(world, enemy);
-				ai.update(pos, target, ctx, &mut self.new_bullets);				
+				ai.update(pos, target, ctx, &mut self.command_buffer);				
 				Systems::draw_sprite(world, enemy);
 				self.preview_player.sprite.draw(target);
                 
@@ -820,7 +819,7 @@ impl ShmupConstructionKit {
                     *ai = Ai::new(current_i, *spawn_pos, ctx);
 					*pos = *spawn_pos;
                     *movement_lines = create_movement_lines(ai);
-                    Systems::clear_bullets(&mut self.world);
+                    Systems::clear_bullets(&mut self.world, &mut self.command_buffer);
                 }
                 
                 enum UsizeOp {
@@ -920,7 +919,7 @@ impl ShmupConstructionKit {
                 if rebuild {
                     *current_enemy_i = current_i;
                     *enemy = self.world.spawn(Enemy::new(current_i, enemy_position, ctx));
-                    Systems::clear_bullets(&mut self.world);
+                    Systems::clear_bullets(&mut self.world, &mut self.command_buffer);
                 }
             }
             
@@ -1161,13 +1160,14 @@ impl ShmupConstructionKit {
             },
         }
  
-        // Update and draw bullets 
+        // Update/Draw entities, run CommandBuffer 
 		let world = &mut self.world;
-        Systems::spawn_new_bullets(world, &mut self.new_bullets);
+        let cmd = &mut self.command_buffer;
 		Systems::update_positions(world);
 		Systems::update_sprites(world);
-		Systems::remove_offscreen_bullets(world);
+		Systems::despawn_offscreen_bullets(world, cmd);
 		Systems::draw_bullets(world);
+        cmd.run_on(world);
         
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
 			if let Err(e) = export_definitions(&ctx.shmup_definitions) { panic!("{e}") }
@@ -1196,11 +1196,7 @@ impl ShmupConstructionKit {
 }
 
 struct Systems;
-impl Systems {		
-    fn spawn_new_bullets(world: &mut World, new_bullets: &mut Vec<BulletSpawnParams>) {
-        world.spawn_batch(new_bullets.drain(..).map(EnemyBulletBundle::from));
-    }
-
+impl Systems {
 	fn draw_hitbox(world: &mut World, enemy: &Entity) {
         let query = world.query_one_mut::<(&Hitbox, &Position)>(*enemy);
         let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
@@ -1232,24 +1228,24 @@ impl Systems {
 		for (_, (Position(ref mut pos), Velocity(ref vel))) in query {
 			*pos += *vel * get_frame_time();
 		}
+        
+        let query = world.query_mut::<(&mut Position, &TunnelingVelocity)>();
+        for (_, (Position(ref mut pos), TunnelingVelocity(ref vel))) in query {
+            *pos += *vel * get_frame_time();
+        }
 	}
 	
 	fn update_sprites(world: &mut World) {
 		world.query_mut::<&mut Sprite>().into_iter().for_each(|(_, spr)| spr.update());
 	}
 	
-	fn remove_offscreen_bullets(world: &mut World) {
-		let bullets = world
-			.query_mut::<&Position>()
-			.with::<&BulletSize>()
-			.into_iter()
-			.filter_map(|(id, Position(ref pos))| match SCREEN_RECT.contains(*pos) {
-				true => None,
-				false => Some(id),
-			})
-			.collect();
-			
-		Self::despawn_entities(world, bullets);
+	fn despawn_offscreen_bullets(world: &mut World, cmd: &mut CommandBuffer) {        
+        let query = world.query_mut::<&Position>().with::<&BulletSize>();
+        for (id, Position(ref pos)) in query {
+            if SCREEN_RECT.contains(*pos) == false {
+                cmd.despawn(id);
+            }
+        }
 	}
 	
 	/// Simplest and Most readable Rust ECS code:
@@ -1263,20 +1259,10 @@ impl Systems {
 		world.query_mut::<Q>().into_iter().filter(|(_, (s, ..))| **s == S::Small).for_each(f);
 	}
 	
-	fn clear_bullets(world: &mut World) {
-		let bullets: Vec<_> = world
-			.query_mut::<&BulletSize>()
-			.into_iter()
-			.map(|(id, _)| id)
-			.collect();
-		
-		Self::despawn_entities(world, bullets);
-	}
-	
-	fn despawn_entities(world: &mut World, entities: Vec<Entity>) {
-		for id in entities {
-			if let Err(err) = world.despawn(id) { panic!("{err}") }
-		}
+	fn clear_bullets(world: &mut World, cmd: &mut CommandBuffer) {
+        for (id, _) in world.query_mut::<&BulletSize>() {
+            cmd.despawn(id);
+        }
 	}
 }
 
