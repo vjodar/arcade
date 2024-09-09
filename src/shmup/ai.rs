@@ -1,10 +1,10 @@
 use macroquad::prelude::{ Vec2, vec2 };
+use hecs::CommandBuffer;
 use crate::{    
     utils::{ Timer, TimerResult },
     context::Context,
     shmup::{
         movement_pattern::MovementPattern,
-        bullet::BulletSpawnParams,
         bullet_pattern::BulletPattern,
     }
 };
@@ -99,10 +99,10 @@ impl Ai {
         position: &mut Vec2,
         player_position: Vec2,
         ctx: &Context,
-        bullets: &mut Vec<BulletSpawnParams>,
+        cmd: &mut CommandBuffer,
     ) {
         if let Some(ref mut b_pattern) = self.bullet_pattern {
-            b_pattern.update(position, &player_position, bullets);
+            b_pattern.update(position, &player_position, cmd);
         }
 		
 		let current_position = *position;

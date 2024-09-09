@@ -6,7 +6,6 @@ use crate::{
     shmup::{
         Hitbox,
         Health,
-        Despawn,
         ai::Ai,
     },
 };
@@ -36,7 +35,6 @@ pub type EnemyBundle = (
     Hitbox,
     Ai,
     Health,
-    Despawn,
 );
 
 pub struct Enemy;
@@ -52,7 +50,6 @@ impl Enemy {
             Hitbox(data.hitbox),
             ai,
             Health(data.health),
-            Despawn(false),
 		)
 	}
 }

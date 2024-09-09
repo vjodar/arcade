@@ -9,7 +9,7 @@ pub mod enemy;
 pub mod scheduler;
 
 use macroquad::prelude::*;
-use hecs::{ World, Entity };
+use hecs::{ World, Entity, CommandBuffer };
 use crate::{
     SCREEN_RECT,
     context::Context,
@@ -28,11 +28,8 @@ use crate::{
             FireHoldTimer,
         },
         bullet::{
-            EnemyBulletBundle,
-            PlayerBulletBundle,
             EnemyBullet,
             PlayerBullet,
-            BulletSpawnParams, 
             BulletSize,
             TunnelingVelocity,
         },
@@ -47,7 +44,6 @@ use crate::{
 // pub struct Position(pub Vec2);
 // pub struct Velocity(pub Vec2);
 pub struct Hitbox(pub Rect);
-pub struct Despawn(pub bool);
 pub struct Health(pub i32);
 
 enum GameState {
@@ -57,10 +53,9 @@ enum GameState {
 pub struct Shmup {
 	state: GameState,
     world: World,
+    command_buffer: CommandBuffer,
     player: Entity,
     scheduler: Scheduler,
-    new_enemy_bullets: Vec<BulletSpawnParams>,
-    new_player_bullets: Vec<BulletSpawnParams>,
 }
 
 impl Shmup {	
@@ -73,10 +68,9 @@ impl Shmup {
 		Self {
 			state: GameState::Play,
             world,
+            command_buffer: CommandBuffer::new(),
             player,
             scheduler,
-            new_enemy_bullets: Vec::new(),
-            new_player_bullets: Vec::new(),
 		}
 	}
 	
@@ -84,26 +78,25 @@ impl Shmup {
 		match self.state { 
 			GameState::Play => {                
                 let world = &mut self.world;
+                let cmd = &mut self.command_buffer;
                 let player = self.player;
-                let new_player_bullets = &mut self.new_player_bullets;
-                let new_enemy_bullets = &mut self.new_enemy_bullets;
                 let enemy_hitboxes = &get_enemy_hitboxes(world);
                 
                 apply_velocity(world);
                 process_player_attack_input(world, player);
                 process_player_movement_input(world, player);
-                update_player_spreadshot_attack(world, player, new_player_bullets);
+                update_player_spreadshot_attack(world, player, cmd);
                 update_player_beam_attack(world, player, enemy_hitboxes);
-                update_enemy_ai(world, player, ctx,new_enemy_bullets);
-                spawn_new_bullets(world, new_enemy_bullets, new_player_bullets);
+                update_enemy_ai(world, player, ctx, cmd);
                 clamp_player_to_screen(world, player);
-                move_and_collide_player_bullets(world, enemy_hitboxes);
-                collide_enemy_bullets(world, player);
+                move_and_collide_player_bullets(world, enemy_hitboxes, cmd);
+                collide_enemy_bullets(world, player, cmd);
                 update_sprites(world);
                 
-                despawn_offscreen_bullets(world);
-                despawn_dead_enemies(world);
-                despawn_entities(world);
+                despawn_offscreen_bullets(world, cmd);
+                despawn_dead_enemies(world, cmd);
+                
+                cmd.run_on(world);
                 
                 draw_enemy_sprites(world);
                 draw_player_beam(world, player);
@@ -186,13 +179,13 @@ fn process_player_attack_input(world: &mut World, player: Entity) {
 fn update_player_spreadshot_attack(
     world: &mut World, 
     player: Entity, 
-    new_player_bullets: &mut Vec<BulletSpawnParams>,
+    cmd: &mut CommandBuffer,
 ) {
     let query = world.query_one_mut::<(&PlayerState, &Position, &mut BulletPattern)>(player);
     let (state, Position(ref pos), bullet_pattern) = query.unwrap();
     if let PlayerState::Spreadshot = state {
         let target = Vec2::ZERO;
-        bullet_pattern.update(pos, &target, new_player_bullets);        
+        bullet_pattern.update(pos, &target, cmd);      
     }
 }
 
@@ -231,7 +224,7 @@ fn update_enemy_ai(
     world: &mut World, 
     player: Entity, 
     ctx: &Context, 
-    new_enemy_bullets: &mut Vec<BulletSpawnParams>
+    cmd: &mut CommandBuffer,
 ) {
     let query = world.query_one_mut::<(&Hitbox, &Position)>(player);
     let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
@@ -239,17 +232,8 @@ fn update_enemy_ai(
     
     let query = world.query_mut::<(&mut Ai, &mut Position)>();
     for (_, (ai, Position(ref mut pos))) in query {
-        ai.update(pos, player_position, ctx, new_enemy_bullets);
+        ai.update(pos, player_position, ctx, cmd);
     }
-}
-
-fn spawn_new_bullets(
-    world: &mut World, 
-    new_enemy_bullets: &mut Vec<BulletSpawnParams>, 
-    new_player_bullets: &mut Vec<BulletSpawnParams>, 
-) {
-    world.spawn_batch(new_enemy_bullets.drain(..).map(EnemyBulletBundle::from));
-    world.spawn_batch(new_player_bullets.drain(..).map(PlayerBulletBundle::from));
 }
 
 fn clamp_player_to_screen(world: &mut World, player: Entity) {
@@ -267,15 +251,16 @@ fn clamp_player_to_screen(world: &mut World, player: Entity) {
 
 // Moves player bullets and damages enemies along their paths. Uses collision module to prevent
 // tunneling due to very high velocities of player bullets.
-fn move_and_collide_player_bullets(world: &mut World, enemies: &[(Entity, Rect)]) {
+fn move_and_collide_player_bullets(
+    world: &mut World, 
+    enemies: &[(Entity, Rect)],
+    cmd: &mut CommandBuffer,
+) {
 	let mut damaged_enemies = Vec::new();
 	
-	type Q<'a> = (&'a mut Position, &'a Hitbox, &'a TunnelingVelocity, &'a mut Despawn);
+	type Q<'a> = (&'a mut Position, &'a Hitbox, &'a TunnelingVelocity);
 	let query = world.query_mut::<Q>().with::<&PlayerBullet>();
-	for (_, (position, hitbox, velocity, &mut Despawn(ref mut despawn))) in query {
-		if *despawn { continue }
-		
-		let (Position(ref mut pos), Hitbox(rect), TunnelingVelocity(vel)) = (position, hitbox, velocity);
+	for (bullet_id, (Position(ref mut pos), Hitbox(rect), TunnelingVelocity(vel))) in query {
         let bullet = rect.offset(*pos);
 		let delta = *vel * get_frame_time();
 		let dest = bullet.point() + delta;
@@ -284,10 +269,10 @@ fn move_and_collide_player_bullets(world: &mut World, enemies: &[(Entity, Rect)]
 		match collision::check(&bullet, dest, enemy_hitboxes) {
 			None => *pos += delta,
 			Some(result) => {
-				let (id, _) = enemies[result.index];
-				damaged_enemies.push(id); 
+				let (enemy_id, _) = enemies[result.index];
+				damaged_enemies.push(enemy_id); 
                 *pos = result.position; 
-				*despawn = true;
+				cmd.despawn(bullet_id);
 			}
 		}
 	}
@@ -299,23 +284,20 @@ fn move_and_collide_player_bullets(world: &mut World, enemies: &[(Entity, Rect)]
 	}
 }
 
-fn collide_enemy_bullets(world: &mut World, player: Entity) {
+fn collide_enemy_bullets(world: &mut World, player: Entity, cmd: &mut CommandBuffer) {
     let query = world.query_one_mut::<(&Hitbox, &Position)>(player);
     let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
     let player_hitbox = rect.offset(*pos);
     
-    let query = world.query_mut::<(&Hitbox, &Position, &mut Despawn)>().with::<&EnemyBullet>();
-    for (_, (hitbox, position, Despawn(ref mut despawn))) in query {
-        if *despawn { continue }
-        
-        let (Hitbox(ref rect), Position(ref pos)) = (hitbox, position);
+    let query = world.query_mut::<(&Hitbox, &Position)>().with::<&EnemyBullet>();
+    for (id, (Hitbox(ref rect), Position(ref pos))) in query {
         let enemy_hitbox = rect.offset(*pos);
         
         if enemy_hitbox.overlaps(&player_hitbox) {
             println!("Hit Player!"); // TODO
             let Rect { x, y, w, h } = SCREEN_RECT;
             draw_rectangle(x, y, w, h, RED);
-            *despawn = true;
+            cmd.despawn(id);
         }
     }
 }
@@ -366,37 +348,20 @@ fn _draw_hitboxes(world: &mut World) {
     }
 }
 
-fn despawn_offscreen_bullets(world: &mut World) {
-    let query = world.query_mut::<(&Position, &mut Despawn)>().with::<&BulletSize>();
-    for (_, (Position(ref pos), Despawn(ref mut despawn))) in query {
+fn despawn_offscreen_bullets(world: &mut World, cmd: &mut CommandBuffer) {
+    let query = world.query_mut::<&Position>().with::<&BulletSize>();
+    for (id, Position(ref pos)) in query {
         if SCREEN_RECT.contains(*pos) == false {
-            *despawn = true;
+            cmd.despawn(id);
         }
     }
 }
 
-fn despawn_dead_enemies(world: &mut World) {
-    let query = world.query_mut::<(&Health, &mut Despawn)>().with::<&Ai>();
-    for (_, (Health(ref hp), Despawn(ref mut despawn))) in query {
+fn despawn_dead_enemies(world: &mut World, cmd: &mut CommandBuffer) {
+    let query = world.query_mut::<&Health>().with::<&Ai>();
+    for (id, Health(ref hp)) in query {
         if *hp <= 0 { 
-            *despawn = true;
-        }
-    }
-}
-
-fn despawn_entities(world: &mut World) {
-    let entities: Vec<_> = world 
-        .query_mut::<&Despawn>()
-        .into_iter()
-        .filter_map(|(id, Despawn(dead))| match dead {
-            true => Some(id),
-            false => None,
-        })
-        .collect();
-        
-    for id in entities {
-        if let Err(e) = world.despawn(id) {
-            panic!("{e}");
+            cmd.despawn(id);
         }
     }
 }

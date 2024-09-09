@@ -1,10 +1,16 @@
 use std::f32::consts::PI;
 use macroquad::prelude::*;
+use hecs::CommandBuffer;
 use crate::{
     context::Context,
     assets::Sprite,
 	utils::{ Timer, TimerResult },
-	shmup::bullet::{ BulletSpawnParams, BulletSize },
+	shmup::bullet::{ 
+        BulletSpawnParams, 
+        BulletSize,
+        PlayerBulletBundle,
+        EnemyBulletBundle,
+    },
 };
 
 #[derive(Copy, Clone, Debug)]
@@ -216,11 +222,11 @@ impl Emitter {
         &mut self, 
         position: &Vec2, 
         target: &Vec2, 
-        bullets: &mut Vec<BulletSpawnParams>,
+        cmd: &mut CommandBuffer,
     ) {
 		match self.state {
 			EmitterState::Emit(emit_angle) => { 
-                let new_bullets_iter = self.bullet_data
+                self.bullet_data
                     .iter_mut()
                     .filter_map(|(timer, pos, angle)| match timer.update() {
                         TimerResult::Elapsed => {
@@ -232,9 +238,11 @@ impl Emitter {
 							Some(BulletSpawnParams { sprite, size, position, velocity })
                         },
                         _ => None,
+                    })
+                    .for_each(|spawn_params| match self.bullet_size {
+                        BulletSize::Player => cmd.spawn(PlayerBulletBundle::from(spawn_params)),
+                        _ => cmd.spawn(EnemyBulletBundle::from(spawn_params)),
                     });
-                    
-                bullets.extend(new_bullets_iter);
                 
                 if self.bullet_data.iter().all(|(timer, ..)| !timer.is_running()) {
 					self.cooldown_timer.reset();
