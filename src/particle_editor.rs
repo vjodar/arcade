@@ -3,6 +3,7 @@ use macroquad::prelude::*;
 use hecs::{ World, EntityBuilder, CommandBuffer };
 use crate::{
     SCREEN_RECT,
+    draw_buffer::DrawBuffer,
     physics::{
         Position,
         Velocity,
@@ -14,8 +15,7 @@ pub struct Lifespan(pub f32);
 pub struct Size(pub f32);
 pub struct SizeDelta(pub f32);
 pub struct LineThickness(pub f32);
-pub struct DrawRect;
-pub struct DrawCircle;
+pub struct DrawOrder(pub u32);
 
 #[derive(Debug)]
 pub enum EmissionArea {
@@ -24,10 +24,24 @@ pub enum EmissionArea {
     Rect(f32, f32),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Copy, Clone)]
 pub enum ParticleType {
+    /// Solid White Rectangle 
     Rect,
+    /// Solid White Rectangle with 1px Black Border
+    RectBordered,
+    // /// White Rectangle Outline of Given Thickness
+    // RectOutline(f32),
+    // /// White Rectangle Outline of Given Thickness with 1px inner and outer Black Border
+    // RectOutlineBordered(f32),
+    /// Solid White Circle
     Circle,
+    /// Solid White Circle with 1px Black Border
+    CircleBordered,
+    // /// White Circle Outline of Given Thickness 
+    // CircleOutline(f32),
+    // /// White Circle Outline of Given Thickness with 1px inner and outer Black Border
+    // CircleOutlineBordered(f32),
 }
 
 /// Initial and Optional Final values.
@@ -55,17 +69,16 @@ pub struct EmitterConfig {
     emission_count: Range<u32>,
     particle_type: ParticleType,
     lifespan: Range<f32>,                              
-    size: InitialFinal<Range<f32>>,                
-    // velocity: Option<InitialFinal<(f32, f32)>>, 
-    // line_thickness: Option<InitialFinal<f32>>,    // Optionally draw as outlined circle/rect 
+    size: InitialFinal<Range<f32>>,
 }
 
 impl EmitterConfig {
     pub fn emit(
         &self, 
         position: Vec2, 
-        builder: &mut EntityBuilder, 
-        buffer: &mut CommandBuffer
+        entity_builder: &mut EntityBuilder, 
+        command_buffer: &mut CommandBuffer,
+        draw_buffer: &mut DrawBuffer,
     ) {
         for _ in 0..self.emission_count.rnd() {
             let position = match self.emission_area {
@@ -85,100 +98,128 @@ impl EmitterConfig {
             
             let lifespan = self.lifespan.rnd();
             
-            builder.add(Position(position));
-            builder.add(Lifespan(lifespan));
-            
-            // Draw Shape        
-            match self.particle_type {
-                ParticleType::Rect => builder.add(DrawRect),
-                ParticleType::Circle => builder.add(DrawCircle),
-            };
+            entity_builder.add_bundle(
+                (
+                    DrawOrder(draw_buffer.generate_index()),
+                    Position(position),
+                    Lifespan(lifespan),
+                    self.particle_type,
+                )
+            );
             
             // Size / SizeDelta
             let InitialFinal(size_initial_range, size_final_range) = self.size;
             let size_initial = size_initial_range.rnd();
-            builder.add(Size(size_initial));
+            entity_builder.add(Size(size_initial));
             
             if let Some(range) = size_final_range {
                 let size_final = range.rnd();
                 let total = size_final - size_initial;
                 let delta = total / lifespan;
-                builder.add(SizeDelta(delta));
+                entity_builder.add(SizeDelta(delta));
             }
             
-            buffer.spawn(builder.build());            
+            command_buffer.spawn(entity_builder.build());            
         }
     }
 }
 
 pub struct ParticleEditor {
     world: World,
-    builder: EntityBuilder,
-    buffer: CommandBuffer,
     emitter: EmitterConfig,
+    entity_builder: EntityBuilder,
+    command_buffer: CommandBuffer,
+    draw_buffer: DrawBuffer,
 }
 
 impl ParticleEditor {
-    pub fn new() -> Self {
-        let world = World::new();
-        let builder = EntityBuilder::new();
-        let buffer = CommandBuffer::new();
-        
+    pub fn new() -> Self {        
         let emitter = EmitterConfig {
             // emission_area: EmissionArea::Rect(40.0, 20.0),
             emission_area: EmissionArea::Circle(40.0),
-            emission_count: Range(100, 100),
-            particle_type: ParticleType::Circle,
-            lifespan: Range(1.0, 3.0),
+            // emission_area: EmissionArea::Point,
+            emission_count: Range(10, 10),
+            particle_type: ParticleType::CircleBordered,
+            lifespan: Range(3.0, 3.0),
             size: InitialFinal(
-                Range(10.0, 20.0),
+                Range(20.0, 20.0),
                 Some(Range(0.0, 0.0)),
             ),
         };
         
         Self {
-            world,
-            builder,
-            buffer,
+            world: World::new(),
             emitter,
+            entity_builder: EntityBuilder::new(),
+            command_buffer: CommandBuffer::new(),
+            draw_buffer: DrawBuffer::new(),
         }
     }
     
     pub fn update(&mut self) -> Option<&'static str> {
         let world = &mut self.world;
-        let builder = &mut self.builder;
-        let buffer = &mut self.buffer;
+        let builder = &mut self.entity_builder;
+        let cmd = &mut self.command_buffer;
+        let draw_buffer = &mut self.draw_buffer;
         
         if is_mouse_button_pressed(MouseButton::Left) {
             let (mx, my) = crate::get_virtual_mouse();
-            self.emitter.emit(vec2(mx, my), builder, buffer);
-            buffer.run_on(world);
+            self.emitter.emit(vec2(mx, my), builder, cmd, draw_buffer);
+            cmd.run_on(world);
         }
         
         run_lifespan(world);
         apply_size_delta(world);
-        despawn_expired_lifespan(world, buffer);
-        draw_circles(world);
-        draw_rects(world);
-        buffer.run_on(world);
+        despawn_expired_lifespan(world, cmd);
+        
+        cmd.run_on(world);
+        
+        draw_particles(world, draw_buffer);
         
         None
     }
 }
 
-pub fn draw_circles(world: &mut World) {
-    let query = world.query_mut::<(&Position, &Size)>().with::<&DrawCircle>();
-    for (_, (Position(ref pos), Size(ref s))) in query {
-        draw_circle(pos.x, pos.y, *s * 0.5, WHITE);
+pub fn draw_particles(world: &mut World, draw_buffer: &mut DrawBuffer) {
+    let query = world.query_mut::<(&ParticleType, &DrawOrder, &Position, &Size)>();
+    {
+        // let Rect { x, y, w, h } = SCREEN_RECT;
+        // draw_rectangle(x, y, w, h, WHITE);
     }
-}
-
-pub fn draw_rects(world: &mut World) {
-    let query = world.query_mut::<(&Position, &Size)>().with::<&DrawRect>();
-    for (_, (Position(ref pos), Size(ref s))) in query {
-        let hs = *s * 0.5;
-        draw_rectangle(pos.x - hs, pos.y - hs, *s, *s, WHITE);
+    for (_, (particle_type, DrawOrder(ref sort_index), Position(ref pos), Size(ref s))) in query {
+        let Vec2 { x, y } = *pos;
+        let sort_i = *sort_index;
+        
+        match particle_type {
+            ParticleType::Rect => draw_buffer.rectangle(sort_i, x, y, *s, *s, WHITE),
+            ParticleType::RectBordered => {
+                let bs = *s + 2.0;
+                draw_buffer.rectangle(sort_i, x, y, bs, bs, WHITE);
+                draw_buffer.rectangle_lines(sort_i, x, y, bs, bs, 2.0, BLACK);
+            },
+            // ParticleType::RectOutline(ref thickness) => {
+                // let Vec2 { x, y } = *pos - *s * 0.5;
+                // draw_rectangle_lines(x, y, *s, *s, *thickness, WHITE);
+            // },
+            // ParticleType::RectOutlineBordered(ref thickness) => {},    
+            ParticleType::Circle => draw_buffer.circle(sort_i, x, y, *s * 0.5, WHITE),
+            ParticleType::CircleBordered => {
+                let r = (*s * 0.5) + 1.0;
+                draw_buffer.circle(sort_i, x, y, r, WHITE);
+                draw_buffer.circle_lines(sort_i, x, y, r, 1.0, BLACK);               
+            },
+            // ParticleType::CircleOutline(ref thickness) => {
+                // draw_circle_lines(pos.x, pos.y, *s * 0.5, *thickness, WHITE);
+            // },
+            // ParticleType::CircleOutlineBordered(ref thickness) => {
+                // let Vec2 { x, y } = *pos;
+                // let r = *s * 0.5;
+                // draw_circle_lines(x, y, r - 1.0, *thickness + 2.0, BLACK);
+                // draw_circle_lines(x, y, r, *thickness, WHITE);
+            // },
+        }
     }
+    draw_buffer.draw();
 }
 
 pub fn run_lifespan(world: &mut World) {

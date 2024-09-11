@@ -2,7 +2,6 @@ mod assets;
 mod utils;
 mod text;
 mod physics;
-mod particle_editor;
 
 mod context {
     use crate::{
@@ -27,10 +26,12 @@ mod context {
         }
     }
 }
+mod draw_buffer;
 mod collision;
 mod grid;
 mod generational_array;
 mod shmup_construction_kit;
+mod particle_editor;
 
 mod flappy_bird;
 mod breakout;
