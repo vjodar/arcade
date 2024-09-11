@@ -1,32 +1,50 @@
 mod assets;
 mod utils;
 mod text;
+mod draw_buffer;
 mod physics;
 
 mod context {
+    use hecs::{ World, EntityBuilder, CommandBuffer };
     use crate::{
         shmup::definitions::{
             ShmupDefinitions,
             shmup_definitions,
         },
         assets::Assets,
+        draw_buffer::{ DrawBuffer, DrawOrder },
     };
     
     pub struct Context {
-        pub assets: Assets,
         pub shmup_definitions: ShmupDefinitions,        
+        pub assets: Assets,
+        pub world: World,
+        pub entity_builder: EntityBuilder,
+        pub command_buffer: CommandBuffer,
+        pub draw_buffer: DrawBuffer,
     }
     
     impl Context {
         pub async fn new() -> Self {
             Self {
-                assets: Assets::new().await,
                 shmup_definitions: shmup_definitions(),
+                assets: Assets::new().await,
+                world: World::new(),
+                entity_builder: EntityBuilder::new(),
+                command_buffer: CommandBuffer::new(),
+                draw_buffer: DrawBuffer::new(),
             }
+        }
+        
+        /// Reset the context's world, EntityBuilder, and CommandBuffer. 
+        /// DrawBuffer get's cleared each frame.
+        pub fn reset(&mut self) {
+            self.world = World::new();
+            self.entity_builder = EntityBuilder::new();
+            self.command_buffer = CommandBuffer::new();
         }
     }
 }
-mod draw_buffer;
 mod collision;
 mod grid;
 mod generational_array;
@@ -147,7 +165,7 @@ impl App {
 			Match3App(app) => app.update(),
 			ShmupApp(app) => app.update(ctx),
 			ShmupConstructionKitApp(app) => app.update(ctx),
-            ParticleEditorApp(app) => app.update(),
+            ParticleEditorApp(app) => app.update(ctx),
 		}
 	}
 }
@@ -211,8 +229,10 @@ async fn main() {
 		
 		// Run app. If update returns Some(app_name), switch to that app 
 		if let Some(app_name) = app.update(&mut ctx) {
+            ctx.reset();
 			app = App::new(app_name, &mut ctx);
 		}
+        ctx.draw_buffer.draw();
 
         // ------------------------------------------------------------------------
         // Begin drawing the window screen

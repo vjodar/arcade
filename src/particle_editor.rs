@@ -2,20 +2,20 @@ use std::fmt::Debug;
 use macroquad::prelude::*;
 use hecs::{ World, EntityBuilder, CommandBuffer };
 use crate::{
-    SCREEN_RECT,
-    draw_buffer::DrawBuffer,
+    context::Context,
+    draw_buffer::{ DrawBuffer, DrawOrder },
     physics::{
         Position,
         Velocity,
     },
 };
 
+const PARTICLE_DRAW_LAYER: u32 = 0;
+
 // Components
 pub struct Lifespan(pub f32);
 pub struct Size(pub f32);
 pub struct SizeDelta(pub f32);
-pub struct LineThickness(pub f32);
-pub struct DrawOrder(pub u32);
 
 #[derive(Debug)]
 pub enum EmissionArea {
@@ -30,18 +30,10 @@ pub enum ParticleType {
     Rect,
     /// Solid White Rectangle with 1px Black Border
     RectBordered,
-    // /// White Rectangle Outline of Given Thickness
-    // RectOutline(f32),
-    // /// White Rectangle Outline of Given Thickness with 1px inner and outer Black Border
-    // RectOutlineBordered(f32),
     /// Solid White Circle
     Circle,
     /// Solid White Circle with 1px Black Border
     CircleBordered,
-    // /// White Circle Outline of Given Thickness 
-    // CircleOutline(f32),
-    // /// White Circle Outline of Given Thickness with 1px inner and outer Black Border
-    // CircleOutlineBordered(f32),
 }
 
 /// Initial and Optional Final values.
@@ -100,7 +92,7 @@ impl EmitterConfig {
             
             entity_builder.add_bundle(
                 (
-                    DrawOrder(draw_buffer.generate_index()),
+                    DrawOrder(PARTICLE_DRAW_LAYER, draw_buffer.generate_index()),
                     Position(position),
                     Lifespan(lifespan),
                     self.particle_type,
@@ -125,11 +117,7 @@ impl EmitterConfig {
 }
 
 pub struct ParticleEditor {
-    world: World,
     emitter: EmitterConfig,
-    entity_builder: EntityBuilder,
-    command_buffer: CommandBuffer,
-    draw_buffer: DrawBuffer,
 }
 
 impl ParticleEditor {
@@ -148,98 +136,76 @@ impl ParticleEditor {
         };
         
         Self {
-            world: World::new(),
             emitter,
-            entity_builder: EntityBuilder::new(),
-            command_buffer: CommandBuffer::new(),
-            draw_buffer: DrawBuffer::new(),
         }
     }
     
-    pub fn update(&mut self) -> Option<&'static str> {
-        let world = &mut self.world;
-        let builder = &mut self.entity_builder;
-        let cmd = &mut self.command_buffer;
-        let draw_buffer = &mut self.draw_buffer;
-        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         if is_mouse_button_pressed(MouseButton::Left) {
+            let world = &mut ctx.world;
+            let entity_builder = &mut ctx.entity_builder;
+            let command_buffer = &mut ctx.command_buffer;
+            let draw_buffer = &mut ctx.draw_buffer;
             let (mx, my) = crate::get_virtual_mouse();
-            self.emitter.emit(vec2(mx, my), builder, cmd, draw_buffer);
-            cmd.run_on(world);
+            self.emitter.emit(vec2(mx, my), entity_builder, command_buffer, draw_buffer);
+            command_buffer.run_on(world);
         }
         
-        run_lifespan(world);
-        apply_size_delta(world);
-        despawn_expired_lifespan(world, cmd);
+        run_lifespan(ctx);
+        apply_size_delta(ctx);
+        despawn_expired_lifespan(ctx);
         
-        cmd.run_on(world);
+        ctx.command_buffer.run_on(&mut ctx.world);
         
-        draw_particles(world, draw_buffer);
+        draw_particles(ctx);
         
         None
     }
 }
 
-pub fn draw_particles(world: &mut World, draw_buffer: &mut DrawBuffer) {
-    let query = world.query_mut::<(&ParticleType, &DrawOrder, &Position, &Size)>();
-    {
-        // let Rect { x, y, w, h } = SCREEN_RECT;
-        // draw_rectangle(x, y, w, h, WHITE);
-    }
-    for (_, (particle_type, DrawOrder(ref sort_index), Position(ref pos), Size(ref s))) in query {
+pub fn draw_particles(ctx: &mut Context) {
+    let draw_buffer = &mut ctx.draw_buffer;
+    
+    let query = ctx.world.query_mut::<(&ParticleType, &DrawOrder, &Position, &Size)>();
+    for (_, (particle_type, draw_order, Position(ref pos), Size(ref s))) in query {
         let Vec2 { x, y } = *pos;
-        let sort_i = *sort_index;
+        let ord = *draw_order;
         
         match particle_type {
-            ParticleType::Rect => draw_buffer.rectangle(sort_i, x, y, *s, *s, WHITE),
+            ParticleType::Rect => draw_buffer.rectangle(ord, x, y, *s, *s, WHITE),
             ParticleType::RectBordered => {
                 let bs = *s + 2.0;
-                draw_buffer.rectangle(sort_i, x, y, bs, bs, WHITE);
-                draw_buffer.rectangle_lines(sort_i, x, y, bs, bs, 2.0, BLACK);
+                draw_buffer.rectangle(ord, x, y, bs, bs, WHITE);
+                draw_buffer.rectangle_lines(ord, x, y, bs, bs, 2.0, BLACK);
             },
-            // ParticleType::RectOutline(ref thickness) => {
-                // let Vec2 { x, y } = *pos - *s * 0.5;
-                // draw_rectangle_lines(x, y, *s, *s, *thickness, WHITE);
-            // },
-            // ParticleType::RectOutlineBordered(ref thickness) => {},    
-            ParticleType::Circle => draw_buffer.circle(sort_i, x, y, *s * 0.5, WHITE),
+            ParticleType::Circle => draw_buffer.circle(ord, x, y, *s * 0.5, WHITE),
             ParticleType::CircleBordered => {
                 let r = (*s * 0.5) + 1.0;
-                draw_buffer.circle(sort_i, x, y, r, WHITE);
-                draw_buffer.circle_lines(sort_i, x, y, r, 1.0, BLACK);               
+                draw_buffer.circle(ord, x, y, r, WHITE);
+                draw_buffer.circle_lines(ord, x, y, r, 1.0, BLACK);
             },
-            // ParticleType::CircleOutline(ref thickness) => {
-                // draw_circle_lines(pos.x, pos.y, *s * 0.5, *thickness, WHITE);
-            // },
-            // ParticleType::CircleOutlineBordered(ref thickness) => {
-                // let Vec2 { x, y } = *pos;
-                // let r = *s * 0.5;
-                // draw_circle_lines(x, y, r - 1.0, *thickness + 2.0, BLACK);
-                // draw_circle_lines(x, y, r, *thickness, WHITE);
-            // },
         }
     }
-    draw_buffer.draw();
 }
 
-pub fn run_lifespan(world: &mut World) {
-    let query = world.query_mut::<&mut Lifespan>();
+pub fn run_lifespan(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<&mut Lifespan>();
     for (_, Lifespan(ref mut life)) in query {
         *life -= get_frame_time();
     }
 }
 
-pub fn despawn_expired_lifespan(world: &mut World, cmd: &mut CommandBuffer) {
-    let query = world.query_mut::<&Lifespan>();
+pub fn despawn_expired_lifespan(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<&Lifespan>();
     for (id, Lifespan(ref life)) in query {
         if *life < 0.0 {
-            cmd.despawn(id);
+            ctx.command_buffer.despawn(id);
         }
     }
 }
 
-pub fn apply_size_delta(world: &mut World) {
-    let query = world.query_mut::<(&mut Size, &SizeDelta)>();
+pub fn apply_size_delta(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&mut Size, &SizeDelta)>();
     for (_, (Size(ref mut s), SizeDelta(ref delta))) in query {
         *s += *delta * get_frame_time();
     }
