@@ -36,12 +36,11 @@ mod context {
             }
         }
         
-        /// Reset the context's world, EntityBuilder, and CommandBuffer. 
-        /// DrawBuffer get's cleared each frame.
         pub fn reset(&mut self) {
             self.world = World::new();
             self.entity_builder = EntityBuilder::new();
             self.command_buffer = CommandBuffer::new();
+            self.draw_buffer = DrawBuffer::new();
         }
     }
 }
@@ -91,11 +90,11 @@ impl MainMenu {
             return Some("ParticleEditor");
         }
 		
-		if !is_key_pressed(KeyCode::Key1) {
+		if is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
 		}
 		
-		if is_key_pressed(KeyCode::Key2) {
+		if !is_key_pressed(KeyCode::Key2) {
 			return Some("Pong");
 		}
 		
@@ -141,7 +140,7 @@ impl App {
 		match name {
 			"MainMenu" => MainMenuApp(MainMenu),
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
-			"Pong" => PongApp(Pong::new()),
+			"Pong" => PongApp(Pong::new(ctx)),
 			"Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new()),
@@ -159,7 +158,7 @@ impl App {
 		match self {
 			MainMenuApp(app) => app.update(),
 			FlappyBirdApp(app) => app.update(ctx),
-			PongApp(app) => app.update(),
+			PongApp(app) => app.update(ctx),
 			BreakoutApp(app) => app.update(),
 			RoguelikeApp(app) => app.update(),
 			Match3App(app) => app.update(),
