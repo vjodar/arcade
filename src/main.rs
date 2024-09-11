@@ -87,11 +87,11 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
         
-        if !is_key_pressed(KeyCode::Q) {
+        if is_key_pressed(KeyCode::Q) {
             return Some("ParticleEditor");
         }
 		
-		if is_key_pressed(KeyCode::Key1) {
+		if !is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
 		}
 		
