@@ -1,7 +1,10 @@
 use std::cmp::Ordering;
 use macroquad::prelude::*;
+use crate::{
+    assets::Sprite,
+};
 
-/// Component used to sort entities in the DrawBuffer.
+/// Component used to sort draw calls in the DrawBuffer.
 /// First u32 is what layer entity belongs to, second is the order within it's layer.
 #[derive(Copy, Clone)]
 pub struct DrawOrder(pub u32, pub u32);
@@ -11,6 +14,7 @@ enum DrawType {
     RectangleLines(f32, f32, f32, Color),
     Circle(f32, Color),
     CircleLines(f32, f32, Color),
+    Texture(Texture2D, Color, DrawTextureParams),
 }
 
 struct DrawParams {
@@ -32,12 +36,13 @@ impl DrawParams {
             DrawType::RectangleLines(w, h, l, c) => draw_rectangle_lines(x, y, w, h, l, c),
             DrawType::Circle(r, c) => draw_circle(x, y, r, c),
             DrawType::CircleLines(r, l, c) => draw_circle_lines(x, y, r, l, c),
+            DrawType::Texture(t, c, p) => draw_texture_ex(&t, x, y, c, p),
         };
     }
 }
 
 /// Querying ECS worlds yields entities in an artibrary order. DrawBuffer can be used to buffer
-/// draw calls until after sorting the draw calls by some index.
+/// draw calls until after they're sorted.
 pub struct DrawBuffer {
     index_generator: u32,
     draw_calls: Vec<DrawParams>
@@ -78,6 +83,12 @@ impl DrawBuffer {
     
     pub fn circle_lines(&mut self, draw_order: DrawOrder, x: f32, y: f32, r: f32, l: f32, c: Color) {
         self.draw_calls.push(DrawParams::new(draw_order, x, y, DrawType::CircleLines(r, l, c)));
+    }
+    
+    pub fn sprite(&mut self, draw_order: DrawOrder, sprite: &Sprite, position: Vec2) {
+        let (t_ref, x, y, c, p) = sprite.get_draw_params(position);
+        let t = t_ref.weak_clone();
+        self.draw_calls.push(DrawParams::new(draw_order, x, y, DrawType::Texture(t, c, p)));
     }
     
     pub fn draw(&mut self) {
