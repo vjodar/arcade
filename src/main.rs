@@ -1,18 +1,22 @@
 mod assets;
 mod utils;
 mod text;
-mod draw_buffer;
-mod physics;
+mod common;
 
 mod context {
+    use std::iter::Iterator;
     use hecs::{ World, EntityBuilder, CommandBuffer };
     use crate::{
+        DrawCall,
+        common::{ 
+            Position, 
+            Drawable,
+        },
         shmup::definitions::{
             ShmupDefinitions,
             shmup_definitions,
         },
         assets::Assets,
-        draw_buffer::{ DrawBuffer, DrawOrder },
     };
     
     pub struct Context {
@@ -21,7 +25,6 @@ mod context {
         pub world: World,
         pub entity_builder: EntityBuilder,
         pub command_buffer: CommandBuffer,
-        pub draw_buffer: DrawBuffer,
     }
     
     impl Context {
@@ -32,7 +35,6 @@ mod context {
                 world: World::new(),
                 entity_builder: EntityBuilder::new(),
                 command_buffer: CommandBuffer::new(),
-                draw_buffer: DrawBuffer::new(),
             }
         }
         
@@ -40,7 +42,17 @@ mod context {
             self.world = World::new();
             self.entity_builder = EntityBuilder::new();
             self.command_buffer = CommandBuffer::new();
-            self.draw_buffer = DrawBuffer::new();
+        }
+        
+        pub fn draw_calls<'a>(&'a mut self) -> impl Iterator<Item = DrawCall<'a>> {
+            self.world
+                .query_mut::<(&Drawable, &Position)>()
+                .into_iter()
+                .map(|(_, (drawable, Position(ref pos)))| DrawCall {
+                    position: drawable.position_offset + *pos,
+                    draw_type: &drawable.draw_type,
+                    draw_order: &drawable.draw_order,
+                })
         }
     }
 }
@@ -86,7 +98,7 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
         
-        if is_key_pressed(KeyCode::Q) {
+        if !is_key_pressed(KeyCode::Q) {
             return Some("ParticleEditor");
         }
 		
@@ -194,6 +206,38 @@ fn get_virtual_mouse() -> (f32, f32) {
 	return (mouse_x, mouse_y);
 }
 
+use common::{ DrawType, DrawOrder };
+pub struct DrawCall<'a> {
+    position: Vec2,
+    draw_type: &'a DrawType,
+    draw_order: &'a DrawOrder,
+}
+
+impl<'a> DrawCall<'_> {
+    fn draw(self) {
+        match self.draw_type {
+            DrawType::Rectangle(w, h, c) => {
+                let Vec2 { x, y } = self.position - vec2(*w, *h) * 0.5;
+                draw_rectangle(x, y, *w, *h, *c);
+            }
+            DrawType::Circle(r, c) => {
+                let Vec2 { x, y } = self.position;
+                draw_circle(x, y, *r, *c);
+            },
+            DrawType::Sprite(spr) => spr.draw(self.position),
+        }
+    }
+    
+    fn sort(&self, other: &Self) -> std::cmp::Ordering {
+        let (DrawOrder(l1, o1), DrawOrder(l2, o2)) = (self.draw_order, other.draw_order);
+        let layer_cmp = l1.cmp(&l2);
+        match layer_cmp {
+            std::cmp::Ordering::Equal => o1.cmp(&o2),
+            _ => layer_cmp,
+        }
+    }
+}
+
 #[macroquad::main(window_conf)]
 async fn main() {
 	// Seed RNG
@@ -211,6 +255,7 @@ async fn main() {
     
     let mut ctx = Context::new().await;
 	let mut app = App::new("MainMenu", &mut ctx);
+    let mut draw_buffer = Vec::new();
 	
 	loop {
 		// Close program
@@ -227,11 +272,19 @@ async fn main() {
 		clear_background(BLACK);
 		
 		// Run app. If update returns Some(app_name), switch to that app 
-		if let Some(app_name) = app.update(&mut ctx) {
+        let next_app = app.update(&mut ctx);
+        
+        // Sort and draw all Drawable Components
+        draw_buffer.extend(ctx.draw_calls());
+        draw_buffer.sort_unstable_by(DrawCall::sort);
+        draw_buffer.drain(..).for_each(DrawCall::draw);
+        // This tells the compiler that the Vec is safe to reuse and won't invalidate any borrows.
+        draw_buffer = draw_buffer.into_iter().map(|_| unreachable!()).collect();
+        
+		if let Some(app_name) = next_app {
             ctx.reset();
 			app = App::new(app_name, &mut ctx);
 		}
-        ctx.draw_buffer.draw();
 
         // ------------------------------------------------------------------------
         // Begin drawing the window screen

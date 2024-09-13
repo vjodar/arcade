@@ -10,7 +10,7 @@ use crate::{
     text::TextParams,
     ui::Ui,
     SCREEN_RECT,
-    physics::{
+    common::{
         Position,
         Velocity,
     },

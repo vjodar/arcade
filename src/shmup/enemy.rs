@@ -2,7 +2,7 @@ use macroquad::prelude::*;
 use crate::{
     assets::Sprite,
     context::Context,
-    physics::Position,
+    common::Position,
     shmup::{
         Hitbox,
         Health,

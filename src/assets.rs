@@ -22,7 +22,7 @@ impl Sprite {
 	}
 	
     /// Provides all parameters to draw_texture_ex(). Useful for storing a call on a DrawBuffer
-	pub fn get_draw_params<'a>(&'a self, position: Vec2) -> (&'a Texture2D, f32, f32, Color, DrawTextureParams) {
+	pub fn draw(&self, position: Vec2) {
 		let texture = &self.texture;
 		let (source, size) = match self.animation {
 			Some(ref a) => (Some(a.frame().source_rect), a.frame().dest_size),
@@ -32,13 +32,9 @@ impl Sprite {
         let dest_size = Some(size);
         let Vec2 { x, y } = position - size * 0.5;
 		let flip_y = self.flip_y;
-        (texture, x, y, self.color, DrawTextureParams { source, dest_size, flip_y, ..Default::default() })
+        let params = DrawTextureParams { source, dest_size, flip_y, ..Default::default() };
+        draw_texture_ex(texture, x, y, self.color, params);
 	}
-    
-    pub fn draw(&self, position: Vec2) {
-        let (t, x, y, c, p) = self.get_draw_params(position);
-        draw_texture_ex(t, x, y, c, p);
-    }
 	
 	pub fn size(&self) -> Vec2 {
 		let size = match self.animation {

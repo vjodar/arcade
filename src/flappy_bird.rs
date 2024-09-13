@@ -1,17 +1,16 @@
 use macroquad::prelude::*;
-use hecs::{ World, Entity };
+use hecs::{ Entity };
 use crate::{
     FRAMERATE,
     SCREEN_RECT,
     Context,
     assets::*,
-    draw_buffer::DrawOrder,
+    common::{ DrawOrder, Velocity },
     text::TextParams,
     utils::{ 
         Timer, 
         TimerResult,
     },
-    physics::Velocity,
 };
 
 const PIPE_LAYER: u32 = 3;
@@ -213,7 +212,7 @@ impl FlappyBird {
             State::Title => {
                 update_positions(ctx);
                 update_sprites(ctx);
-                draw_sprites(ctx);
+                // draw_sprites(ctx);
                 draw_text(ctx);
                 if is_key_pressed(KeyCode::Space) {
                     despawn_title_entities(ctx);
@@ -239,7 +238,7 @@ impl FlappyBird {
                 if bird_has_died {
                     self.state = transition_to_gameover(ctx, player_id);
                 }
-                draw_sprites(ctx);
+                // draw_sprites(ctx);
                 draw_text(ctx);
             },
             
@@ -247,7 +246,7 @@ impl FlappyBird {
                 apply_gravity(ctx, player_id);
                 update_positions(ctx);
                 clamp_bird_to_ceiling(ctx, player_id);
-                draw_sprites(ctx);
+                // draw_sprites(ctx);
                 draw_text(ctx);
                 if let TimerResult::Elapsed = play_again_timer.update() {
                     spawn_play_again_text(ctx);
@@ -259,7 +258,7 @@ impl FlappyBird {
                 apply_gravity(ctx, player_id);
                 update_positions(ctx);
                 clamp_bird_to_ceiling(ctx, player_id);
-                draw_sprites(ctx);
+                // draw_sprites(ctx);
                 draw_text(ctx);
                 if is_key_pressed(KeyCode::Space) {
                     return Some("FlappyBird")
@@ -375,12 +374,12 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
     }
 }
 
-fn draw_sprites(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&Sprite, &Collider, &DrawOrder)>();
-    for (_, (spr, Collider(rect), draw_order)) in query {
-        ctx.draw_buffer.sprite(*draw_order, spr, rect.center());
-    }
-}
+// fn draw_sprites(ctx: &mut Context) {
+    // let query = ctx.world.query_mut::<(&Sprite, &Collider, &DrawOrder)>();
+    // for (_, (spr, Collider(rect), draw_order)) in query {
+        // ctx.draw_buffer.sprite(*draw_order, spr, rect.center());
+    // }
+// }
 
 fn _draw_debug(ctx: &mut Context) {
     let query = ctx.world.query_mut::<&Collider>();

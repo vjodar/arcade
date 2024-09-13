@@ -16,7 +16,7 @@ use crate::{
     assets::Sprite,
     collision,
     utils::TimerResult,
-    physics::{
+    common::{
         Position,
         Velocity,
         apply_velocity,

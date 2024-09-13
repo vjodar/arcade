@@ -1,7 +1,7 @@
 use macroquad::prelude::*;
 use crate::{
     assets::Sprite,
-    physics::{
+    common::{
         Position,
         Velocity,
     },

@@ -7,7 +7,7 @@ use crate::{
     utils::{
         Timer,
     },
-    physics::{
+    common::{
         Position,
         Velocity,
     },

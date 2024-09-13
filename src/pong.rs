@@ -1,5 +1,4 @@
 use macroquad::prelude::*;
-use hecs::{ World };
 use crate::{
     FRAMERATE,
     SCREEN_RECT,
