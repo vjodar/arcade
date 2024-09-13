@@ -2,16 +2,14 @@ mod assets;
 mod utils;
 mod text;
 mod common;
+mod draw;
 
 mod context {
     use std::iter::Iterator;
     use hecs::{ World, EntityBuilder, CommandBuffer };
     use crate::{
-        DrawCall,
-        common::{ 
-            Position, 
-            Drawable,
-        },
+        draw::{ DrawCall, Drawable, DrawOrder },
+        common::Position,
         shmup::definitions::{
             ShmupDefinitions,
             shmup_definitions,
@@ -25,6 +23,7 @@ mod context {
         pub world: World,
         pub entity_builder: EntityBuilder,
         pub command_buffer: CommandBuffer,
+        draw_order_generator: u32,
     }
     
     impl Context {
@@ -35,6 +34,7 @@ mod context {
                 world: World::new(),
                 entity_builder: EntityBuilder::new(),
                 command_buffer: CommandBuffer::new(),
+                draw_order_generator: 0,
             }
         }
         
@@ -53,6 +53,11 @@ mod context {
                     draw_type: &drawable.draw_type,
                     draw_order: &drawable.draw_order,
                 })
+        }
+        
+        pub fn unique_draw_order(&mut self, draw_layer: u32) -> DrawOrder {
+            self.draw_order_generator += 1;
+            DrawOrder(draw_layer, self.draw_order_generator)
         }
     }
 }
@@ -74,6 +79,7 @@ mod ui;
 use macroquad::prelude::*;
 use crate::{
 	context::Context,
+    draw::DrawCall,
 	text::TextParams,
 	shmup_construction_kit::ShmupConstructionKit,
     particle_editor::ParticleEditor,
@@ -204,38 +210,6 @@ fn get_virtual_mouse() -> (f32, f32) {
 	let mouse_x = (mouse_x - (screen_width() - (WINDOW_WIDTH * scale)) * 0.5) / scale;
 	let mouse_y = (mouse_y - (screen_height() - (WINDOW_HEIGHT * scale)) * 0.5) / scale;
 	return (mouse_x, mouse_y);
-}
-
-use common::{ DrawType, DrawOrder };
-pub struct DrawCall<'a> {
-    position: Vec2,
-    draw_type: &'a DrawType,
-    draw_order: &'a DrawOrder,
-}
-
-impl<'a> DrawCall<'_> {
-    fn draw(self) {
-        match self.draw_type {
-            DrawType::Rectangle(w, h, c) => {
-                let Vec2 { x, y } = self.position - vec2(*w, *h) * 0.5;
-                draw_rectangle(x, y, *w, *h, *c);
-            }
-            DrawType::Circle(r, c) => {
-                let Vec2 { x, y } = self.position;
-                draw_circle(x, y, *r, *c);
-            },
-            DrawType::Sprite(spr) => spr.draw(self.position),
-        }
-    }
-    
-    fn sort(&self, other: &Self) -> std::cmp::Ordering {
-        let (DrawOrder(l1, o1), DrawOrder(l2, o2)) = (self.draw_order, other.draw_order);
-        let layer_cmp = l1.cmp(&l2);
-        match layer_cmp {
-            std::cmp::Ordering::Equal => o1.cmp(&o2),
-            _ => layer_cmp,
-        }
-    }
 }
 
 #[macroquad::main(window_conf)]

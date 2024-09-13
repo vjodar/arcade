@@ -5,7 +5,8 @@ use crate::{
     SCREEN_RECT,
     Context,
     assets::*,
-    common::{ DrawOrder, Velocity },
+    draw::DrawOrder,
+    common::{ Velocity },
     text::TextParams,
     utils::{ 
         Timer, 

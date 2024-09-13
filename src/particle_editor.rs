@@ -2,8 +2,8 @@ use std::fmt::Debug;
 use macroquad::prelude::*;
 use crate::{
     context::Context,
+    draw::{ Drawable, DrawType, DrawOrder },
     common::{
-        Drawable, DrawType, DrawOrder,
         Position,
         Velocity,
     },
@@ -26,6 +26,7 @@ pub enum EmissionArea {
 #[derive(Debug, Copy, Clone)]
 enum ParticleType {
     Rectangle,
+    RectangleBordered,
     Circle,
 }
 
@@ -58,11 +59,11 @@ pub struct EmitterConfig {
 }
 
 impl EmitterConfig {
-    pub fn emit(&self, ctx: &mut Context, position: Vec2) {
-        let entity_builder = &mut ctx.entity_builder;
-        let command_buffer = &mut ctx.command_buffer;
-        
+    pub fn emit(&self, ctx: &mut Context, position: Vec2) {        
         for _ in 0..self.emission_count.rnd() {
+            let draw_order = ctx.unique_draw_order(PARTICLE_LAYER);
+            let entity_builder = &mut ctx.entity_builder;
+            
             let position = match self.emission_area {
                 EmissionArea::Point => position,
                 EmissionArea::Circle(r) => {
@@ -89,26 +90,27 @@ impl EmitterConfig {
             
             // Size / SizeDelta
             let InitialFinal(size_initial_range, size_final_range) = self.size;
-            let size_initial = size_initial_range.rnd();
-            entity_builder.add(Size(size_initial));
+            let size = size_initial_range.rnd();
+            entity_builder.add(Size(size));
             
             if let Some(range) = size_final_range {
                 let size_final = range.rnd();
-                let total = size_final - size_initial;
+                let total = size_final - size;
                 let delta = total / lifespan;
                 entity_builder.add(SizeDelta(delta));
             }
             
             entity_builder.add(Drawable {
                 draw_type: match self.particle_type {
-                    ParticleType::Rectangle => DrawType::Rectangle(size_initial, size_initial, WHITE),                    
-                    ParticleType::Circle => DrawType::Circle(size_initial * 0.5, WHITE),
+                    ParticleType::Rectangle => DrawType::Rectangle(size, size),
+                    ParticleType::RectangleBordered => DrawType::RectangleBordered(size, size),
+                    ParticleType::Circle => DrawType::Circle(size * 0.5),
                 },
                 position_offset: Vec2::ZERO,
-                draw_order: DrawOrder(0, 0),
+                draw_order,
             });
             
-            command_buffer.spawn(entity_builder.build());            
+            ctx.command_buffer.spawn(entity_builder.build());            
         }
     }
 }
@@ -124,7 +126,7 @@ impl ParticleEditor {
             emission_area: EmissionArea::Circle(40.0),
             // emission_area: EmissionArea::Point,
             emission_count: Range(10, 10),
-            particle_type: ParticleType::Rectangle,
+            particle_type: ParticleType::RectangleBordered,
             lifespan: Range(3.0, 3.0),
             size: InitialFinal(
                 Range(20.0, 20.0),

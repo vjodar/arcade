@@ -21,7 +21,6 @@ impl Sprite {
 		}
 	}
 	
-    /// Provides all parameters to draw_texture_ex(). Useful for storing a call on a DrawBuffer
 	pub fn draw(&self, position: Vec2) {
 		let texture = &self.texture;
 		let (source, size) = match self.animation {
