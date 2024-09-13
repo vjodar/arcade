@@ -13,6 +13,7 @@ use crate::{
     common::{
         Position,
         Velocity,
+        Hitbox,
     },
 	shmup::{
         definitions::ShmupDefinitions,
@@ -25,7 +26,6 @@ use crate::{
 		ai::*,
         enemy::*,
         scheduler::*,
-        Hitbox,
 	},
 };
 

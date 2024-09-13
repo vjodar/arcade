@@ -19,6 +19,7 @@ use crate::{
     common::{
         Position,
         Velocity,
+        Hitbox,
         apply_velocity,
     },
 	shmup::{
@@ -43,7 +44,6 @@ use crate::{
 // Common Components
 // pub struct Position(pub Vec2);
 // pub struct Velocity(pub Vec2);
-pub struct Hitbox(pub Rect);
 pub struct Health(pub i32);
 
 enum GameState {
@@ -82,7 +82,7 @@ impl Shmup {
                 let player = self.player;
                 let enemy_hitboxes = &get_enemy_hitboxes(world);
                 
-                apply_velocity(world);
+                // apply_velocity(world);
                 process_player_attack_input(world, player);
                 process_player_movement_input(world, player);
                 update_player_spreadshot_attack(world, player, cmd);

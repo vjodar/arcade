@@ -1,7 +1,9 @@
 //! Types and Components related to automatic Entity Drawing
 
 use macroquad::prelude::*;
-use crate::assets::Sprite;
+use crate::{
+    assets::Sprite,
+};
 
 pub enum DrawType {
     /// Solid White Rectangle of given dimensions centered at Position 
@@ -17,8 +19,18 @@ pub enum DrawType {
 /// Entities with a Drawable and Position component will be automatically drawn at the end of frame
 pub struct Drawable {
     pub draw_type: DrawType,
-    pub position_offset: Vec2,
     pub draw_order: DrawOrder,
+    pub position_offset: Vec2,
+}
+
+impl Drawable {
+    pub fn new(draw_type: DrawType, draw_order: DrawOrder, position_offset: Vec2) -> Self {
+        Self { 
+            draw_type,
+            draw_order,
+            position_offset, 
+        }
+    }
 }
 
 /// Sub-component of Drawable used to sort a vec of draw calls.

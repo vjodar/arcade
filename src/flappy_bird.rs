@@ -5,8 +5,13 @@ use crate::{
     SCREEN_RECT,
     Context,
     assets::*,
-    draw::DrawOrder,
-    common::{ Velocity },
+    draw::{ Drawable, DrawType, DrawOrder },
+    common::{ 
+        Position, 
+        Hitbox,
+        Velocity, 
+        apply_velocity,
+    },
     text::TextParams,
     utils::{ 
         Timer, 
@@ -20,8 +25,7 @@ const TEXT_LAYER: u32 = 5;
 
 struct Bird;
 struct Pipe;
-struct Collider(Rect);
-struct ScoreCounted(bool);
+struct Checkpoint;
 struct DamageSource;
 struct Text {
     string: String,
@@ -32,93 +36,113 @@ struct Title;
 
 fn spawn_bird(ctx: &mut Context) -> Entity {
     let sprite = ctx.assets.get_sprite("flappy_bird");
-    let [w, h] = sprite.size().to_array();
+    let size = sprite.size();
+    let offset = size * 0.5;
     ctx.world.spawn(
         (
             Bird,
-            sprite,
-            DrawOrder(BIRD_LAYER, 0),
-            Collider(Rect::new(50.0, 50.0, w, h)),
+            Drawable::new(
+                DrawType::Sprite(sprite), 
+                DrawOrder(BIRD_LAYER, 0), 
+                Vec2::ZERO
+            ),
+            Position(vec2(50.0, 50.0) + offset),
+            Hitbox(Rect::new(-offset.x, -offset.y, size.x, size.y)),
             Velocity(Vec2::ZERO),
         )        
     )
 }
 
 const PIPE_GAP: f32 = 50.0;
-const PIPE_MOVESPEED: f32 = -100.0;
+const PIPE_VELOCITY: Vec2 = Vec2 { x: -100.0, y: 0.0 };
 fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
     let bottom_end_sprite = ctx.assets.get_sprite("flappy_pipe_end");
     let mut bottom_base_sprite = ctx.assets.get_sprite("flappy_pipe_base");
     let top_end_sprite = bottom_end_sprite.clone_sprite().flip_y(true);
     let mut top_base_sprite = bottom_base_sprite.clone_sprite();
+    
     let [end_w, end_h] = top_end_sprite.size().to_array();
-    let base_w = top_end_sprite.size().x;
 	let bottom_y = rand::gen_range(PIPE_GAP * 1.5, SCREEN_RECT.h - PIPE_GAP * 0.5);
     let x = SCREEN_RECT.right();
     let top_y = bottom_y - PIPE_GAP - end_h;
-    let vel = vec2(PIPE_MOVESPEED, 0.0);
-    let bottom_base_collider = {
+    
+    let bottom_end_bounds = Rect::new(x, bottom_y, end_w, end_h);
+    let top_end_bounds = Rect::new(x, top_y, end_w, end_h);
+    let bottom_base_bounds = {
         let base_y = bottom_y + end_h;
         let h = SCREEN_RECT.bottom() - base_y;
-        Rect::new(x, base_y, base_w, h)
+        Rect::new(x, base_y, end_w, h)
     };
-    let top_base_collider = Rect::new(x, SCREEN_RECT.top(), base_w, top_y);
+    let top_base_bounds = Rect::new(x, SCREEN_RECT.top(), end_w, top_y);
     
-    // Resize base sprites to fit their colliders
-    bottom_base_sprite.set_size(bottom_base_collider.size());
-    top_base_sprite.set_size(top_base_collider.size());
+    // Resize base sprites to fit their hitboxes
+    bottom_base_sprite.set_size(bottom_base_bounds.size());
+    top_base_sprite.set_size(top_base_bounds.size());
+    
+    let from_bounds = |b: Rect| (b.center(), b.offset(-b.point() - b.size() * 0.5));    
+    let (bottom_end_position, bottom_end_hitbox) = from_bounds(bottom_end_bounds);
+    let (bottom_base_position, bottom_base_hitbox) = from_bounds(bottom_base_bounds);   
+    let (top_end_position, top_end_hitbox) = from_bounds(top_end_bounds);
+    let (top_base_position, top_base_hitbox) = from_bounds(top_base_bounds);
     
     let pipes = [
         ( // bottom pipe end
             Pipe,
-            bottom_end_sprite,
-            DrawOrder(PIPE_LAYER, 0),
-            Collider(Rect::new(x, bottom_y, end_w, end_h)),
-            Velocity(vel),
+            Drawable::new(
+                DrawType::Sprite(bottom_end_sprite),
+                ctx.unique_draw_order(PIPE_LAYER),
+                Vec2::ZERO,
+            ),
+            Position(bottom_end_position),
+            Hitbox(bottom_end_hitbox),
+            Velocity(PIPE_VELOCITY),
             DamageSource,
         ),
         ( // bottom pipe base
             Pipe,
-            bottom_base_sprite,
-            DrawOrder(PIPE_LAYER, 0),
-            Collider(bottom_base_collider),
-            Velocity(vel),
+            Drawable::new(
+                DrawType::Sprite(bottom_base_sprite),
+                ctx.unique_draw_order(PIPE_LAYER),
+                Vec2::ZERO,
+            ),
+            Position(bottom_base_position),
+            Hitbox(bottom_base_hitbox),
+            Velocity(PIPE_VELOCITY),
             DamageSource,
         ),
         ( // top pipe end 
             Pipe, 
-            top_end_sprite,
-            DrawOrder(PIPE_LAYER, 0),
-            Collider(Rect::new(x, top_y, end_w, end_h)),
-            Velocity(vel),
+            Drawable::new(
+                DrawType::Sprite(top_end_sprite),
+                ctx.unique_draw_order(PIPE_LAYER),
+                Vec2::ZERO,
+            ),
+            Position(top_end_position),
+            Hitbox(top_end_hitbox),
+            Velocity(PIPE_VELOCITY),
             DamageSource,
         ),
         ( // top pipe base 
             Pipe,
-            top_base_sprite,
-            DrawOrder(PIPE_LAYER, 0),
-            Collider(top_base_collider),
-            Velocity(vel),
+            Drawable::new(
+                DrawType::Sprite(top_base_sprite),
+                ctx.unique_draw_order(PIPE_LAYER),
+                Vec2::ZERO,
+            ),
+            Position(top_base_position),
+            Hitbox(top_base_hitbox),
+            Velocity(PIPE_VELOCITY),
             DamageSource,
         ),
     ];
     ctx.world.spawn_batch(pipes);
     
     let checkpoint = (
-		Collider(Rect::new(x + end_w, 0.0, 1.0, SCREEN_RECT.h)),
-		Velocity(vel),
-		ScoreCounted(false),
+        Checkpoint,
+        Position(vec2(x + end_w, 0.0)),
+		Velocity(PIPE_VELOCITY),
 	);
 	ctx.world.spawn(checkpoint);
-}
-
-fn spawn_ground(ctx: &mut Context) {
-    let collider = Rect::new(0.0, SCREEN_RECT.h, SCREEN_RECT.w, 1.0);
-    let ground = (
-        Collider(collider),
-        DamageSource,
-    );
-    ctx.world.spawn(ground);
 }
 
 fn spawn_gameover_text(ctx: &mut Context) {
@@ -197,7 +221,6 @@ pub struct FlappyBird {
 impl FlappyBird {
 	pub fn new(ctx: &mut Context) -> Self {
         let player_id = spawn_bird(ctx);
-        spawn_ground(ctx);
         spawn_title_text(ctx);
         
 		Self {
@@ -211,10 +234,6 @@ impl FlappyBird {
         
 		match self.state {	
             State::Title => {
-                update_positions(ctx);
-                update_sprites(ctx);
-                // draw_sprites(ctx);
-                draw_text(ctx);
                 if is_key_pressed(KeyCode::Space) {
                     despawn_title_entities(ctx);
                     let mut spawn_pipe_timer = Timer::new(1.3, true);
@@ -230,25 +249,22 @@ impl FlappyBird {
                 }
                 apply_gravity(ctx, player_id);
                 apply_jump_input(ctx, player_id);
-                update_positions(ctx);
-                score_passed_pipes(ctx, player_id);
+                apply_velocity(ctx);
                 clamp_bird_to_ceiling(ctx, player_id);
-                despawn_offscreen_entities(ctx);
-                update_sprites(ctx);
+                score_passed_pipes(ctx, player_id);
+                despawn_offscreen_pipes(ctx);
                 let bird_has_died = handle_bird_collisions(ctx, player_id);                
                 if bird_has_died {
                     self.state = transition_to_gameover(ctx, player_id);
                 }
-                // draw_sprites(ctx);
-                draw_text(ctx);
+                
+                ctx.command_buffer.run_on(&mut ctx.world);
             },
             
             State::GameOver(ref mut play_again_timer) => {
                 apply_gravity(ctx, player_id);
-                update_positions(ctx);
+                apply_velocity(ctx);
                 clamp_bird_to_ceiling(ctx, player_id);
-                // draw_sprites(ctx);
-                draw_text(ctx);
                 if let TimerResult::Elapsed = play_again_timer.update() {
                     spawn_play_again_text(ctx);
                     self.state = State::GameOverPlayAgain;
@@ -257,10 +273,8 @@ impl FlappyBird {
             
             State::GameOverPlayAgain => {
                 apply_gravity(ctx, player_id);
-                update_positions(ctx);
+                apply_velocity(ctx);
                 clamp_bird_to_ceiling(ctx, player_id);
-                // draw_sprites(ctx);
-                draw_text(ctx);
                 if is_key_pressed(KeyCode::Space) {
                     return Some("FlappyBird")
                 }
@@ -272,13 +286,6 @@ impl FlappyBird {
             false => None,
 		}
 	}
-}
-
-fn draw_text(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<&Text>();
-    for (_, Text { ref string, ref params }) in query {
-        params.draw(string, None);
-    }
 }
 
 const GRAVITY: f32 = 9.0 * FRAMERATE;
@@ -301,69 +308,52 @@ fn apply_jump_input(ctx: &mut Context, player_id: Entity) {
 }
 
 fn clamp_bird_to_ceiling(ctx: &mut Context, player_id: Entity) {
-    let query = ctx.world.query_one_mut::<(&mut Collider, &mut Velocity)>(player_id);
-    let (Collider(ref mut rect), Velocity(ref mut vel)) = query.unwrap();
-    if rect.y < SCREEN_RECT.top() {
-        rect.y = SCREEN_RECT.top();
+    let query = ctx.world.query_one_mut::<(&mut Position, &Hitbox, &mut Velocity)>(player_id);
+    let (Position(ref mut pos), Hitbox(ref rect), Velocity(ref mut vel)) = query.unwrap();
+    let bird = rect.offset(*pos);
+    if bird.y < SCREEN_RECT.top() {
+        pos.y += SCREEN_RECT.top() - bird.y;
         vel.y = 0.0;
     }
 }
 
-fn update_positions(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&mut Collider, &Velocity)>();
-    for (_, (Collider(ref mut rect), Velocity(vel))) in query {
-        let pos = rect.point() + *vel * get_frame_time();
-        rect.move_to(pos);
-    }
-}
-
-fn update_sprites(ctx: &mut Context) {
-    for (_, sprite) in ctx.world.query_mut::<&mut Sprite>() {
-        sprite.update();
-    }
-}
-
-fn despawn_offscreen_entities(ctx: &mut Context) {
-    let ids_to_despawn: Vec<_> = ctx.world
-        .query_mut::<&Collider>()
-        .into_iter()
-        .filter_map(|(id, Collider(ref rect))| match rect.right() < SCREEN_RECT.left() {
-            true => Some(id),
-            false => None,
-        })
-        .collect();
-        
-    for id in ids_to_despawn { 
-        if let Err(err) = ctx.world.despawn(id) { panic!("{err}") }
+fn despawn_offscreen_pipes(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&Position, &Drawable)>().with::<&Pipe>();
+    for (id, (Position(ref pos), drawable)) in query {
+        if let DrawType::Sprite(ref spr) = drawable.draw_type {
+            if pos.x + spr.size().x < SCREEN_RECT.left() {
+                ctx.command_buffer.despawn(id);
+            }
+        }
     }
 }
 
 fn handle_bird_collisions(ctx: &mut Context, player_id: Entity) -> bool {
-    let query = ctx.world.query_one_mut::<&Collider>(player_id);
-    let Collider(ref rect) = query.unwrap();
-    let bird = *rect;
-    ctx.world
-        .query_mut::<&Collider>()
+    let query = ctx.world.query_one_mut::<(&Position, &Hitbox)>(player_id);
+    let (Position(ref pos), Hitbox(ref rect)) = query.unwrap();
+    let bird = rect.offset(*pos);
+    let hit_ground = bird.bottom() > SCREEN_RECT.bottom();
+    hit_ground || ctx.world
+        .query_mut::<(&Position, &Hitbox)>()
         .with::<&DamageSource>()
         .into_iter()
-        .any(|(_, Collider(ref hazard))| bird.overlaps(hazard))
+        .any(|(_, (Position(ref pos), Hitbox(ref rect)))| bird.overlaps(&rect.offset(*pos)))
 }
 
 fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
-    let query = ctx.world.query_one_mut::<&Collider>(player_id);
-    let Collider(ref rect) = query.unwrap();
-    let bird_pos = rect.left();
+    let query = ctx.world.query_one_mut::<(&Position, &Hitbox)>(player_id);
+    let (Position(ref pos), Hitbox(ref rect)) = query.unwrap();
+    let bird_pos = rect.offset(*pos).left();
     
-    let query = ctx.world.query_mut::<(&Collider, &mut ScoreCounted)>();
-    let score_increase: u32 = query
+    let score_increase: u32 = ctx.world
+        .query_mut::<&Position>()
+        .with::<&Checkpoint>()
         .into_iter()
-        .filter_map(|(_, (Collider(ref checkpoint), ScoreCounted(ref mut is_counted)))| {
-            match (*is_counted, bird_pos > checkpoint.right()) {
-                (false, true) => {
-                    *is_counted = true;
-                    Some(1)
-                },
-                _ => None,
+        .filter_map(|(id, Position(ref pos))| match bird_pos > pos.x {
+            false => None,
+            true => {
+                ctx.command_buffer.despawn(id);
+                Some(1)
             }
         })
         .sum();
@@ -375,20 +365,17 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
     }
 }
 
-// fn draw_sprites(ctx: &mut Context) {
-    // let query = ctx.world.query_mut::<(&Sprite, &Collider, &DrawOrder)>();
-    // for (_, (spr, Collider(rect), draw_order)) in query {
-        // ctx.draw_buffer.sprite(*draw_order, spr, rect.center());
-    // }
-// }
-
 fn _draw_debug(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<&Collider>();
-    for (_, Collider(ref rect)) in query {
-        let Rect { x, y, w, h } = *rect;
+    let query = ctx.world.query_mut::<(&Position, &Hitbox)>();
+    for (_, (Position(ref pos), Hitbox(ref rect))) in query {
+        let Rect { x, y, w, h } = rect.offset(*pos);
         let Color { r, g, b, .. } = LIME;
         let c = Color::new(r, g, b, 0.5);
         draw_rectangle(x, y, w, h, c);
+    }
+    
+    for (_, Position(ref pos)) in ctx.world.query_mut::<&Position>().with::<&Checkpoint>() {
+        draw_line(pos.x, pos.y, pos.x, 200.0, 1.0, LIME);
     }
 }
 
@@ -402,10 +389,12 @@ fn transition_to_gameover(ctx: &mut Context, player_id: Entity) -> State {
     }
     
     // Mario like death bounce for bird
-    let query = ctx.world.query_one_mut::<(&mut Velocity, &mut Sprite)>(player_id);
-    let (Velocity(ref mut vel), sprite) = query.unwrap();
+    let query = ctx.world.query_one_mut::<(&mut Velocity, &mut Drawable)>(player_id);
+    let (Velocity(ref mut vel), drawable) = query.unwrap();
     vel.y = DEATH_JUMP_VEL;
-    sprite.set_flip_y(true);
+    if let DrawType::Sprite(ref mut spr) = drawable.draw_type {
+        spr.set_flip_y(true);
+    }
     
     // Spawn Game over text, move scoreboard text below it
     spawn_gameover_text(ctx);
