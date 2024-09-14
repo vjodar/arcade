@@ -1,6 +1,6 @@
 use macroquad::prelude::*;
 use crate::{
-    assets::Sprite,
+    draw::Sprite,
     context::Context,
     common::Position,
     shmup::{

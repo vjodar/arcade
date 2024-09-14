@@ -1,14 +1,14 @@
+mod draw;
 mod assets;
 mod utils;
 mod text;
 mod common;
-mod draw;
 
 mod context {
     use std::iter::Iterator;
     use hecs::{ World, EntityBuilder, CommandBuffer };
     use crate::{
-        draw::{ DrawCall, Drawable, DrawOrder },
+        draw::{ DrawCall, Drawable, DrawOrder, DrawType },
         common::Position,
         shmup::definitions::{
             ShmupDefinitions,
@@ -51,7 +51,11 @@ mod context {
                 .map(|(_, (drawable, Position(ref pos)))| DrawCall {
                     position: drawable.position_offset + *pos,
                     draw_type: &drawable.draw_type,
-                    draw_order: &drawable.draw_order,
+                    font: match drawable.draw_type {
+                        DrawType::Text(_, font, _) => font.map(|f| self.assets.get_font(f)),
+                        _ => None,
+                    },
+                    draw_order: drawable.draw_order,
                 })
         }
         
@@ -100,7 +104,7 @@ const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIG
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if is_key_pressed(KeyCode::Key0) {
+		if !is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
 		}
         

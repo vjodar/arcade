@@ -26,9 +26,9 @@ impl TextParams {
         Self { x, y, font_size: 16, align: TextAlign::Center, color: WHITE, bg_color: None }
     }
     
-    pub fn pos(self, x: f32, y: f32) -> Self {
-        Self { x, y, ..self }
-    }
+    // pub fn pos(self, x: f32, y: f32) -> Self {
+        // Self { x, y, ..self }
+    // }
     
     pub fn font_size(self, font_size: u16) -> Self {
         Self { font_size, ..self }
@@ -38,9 +38,9 @@ impl TextParams {
         Self { align, ..self }
     }
     
-    pub fn color(self, color: Color) -> Self {
-        Self { color, ..self }
-    }
+    // pub fn color(self, color: Color) -> Self {
+        // Self { color, ..self }
+    // }
     
     pub fn bg_color(self, bg_color: Option<Color>) -> Self {
         Self { bg_color, ..self }

@@ -4,15 +4,18 @@ use crate::{
     FRAMERATE,
     SCREEN_RECT,
     Context,
-    assets::*,
-    draw::{ Drawable, DrawType, DrawOrder },
+    draw::{
+        Drawable, 
+        DrawType, 
+        DrawOrder,
+        TextParams,
+    },
     common::{ 
         Position, 
         Hitbox,
         Velocity, 
         apply_velocity,
     },
-    text::TextParams,
     utils::{ 
         Timer, 
         TimerResult,
@@ -27,10 +30,6 @@ struct Bird;
 struct Pipe;
 struct Checkpoint;
 struct DamageSource;
-struct Text {
-    string: String,
-    params: TextParams,
-}
 struct Score(u32);
 struct Title;
 
@@ -146,12 +145,17 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
 }
 
 fn spawn_gameover_text(ctx: &mut Context) {
-    let Vec2 { x, y } = SCREEN_RECT.center();    
     let text = (
-        Text {
-            string: String::from("Game Over"),
-            params: TextParams::new(x, y).font_size(32).bg_color(Some(BLACK)),
-        },
+        Position(SCREEN_RECT.center()),
+        Drawable::new(
+            DrawType::Text(
+                "Game Over!".to_owned(), 
+                None, 
+                TextParams::new().font_size(32).bg_color(Some(BLACK)),
+            ),
+            DrawOrder(TEXT_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );
     ctx.world.spawn(text);
 }
@@ -160,10 +164,16 @@ fn spawn_play_again_text(ctx: &mut Context) {
     let Vec2 { x, y } = SCREEN_RECT.center();
     let y = y + 48.0;
     let text = (
-        Text {
-            string: String::from("Spacebar to play again"),
-            params: TextParams::new(x, y).bg_color(Some(BLACK)),
-        },
+        Position(vec2(x, y)),
+        Drawable::new(
+            DrawType::Text(
+                "Spacebar to play again".to_owned(), 
+                None,
+                TextParams::new().bg_color(Some(BLACK)),
+            ),
+            DrawOrder(TEXT_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );
     ctx.world.spawn(text);
 }
@@ -171,35 +181,53 @@ fn spawn_play_again_text(ctx: &mut Context) {
 fn spawn_scoreboard(ctx: &mut Context) {
     let Vec2 { x, y } = SCREEN_RECT.center();
     let y = y * 0.25;
-    let score = 0;
+    
     let scoreboard = (
-        Score(score),
-        Text {
-            string: format!("Score: {score}"),
-            params: TextParams::new(x, y).bg_color(Some(BLACK)),
-        },
+        Score(0),
+        Position(vec2(x, y)),
+        Drawable::new(
+            DrawType::Text(
+                "Score: 0".to_owned(), 
+                None, 
+                TextParams::new().bg_color(Some(BLACK)),
+            ),
+            DrawOrder(TEXT_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );
     ctx.world.spawn(scoreboard);
 }
 
-fn spawn_title_text(ctx: &mut Context) {    
+fn spawn_title_text(ctx: &mut Context) {
     let Vec2 { x, y } = SCREEN_RECT.center();
+    
     let title_text = (
         Title,
-        Text {
-            string: format!("Flappy Bird"),
-            params: TextParams::new(x, y).bg_color(Some(BLACK)),
-        }
+        Position(vec2(x, y)),
+        Drawable::new(
+            DrawType::Text(
+                "Flappy Bird".to_owned(), 
+                None,
+                TextParams::new().font_size(32).bg_color(Some(BLACK)),
+            ),
+            DrawOrder(TEXT_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );
     ctx.world.spawn(title_text);
     
-    let y = y + 24.0;
     let start_text = (
         Title,
-        Text {
-            string: format!("Spacebar to Start"),
-            params: TextParams::new(x, y).bg_color(Some(BLACK)),
-        },
+        Position(vec2(x, y + 24.0)),
+        Drawable::new(
+            DrawType::Text(
+                "Score: 0".to_owned(), 
+                None, 
+                TextParams::new().bg_color(Some(BLACK)),
+            ),
+            DrawOrder(TEXT_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );
     ctx.world.spawn(start_text);
 }
@@ -358,10 +386,12 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
         })
         .sum();
     
-    let query = ctx.world.query_mut::<(&mut Score, &mut Text)>();
-    for (_, (Score(ref mut score), Text { ref mut string, .. })) in query {
+    let query = ctx.world.query_mut::<(&mut Score, &mut Drawable)>();
+    for (_, (Score(ref mut score), drawable)) in query {
         *score += score_increase;
-        *string = format!("Score: {}", *score);
+        if let DrawType::Text(ref mut text, ..) = drawable.draw_type {
+            *text = format!("Score: {}", *score);
+        }
     }
 }
 
@@ -398,8 +428,8 @@ fn transition_to_gameover(ctx: &mut Context, player_id: Entity) -> State {
     
     // Spawn Game over text, move scoreboard text below it
     spawn_gameover_text(ctx);
-    for (_, Text { ref mut params, .. }) in ctx.world.query_mut::<&mut Text>().with::<&Score>() {
-        params.y = SCREEN_RECT.center().y + 24.0;
+    for (_, Position(ref mut pos)) in ctx.world.query_mut::<&mut Position>().with::<&Score>() {
+        pos.y = SCREEN_RECT.center().y + 24.0;
     }
     
     State::GameOver(Timer::new(PLAY_AGAIN_TIMER, true))

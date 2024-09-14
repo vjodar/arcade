@@ -3,7 +3,7 @@ use macroquad::prelude::*;
 use hecs::CommandBuffer;
 use crate::{
     context::Context,
-    assets::Sprite,
+    draw::Sprite,
 	utils::{ Timer, TimerResult },
 	shmup::bullet::{ 
         BulletSpawnParams, 

@@ -6,7 +6,7 @@ use hecs::{ World, Entity, CommandBuffer };
 use data_define::*;
 use crate::{
     context::Context,
-	assets::Sprite,
+	draw::{ Sprite, FontName },
     text::TextParams,
     ui::Ui,
     SCREEN_RECT,
@@ -57,10 +57,14 @@ pub struct ShmupConstructionKit {
 impl ShmupConstructionKit {
 	pub fn new(ctx: &Context) -> Self {
         request_new_screen_size(800.0, 800.0);
+        let custom_font = (
+            ctx.assets.get_font(FontName::Small),
+            ctx.assets.get_font_base_size(FontName::Small),
+        );
         
 		Self {
 			state: State::SelectEditor,
-            ui: Ui::new(Some(ctx.assets.get_font("small"))),
+            ui: Ui::new(Some(custom_font)),
 			world: World::new(),
             command_buffer: CommandBuffer::new(),
             cache: Cache {

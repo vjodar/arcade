@@ -1,7 +1,7 @@
 //! Mininal, stateless, text-only Immediate Mode UI module because macroquad::ui is buggy
 
 use macroquad::prelude::*;
-use crate::text::{ TextParams, TextAlign::TopLeft };
+use crate::draw::{ TextParams, TextAlign::TopLeft };
 
 enum ButtonAction {
     Down,
@@ -24,14 +24,14 @@ pub struct Ui {
 }
 
 impl Ui {    
-    pub fn new(custom_font: Option<(Font, u16)>) -> Self {
+    pub fn new(custom_font: Option<(&Font, u16)>) -> Self {
         let (font, size) = match custom_font {
-            Some((f, s)) => (Some(f), s),
+            Some((f, s)) => (Some(f.clone()), s),
             None => (None, 16),
         };
         let Color { r, g, b, .. } = BLACK;
         let bgc = Some(Color::new(r, g, b, 0.7));
-        let text_params = TextParams::new(0.0, 0.0).font_size(size).align(TopLeft).bg_color(bgc);
+        let text_params = TextParams::new().font_size(size).align(TopLeft).bg_color(bgc);
         let TextDimensions { height, .. } = measure_text("H", font.as_ref(), size, 1.0);
         let height_increment = height + 1.0;
         let tab_width = height_increment;
@@ -75,12 +75,9 @@ impl Ui {
     /// Draws all elements then clears the labels vec and reset's cursor for next render pass.
     pub fn draw(&mut self) {
         for Label { position, text, color } in self.labels.drain(..) {
-            let Vec2 { x, y } = position;
-            self.text_params.pos(x, y).color(color).draw(&text, self.font.as_ref());
+            self.text_params.color(color).draw(&text, position, self.font.as_ref());
         }
         self.cursor = Vec2::ZERO;
-        self.text_params.x = 0.0;
-        self.text_params.y = 0.0;
     }
     
     fn button(&mut self, key: KeyCode, text: &str, action: ButtonAction) -> bool {

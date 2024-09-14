@@ -2,10 +2,10 @@ use std::fmt::Debug;
 use macroquad::prelude::*;
 use crate::{
     context::Context,
-    draw::{ Drawable, DrawType, DrawOrder },
+    draw::{ Drawable, DrawType },
     common::{
         Position,
-        Velocity,
+        // Velocity,
     },
 };
 

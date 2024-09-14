@@ -2,7 +2,7 @@ use macroquad::prelude::*;
 use crate::{
     SCREEN_RECT,
     FRAMERATE,
-    assets::Sprite,
+    draw::Sprite,
     context::Context,
     utils::{
         Timer,

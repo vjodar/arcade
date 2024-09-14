@@ -13,7 +13,7 @@ use hecs::{ World, Entity, CommandBuffer };
 use crate::{
     SCREEN_RECT,
     context::Context,
-    assets::Sprite,
+    draw::Sprite,
     collision,
     utils::TimerResult,
     common::{

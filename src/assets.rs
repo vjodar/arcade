@@ -1,74 +1,14 @@
 use std::collections::HashMap;
-use macroquad::{
-    prelude::*,
-    experimental::animation::*
-};
+use macroquad::prelude::*;
+use macroquad::experimental::animation::{ Animation, AnimatedSprite };
+use crate::draw::{ Sprite, FontName };
 
-pub struct Sprite {
-	texture: Texture2D,
-	animation: Option<AnimatedSprite>,
-	scale: Vec2,
-	color: Color,
-	flip_y: bool,
-}
-
-impl Sprite {
-	const DEFAULT_SCALE: Vec2 = Vec2 { x: 1.0, y: 1.0 };
-	
-	pub fn update(&mut self) {
-		if let Some(ref mut a) = self.animation {
-			a.update();
-		}
-	}
-	
-	pub fn draw(&self, position: Vec2) {
-		let texture = &self.texture;
-		let (source, size) = match self.animation {
-			Some(ref a) => (Some(a.frame().source_rect), a.frame().dest_size),
-			None => (None, texture.size()),
-		};
-        let size = size * self.scale;
-        let dest_size = Some(size);
-        let Vec2 { x, y } = position - size * 0.5;
-		let flip_y = self.flip_y;
-        let params = DrawTextureParams { source, dest_size, flip_y, ..Default::default() };
-        draw_texture_ex(texture, x, y, self.color, params);
-	}
-	
-	pub fn size(&self) -> Vec2 {
-		let size = match self.animation {
-			Some(ref a) => a.frame().dest_size,
-			None => self.texture.size(),
-		};
-		
-		size * self.scale 
-	}
-	
-	pub fn clone_sprite(&self) -> Self {
-		Self {
-			texture: self.texture.weak_clone(),
-			animation: self.animation.clone(),
-			..*self
-		}
-	}
-	
-	pub fn flip_y(mut self, b: bool) -> Self {
-		self.set_flip_y(b);
-		self
-	}
-	
-	pub fn set_flip_y(&mut self, b: bool) {
-		self.flip_y = b;
-	}
-    
-    pub fn set_size(&mut self, size: Vec2) {
-        self.scale = size / self.size();
-    }
+struct Fonts {
+    small: (Font, u16),
 }
 
 type SpriteNames = HashMap<&'static str, Vec<&'static str>>;
 type SpriteMap = HashMap<&'static str, Sprite>;
-type FontMap = HashMap<&'static str, (Font, u16)>;
 
 // Sprite Definitions. Organized into categories so that, in addition to the HashMap of sprites,
 // users can also get lists of names within categories. 
@@ -160,13 +100,7 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
 		
         for (name, mut opt_anim) in def.into_iter() {
             let texture = load_texture(&format!("assets/{name}.png")).await.unwrap();
-			let sprite = Sprite {
-				texture,
-				animation: opt_anim.take(),
-				scale: Sprite::DEFAULT_SCALE,
-				color: WHITE,
-				flip_y: false,
-			};
+            let sprite = Sprite::new(texture, opt_anim.take());
 			
             sprites.insert(name, sprite);
         }
@@ -175,28 +109,24 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     (sprites, names)
 }
 
-async fn create_fonts() -> FontMap {
-    let defs = HashMap::from([
-        ("small", ("assets/pico-8-mono.ttf", 4)),
-    ]);
-    
-    let mut font_map = HashMap::new();
-    
-    for (key, (path, base_size)) in defs.into_iter() {
-        let font = load_ttf_font(path).await.unwrap();
-        font_map.insert(key, (font, base_size));
+async fn create_fonts() -> Fonts {    
+    Fonts {
+        small: (
+            load_ttf_font("assets/pico-8-mono.ttf").await.unwrap(),
+            4
+        ),
     }
-    
-    font_map 
 }
 
 pub struct Assets {
     sprite_names: SpriteNames,
     
     sprites: SpriteMap,    
-    fonts: FontMap,    
+    fonts: Fonts,    
 	// sounds: HashMap<&'static str, Sound>,
 }
+
+
 
 impl Assets {    
     pub async fn new() -> Self {    
@@ -223,10 +153,16 @@ impl Assets {
         }
     }
     
-    pub fn get_font(&self, name: &str) -> (Font, u16) {
-        match self.fonts.get(name) {
-            Some((ref font, ref base_size)) => (font.clone(), *base_size),
-            None => panic!("No font with name {name} found"),
+    /// Returns a &Font and it's base size. Clone when owned Font is needed
+    pub fn get_font<'a>(&'a self, name: FontName) -> &'a Font {
+        match name {
+            FontName::Small => &self.fonts.small.0,
+        }
+    }
+    
+    pub fn get_font_base_size(&self, name: FontName) -> u16 {
+        match name {
+            FontName::Small => self.fonts.small.1,
         }
     }
 }
