@@ -104,7 +104,7 @@ const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIG
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&str> {
-		if !is_key_pressed(KeyCode::Key0) {
+		if is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
 		}
         
@@ -112,11 +112,11 @@ impl MainMenu {
             return Some("ParticleEditor");
         }
 		
-		if !is_key_pressed(KeyCode::Key1) {
+		if is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
 		}
 		
-		if is_key_pressed(KeyCode::Key2) {
+		if !is_key_pressed(KeyCode::Key2) {
 			return Some("Pong");
 		}
 		

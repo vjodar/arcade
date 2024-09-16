@@ -4,21 +4,41 @@ use crate::{
     SCREEN_RECT,
     context::Context,
 	collision,
-    text::TextParams,
+    draw::{
+        Drawable, 
+        DrawType, 
+        DrawOrder,
+        TextParams,
+    },
+    common::Position,
     utils::{
-        rect_centered,
         Timer, 
         TimerResult,
         rnd_sign,
     },
 };
 
+const SCOREBOARD_LAYER: u32 = 0;
+const GAME_LAYER: u32 = 1;
+const TEXT_LAYER: u32 = 2;
 const DEFAULT_PLAYER_COUNT: u8 = 1;
 const PADDLE_SIZE: Vec2 = Vec2 { x: 6.0, y: 22.0 };
+const PADDLE_COLLIDER: Rect = Rect { 
+    x: -PADDLE_SIZE.x * 0.5, 
+    y: -PADDLE_SIZE.y * 0.5,
+    w: PADDLE_SIZE.x,
+    h: PADDLE_SIZE.y,
+};
 const PADDLE_WALL_GAP: f32 = 15.0;
 const PADDLE_MOVESPEED: f32 = 4.0 * FRAMERATE;
 const PADDLE_AI_MOVE_TIMER: f32 = 0.25;
 const BALL_SIZE: Vec2 = Vec2 { x: 6.0, y: 6.0 };
+const BALL_COLLIDER: Rect = Rect {
+    x: -BALL_SIZE.x * 0.5, 
+    y: -BALL_SIZE.y * 0.5,
+    w: BALL_SIZE.x,
+    h: BALL_SIZE.y,
+};
 const BALL_SERVE_SPEED: f32 = 1.5 * FRAMERATE;
 const BALL_SERVE_TIMER: f32 = 1.0;
 const BALL_SPEED_UP_TIMER: f32 = 0.5;
@@ -30,10 +50,6 @@ struct Collider(Rect);
 struct Scoreboard(u32);
 struct BallBouncer(bool);
 struct PlayerCountText;
-struct Text {
-    string: String,
-    params: TextParams,
-}
 struct PaddleAi {
 	move_timer: Timer,
 	move_target: f32,
@@ -91,19 +107,19 @@ impl Pong {
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {
-        draw_text(ctx);
-        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {        
 		match self.state {
             State::Title { ref mut player_count } => {
                 let prev = *player_count;
                 if is_key_pressed(KeyCode::Up) && prev < 2 { *player_count += 1 };
                 if is_key_pressed(KeyCode::Down) && prev > 0 { *player_count -= 1 };
                 if *player_count != prev {
-                    let query = ctx.world.query_mut::<&mut Text>().with::<&PlayerCountText>();
-                    for (_, Text { ref mut string, .. }) in query {
-                        *string = format!("Player Count: {player_count}");
-                    }                    
+                    let query = ctx.world.query_mut::<&mut Drawable>().with::<&PlayerCountText>();
+                    for (_, drawable) in query {
+                        if let DrawType::Text(ref mut text, ..) = drawable.draw_type {
+                            *text = format!("Player Count: {player_count}");
+                        }
+                    }
                 }
                 
                 if is_key_pressed(KeyCode::Space) {
@@ -142,7 +158,6 @@ impl Pong {
                 score_offscreen_balls(ctx);
                 update_scoreboards(ctx);
                 reset_scored_balls(ctx);
-                draw_colliders(ctx);
                 if let Some(winner_string) = check_for_winner(ctx) {
                     self.transition_to_gameover(ctx, winner_string);
                 }
@@ -161,18 +176,22 @@ impl Pong {
     
     fn transition_to_gameover(&mut self, ctx: &mut Context, winner_string: &str) {
         let Vec2 { x, y } = SCREEN_RECT.center();
-        let bgc = Some(BLACK);
+        let text_params = TextParams::new().bg_color(Some(BLACK));
         let winner_text = (
-            Text {
-                string: format!("{winner_string}"),
-                params: TextParams::new(x, y).bg_color(bgc),
-            },
+            Position(vec2(x, y)),
+            Drawable::new(
+                DrawType::Text(format!("{winner_string}"), None, text_params),
+                DrawOrder(TEXT_LAYER, 0),
+                Vec2::ZERO,
+            ),
         );        
         let main_menu_text = (
-            Text {
-                string: format!("Space: Return to Menu"),
-                params: TextParams::new(x, y + 32.0).bg_color(bgc),
-            },
+            Position(vec2(x, y + 32.0)),
+            Drawable::new(
+                DrawType::Text("Space: Return to Menu".into(), None, text_params),
+                DrawOrder(TEXT_LAYER, 0),
+                Vec2::ZERO,
+            ),
         );
         
         ctx.world.clear();
@@ -203,16 +222,16 @@ fn check_for_winner(ctx: &mut Context) -> Option<&'static str> {
 
 fn run_paddle_ai_move_timers(ctx: &mut Context) {
     let balls: Vec<_> = ctx.world
-        .query_mut::<(&BallState, &Collider)>()
+        .query_mut::<(&BallState, &Position)>()
         .into_iter()
-        .filter_map(|(_, (s, Collider(ref r)))| match s {
-            BallState::Move(ref v, ..) => Some((r.center(), *v)),
+        .filter_map(|(_, (s, Position(ref pos)))| match s {
+            BallState::Move(ref vel, ..) => Some((*pos, *vel)),
             _ => None,
         })
         .collect();
     
-    let query = ctx.world.query_mut::<(&mut PaddleAi, &Side, &Collider)>();
-    for (_, (PaddleAi { ref mut move_timer, ref mut move_target }, side, Collider(ref rect))) in query {
+    let query = ctx.world.query_mut::<(&mut PaddleAi, &Side, &Position)>();
+    for (_, (PaddleAi { ref mut move_timer, ref mut move_target }, side, Position(ref pos))) in query {
         if let TimerResult::Elapsed = move_timer.update() {				
             let closest: Option<(Vec2, Vec2)> = balls.iter()
                 .filter_map(|(p, v)| match (*side, v.x > 0.0, v.x < 0.0) {
@@ -228,7 +247,7 @@ fn run_paddle_ai_move_timers(ctx: &mut Context) {
             *move_target = match closest {
                 None => SCREEN_RECT.center().y,
                 Some((ball_pos, ball_vel)) => {
-                    let tx = (rect.x - ball_pos.x) / ball_vel.x;
+                    let tx = (pos.x - ball_pos.x) / ball_vel.x;
                     let dy = ball_vel.y * tx;
                     let y_target = ball_pos.y + dy;
                     let variance = ball_vel.length() * 0.1;						
@@ -240,23 +259,22 @@ fn run_paddle_ai_move_timers(ctx: &mut Context) {
 }
 
 fn move_ai_paddles(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&PaddleAi, &mut Collider)>();
-    for (_, (PaddleAi { ref move_target, .. }, Collider(ref mut rect))) in query {
-        let dy = *move_target - rect.center().y;
+    let query = ctx.world.query_mut::<(&PaddleAi, &mut Position)>();
+    for (_, (PaddleAi { ref move_target, .. }, Position(ref mut pos))) in query {
+        let dy = *move_target - pos.y;
         let vy = PADDLE_MOVESPEED * get_frame_time();
-        rect.y += dy.clamp(-vy, vy);
+        pos.y += dy.clamp(-vy, vy);
     }
 }
 
 fn score_offscreen_balls(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&mut BallState, &Collider)>();
-    for (_, (ball_state, Collider(ref rect))) in query {
+    let query = ctx.world.query_mut::<(&mut BallState, &Position)>();
+    for (_, (ball_state, Position(ref pos))) in query {
         if let BallState::Move(..) = ball_state {
-            let mut scored_side = None;
-            if rect.left() > SCREEN_RECT.right() { scored_side = Some(Side::Left) }
-            if rect.right() < SCREEN_RECT.left() { scored_side = Some(Side::Right) }                
-            if let Some(side) = scored_side {
-                *ball_state = BallState::Scored(side);
+            if pos.x > SCREEN_RECT.right() {
+                *ball_state = BallState::Scored(Side::Left);
+            } else if pos.x < SCREEN_RECT.left() {
+                *ball_state = BallState::Scored(Side::Right);
             }
         }
     }
@@ -271,23 +289,25 @@ fn update_scoreboards(ctx: &mut Context) {
             _ => None,
         })
         .collect();
-        
-    let query = ctx.world.query_mut::<(&mut Scoreboard, &Side, &mut Text)>();
-    for (_, (Scoreboard(ref mut score), board_side, Text { ref mut string, .. })) in query {
+    
+    let query = ctx.world.query_mut::<(&mut Scoreboard, &Side, &mut Drawable)>();
+    for (_, (Scoreboard(ref mut score), board_side, drawable)) in query {
         for scored_side in scored_sides.iter() {
             if board_side == scored_side {
                 *score += 1;
-                *string = format!("{score}");
+                if let DrawType::Text(ref mut text, ..) = drawable.draw_type {
+                    *text = format!("{score}");
+                }
             }
         }
     }
 }
 
 fn reset_scored_balls(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&mut BallState, &mut Collider)>();
-    for (_, (ball_state, Collider(ref mut rect))) in query {
+    let query = ctx.world.query_mut::<(&mut BallState, &mut Position)>();
+    for (_, (ball_state, Position(ref mut pos))) in query {
         if let BallState::Scored(ref side) = ball_state {
-            rect.move_to(SCREEN_RECT.center() - rect.size() * 0.5);
+            *pos = SCREEN_RECT.center();
             *ball_state = BallState::Serve(Timer::new(BALL_SERVE_TIMER, true), *side);
         }
     }
@@ -295,41 +315,46 @@ fn reset_scored_balls(ctx: &mut Context) {
 
 fn control_player_paddles(ctx: &mut Context) {
     let query = ctx.world
-        .query_mut::<(&Side, &mut Collider)>()
+        .query_mut::<(&Side, &mut Position)>()
         .with::<&Paddle>()
         .without::<&PaddleAi>();
         
-    for (_, (side, Collider(ref mut rect))) in query {
+    for (_, (side, Position(ref mut pos))) in query {
         let (up_btn, down_btn) = side.to_controls();
         let mut vy = 0.0;
         if is_key_down(up_btn) { vy -= 1.0 }
         if is_key_down(down_btn) { vy += 1.0 }            
-        rect.y += vy * PADDLE_MOVESPEED * get_frame_time();        
+        pos.y += vy * PADDLE_MOVESPEED * get_frame_time();
     }
 }
 
 fn clamp_paddles(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<&mut Collider>().with::<&Paddle>();
-    for (_, Collider(ref mut rect)) in query {
-        rect.y = rect.y.clamp(SCREEN_RECT.top(), SCREEN_RECT.bottom() - rect.h);
+    let query = ctx.world.query_mut::<(&mut Position, &Collider)>().with::<&Paddle>();
+    for (_, (Position(ref mut pos), Collider(ref rect))) in query {
+        let paddle = rect.offset(*pos);
+        let dy = paddle.y.clamp(SCREEN_RECT.top(), SCREEN_RECT.bottom() - paddle.h) - paddle.y;
+        pos.y += dy;
     }
 }
 
 fn move_and_resolve_balls(ctx: &mut Context) {
     let bouncers: Vec<_> = ctx.world
-        .query_mut::<(&BallBouncer, &Collider)>()
+        .query_mut::<(&BallBouncer, &Position, &Collider)>()
         .into_iter()
-        .map(|(_, (BallBouncer(ref affect_angle), Collider(ref rect)))| (*affect_angle, *rect))
+        .map(|(_, (BallBouncer(ref affect_angle), Position(ref pos), Collider(ref rect)))| {
+            (*affect_angle, rect.offset(*pos))
+        })
         .collect();
         
-    let query = ctx.world.query_mut::<(&mut BallState, &mut Collider)>();
-    for (_, (ball_state, Collider(ref mut ball))) in query { 
+    let query = ctx.world.query_mut::<(&mut BallState, &mut Position, &Collider)>();
+    for (_, (ball_state, Position(ref mut pos), Collider(ref rect))) in query { 
         if let BallState::Move(ref mut vel, ..) = ball_state {
+            let ball = rect.offset(*pos);
             let dest = ball.point() + *vel * get_frame_time();
             let others = bouncers.iter().map(|(_, r)| *r);
-            match collision::resolve(ball, dest, others) {
+            match collision::resolve(&ball, dest, others) {
                 Some(result) => {
-                    ball.move_to(result.position);                        
+                    *pos += result.position - ball.point();
                     let (affect_angle, rect) = bouncers[result.index];
                     if affect_angle {
                         let influence = vec2(1.0, 0.5);
@@ -341,7 +366,7 @@ fn move_and_resolve_balls(ctx: &mut Context) {
                         if dy != 0.0 { vel.y = vel.y.copysign(dy) }
                     }
                 },
-                None => ball.move_to(dest),
+                None => *pos += dest - ball.point(),
             }
         }
     }
@@ -375,83 +400,86 @@ fn run_ball_serve_timers(ctx: &mut Context) {
     }
 }
 
-fn draw_colliders(ctx: &mut Context) {
-    for (_, Collider(ref rect)) in ctx.world.query_mut::<&Collider>() {
-        let Rect { x, y, w, h } = *rect;
-        draw_rectangle(x, y, w, h, WHITE);
-    }
-}
-
-fn draw_text(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<&Text>();
-    for (_, Text { ref string, ref params }) in query {
-        params.draw(string, None);
-    }
-}
-
 // Spawners
 fn spawn_player_paddle(ctx: &mut Context, side: Side) {
-	let position = side.to_paddle_position();
-    let collider = rect_centered(position, PADDLE_SIZE, None);
     let player_paddle = (
+        Drawable::new(
+            DrawType::Rectangle(PADDLE_SIZE.x, PADDLE_SIZE.y),
+            ctx.unique_draw_order(GAME_LAYER),
+            Vec2::ZERO,
+        ),
         Paddle,
+        Position(side.to_paddle_position()),
         side,
-        Collider(collider),
+        Collider(PADDLE_COLLIDER),
 		BallBouncer(true),
     );
 	ctx.world.spawn(player_paddle);
 }
 
 fn spawn_ai_paddle(ctx: &mut Context, side: Side) {
-	let position = side.to_paddle_position();
-    let collider = rect_centered(position, PADDLE_SIZE, None);
     let ai_paddle = (
+        Drawable::new(
+            DrawType::Rectangle(PADDLE_SIZE.x, PADDLE_SIZE.y),
+            ctx.unique_draw_order(GAME_LAYER),
+            Vec2::ZERO,
+        ),
         Paddle,
 		PaddleAi {
 			move_timer: Timer::new(PADDLE_AI_MOVE_TIMER, true),
 			move_target: SCREEN_RECT.center().y,
 		},
+        Position(side.to_paddle_position()),
         side,
-        Collider(collider),
+        Collider(PADDLE_COLLIDER),
 		BallBouncer(true),
     );
 	ctx.world.spawn(ai_paddle);
 }
 
 fn spawn_scoreboards(ctx: &mut Context) {
-    let start_score = 0;    
-    let x = SCREEN_RECT.w * 0.25;
+    let start_score = 0;
     let y = SCREEN_RECT.h * 0.25;
+    let text_params = TextParams::new().font_size(32);
+    
     let left_scoreboard = (
         Side::Left,
         Scoreboard(start_score),
-        Text {
-            string: format!("{start_score}"),
-            params: TextParams::new(x, y).font_size(32),
-        },
+        Position(vec2(SCREEN_RECT.w * 0.25, y)),
+        Drawable::new(
+            DrawType::Text(start_score.to_string(), None, text_params),
+            DrawOrder(SCOREBOARD_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );
     
-    let x = SCREEN_RECT.w * 0.75;
     let right_scoreboard = (
         Side::Right,
         Scoreboard(start_score),
-        Text {
-            string: format!("{start_score}"),
-            params: TextParams::new(x, y).font_size(32),
-        },
+        Position(vec2(SCREEN_RECT.w * 0.75, y)),
+        Drawable::new(
+            DrawType::Text(start_score.to_string(), None, text_params),
+            DrawOrder(SCOREBOARD_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );
     
     ctx.world.spawn_batch([left_scoreboard, right_scoreboard]);
 }
 
 fn spawn_ball(ctx: &mut Context) {
-    let collider = rect_centered(SCREEN_RECT.center(), BALL_SIZE, None);
     let serve_direction = match rnd_sign() == 1.0 {
         true => Side::Right,
         false => Side::Left,
     };
     let ball = (
-        Collider(collider),
+        Drawable::new(
+            DrawType::RectangleBordered(BALL_SIZE.x, BALL_SIZE.y),
+            ctx.unique_draw_order(GAME_LAYER),
+            Vec2::ZERO,
+        ),
+        Position(SCREEN_RECT.center()),
+        Collider(BALL_COLLIDER),
         BallState::Serve(Timer::new(BALL_SERVE_TIMER, true), serve_direction),
     );
     ctx.world.spawn(ball);
@@ -460,11 +488,13 @@ fn spawn_ball(ctx: &mut Context) {
 fn spawn_floor_and_ceiling(ctx: &mut Context) {
 	let Rect { x, y, w, h } = SCREEN_RECT;
 	let ceiling = (
-		Collider(Rect::new(x, y, w, 1.0)),
+        Position(vec2(x, y)),
+		Collider(Rect::new(0.0, 0.0, w, 1.0)),
 		BallBouncer(false),
 	);
 	let floor = (
-		Collider(Rect::new(x, y + h, w, 1.0)),
+        Position(vec2(x, y + h)),
+		Collider(Rect::new(0.0, 0.0, w, 1.0)),
 		BallBouncer(false),
 	);
 	ctx.world.spawn_batch([ceiling, floor]);
@@ -472,33 +502,42 @@ fn spawn_floor_and_ceiling(ctx: &mut Context) {
 
 fn spawn_title_screen_entities(ctx: &mut Context) {
     let Vec2 { x, y } = SCREEN_RECT.center();
+    let text_params = TextParams::new();
     let title_text = (
-        Text {
-            string: format!("Pong"),
-            params: TextParams::new(x, y * 0.5).font_size(32),
-        },
+        Position(vec2(x, y * 0.5)),
+        Drawable::new(
+            DrawType::Text("Pong".into(), None, text_params.font_size(32)),
+            DrawOrder(TEXT_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );
     
     let player_count_text = (
-        Text {
-          string: format!("Player Count: {DEFAULT_PLAYER_COUNT}"),
-          params: TextParams::new(x, y),
-        },
         PlayerCountText,
+        Position(vec2(x, y)),
+        Drawable::new(
+            DrawType::Text(format!("Player Count: {DEFAULT_PLAYER_COUNT}"), None, text_params),
+            DrawOrder(TEXT_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );
     
     let adjust_count_text = (
-        Text {
-            string: format!("Adjust with UP/DOWN"),
-            params: TextParams::new(x, y + 20.0),
-        },
+        Position(vec2(x, y + 20.0)),
+        Drawable::new(
+            DrawType::Text("Adjust with UP/DOWN".into(), None, text_params),
+            DrawOrder(TEXT_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );
     
     let start_text = (
-        Text {
-            string: format!("Spacebar to Start"),
-            params: TextParams::new(x, y + 40.0),
-        },
+        Position(vec2(x, y + 40.0)),
+        Drawable::new(
+            DrawType::Text("Spacebar to Start".into(), None, text_params),
+            DrawOrder(TEXT_LAYER, 0),
+            Vec2::ZERO,
+        ),
     );    
     
     ctx.world.spawn_batch([title_text, adjust_count_text, start_text]);
