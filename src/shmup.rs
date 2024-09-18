@@ -172,7 +172,7 @@ fn update_player_spreadshot_attack(ctx: &mut Context, player: Entity) {
     let (state, Position(ref pos), bullet_pattern) = query.unwrap();
     if let PlayerState::Spreadshot = state {
         let target = Vec2::ZERO;
-        bullet_pattern.update(pos, &target, &mut ctx.command_buffer);      
+        bullet_pattern.update(pos, &target, &mut ctx.command_buffer, &mut ctx.drawable);
     }
 }
 
@@ -193,7 +193,7 @@ fn update_player_beam_attack(ctx: &mut Context, player: Entity, enemies: &[(Enti
         // Use collision::check() to get the first enemy contacting beam, if any 
         let enemy_hitboxes = enemies.iter().map(|(_, hitbox)| *hitbox);
         let damaged_enemy = collision::check(&beam, vec2(x, top), enemy_hitboxes).map(|result| {
-            let (beamed_enemy, beamed_hitbox) = enemies[result.index];         
+            let (beamed_enemy, beamed_hitbox) = enemies[result.index];
             top = beamed_hitbox.bottom();
             beamed_enemy
         });
@@ -216,7 +216,7 @@ fn update_player_beam_attack(ctx: &mut Context, player: Entity, enemies: &[(Enti
 }
 
 fn update_enemy_ai(ctx: &mut Context, player: Entity) {
-    let Context { world, command_buffer, shmup_definitions, assets, .. } = ctx;
+    let Context { world, command_buffer, shmup_definitions, assets, drawable, .. } = ctx;
     
     let query = world.query_one_mut::<(&Hitbox, &Position)>(player);
     let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
@@ -224,7 +224,7 @@ fn update_enemy_ai(ctx: &mut Context, player: Entity) {
     
     let query = world.query_mut::<(&mut Ai, &mut Position)>();
     for (_, (ai, Position(ref mut pos))) in query {
-        ai.update(pos, player_position, command_buffer, shmup_definitions, assets);
+        ai.update(pos, player_position, command_buffer, shmup_definitions, assets, drawable);
     }
 }
 
@@ -234,7 +234,7 @@ fn clamp_player_to_screen(ctx: &mut Context, player: Entity) {
     let [w, h] = match drawable.draw_type {
         DrawType::Sprite(ref spr) => spr.size().to_array(),
         _ => unreachable!(),
-    };
+    };    
     let Rect { x, y, w, h } = Rect::new(pos.x - w * 0.5, pos.y - h * 0.5, w, h);
     let min = SCREEN_RECT.point();
     let max = vec2(SCREEN_RECT.right() - w, SCREEN_RECT.bottom() - h);

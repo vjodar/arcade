@@ -2,6 +2,7 @@ use macroquad::prelude::*;
 use hecs::CommandBuffer;
 use crate::{
     assets::Assets,
+    draw::DrawableGenerator,
 	utils::{ Timer, TimerResult },
 	shmup::{
         definitions::ShmupDefinitions,
@@ -42,7 +43,13 @@ impl BulletPattern {
         Self(defs.pattern_data[id].emitter_entries.iter().map(f).collect())
 	}
 	
-	pub fn update(&mut self, position: &Vec2, target: &Vec2, cmd: &mut CommandBuffer) {
+	pub fn update(
+        &mut self, 
+        position: &Vec2, 
+        target: &Vec2, 
+        cmd: &mut CommandBuffer,
+        drawable: &mut DrawableGenerator,
+    ) {
 		let BulletPattern(ref mut pattern) = self;
 		
 		for (emitter, pos, timer) in pattern.iter_mut() {
@@ -51,7 +58,7 @@ impl BulletPattern {
 				TimerResult::Running => (),
 				TimerResult::Stopped => {
 					let position = *pos + *position;
-					emitter.update(&position, &target, cmd);
+					emitter.update(&position, &target, cmd, drawable);
 				},
 			}
 		}

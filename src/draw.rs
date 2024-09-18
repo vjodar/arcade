@@ -3,6 +3,28 @@
 use macroquad::prelude::*;
 use macroquad::experimental::animation::AnimatedSprite;
 
+/// Used to create Drawables with a unique draw order based on spawn order.
+pub struct DrawableGenerator(u32);
+impl DrawableGenerator {
+    pub fn new() -> Self {
+        Self(u32::MIN)
+    }
+    
+    pub fn generate(&mut self, draw_type: DrawType, layer: u32) -> Drawable {
+        Drawable {
+            draw_type,
+            draw_order: DrawOrder(layer, self.new_generation()),
+            position_offset: Vec2::ZERO,
+        }
+    }
+    
+    pub fn new_generation(&mut self) -> u32 {
+        let Self(ref mut generation) = self;
+        *generation += 1;
+        *generation
+    }
+}
+
 pub enum DrawType {
     /// Solid White Rectangle of given dimensions centered at Position 
     Rectangle(f32, f32),
@@ -24,18 +46,18 @@ pub struct Drawable {
 }
 
 impl Drawable {
-    pub fn new(draw_type: DrawType, draw_order: DrawOrder, position_offset: Vec2) -> Self {
+    pub fn new(draw_type: DrawType, draw_order: DrawOrder) -> Self {
         Self { 
             draw_type,
             draw_order,
-            position_offset, 
+            position_offset: Vec2::ZERO,
         }
     }
 }
 
 /// Used in Drawable component to sort a vec of draw calls.
 /// First u32 is what layer entity belongs to, second is the order within it's layer.
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq, PartialOrd, Eq, Ord)]
 pub struct DrawOrder(pub u32, pub u32);
 
 /// Used in DrawType::Text to draw text with a corresponding Font stored in Context
@@ -70,15 +92,6 @@ impl<'a> DrawCall<'_> {
             },
             DrawType::Sprite(spr) => spr.draw(self.position),
             DrawType::Text(text, _, params) => params.draw(text, self.position, self.font),
-        }
-    }
-    
-    pub fn sort(&self, other: &Self) -> std::cmp::Ordering {
-        let (DrawOrder(l1, o1), DrawOrder(l2, o2)) = (self.draw_order, other.draw_order);
-        let layer_cmp = l1.cmp(&l2);
-        match layer_cmp {
-            std::cmp::Ordering::Equal => o1.cmp(&o2),
-            _ => layer_cmp,
         }
     }
 }

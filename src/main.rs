@@ -8,7 +8,7 @@ mod context {
     use std::iter::Iterator;
     use hecs::{ World, EntityBuilder, CommandBuffer };
     use crate::{
-        draw::{ DrawCall, Drawable, DrawOrder, DrawType },
+        draw::{ DrawCall, Drawable, DrawType, DrawableGenerator },
         common::Position,
         shmup::definitions::{
             ShmupDefinitions,
@@ -23,7 +23,7 @@ mod context {
         pub world: World,
         pub entity_builder: EntityBuilder,
         pub command_buffer: CommandBuffer,
-        draw_order_generator: u32,
+        pub drawable: DrawableGenerator,
     }
     
     impl Context {
@@ -34,7 +34,7 @@ mod context {
                 world: World::new(),
                 entity_builder: EntityBuilder::new(),
                 command_buffer: CommandBuffer::new(),
-                draw_order_generator: 0,
+                drawable: DrawableGenerator::new(),
             }
         }
         
@@ -57,11 +57,6 @@ mod context {
                     },
                     draw_order: drawable.draw_order,
                 })
-        }
-        
-        pub fn unique_draw_order(&mut self, draw_layer: u32) -> DrawOrder {
-            self.draw_order_generator += 1;
-            DrawOrder(draw_layer, self.draw_order_generator)
         }
     }
 }
@@ -254,7 +249,8 @@ async fn main() {
         
         // Sort and draw all Drawable Components
         draw_buffer.extend(ctx.draw_calls());
-        draw_buffer.sort_unstable_by(DrawCall::sort);
+        // draw_buffer.sort_unstable_by(DrawCall::sort);
+        draw_buffer.sort_unstable_by(|a, b| a.draw_order.cmp(&b.draw_order));
         draw_buffer.drain(..).for_each(DrawCall::draw);
         // This tells the compiler that the Vec is safe to reuse and won't invalidate any borrows.
         draw_buffer = draw_buffer.into_iter().map(|_| unreachable!()).collect();

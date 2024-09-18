@@ -24,7 +24,13 @@ impl Scheduler {
         let to_schedule_entry = |d: &ScheduleData| {            
             // Create Spawn Timer using the SpawnData.y and SCROLL_SPEED
             let spawn_timer = Timer::new((d.y / -Self::SCROLL_SPEED) + Self::START_DELAY, true);
-            let enemy = Enemy::new(d.enemy_id, vec2(d.x, 0.0), &ctx.shmup_definitions, &ctx.assets);
+            let enemy = Enemy::new(
+                d.enemy_id, 
+                vec2(d.x, 0.0), 
+                &ctx.shmup_definitions, 
+                &ctx.assets,
+                &mut ctx.drawable,
+            );
             Some((enemy, spawn_timer))
         };
         

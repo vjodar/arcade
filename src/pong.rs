@@ -7,7 +7,6 @@ use crate::{
     draw::{
         Drawable, 
         DrawType, 
-        DrawOrder,
         TextParams,
     },
     common::Position,
@@ -177,21 +176,15 @@ impl Pong {
     fn transition_to_gameover(&mut self, ctx: &mut Context, winner_string: &str) {
         let Vec2 { x, y } = SCREEN_RECT.center();
         let text_params = TextParams::new().bg_color(Some(BLACK));
+        let text = DrawType::Text(format!("{winner_string}"), None, text_params);
         let winner_text = (
             Position(vec2(x, y)),
-            Drawable::new(
-                DrawType::Text(format!("{winner_string}"), None, text_params),
-                DrawOrder(TEXT_LAYER, 0),
-                Vec2::ZERO,
-            ),
-        );        
+            ctx.drawable.generate(text, TEXT_LAYER),
+        );
+        let text = DrawType::Text("Space: Return to Menu".into(), None, text_params);
         let main_menu_text = (
             Position(vec2(x, y + 32.0)),
-            Drawable::new(
-                DrawType::Text("Space: Return to Menu".into(), None, text_params),
-                DrawOrder(TEXT_LAYER, 0),
-                Vec2::ZERO,
-            ),
+            ctx.drawable.generate(text, TEXT_LAYER),
         );
         
         ctx.world.clear();
@@ -403,11 +396,7 @@ fn run_ball_serve_timers(ctx: &mut Context) {
 // Spawners
 fn spawn_player_paddle(ctx: &mut Context, side: Side) {
     let player_paddle = (
-        Drawable::new(
-            DrawType::Rectangle(PADDLE_SIZE.x, PADDLE_SIZE.y),
-            ctx.unique_draw_order(GAME_LAYER),
-            Vec2::ZERO,
-        ),
+        ctx.drawable.generate(DrawType::Rectangle(PADDLE_SIZE.x, PADDLE_SIZE.y), GAME_LAYER),
         Paddle,
         Position(side.to_paddle_position()),
         side,
@@ -419,11 +408,7 @@ fn spawn_player_paddle(ctx: &mut Context, side: Side) {
 
 fn spawn_ai_paddle(ctx: &mut Context, side: Side) {
     let ai_paddle = (
-        Drawable::new(
-            DrawType::Rectangle(PADDLE_SIZE.x, PADDLE_SIZE.y),
-            ctx.unique_draw_order(GAME_LAYER),
-            Vec2::ZERO,
-        ),
+        ctx.drawable.generate(DrawType::Rectangle(PADDLE_SIZE.x, PADDLE_SIZE.y), GAME_LAYER),
         Paddle,
 		PaddleAi {
 			move_timer: Timer::new(PADDLE_AI_MOVE_TIMER, true),
@@ -442,26 +427,20 @@ fn spawn_scoreboards(ctx: &mut Context) {
     let y = SCREEN_RECT.h * 0.25;
     let text_params = TextParams::new().font_size(32);
     
+    let text = DrawType::Text(start_score.to_string(), None, text_params);
     let left_scoreboard = (
         Side::Left,
         Scoreboard(start_score),
         Position(vec2(SCREEN_RECT.w * 0.25, y)),
-        Drawable::new(
-            DrawType::Text(start_score.to_string(), None, text_params),
-            DrawOrder(SCOREBOARD_LAYER, 0),
-            Vec2::ZERO,
-        ),
+        ctx.drawable.generate(text, SCOREBOARD_LAYER),
     );
     
+    let text = DrawType::Text(start_score.to_string(), None, text_params);
     let right_scoreboard = (
         Side::Right,
         Scoreboard(start_score),
         Position(vec2(SCREEN_RECT.w * 0.75, y)),
-        Drawable::new(
-            DrawType::Text(start_score.to_string(), None, text_params),
-            DrawOrder(SCOREBOARD_LAYER, 0),
-            Vec2::ZERO,
-        ),
+        ctx.drawable.generate(text, SCOREBOARD_LAYER),
     );
     
     ctx.world.spawn_batch([left_scoreboard, right_scoreboard]);
@@ -473,11 +452,7 @@ fn spawn_ball(ctx: &mut Context) {
         false => Side::Left,
     };
     let ball = (
-        Drawable::new(
-            DrawType::RectangleBordered(BALL_SIZE.x, BALL_SIZE.y),
-            ctx.unique_draw_order(GAME_LAYER),
-            Vec2::ZERO,
-        ),
+        ctx.drawable.generate(DrawType::RectangleBordered(BALL_SIZE.x, BALL_SIZE.y), GAME_LAYER),
         Position(SCREEN_RECT.center()),
         Collider(BALL_COLLIDER),
         BallState::Serve(Timer::new(BALL_SERVE_TIMER, true), serve_direction),
@@ -503,41 +478,29 @@ fn spawn_floor_and_ceiling(ctx: &mut Context) {
 fn spawn_title_screen_entities(ctx: &mut Context) {
     let Vec2 { x, y } = SCREEN_RECT.center();
     let text_params = TextParams::new();
+    let mut new_text_drawable = |s: String, p: TextParams| {
+        ctx.drawable.generate(DrawType::Text(s, None, p), TEXT_LAYER)
+    };
+    
     let title_text = (
         Position(vec2(x, y * 0.5)),
-        Drawable::new(
-            DrawType::Text("Pong".into(), None, text_params.font_size(32)),
-            DrawOrder(TEXT_LAYER, 0),
-            Vec2::ZERO,
-        ),
+        new_text_drawable("Pong".into(), text_params.font_size(32))
     );
     
     let player_count_text = (
         PlayerCountText,
         Position(vec2(x, y)),
-        Drawable::new(
-            DrawType::Text(format!("Player Count: {DEFAULT_PLAYER_COUNT}"), None, text_params),
-            DrawOrder(TEXT_LAYER, 0),
-            Vec2::ZERO,
-        ),
+        new_text_drawable(format!("Player Count: {DEFAULT_PLAYER_COUNT}"), text_params)
     );
     
     let adjust_count_text = (
         Position(vec2(x, y + 20.0)),
-        Drawable::new(
-            DrawType::Text("Adjust with UP/DOWN".into(), None, text_params),
-            DrawOrder(TEXT_LAYER, 0),
-            Vec2::ZERO,
-        ),
+        new_text_drawable("Adjust with UP/DOWN".into(), text_params)
     );
     
     let start_text = (
         Position(vec2(x, y + 40.0)),
-        Drawable::new(
-            DrawType::Text("Spacebar to Start".into(), None, text_params),
-            DrawOrder(TEXT_LAYER, 0),
-            Vec2::ZERO,
-        ),
+        new_text_drawable("Spacebar to Start".into(), text_params)
     );    
     
     ctx.world.spawn_batch([title_text, adjust_count_text, start_text]);

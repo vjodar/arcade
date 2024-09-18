@@ -50,11 +50,7 @@ impl Player {
         ctx.world.spawn(
             (
                 PlayerState::Idle,
-                Drawable::new(
-                    DrawType::Sprite(sprite),
-                    DrawOrder(PLAYER_LAYER, 0),
-                    Vec2::ZERO,
-                ),
+                Drawable::new(DrawType::Sprite(sprite), DrawOrder(PLAYER_LAYER, 0)),
                 Position(spawn),
                 Velocity(Vec2::ZERO),
                 Hitbox(Self::HITBOX),

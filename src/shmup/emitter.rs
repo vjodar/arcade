@@ -3,7 +3,10 @@ use macroquad::prelude::*;
 use hecs::CommandBuffer;
 use crate::{
     assets::Assets,
-    draw::Sprite,
+    draw::{
+        Sprite,
+        DrawableGenerator,
+    },
 	utils::{ Timer, TimerResult },
 	shmup::{
         definitions::ShmupDefinitions,
@@ -221,7 +224,13 @@ impl Emitter {
 		}
 	}
 
-	pub fn update(&mut self, position: &Vec2, target: &Vec2, cmd: &mut CommandBuffer) {
+	pub fn update(
+        &mut self, 
+        position: &Vec2, 
+        target: &Vec2, 
+        cmd: &mut CommandBuffer, 
+        drawable: &mut DrawableGenerator,
+    ) {
 		match self.state {
 			EmitterState::Emit(emit_angle) => { 
                 self.bullet_data
@@ -230,10 +239,11 @@ impl Emitter {
                         TimerResult::Elapsed => {
                             timer.stop();
                             let sprite = self.bullet_sprite.clone_sprite();
+                            let draw_order = drawable.new_generation();
                             let size = self.bullet_size;
 							let position = *position + *pos;
                             let velocity = Vec2::from_angle(emit_angle + *angle) * self.bullet_speed;
-							Some(BulletSpawnParams { sprite, size, position, velocity })
+							Some(BulletSpawnParams { sprite, draw_order, size, position, velocity })
                         },
                         _ => None,
                     })

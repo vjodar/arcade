@@ -2,7 +2,7 @@ use std::fmt::Debug;
 use macroquad::prelude::*;
 use crate::{
     context::Context,
-    draw::{ Drawable, DrawType },
+    draw::{ DrawType },
     common::{
         Position,
         // Velocity,
@@ -61,7 +61,6 @@ pub struct EmitterConfig {
 impl EmitterConfig {
     pub fn emit(&self, ctx: &mut Context, position: Vec2) {        
         for _ in 0..self.emission_count.rnd() {
-            let draw_order = ctx.unique_draw_order(PARTICLE_LAYER);
             let entity_builder = &mut ctx.entity_builder;
             
             let position = match self.emission_area {
@@ -100,15 +99,12 @@ impl EmitterConfig {
                 entity_builder.add(SizeDelta(delta));
             }
             
-            entity_builder.add(Drawable {
-                draw_type: match self.particle_type {
-                    ParticleType::Rectangle => DrawType::Rectangle(size, size),
-                    ParticleType::RectangleBordered => DrawType::RectangleBordered(size, size),
-                    ParticleType::Circle => DrawType::Circle(size * 0.5),
-                },
-                position_offset: Vec2::ZERO,
-                draw_order,
-            });
+            let draw_type = match self.particle_type {
+                ParticleType::Rectangle => DrawType::Rectangle(size, size),
+                ParticleType::RectangleBordered => DrawType::RectangleBordered(size, size),
+                ParticleType::Circle => DrawType::Circle(size * 0.5),
+            };
+            entity_builder.add(ctx.drawable.generate(draw_type, PARTICLE_LAYER));
             
             ctx.command_buffer.spawn(entity_builder.build());            
         }

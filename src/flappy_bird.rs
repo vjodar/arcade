@@ -7,7 +7,6 @@ use crate::{
     draw::{
         Drawable, 
         DrawType, 
-        DrawOrder,
         TextParams,
     },
     common::{ 
@@ -40,11 +39,7 @@ fn spawn_bird(ctx: &mut Context) -> Entity {
     ctx.world.spawn(
         (
             Bird,
-            Drawable::new(
-                DrawType::Sprite(sprite), 
-                DrawOrder(BIRD_LAYER, 0), 
-                Vec2::ZERO
-            ),
+            ctx.drawable.generate(DrawType::Sprite(sprite), BIRD_LAYER),
             Position(vec2(50.0, 50.0) + offset),
             Hitbox(Rect::new(-offset.x, -offset.y, size.x, size.y)),
             Velocity(Vec2::ZERO),
@@ -87,11 +82,7 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
     let pipes = [
         ( // bottom pipe end
             Pipe,
-            Drawable::new(
-                DrawType::Sprite(bottom_end_sprite),
-                ctx.unique_draw_order(PIPE_LAYER),
-                Vec2::ZERO,
-            ),
+            ctx.drawable.generate(DrawType::Sprite(bottom_end_sprite), PIPE_LAYER),
             Position(bottom_end_position),
             Hitbox(bottom_end_hitbox),
             Velocity(PIPE_VELOCITY),
@@ -99,11 +90,7 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
         ),
         ( // bottom pipe base
             Pipe,
-            Drawable::new(
-                DrawType::Sprite(bottom_base_sprite),
-                ctx.unique_draw_order(PIPE_LAYER),
-                Vec2::ZERO,
-            ),
+            ctx.drawable.generate(DrawType::Sprite(bottom_base_sprite), PIPE_LAYER),
             Position(bottom_base_position),
             Hitbox(bottom_base_hitbox),
             Velocity(PIPE_VELOCITY),
@@ -111,11 +98,7 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
         ),
         ( // top pipe end 
             Pipe, 
-            Drawable::new(
-                DrawType::Sprite(top_end_sprite),
-                ctx.unique_draw_order(PIPE_LAYER),
-                Vec2::ZERO,
-            ),
+            ctx.drawable.generate(DrawType::Sprite(top_end_sprite), PIPE_LAYER),
             Position(top_end_position),
             Hitbox(top_end_hitbox),
             Velocity(PIPE_VELOCITY),
@@ -123,11 +106,7 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
         ),
         ( // top pipe base 
             Pipe,
-            Drawable::new(
-                DrawType::Sprite(top_base_sprite),
-                ctx.unique_draw_order(PIPE_LAYER),
-                Vec2::ZERO,
-            ),
+            ctx.drawable.generate(DrawType::Sprite(top_base_sprite), PIPE_LAYER),
             Position(top_base_position),
             Hitbox(top_base_hitbox),
             Velocity(PIPE_VELOCITY),
@@ -147,14 +126,13 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
 fn spawn_gameover_text(ctx: &mut Context) {
     let text = (
         Position(SCREEN_RECT.center()),
-        Drawable::new(
+        ctx.drawable.generate(
             DrawType::Text(
                 "Game Over!".to_owned(), 
-                None, 
+                None,
                 TextParams::new().font_size(32).bg_color(Some(BLACK)),
             ),
-            DrawOrder(TEXT_LAYER, 0),
-            Vec2::ZERO,
+            TEXT_LAYER,
         ),
     );
     ctx.world.spawn(text);
@@ -165,14 +143,13 @@ fn spawn_play_again_text(ctx: &mut Context) {
     let y = y + 48.0;
     let text = (
         Position(vec2(x, y)),
-        Drawable::new(
+        ctx.drawable.generate(
             DrawType::Text(
                 "Spacebar to play again".to_owned(), 
                 None,
                 TextParams::new().bg_color(Some(BLACK)),
             ),
-            DrawOrder(TEXT_LAYER, 0),
-            Vec2::ZERO,
+            TEXT_LAYER,
         ),
     );
     ctx.world.spawn(text);
@@ -185,51 +162,32 @@ fn spawn_scoreboard(ctx: &mut Context) {
     let scoreboard = (
         Score(0),
         Position(vec2(x, y)),
-        Drawable::new(
+        ctx.drawable.generate(
             DrawType::Text(
                 "Score: 0".to_owned(), 
-                None, 
+                None,
                 TextParams::new().bg_color(Some(BLACK)),
             ),
-            DrawOrder(TEXT_LAYER, 0),
-            Vec2::ZERO,
+            TEXT_LAYER,
         ),
     );
     ctx.world.spawn(scoreboard);
 }
 
-fn spawn_title_text(ctx: &mut Context) {
-    let Vec2 { x, y } = SCREEN_RECT.center();
-    
+fn spawn_title_text(ctx: &mut Context) {    
     let title_text = (
         Title,
-        Position(vec2(x, y)),
-        Drawable::new(
+        Position(SCREEN_RECT.center()),
+        ctx.drawable.generate(
             DrawType::Text(
                 "Flappy Bird".to_owned(), 
                 None,
                 TextParams::new().font_size(32).bg_color(Some(BLACK)),
             ),
-            DrawOrder(TEXT_LAYER, 0),
-            Vec2::ZERO,
+            TEXT_LAYER,
         ),
     );
     ctx.world.spawn(title_text);
-    
-    let start_text = (
-        Title,
-        Position(vec2(x, y + 24.0)),
-        Drawable::new(
-            DrawType::Text(
-                "Score: 0".to_owned(), 
-                None, 
-                TextParams::new().bg_color(Some(BLACK)),
-            ),
-            DrawOrder(TEXT_LAYER, 0),
-            Vec2::ZERO,
-        ),
-    );
-    ctx.world.spawn(start_text);
 }
 
 enum State {
