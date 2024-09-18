@@ -1,5 +1,4 @@
 use macroquad::prelude::*;
-use hecs::{ World };
 use crate::{
     context::Context,
     utils::{ Timer, TimerResult },
@@ -21,18 +20,18 @@ impl Scheduler {
     pub const SCROLL_SPEED: f32 = 15.0; // Speed (px/sec) at which the screen scrolls
     pub const START_DELAY: f32 = 0.0; 
     
-    pub fn new(ctx: &Context) -> Self {
+    pub fn new(ctx: &mut Context) -> Self {
         let to_schedule_entry = |d: &ScheduleData| {            
             // Create Spawn Timer using the SpawnData.y and SCROLL_SPEED
             let spawn_timer = Timer::new((d.y / -Self::SCROLL_SPEED) + Self::START_DELAY, true);
-            let enemy = Enemy::new(d.enemy_id, vec2(d.x, 0.0), ctx);            
+            let enemy = Enemy::new(d.enemy_id, vec2(d.x, 0.0), &ctx.shmup_definitions, &ctx.assets);
             Some((enemy, spawn_timer))
         };
         
         Self(ctx.shmup_definitions.schedule_data.iter().map(to_schedule_entry).collect())
     }
     
-    pub fn update(&mut self, world: &mut World) {		
+    pub fn update(&mut self, ctx: &mut Context) {		
 		let iter = self.0.iter_mut().filter_map(|entry| match entry.take() {
 			Some((enemy, ref mut timer)) => match timer.update() {
 				TimerResult::Elapsed => Some(enemy),
@@ -44,6 +43,6 @@ impl Scheduler {
 			None => None,
 		});
         
-		world.spawn_batch(iter);
+		ctx.world.spawn_batch(iter);
     }
 }

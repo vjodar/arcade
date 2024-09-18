@@ -2,14 +2,17 @@ use std::f32::consts::PI;
 use macroquad::prelude::*;
 use hecs::CommandBuffer;
 use crate::{
-    context::Context,
+    assets::Assets,
     draw::Sprite,
 	utils::{ Timer, TimerResult },
-	shmup::bullet::{ 
-        BulletSpawnParams, 
-        BulletSize,
-        PlayerBulletBundle,
-        EnemyBulletBundle,
+	shmup::{
+        definitions::ShmupDefinitions,
+        bullet::{ 
+            BulletSpawnParams, 
+            BulletSize,
+            PlayerBulletBundle,
+            EnemyBulletBundle,
+        },
     },
 };
 
@@ -195,8 +198,8 @@ pub struct Emitter {
 }
 
 impl Emitter {	
-	pub fn new(id: usize, ctx: &Context) -> Self {
-        let data = &ctx.shmup_definitions.emitter_data[id];
+	pub fn new(id: usize, defs: &ShmupDefinitions, assets: &Assets) -> Self {
+        let data = &defs.emitter_data[id];
         
 		let mut cooldown_timer = Timer::new(data.loop_interval, true);
 		cooldown_timer.elapse(); // Immediately elapse timer upon start
@@ -205,7 +208,7 @@ impl Emitter {
 			state: EmitterState::Cooldown,
 			aim: data.aim,
 			cooldown_timer,
-			bullet_sprite: ctx.assets.get_sprite(data.bullet_sprite), 
+			bullet_sprite: assets.get_sprite(data.bullet_sprite), 
             bullet_size: match data.bullet_sprite {
                 "shmup_bullet_small" => BulletSize::Small,
                 "shmup_bullet_medium" => BulletSize::Medium,
@@ -218,12 +221,7 @@ impl Emitter {
 		}
 	}
 
-	pub fn update(
-        &mut self, 
-        position: &Vec2, 
-        target: &Vec2, 
-        cmd: &mut CommandBuffer,
-    ) {
+	pub fn update(&mut self, position: &Vec2, target: &Vec2, cmd: &mut CommandBuffer) {
 		match self.state {
 			EmitterState::Emit(emit_angle) => { 
                 self.bullet_data

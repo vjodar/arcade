@@ -1,9 +1,10 @@
 use macroquad::prelude::{ Vec2, vec2 };
 use hecs::CommandBuffer;
-use crate::{    
+use crate::{
+    assets::Assets,
     utils::{ Timer, TimerResult },
-    context::Context,
     shmup::{
+        definitions::ShmupDefinitions,
         movement_pattern::MovementPattern,
         bullet_pattern::BulletPattern,
     }
@@ -79,8 +80,8 @@ pub struct Ai {
 }
 
 impl Ai {
-    pub fn new(id: usize, spawn: Vec2, ctx: &Context) -> Self {
-        let sequence: Vec<_> = ctx.shmup_definitions.ai_data[id].sequence.clone();
+    pub fn new(id: usize, spawn: Vec2, defs: &ShmupDefinitions) -> Self {
+        let sequence: Vec<_> = defs.ai_data[id].sequence.clone();
         let current_i = 0;
         let state = sequence.get(current_i).map(|a| AiState::from(a, spawn, spawn)).unwrap();
         
@@ -96,13 +97,14 @@ impl Ai {
     
     pub fn update(
         &mut self, 
-        position: &mut Vec2,
-        player_position: Vec2,
-        ctx: &Context,
+        position: &mut Vec2, 
+        target: Vec2, 
         cmd: &mut CommandBuffer,
+        defs: &ShmupDefinitions,
+        assets: &Assets,
     ) {
         if let Some(ref mut b_pattern) = self.bullet_pattern {
-            b_pattern.update(position, &player_position, cmd);
+            b_pattern.update(position, &target, cmd);
         }
 		
 		let current_position = *position;
@@ -120,7 +122,7 @@ impl Ai {
                 }
             },
             AiState::FireBulletPattern(pattern_id) => { 
-                self.bullet_pattern = Some(BulletPattern::new(pattern_id, ctx));
+                self.bullet_pattern = Some(BulletPattern::new(pattern_id, defs, assets));
                 self.state = self.get_next_state(current_position, None);
             },
             AiState::StopFiring => { 

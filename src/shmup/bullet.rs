@@ -1,11 +1,20 @@
 use macroquad::prelude::*;
 use crate::{
-    draw::Sprite,
+    draw::{
+        Sprite,
+        Drawable,
+        DrawType,
+        DrawOrder,
+    },
     common::{
         Position,
         Velocity,
     },
 	shmup::{
+        PLAYER_BULLET_LAYER,
+        LARGE_BULLET_LAYER,
+        MEDIUM_BULLET_LAYER,
+        SMALL_BULLET_LAYER,
 		Hitbox,
 	},
 };
@@ -32,7 +41,7 @@ pub struct TunnelingVelocity(pub Vec2);
 // Entities
 pub type EnemyBulletBundle = (
     EnemyBullet,
-    Sprite,
+    Drawable,
     Position,
     Velocity,
     BulletSize,
@@ -40,7 +49,7 @@ pub type EnemyBulletBundle = (
 );
 pub type PlayerBulletBundle = (
     PlayerBullet,
-    Sprite,
+    Drawable,
     Position,
     TunnelingVelocity,
     BulletSize,
@@ -52,7 +61,19 @@ impl From<BulletSpawnParams> for EnemyBulletBundle {
         let hitbox = new_bullet_hitbox(&params);
         (
             EnemyBullet,
-            params.sprite,
+            Drawable::new(
+                DrawType::Sprite(params.sprite),
+                DrawOrder(
+                    match params.size {
+                        BulletSize::Small => SMALL_BULLET_LAYER,
+                        BulletSize::Medium => MEDIUM_BULLET_LAYER,
+                        BulletSize::Large => LARGE_BULLET_LAYER,
+                        BulletSize::Player => unreachable!(),
+                    },
+                    0, // TODO
+                ),
+                Vec2::ZERO,
+            ),
             Position(params.position),
             Velocity(params.velocity),
             params.size,
@@ -66,7 +87,11 @@ impl From<BulletSpawnParams> for PlayerBulletBundle {
         let hitbox = new_bullet_hitbox(&params);
         (
             PlayerBullet,
-            params.sprite,
+            Drawable::new(
+                DrawType::Sprite(params.sprite),
+                DrawOrder(PLAYER_BULLET_LAYER, 0), // TODO
+                Vec2::ZERO,
+            ),
             Position(params.position),
             TunnelingVelocity(params.velocity),
             params.size,

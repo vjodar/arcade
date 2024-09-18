@@ -1,9 +1,12 @@
 use macroquad::prelude::*;
 use hecs::CommandBuffer;
 use crate::{
-    context::Context,
+    assets::Assets,
 	utils::{ Timer, TimerResult },
-	shmup::emitter::Emitter,
+	shmup::{
+        definitions::ShmupDefinitions,
+        emitter::Emitter
+    },
 };
 
 #[derive(Debug, Clone, Default)]
@@ -29,30 +32,25 @@ impl PatternData {
 
 pub struct BulletPattern(pub Vec<(Emitter, Vec2, Timer)>);
 impl BulletPattern {	
-	pub fn new(id:usize, ctx: &Context) -> Self { 
+	pub fn new(id:usize, defs: &ShmupDefinitions, assets: &Assets) -> Self { 
         let f = |EmitterEntry { id, x, y, start_time }: &EmitterEntry| (
-            Emitter::new(*id, ctx),
+            Emitter::new(*id, defs, assets),
             vec2(*x, *y),
             Timer::new(*start_time, true),
         );
         
-        Self(ctx.shmup_definitions.pattern_data[id].emitter_entries.iter().map(f).collect())
+        Self(defs.pattern_data[id].emitter_entries.iter().map(f).collect())
 	}
 	
-	pub fn update(
-        &mut self, 
-        enemy_position: &Vec2, 
-        target: &Vec2,
-        cmd: &mut CommandBuffer,
-    ) {
+	pub fn update(&mut self, position: &Vec2, target: &Vec2, cmd: &mut CommandBuffer) {
 		let BulletPattern(ref mut pattern) = self;
 		
-		for (emitter, position, timer) in pattern.iter_mut() {
+		for (emitter, pos, timer) in pattern.iter_mut() {
 			match timer.update() {
 				TimerResult::Elapsed => timer.stop(),
 				TimerResult::Running => (),
 				TimerResult::Stopped => {
-					let position = *position + *enemy_position;
+					let position = *pos + *position;
 					emitter.update(&position, &target, cmd);
 				},
 			}

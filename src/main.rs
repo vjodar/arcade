@@ -68,7 +68,7 @@ mod context {
 mod collision;
 mod grid;
 mod generational_array;
-mod shmup_construction_kit;
+// mod shmup_construction_kit;
 mod particle_editor;
 
 mod flappy_bird;
@@ -85,7 +85,7 @@ use crate::{
 	context::Context,
     draw::DrawCall,
 	text::TextParams,
-	shmup_construction_kit::ShmupConstructionKit,
+	// shmup_construction_kit::ShmupConstructionKit,
     particle_editor::ParticleEditor,
 	
 	flappy_bird::FlappyBird,
@@ -116,7 +116,7 @@ impl MainMenu {
 			return Some("FlappyBird");
 		}
 		
-		if !is_key_pressed(KeyCode::Key2) {
+		if is_key_pressed(KeyCode::Key2) {
 			return Some("Pong");
 		}
 		
@@ -132,7 +132,7 @@ impl MainMenu {
 			return Some("Roguelike");
 		}
 		
-		if is_key_pressed(KeyCode::Key6) {
+		if !is_key_pressed(KeyCode::Key6) {
 			return Some("Shmup");
 		} 
 		
@@ -151,7 +151,7 @@ enum App {
 	RoguelikeApp(Roguelike),
 	Match3App(Match3),
 	ShmupApp(Shmup),
-	ShmupConstructionKitApp(ShmupConstructionKit),
+	// ShmupConstructionKitApp(ShmupConstructionKit),
     ParticleEditorApp(ParticleEditor),
 }
 
@@ -167,7 +167,7 @@ impl App {
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new()),
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
-			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
+			// "ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
             "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
@@ -185,7 +185,7 @@ impl App {
 			RoguelikeApp(app) => app.update(),
 			Match3App(app) => app.update(),
 			ShmupApp(app) => app.update(ctx),
-			ShmupConstructionKitApp(app) => app.update(ctx),
+			// ShmupConstructionKitApp(app) => app.update(ctx),
             ParticleEditorApp(app) => app.update(ctx),
 		}
 	}
