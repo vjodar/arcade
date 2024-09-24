@@ -464,12 +464,13 @@ impl Default for DrawTextureParams {
 }
 
 pub fn texture_ex(
+    draw_order: Option<DrawOrder>,
     texture: &Texture2D,
     x: f32,
     y: f32,
     color: Color,
     params: DrawTextureParams,
-) -> (Option<Texture2D>, [Vertex; 4], [u16; 6]) {
+) {
     let context = get_context();
 
     let [mut width, mut height] = texture.size().to_array();
@@ -501,7 +502,7 @@ pub fn texture_ex(
 
             batched_texture
         });
-    let texture = texture_opt.unwrap_or(texture.weak_clone());
+    let texture = Some(texture_opt.unwrap_or(texture.weak_clone()));
 
     let (mut w, mut h) = match params.dest_size {
         Some(dst) => (dst.x, dst.y),
@@ -553,12 +554,16 @@ pub fn texture_ex(
         Vertex::new(p[3].x, p[3].y, 0.,  sx      /width, (sy + sh)/height, color),
     ];
     let indices: [u16; 6] = [0, 1, 2, 0, 2, 3];
-
-    (
-        Some(texture),
-        vertices,
-        indices,
-    )
+    
+    let gl = &mut get_context().gl;
+    match draw_order {
+        Some(order) => gl.buffer_sorted_draw(order, texture, Geometry::Rect(vertices, indices)),
+        None => {
+            gl.texture(texture.as_ref());
+            gl.draw_mode(DrawMode::Triangles);
+            gl.geometry(&vertices, &indices);
+        }
+    }
 }
 
 pub fn draw_texture_ex(
@@ -568,15 +573,7 @@ pub fn draw_texture_ex(
     color: Color,
     params: DrawTextureParams,
 ) {
-    let context = get_context();
-    let (texture, vertices, indices) = texture_ex(texture, x, y, color, params);    
-    context.gl.texture(texture.as_ref());
-    context.gl.draw_mode(DrawMode::Triangles);
-    context.gl.geometry(&vertices, &indices);
-}
-
-pub fn draw_texture(texture: &Texture2D, x: f32, y: f32, color: Color) {
-    draw_texture_ex(texture, x, y, color, Default::default());
+    texture_ex(None, texture, x, y, color, params);
 }
 
 pub fn draw_texture_ex_sorted(
@@ -587,8 +584,11 @@ pub fn draw_texture_ex_sorted(
     color: Color,
     params: DrawTextureParams,
 ) {
-    let (texture, vertices, indices) = texture_ex(texture, x, y, color, params);
-    get_context().gl.buffer_sorted_draw(draw_order, texture, Geometry::Rect(vertices, indices));
+    texture_ex(Some(draw_order), texture, x, y, color, params);
+}
+
+pub fn draw_texture(texture: &Texture2D, x: f32, y: f32, color: Color) {
+    draw_texture_ex(texture, x, y, color, Default::default());
 }
 
 /// Get pixel data from screen buffer and return an Image (screenshot)

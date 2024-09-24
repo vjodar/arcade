@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use crate::{
     color::Color,
     get_context, get_quad_context,
+    quad_gl::DrawOrder,
+    texture::{Texture2D, DrawTextureParams, draw_texture_ex, draw_texture_ex_sorted},
     math::{vec3, Rect},
     texture::{Image, TextureHandle},
     Error,
@@ -306,6 +308,22 @@ pub fn draw_text(text: &str, x: f32, y: f32, font_size: f32, color: Color) -> Te
 /// Draw text with custom params such as font, font size and font scale
 /// Returns text size
 pub fn draw_text_ex(text: &str, x: f32, y: f32, params: TextParams) -> TextDimensions {
+    text_ex(None, text, x, y, params)
+}
+
+pub fn draw_text_ex_sorted(draw_order: DrawOrder, text: &str, x: f32, y: f32, params: TextParams) -> TextDimensions {
+    text_ex(Some(draw_order), text, x, y, params)
+}
+    
+/// Draw text with custom params such as font, font size and font scale
+/// Returns text size
+fn text_ex(
+    draw_order: Option<DrawOrder>,
+    text: &str, 
+    x: f32, 
+    y: f32, 
+    params: TextParams, 
+) -> TextDimensions {
     if text.is_empty() {
         return TextDimensions::default();
     }
@@ -355,21 +373,22 @@ pub fn draw_text_ex(text: &str, x: f32, y: f32, params: TextParams) -> TextDimen
 
         total_width += char_data.advance * font_scale_x;
 
-        crate::texture::draw_texture_ex(
-            &crate::texture::Texture2D {
-                texture: TextureHandle::Unmanaged(atlas.texture()),
-            },
-            dest.x,
-            dest.y,
-            params.color,
-            crate::texture::DrawTextureParams {
-                dest_size: Some(vec2(dest.w, dest.h)),
-                source: Some(glyph),
-                rotation: rot,
-                pivot: Some(vec2(dest.x, dest.y)),
-                ..Default::default()
-            },
-        );
+        let texture = &Texture2D {
+            texture: TextureHandle::Unmanaged(atlas.texture()),
+        };
+        let (x, y, c) = (dest.x, dest.y, params.color);
+        let params = DrawTextureParams {
+            dest_size: Some(vec2(dest.w, dest.h)),
+            source: Some(glyph),
+            rotation: rot,
+            pivot: Some(vec2(dest.x, dest.y)),
+            ..Default::default()
+        };
+        
+        match draw_order {
+            Some(order) => draw_texture_ex_sorted(order, texture, x, y, c, params),
+            None => draw_texture_ex(texture, x, y, c, params),
+        };
     }
 
     TextDimensions {
