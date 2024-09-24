@@ -65,8 +65,11 @@ impl DrawCall {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DrawOrder(pub i32, pub i32);
+
 pub struct SortedDrawCall {
-    pub sort_order: i32,
+    pub sort_order: DrawOrder,
     pub texture: Option<Texture2D>,
     pub draw_mode: DrawMode,
     pub vertices: Vec<Vertex>,

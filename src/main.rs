@@ -127,7 +127,7 @@ impl MainMenu {
 			return Some("Roguelike");
 		}
 		
-		if !is_key_pressed(KeyCode::Key6) {
+		if is_key_pressed(KeyCode::Key6) {
 			return Some("Shmup");
 		} 
 		
@@ -229,7 +229,7 @@ async fn main() {
     let mut ctx = Context::new().await;
 	let mut app = App::new("MainMenu", &mut ctx);
     let mut draw_buffer = Vec::new();
-	
+    
 	loop {
 		// Close program
 		if is_key_pressed(KeyCode::Escape) { return }
@@ -254,6 +254,18 @@ async fn main() {
         draw_buffer.drain(..).for_each(DrawCall::draw);
         // This tells the compiler that the Vec is safe to reuse and won't invalidate any borrows.
         draw_buffer = draw_buffer.into_iter().map(|_| unreachable!()).collect();
+        
+        {
+            let t = Texture2D::empty();
+            let params = || DrawTextureParams {
+                dest_size: Some(vec2(20., 20.)),
+                ..Default::default()
+            };
+            draw_texture_ex_sorted(DrawOrder(0, 1), &t, 20.0, 20.0, WHITE, params());
+            draw_texture_ex_sorted(DrawOrder(0, 2), &t, 30.0, 30.0, RED, params());
+            draw_texture_ex_sorted(DrawOrder(1, 2), &t, 40.0, 40.0, GREEN, params());
+            draw_texture_ex_sorted(DrawOrder(1, 1), &t, 50.0, 50.0, BLUE, params());
+        }
         
 		if let Some(app_name) = next_app {
             ctx.reset();

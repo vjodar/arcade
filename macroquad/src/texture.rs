@@ -6,7 +6,7 @@ use crate::{
 };
 
 pub use crate::quad_gl::FilterMode;
-use crate::quad_gl::{DrawMode, Vertex, SortedDrawCall};
+use crate::quad_gl::{DrawMode, Vertex, SortedDrawCall, DrawOrder};
 use glam::{vec2, Vec2};
 use slotmap::{TextureIdSlotMap, TextureSlotId};
 use std::sync::Arc;
@@ -463,8 +463,103 @@ impl Default for DrawTextureParams {
     }
 }
 
-pub fn draw_texture(texture: &Texture2D, x: f32, y: f32, color: Color) {
-    draw_texture_ex(texture, x, y, color, Default::default());
+pub fn texture_ex(
+    texture: &Texture2D,
+    x: f32,
+    y: f32,
+    color: Color,
+    params: DrawTextureParams,
+) -> (Option<Texture2D>, DrawMode, [Vertex; 4], [u16; 6]) {
+    let context = get_context();
+
+    let [mut width, mut height] = texture.size().to_array();
+
+    let Rect {
+        x: mut sx,
+        y: mut sy,
+        w: mut sw,
+        h: mut sh,
+    } = params.source.unwrap_or(Rect {
+        x: 0.,
+        y: 0.,
+        w: width,
+        h: height,
+    });
+
+    let texture_opt = context
+        .texture_batcher
+        .get(texture)
+        .map(|(batched_texture, uv)| {
+            let [batched_width, batched_height] = batched_texture.size().to_array();
+            sx = ((sx / width) * uv.w + uv.x) * batched_width;
+            sy = ((sy / height) * uv.h + uv.y) * batched_height;
+            sw = (sw / width) * uv.w * batched_width;
+            sh = (sh / height) * uv.h * batched_height;
+
+            width = batched_width;
+            height = batched_height;
+
+            batched_texture
+        });
+    let texture = texture_opt.unwrap_or(texture.weak_clone());
+
+    let (mut w, mut h) = match params.dest_size {
+        Some(dst) => (dst.x, dst.y),
+        _ => (sw, sh),
+    };
+    let mut x = x;
+    let mut y = y;
+    if params.flip_x {
+        x = x + w;
+        w = -w;
+    }
+    if params.flip_y {
+        y = y + h;
+        h = -h;
+    }
+
+    let pivot = params.pivot.unwrap_or(vec2(x + w / 2., y + h / 2.));
+    let m = pivot;
+    let p = [
+        vec2(x, y) - pivot,
+        vec2(x + w, y) - pivot,
+        vec2(x + w, y + h) - pivot,
+        vec2(x, y + h) - pivot,
+    ];
+    let r = params.rotation;
+    let p = [
+        vec2(
+            p[0].x * r.cos() - p[0].y * r.sin(),
+            p[0].x * r.sin() + p[0].y * r.cos(),
+        ) + m,
+        vec2(
+            p[1].x * r.cos() - p[1].y * r.sin(),
+            p[1].x * r.sin() + p[1].y * r.cos(),
+        ) + m,
+        vec2(
+            p[2].x * r.cos() - p[2].y * r.sin(),
+            p[2].x * r.sin() + p[2].y * r.cos(),
+        ) + m,
+        vec2(
+            p[3].x * r.cos() - p[3].y * r.sin(),
+            p[3].x * r.sin() + p[3].y * r.cos(),
+        ) + m,
+    ];
+    #[rustfmt::skip]
+    let vertices = [
+        Vertex::new(p[0].x, p[0].y, 0.,  sx      /width,  sy      /height, color),
+        Vertex::new(p[1].x, p[1].y, 0., (sx + sw)/width,  sy      /height, color),
+        Vertex::new(p[2].x, p[2].y, 0., (sx + sw)/width, (sy + sh)/height, color),
+        Vertex::new(p[3].x, p[3].y, 0.,  sx      /width, (sy + sh)/height, color),
+    ];
+    let indices: [u16; 6] = [0, 1, 2, 0, 2, 3];
+
+    (
+        Some(texture),
+        DrawMode::Triangles,
+        vertices,
+        indices,
+    )
 }
 
 pub fn draw_texture_ex(
@@ -475,198 +570,33 @@ pub fn draw_texture_ex(
     params: DrawTextureParams,
 ) {
     let context = get_context();
-
-    let [mut width, mut height] = texture.size().to_array();
-
-    let Rect {
-        x: mut sx,
-        y: mut sy,
-        w: mut sw,
-        h: mut sh,
-    } = params.source.unwrap_or(Rect {
-        x: 0.,
-        y: 0.,
-        w: width,
-        h: height,
-    });
-
-    let texture_opt = context
-        .texture_batcher
-        .get(texture)
-        .map(|(batched_texture, uv)| {
-            let [batched_width, batched_height] = batched_texture.size().to_array();
-            sx = ((sx / width) * uv.w + uv.x) * batched_width;
-            sy = ((sy / height) * uv.h + uv.y) * batched_height;
-            sw = (sw / width) * uv.w * batched_width;
-            sh = (sh / height) * uv.h * batched_height;
-
-            width = batched_width;
-            height = batched_height;
-
-            batched_texture
-        });
-    let texture = texture_opt.as_ref().unwrap_or(texture);
-
-    let (mut w, mut h) = match params.dest_size {
-        Some(dst) => (dst.x, dst.y),
-        _ => (sw, sh),
-    };
-    let mut x = x;
-    let mut y = y;
-    if params.flip_x {
-        x = x + w;
-        w = -w;
-    }
-    if params.flip_y {
-        y = y + h;
-        h = -h;
-    }
-
-    let pivot = params.pivot.unwrap_or(vec2(x + w / 2., y + h / 2.));
-    let m = pivot;
-    let p = [
-        vec2(x, y) - pivot,
-        vec2(x + w, y) - pivot,
-        vec2(x + w, y + h) - pivot,
-        vec2(x, y + h) - pivot,
-    ];
-    let r = params.rotation;
-    let p = [
-        vec2(
-            p[0].x * r.cos() - p[0].y * r.sin(),
-            p[0].x * r.sin() + p[0].y * r.cos(),
-        ) + m,
-        vec2(
-            p[1].x * r.cos() - p[1].y * r.sin(),
-            p[1].x * r.sin() + p[1].y * r.cos(),
-        ) + m,
-        vec2(
-            p[2].x * r.cos() - p[2].y * r.sin(),
-            p[2].x * r.sin() + p[2].y * r.cos(),
-        ) + m,
-        vec2(
-            p[3].x * r.cos() - p[3].y * r.sin(),
-            p[3].x * r.sin() + p[3].y * r.cos(),
-        ) + m,
-    ];
-    #[rustfmt::skip]
-    let vertices = [
-        Vertex::new(p[0].x, p[0].y, 0.,  sx      /width,  sy      /height, color),
-        Vertex::new(p[1].x, p[1].y, 0., (sx + sw)/width,  sy      /height, color),
-        Vertex::new(p[2].x, p[2].y, 0., (sx + sw)/width, (sy + sh)/height, color),
-        Vertex::new(p[3].x, p[3].y, 0.,  sx      /width, (sy + sh)/height, color),
-    ];
-    let indices: [u16; 6] = [0, 1, 2, 0, 2, 3];
-
-    context.gl.texture(Some(&texture));
-    context.gl.draw_mode(DrawMode::Triangles);
+    let (texture, draw_mode, vertices, indices) = texture_ex(texture, x, y, color, params);    
+    context.gl.texture(texture.as_ref());
+    context.gl.draw_mode(draw_mode);
     context.gl.geometry(&vertices, &indices);
 }
 
+pub fn draw_texture(texture: &Texture2D, x: f32, y: f32, color: Color) {
+    draw_texture_ex(texture, x, y, color, Default::default());
+}
 
 pub fn draw_texture_ex_sorted(
-    draw_order: i32,
+    draw_order: DrawOrder,
     texture: &Texture2D,
     x: f32,
     y: f32,
     color: Color,
     params: DrawTextureParams,
 ) {
-    let context = get_context();
-
-    let [mut width, mut height] = texture.size().to_array();
-
-    let Rect {
-        x: mut sx,
-        y: mut sy,
-        w: mut sw,
-        h: mut sh,
-    } = params.source.unwrap_or(Rect {
-        x: 0.,
-        y: 0.,
-        w: width,
-        h: height,
-    });
-
-    let texture_opt = context
-        .texture_batcher
-        .get(texture)
-        .map(|(batched_texture, uv)| {
-            let [batched_width, batched_height] = batched_texture.size().to_array();
-            sx = ((sx / width) * uv.w + uv.x) * batched_width;
-            sy = ((sy / height) * uv.h + uv.y) * batched_height;
-            sw = (sw / width) * uv.w * batched_width;
-            sh = (sh / height) * uv.h * batched_height;
-
-            width = batched_width;
-            height = batched_height;
-
-            batched_texture
-        });
-    let texture = texture_opt.as_ref().unwrap_or(texture);
-
-    let (mut w, mut h) = match params.dest_size {
-        Some(dst) => (dst.x, dst.y),
-        _ => (sw, sh),
-    };
-    let mut x = x;
-    let mut y = y;
-    if params.flip_x {
-        x = x + w;
-        w = -w;
-    }
-    if params.flip_y {
-        y = y + h;
-        h = -h;
-    }
-
-    let pivot = params.pivot.unwrap_or(vec2(x + w / 2., y + h / 2.));
-    let m = pivot;
-    let p = [
-        vec2(x, y) - pivot,
-        vec2(x + w, y) - pivot,
-        vec2(x + w, y + h) - pivot,
-        vec2(x, y + h) - pivot,
-    ];
-    let r = params.rotation;
-    let p = [
-        vec2(
-            p[0].x * r.cos() - p[0].y * r.sin(),
-            p[0].x * r.sin() + p[0].y * r.cos(),
-        ) + m,
-        vec2(
-            p[1].x * r.cos() - p[1].y * r.sin(),
-            p[1].x * r.sin() + p[1].y * r.cos(),
-        ) + m,
-        vec2(
-            p[2].x * r.cos() - p[2].y * r.sin(),
-            p[2].x * r.sin() + p[2].y * r.cos(),
-        ) + m,
-        vec2(
-            p[3].x * r.cos() - p[3].y * r.sin(),
-            p[3].x * r.sin() + p[3].y * r.cos(),
-        ) + m,
-    ];
-    #[rustfmt::skip]
-    let vertices = [
-        Vertex::new(p[0].x, p[0].y, 0.,  sx      /width,  sy      /height, color),
-        Vertex::new(p[1].x, p[1].y, 0., (sx + sw)/width,  sy      /height, color),
-        Vertex::new(p[2].x, p[2].y, 0., (sx + sw)/width, (sy + sh)/height, color),
-        Vertex::new(p[3].x, p[3].y, 0.,  sx      /width, (sy + sh)/height, color),
-    ];
-    let indices: [u16; 6] = [0, 1, 2, 0, 2, 3];
+    let (texture, draw_mode, vertices, indices) = texture_ex(texture, x, y, color, params);
     let sorted_draw_call = SortedDrawCall {
         sort_order: draw_order,
-        texture: Some(texture.weak_clone()),
+        texture,
         draw_mode: DrawMode::Triangles,
         vertices: Vec::from(vertices),
         indices: Vec::from(indices),
     };
-
-    // context.gl.texture(Some(&texture));
-    // context.gl.draw_mode(DrawMode::Triangles);
-    // context.gl.geometry(&vertices, &indices);
-    context.gl.buffer_sorted_draw(sorted_draw_call);
+    get_context().gl.buffer_sorted_draw(sorted_draw_call);
 }
 
 /// Get pixel data from screen buffer and return an Image (screenshot)
