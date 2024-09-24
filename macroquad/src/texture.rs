@@ -6,7 +6,7 @@ use crate::{
 };
 
 pub use crate::quad_gl::FilterMode;
-use crate::quad_gl::{DrawMode, Vertex, SortedDrawCall, DrawOrder};
+use crate::quad_gl::{DrawMode, Vertex, DrawOrder};
 use glam::{vec2, Vec2};
 use slotmap::{TextureIdSlotMap, TextureSlotId};
 use std::sync::Arc;
@@ -469,7 +469,7 @@ pub fn texture_ex(
     y: f32,
     color: Color,
     params: DrawTextureParams,
-) -> (Option<Texture2D>, DrawMode, [Vertex; 4], [u16; 6]) {
+) -> (Option<Texture2D>, [Vertex; 4], [u16; 6]) {
     let context = get_context();
 
     let [mut width, mut height] = texture.size().to_array();
@@ -556,7 +556,6 @@ pub fn texture_ex(
 
     (
         Some(texture),
-        DrawMode::Triangles,
         vertices,
         indices,
     )
@@ -570,9 +569,9 @@ pub fn draw_texture_ex(
     params: DrawTextureParams,
 ) {
     let context = get_context();
-    let (texture, draw_mode, vertices, indices) = texture_ex(texture, x, y, color, params);    
+    let (texture, vertices, indices) = texture_ex(texture, x, y, color, params);    
     context.gl.texture(texture.as_ref());
-    context.gl.draw_mode(draw_mode);
+    context.gl.draw_mode(DrawMode::Triangles);
     context.gl.geometry(&vertices, &indices);
 }
 
@@ -588,15 +587,9 @@ pub fn draw_texture_ex_sorted(
     color: Color,
     params: DrawTextureParams,
 ) {
-    let (texture, draw_mode, vertices, indices) = texture_ex(texture, x, y, color, params);
-    let sorted_draw_call = SortedDrawCall {
-        sort_order: draw_order,
-        texture,
-        draw_mode: DrawMode::Triangles,
-        vertices: Vec::from(vertices),
-        indices: Vec::from(indices),
-    };
-    get_context().gl.buffer_sorted_draw(sorted_draw_call);
+    let (texture, vertices, indices) = texture_ex(texture, x, y, color, params);
+    let (vertices, indices) = (Vec::from(vertices), Vec::from(indices));
+    get_context().gl.buffer_sorted_draw(draw_order, texture, vertices, indices);
 }
 
 /// Get pixel data from screen buffer and return an Image (screenshot)

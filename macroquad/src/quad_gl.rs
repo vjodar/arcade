@@ -69,9 +69,8 @@ impl DrawCall {
 pub struct DrawOrder(pub i32, pub i32);
 
 pub struct SortedDrawCall {
-    pub sort_order: DrawOrder,
+    pub draw_order: DrawOrder,
     pub texture: Option<Texture2D>,
-    pub draw_mode: DrawMode,
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u16>,
 }
@@ -694,10 +693,10 @@ impl QuadGl {
         // Sort all SortedDrawCalls before drawing them.
         let replacement = Vec::with_capacity(self.sorted_draw_calls.capacity());
         let mut sorted_draw_calls = std::mem::replace(&mut self.sorted_draw_calls, replacement);
-        sorted_draw_calls.sort_unstable_by(|a, b| a.sort_order.cmp(&b.sort_order));
+        sorted_draw_calls.sort_unstable_by(|a, b| a.draw_order.cmp(&b.draw_order));
         for sdc in sorted_draw_calls.drain(..) {
             self.texture(sdc.texture.as_ref());
-            self.draw_mode(sdc.draw_mode);
+            self.draw_mode(DrawMode::Triangles);
             self.geometry(&sdc.vertices, &sdc.indices);
         }
         
@@ -899,8 +898,14 @@ impl QuadGl {
         self.state.draw_mode = mode;
     }
     
-    pub fn buffer_sorted_draw(&mut self, sorted_draw_call: SortedDrawCall) {
-        self.sorted_draw_calls.push(sorted_draw_call);
+    pub fn buffer_sorted_draw(
+        &mut self, 
+        draw_order: DrawOrder, 
+        texture: Option<Texture2D>, 
+        vertices: Vec<Vertex>,
+        indices: Vec<u16>,
+    ) {
+        self.sorted_draw_calls.push(SortedDrawCall { draw_order, texture, vertices, indices });
     }
 
     pub fn geometry(&mut self, vertices: &[Vertex], indices: &[u16]) {

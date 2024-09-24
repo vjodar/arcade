@@ -256,15 +256,29 @@ async fn main() {
         draw_buffer = draw_buffer.into_iter().map(|_| unreachable!()).collect();
         
         {
-            let t = Texture2D::empty();
-            let params = || DrawTextureParams {
-                dest_size: Some(vec2(20., 20.)),
-                ..Default::default()
-            };
-            draw_texture_ex_sorted(DrawOrder(0, 1), &t, 20.0, 20.0, WHITE, params());
-            draw_texture_ex_sorted(DrawOrder(0, 2), &t, 30.0, 30.0, RED, params());
-            draw_texture_ex_sorted(DrawOrder(1, 2), &t, 40.0, 40.0, GREEN, params());
-            draw_texture_ex_sorted(DrawOrder(1, 1), &t, 50.0, 50.0, BLUE, params());
+            // let t = Texture2D::empty();
+            // let params = || DrawTextureParams {
+                // dest_size: Some(vec2(20., 20.)),
+                // ..Default::default()
+            // };
+            // draw_texture_ex_sorted(DrawOrder(0, 1), &t, 20.0, 20.0, WHITE, params());
+            // draw_texture_ex_sorted(DrawOrder(0, 2), &t, 30.0, 30.0, RED, params());
+            // draw_texture_ex_sorted(DrawOrder(1, 2), &t, 40.0, 40.0, GREEN, params());
+            // draw_texture_ex_sorted(DrawOrder(1, 1), &t, 50.0, 50.0, BLUE, params());
+            let arr = [
+                (DrawOrder(0, 3), WHITE), 
+                (DrawOrder(0, 2), RED), 
+                (DrawOrder(0, 1), GREEN),
+                (DrawOrder(0, 0), BLUE),
+            ];
+            for (i, (order, color)) in arr.iter().enumerate() {
+                // let v1 = vec2(20., 20.) + 10.0 * i as f32;
+                // let v2 = v1 + vec2(20., 20.);
+                // let v3 = v1 + vec2(-20., 20.);
+                // draw_triangle_sorted(*order, v1, v2, v3, *color);
+                let x1 = 20.0 + 10.0 * i as f32;
+                draw_line_sorted(*order, x1, x1, x1 + 20., x1 + 20., 3., *color);
+            }
         }
         
 		if let Some(app_name) = next_app {

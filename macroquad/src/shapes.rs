@@ -2,13 +2,10 @@
 
 use crate::{color::Color, get_context};
 
-use crate::quad_gl::{DrawMode, Vertex};
+use crate::quad_gl::{DrawMode, Vertex, DrawOrder};
 use glam::{vec2, vec3, vec4, Mat4, Vec2};
 
-/// Draws a solid triangle between points `v1`, `v2`, and `v3` with a given `color`.
-pub fn draw_triangle(v1: Vec2, v2: Vec2, v3: Vec2, color: Color) {
-    let context = get_context();
-
+fn triangle(v1: Vec2, v2: Vec2, v3: Vec2, color: Color) -> ([Vertex; 3], [u16; 3]) {
     let vertices = [
         Vertex::new(v1.x, v1.y, 0., 0., 0., color),
         Vertex::new(v2.x, v2.y, 0., 0., 0., color),
@@ -17,9 +14,22 @@ pub fn draw_triangle(v1: Vec2, v2: Vec2, v3: Vec2, color: Color) {
 
     let indices: [u16; 3] = [0, 1, 2];
 
+    (vertices, indices)
+}
+
+/// Draws a solid triangle between points `v1`, `v2`, and `v3` with a given `color`.
+pub fn draw_triangle(v1: Vec2, v2: Vec2, v3: Vec2, color: Color) {
+    let (vertices, indices) = triangle(v1, v2, v3, color);
+    let context = get_context();
     context.gl.texture(None);
     context.gl.draw_mode(DrawMode::Triangles);
-    context.gl.geometry(&vertices, &indices);
+    context.gl.geometry(&vertices, &indices);    
+}
+
+pub fn draw_triangle_sorted(draw_order: DrawOrder, v1: Vec2, v2: Vec2, v3: Vec2, color: Color) {
+    let (vertices, indices) = triangle(v1, v2, v3, color);
+    let (vertices, indices) = (Vec::from(vertices), Vec::from(indices));
+    get_context().gl.buffer_sorted_draw(draw_order, None, vertices, indices);
 }
 
 /// Draws a triangle outline between points `v1`, `v2`, and `v3` with a given line `thickness` and `color`.
@@ -332,9 +342,7 @@ pub fn draw_ellipse_lines(
     }
 }
 
-/// Draws a line between points `[x1, y1]` and `[x2, y2]` with a given `thickness` and `color`.
-pub fn draw_line(x1: f32, y1: f32, x2: f32, y2: f32, thickness: f32, color: Color) {
-    let context = get_context();
+fn line(x1: f32, y1: f32, x2: f32, y2: f32, thickness: f32, color: Color) -> Option<([Vertex; 4], [u16; 6])> {
     let dx = x2 - x1;
     let dy = y2 - y1;
 
@@ -345,22 +353,37 @@ pub fn draw_line(x1: f32, y1: f32, x2: f32, y2: f32, thickness: f32, color: Colo
 
     let tlen = (nx * nx + ny * ny).sqrt() / (thickness * 0.5);
     if tlen < f32::EPSILON {
-        return;
+        return None;
     }
     let tx = nx / tlen;
     let ty = ny / tlen;
+    
+    let vertices = [
+        Vertex::new(x1 + tx, y1 + ty, 0., 0., 0., color),
+        Vertex::new(x1 - tx, y1 - ty, 0., 0., 0., color),
+        Vertex::new(x2 + tx, y2 + ty, 0., 0., 0., color),
+        Vertex::new(x2 - tx, y2 - ty, 0., 0., 0., color),
+    ];
+    let indices = [0, 1, 2, 2, 1, 3];
+    
+    Some((vertices, indices))
+}
 
-    context.gl.texture(None);
-    context.gl.draw_mode(DrawMode::Triangles);
-    context.gl.geometry(
-        &[
-            Vertex::new(x1 + tx, y1 + ty, 0., 0., 0., color),
-            Vertex::new(x1 - tx, y1 - ty, 0., 0., 0., color),
-            Vertex::new(x2 + tx, y2 + ty, 0., 0., 0., color),
-            Vertex::new(x2 - tx, y2 - ty, 0., 0., 0., color),
-        ],
-        &[0, 1, 2, 2, 1, 3],
-    );
+/// Draws a line between points `[x1, y1]` and `[x2, y2]` with a given `thickness` and `color`.
+pub fn draw_line(x1: f32, y1: f32, x2: f32, y2: f32, thickness: f32, color: Color) {
+    if let Some((vertices, indices)) = line(x1, y1, x2, y2, thickness, color) {
+        let context = get_context();
+        context.gl.texture(None);
+        context.gl.draw_mode(DrawMode::Triangles);
+        context.gl.geometry(&vertices, &indices);        
+    }
+}
+
+pub fn draw_line_sorted(draw_order: DrawOrder, x1: f32, y1: f32, x2: f32, y2: f32, thickness: f32, color: Color) {
+    if let Some((vertices, indices)) = line(x1, y1, x2, y2, thickness, color) {
+        let (vertices, indices) = (Vec::from(vertices), Vec::from(indices));
+        get_context().gl.buffer_sorted_draw(draw_order, None, vertices, indices);
+    }
 }
 
 /// Draw arc from `rotation`(in degrees) to `arc + rotation` (`arc` in degrees),
