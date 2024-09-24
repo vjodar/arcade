@@ -256,15 +256,7 @@ async fn main() {
         draw_buffer = draw_buffer.into_iter().map(|_| unreachable!()).collect();
         
         {
-            // let t = Texture2D::empty();
-            // let params = || DrawTextureParams {
-                // dest_size: Some(vec2(20., 20.)),
-                // ..Default::default()
-            // };
-            // draw_texture_ex_sorted(DrawOrder(0, 1), &t, 20.0, 20.0, WHITE, params());
-            // draw_texture_ex_sorted(DrawOrder(0, 2), &t, 30.0, 30.0, RED, params());
-            // draw_texture_ex_sorted(DrawOrder(1, 2), &t, 40.0, 40.0, GREEN, params());
-            // draw_texture_ex_sorted(DrawOrder(1, 1), &t, 50.0, 50.0, BLUE, params());
+            let _t = Texture2D::empty();
             let arr = [
                 (DrawOrder(0, 3), WHITE), 
                 (DrawOrder(0, 2), RED), 
@@ -272,12 +264,47 @@ async fn main() {
                 (DrawOrder(0, 0), BLUE),
             ];
             for (i, (order, color)) in arr.iter().enumerate() {
-                // let v1 = vec2(20., 20.) + 10.0 * i as f32;
-                // let v2 = v1 + vec2(20., 20.);
-                // let v3 = v1 + vec2(-20., 20.);
-                // draw_triangle_sorted(*order, v1, v2, v3, *color);
-                let x1 = 20.0 + 10.0 * i as f32;
-                draw_line_sorted(*order, x1, x1, x1 + 20., x1 + 20., 3., *color);
+                let i = i as f32;
+                // {
+                    // let p = 20. + 10. * i;
+                    // draw_texture_ex_sorted(*order, &_t, p, p, *color, DrawTextureParams {
+                        // dest_size: Some(vec2(20., 20.)),
+                        // ..Default::default()
+                    // });
+                // }
+                // {
+                    // let v1 = vec2(20., 20.) + 10.0 * i;
+                    // let v2 = v1 + vec2(20., 20.);
+                    // let v3 = v1 + vec2(-20., 20.);
+                    // // draw_triangle_sorted(*order, v1, v2, v3, *color);
+                    // draw_triangle_lines_sorted(*order, v1, v2, v3, 1.0, *color);
+                // }
+                // {
+                    // let x1 = 20.0 + 10.0 * i;
+                    // draw_line_sorted(*order, x1, x1, x1 + 20., x1 + 20., 3., *color);                    
+                // }
+                // {
+                    // let p = 20.0 + 10.0 * i;
+                    // draw_rectangle_sorted(*order, p, p, 30.0, 20.0, *color);                    
+                    // draw_rectangle_lines_sorted(*order, p, p, 30.0, 20.0, 1.0, *color);
+                    // draw_rectangle_ex_sorted(*order, p, p, 30.0, 20.0, DrawRectangleParams {
+                        // offset: Vec2::ZERO,
+                        // rotation: 45.0_f32.to_radians(),
+                        // color: *color,
+                    // });
+                    // draw_rectangle_lines_ex_sorted(*order, p, p, 30.0, 20.0, 1.0, DrawRectangleParams {
+                        // offset: Vec2::ZERO,
+                        // rotation: 45.0_f32.to_radians(),
+                        // color: *color,
+                    // });
+                // }
+                {
+                    let p = 20.0 + 10.0 * i;
+                    // draw_circle_sorted(*order, p, p, 30.0, *color);
+                    // draw_poly_sorted(*order, p, p, 3, 20., f32::to_radians(90.0), *color);
+                    draw_circle_lines_sorted(*order, p, p, 20.0, 1.0, *color);
+                    // draw_arc_sorted(*order, p, p, 10.0, 10.0, 3.0, *color);
+                }
             }
         }
         

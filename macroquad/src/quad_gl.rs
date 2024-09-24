@@ -68,11 +68,17 @@ impl DrawCall {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DrawOrder(pub i32, pub i32);
 
+pub enum Geometry {
+    Tri([Vertex; 3], [u16; 3]),
+    Rect([Vertex; 4], [u16; 6]),
+    RectLines([Vertex; 8], [u16; 24]),
+    Poly(Vec<Vertex>, Vec<u16>),
+}
+
 pub struct SortedDrawCall {
-    pub draw_order: DrawOrder,
-    pub texture: Option<Texture2D>,
-    pub vertices: Vec<Vertex>,
-    pub indices: Vec<u16>,
+    draw_order: DrawOrder,
+    texture: Option<Texture2D>,
+    geometry: Geometry,
 }
 
 struct MagicSnapshotter {
@@ -697,7 +703,12 @@ impl QuadGl {
         for sdc in sorted_draw_calls.drain(..) {
             self.texture(sdc.texture.as_ref());
             self.draw_mode(DrawMode::Triangles);
-            self.geometry(&sdc.vertices, &sdc.indices);
+            match sdc.geometry {
+                Geometry::Tri(v, i) => self.geometry(&v, &i),
+                Geometry::Rect(v, i) => self.geometry(&v, &i),
+                Geometry::RectLines(v, i) => self.geometry(&v, &i),
+                Geometry::Poly(v, i) => self.geometry(&v, &i),
+            }            
         }
         
         let white_texture = self.white_texture;
@@ -902,10 +913,9 @@ impl QuadGl {
         &mut self, 
         draw_order: DrawOrder, 
         texture: Option<Texture2D>, 
-        vertices: Vec<Vertex>,
-        indices: Vec<u16>,
+        geometry: Geometry,
     ) {
-        self.sorted_draw_calls.push(SortedDrawCall { draw_order, texture, vertices, indices });
+        self.sorted_draw_calls.push(SortedDrawCall { draw_order, texture, geometry });
     }
 
     pub fn geometry(&mut self, vertices: &[Vertex], indices: &[u16]) {

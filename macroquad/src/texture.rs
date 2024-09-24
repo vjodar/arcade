@@ -6,7 +6,7 @@ use crate::{
 };
 
 pub use crate::quad_gl::FilterMode;
-use crate::quad_gl::{DrawMode, Vertex, DrawOrder};
+use crate::quad_gl::{DrawMode, Vertex, DrawOrder, Geometry};
 use glam::{vec2, Vec2};
 use slotmap::{TextureIdSlotMap, TextureSlotId};
 use std::sync::Arc;
@@ -588,8 +588,7 @@ pub fn draw_texture_ex_sorted(
     params: DrawTextureParams,
 ) {
     let (texture, vertices, indices) = texture_ex(texture, x, y, color, params);
-    let (vertices, indices) = (Vec::from(vertices), Vec::from(indices));
-    get_context().gl.buffer_sorted_draw(draw_order, texture, vertices, indices);
+    get_context().gl.buffer_sorted_draw(draw_order, texture, Geometry::Rect(vertices, indices));
 }
 
 /// Get pixel data from screen buffer and return an Image (screenshot)

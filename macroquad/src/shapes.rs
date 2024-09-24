@@ -2,7 +2,7 @@
 
 use crate::{color::Color, get_context};
 
-use crate::quad_gl::{DrawMode, Vertex, DrawOrder};
+use crate::quad_gl::{DrawMode, Vertex, DrawOrder, Geometry};
 use glam::{vec2, vec3, vec4, Mat4, Vec2};
 
 fn triangle(v1: Vec2, v2: Vec2, v3: Vec2, color: Color) -> ([Vertex; 3], [u16; 3]) {
@@ -28,8 +28,7 @@ pub fn draw_triangle(v1: Vec2, v2: Vec2, v3: Vec2, color: Color) {
 
 pub fn draw_triangle_sorted(draw_order: DrawOrder, v1: Vec2, v2: Vec2, v3: Vec2, color: Color) {
     let (vertices, indices) = triangle(v1, v2, v3, color);
-    let (vertices, indices) = (Vec::from(vertices), Vec::from(indices));
-    get_context().gl.buffer_sorted_draw(draw_order, None, vertices, indices);
+    get_context().gl.buffer_sorted_draw(draw_order, None, Geometry::Tri(vertices, indices));
 }
 
 /// Draws a triangle outline between points `v1`, `v2`, and `v3` with a given line `thickness` and `color`.
@@ -39,11 +38,13 @@ pub fn draw_triangle_lines(v1: Vec2, v2: Vec2, v3: Vec2, thickness: f32, color: 
     draw_line(v3.x, v3.y, v1.x, v1.y, thickness, color);
 }
 
-/// Draws a solid rectangle with its top-left corner at `[x, y]` with size `[w, h]` (width going to
-/// the right, height going down), with a given `color`.
-pub fn draw_rectangle(x: f32, y: f32, w: f32, h: f32, color: Color) {
-    let context = get_context();
+pub fn draw_triangle_lines_sorted(draw_order: DrawOrder, v1: Vec2, v2: Vec2, v3: Vec2, thickness: f32, color: Color) {
+    draw_line_sorted(draw_order, v1.x, v1.y, v2.x, v2.y, thickness, color);
+    draw_line_sorted(draw_order, v2.x, v2.y, v3.x, v3.y, thickness, color);
+    draw_line_sorted(draw_order, v3.x, v3.y, v1.x, v1.y, thickness, color);
+}
 
+fn rectangle(x: f32, y: f32, w: f32, h: f32, color: Color) -> ([Vertex; 4], [u16; 6]) {
     #[rustfmt::skip]
     let vertices = [
         Vertex::new(x    , y    , 0., 0.0, 0.0, color),
@@ -52,18 +53,26 @@ pub fn draw_rectangle(x: f32, y: f32, w: f32, h: f32, color: Color) {
         Vertex::new(x    , y + h, 0., 0.0, 1.0, color),
     ];
     let indices: [u16; 6] = [0, 1, 2, 0, 2, 3];
+    
+    (vertices, indices)
+}
 
+/// Draws a solid rectangle with its top-left corner at `[x, y]` with size `[w, h]` (width going to
+/// the right, height going down), with a given `color`.
+pub fn draw_rectangle(x: f32, y: f32, w: f32, h: f32, color: Color) {
+    let (vertices, indices) = rectangle(x, y, w, h, color);
+    let context = get_context();
     context.gl.texture(None);
     context.gl.draw_mode(DrawMode::Triangles);
     context.gl.geometry(&vertices, &indices);
 }
 
-/// Draws a rectangle outline with its top-left corner at `[x, y]` with size `[w, h]` (width going to
-/// the right, height going down), with a given line `thickness` and `color`.
-pub fn draw_rectangle_lines(x: f32, y: f32, w: f32, h: f32, thickness: f32, color: Color) {
-    let context = get_context();
-    let t = thickness / 2.;
+pub fn draw_rectangle_sorted(draw_order: DrawOrder, x: f32, y: f32, w: f32, h: f32, color: Color) {
+    let (vertices, indices) = rectangle(x, y, w, h, color);
+    get_context().gl.buffer_sorted_draw(draw_order, None, Geometry::Rect(vertices, indices));
+}
 
+fn rectangle_lines(x: f32, y: f32, w: f32, h: f32, t: f32, color: Color) -> ([Vertex; 8], [u16; 24]) {
     #[rustfmt::skip]
     let vertices = [
         Vertex::new(x    , y    , 0., 0.0, 1.0, color),
@@ -79,21 +88,33 @@ pub fn draw_rectangle_lines(x: f32, y: f32, w: f32, h: f32, thickness: f32, colo
     let indices: [u16; 24] = [
         0, 1, 4, 1, 4, 5, 1, 5, 6, 1, 2, 6, 3, 7, 2, 2, 7, 6, 0, 4, 3, 3, 4, 7,
     ];
+    
+    (vertices, indices)
+}
 
+/// Draws a rectangle outline with its top-left corner at `[x, y]` with size `[w, h]` (width going to
+/// the right, height going down), with a given line `thickness` and `color`.
+pub fn draw_rectangle_lines(x: f32, y: f32, w: f32, h: f32, thickness: f32, color: Color) {
+    let context = get_context();
+    let (vertices, indices) = rectangle_lines(x, y, w, h, thickness, color);
     context.gl.texture(None);
     context.gl.draw_mode(DrawMode::Triangles);
     context.gl.geometry(&vertices, &indices);
 }
 
-pub fn draw_rectangle_lines_ex(
+pub fn draw_rectangle_lines_sorted(draw_order: DrawOrder, x: f32, y: f32, w: f32, h: f32, thickness: f32, color: Color) {
+    let (vertices, indices) = rectangle_lines(x, y, w, h, thickness, color);
+    get_context().gl.buffer_sorted_draw(draw_order, None, Geometry::RectLines(vertices, indices));
+}
+
+pub fn rectangle_lines_ex(
     x: f32,
     y: f32,
     w: f32,
     h: f32,
     thickness: f32,
     params: DrawRectangleParams,
-) {
-    let context = get_context();
+) -> ([Vertex; 8], [u16; 24]) {
     let tx = thickness / w;
     let ty = thickness / h;
 
@@ -138,10 +159,36 @@ pub fn draw_rectangle_lines_ex(
         2, 3, 6,
         3, 6, 7,
     ];
+    
+    (vertices, indices)
+}
 
+pub fn draw_rectangle_lines_ex(
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    thickness: f32,
+    params: DrawRectangleParams,
+) {
+    let(vertices, indices) = rectangle_lines_ex(x, y, w, h, thickness, params);
+    let context = get_context();
     context.gl.texture(None);
     context.gl.draw_mode(DrawMode::Triangles);
     context.gl.geometry(&vertices, &indices);
+}
+
+pub fn draw_rectangle_lines_ex_sorted(
+    draw_order: DrawOrder,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    thickness: f32,
+    params: DrawRectangleParams,
+) {
+    let(vertices, indices) = rectangle_lines_ex(x, y, w, h, thickness, params);
+    get_context().gl.buffer_sorted_draw(draw_order, None, Geometry::RectLines(vertices, indices));
 }
 
 #[derive(Debug, Clone)]
@@ -167,10 +214,7 @@ impl Default for DrawRectangleParams {
     }
 }
 
-/// Draws a solid rectangle with its position at `[x, y]` with size `[w, h]`,
-/// with parameters.
-pub fn draw_rectangle_ex(x: f32, y: f32, w: f32, h: f32, params: DrawRectangleParams) {
-    let context = get_context();
+fn rectangle_ex(x: f32, y: f32, w: f32, h: f32, params: DrawRectangleParams) -> ([Vertex; 4], [u16; 6]) {
     let transform_matrix = Mat4::from_translation(vec3(x, y, 0.0))
         * Mat4::from_axis_angle(vec3(0.0, 0.0, 1.0), params.rotation)
         * Mat4::from_scale(vec3(w, h, 1.0));
@@ -192,39 +236,28 @@ pub fn draw_rectangle_ex(x: f32, y: f32, w: f32, h: f32, params: DrawRectanglePa
     ];
     let indices: [u16; 6] = [0, 1, 2, 0, 2, 3];
 
+    (vertices, indices)
+}
+
+/// Draws a solid rectangle with its position at `[x, y]` with size `[w, h]`,
+/// with parameters.
+pub fn draw_rectangle_ex(x: f32, y: f32, w: f32, h: f32, params: DrawRectangleParams) {
+    let (vertices, indices) = rectangle_ex(x, y, w, h, params);
+    let context = get_context();
     context.gl.texture(None);
     context.gl.draw_mode(DrawMode::Triangles);
     context.gl.geometry(&vertices, &indices);
 }
 
-/// Draws an outlined solid hexagon centered at `[x, y]` with a radius `size`, outline thickness
-/// defined by `border`, orientation defined by `vertical` (when `true`, the hexagon points along
-/// the `y` axis), and colors for outline given by `border_color` and fill by `fill_color`.
-pub fn draw_hexagon(
-    x: f32,
-    y: f32,
-    size: f32,
-    border: f32,
-    vertical: bool,
-    border_color: Color,
-    fill_color: Color,
-) {
-    let rotation = if vertical { 90. } else { 0. };
-    draw_poly(x, y, 6, size, rotation, fill_color);
-    if border > 0. {
-        draw_poly_lines(x, y, 6, size, rotation, border, border_color);
-    }
+pub fn draw_rectangle_ex_sorted(draw_order: DrawOrder, x: f32, y: f32, w: f32, h: f32, params: DrawRectangleParams) {
+    let(vertices, indices) = rectangle_ex(x, y, w, h, params);
+    get_context().gl.buffer_sorted_draw(draw_order, None, Geometry::Rect(vertices, indices));
 }
 
-/// Draws a solid regular polygon centered at `[x, y]` with a given number of `sides`, `radius`,
-/// clockwise `rotation` (in degrees) and `color`.
-pub fn draw_poly(x: f32, y: f32, sides: u8, radius: f32, rotation: f32, color: Color) {
-    let context = get_context();
-
+fn poly(x: f32, y: f32, sides: u8, radius: f32, rot: f32, color: Color) -> (Vec<Vertex>, Vec<u16>) {
     let mut vertices = Vec::<Vertex>::with_capacity(sides as usize + 2);
     let mut indices = Vec::<u16>::with_capacity(sides as usize * 3);
 
-    let rot = rotation.to_radians();
     vertices.push(Vertex::new(x, y, 0., 0., 0., color));
     for i in 0..=sides {
         let rx = (i as f32 / sides as f32 * std::f32::consts::PI * 2. + rot).cos();
@@ -239,13 +272,26 @@ pub fn draw_poly(x: f32, y: f32, sides: u8, radius: f32, rotation: f32, color: C
         }
     }
 
+    (vertices, indices)
+}
+
+/// Draws a solid regular polygon centered at `[x, y]` with a given number of `sides`, `radius`,
+/// clockwise `rotation` (in radians) and `color`.
+pub fn draw_poly(x: f32, y: f32, sides: u8, radius: f32, rotation: f32, color: Color) {
+    let (vertices, indices) = poly(x, y, sides, radius, rotation, color);
+    let context = get_context();
     context.gl.texture(None);
     context.gl.draw_mode(DrawMode::Triangles);
     context.gl.geometry(&vertices, &indices);
 }
 
+pub fn draw_poly_sorted(draw_order: DrawOrder, x: f32, y: f32, sides: u8, radius: f32, rotation: f32, color: Color) {
+    let (vertices, indices) = poly(x, y, sides, radius, rotation, color);
+    get_context().gl.buffer_sorted_draw(draw_order, None, Geometry::Poly(vertices, indices));
+}
+
 /// Draws a regular polygon outline centered at `[x, y]` with a given number of `sides`, `radius`,
-/// clockwise `rotation` (in degrees), line `thickness`, and `color`.
+/// clockwise `rotation` (in radians), line `thickness`, and `color`.
 pub fn draw_poly_lines(
     x: f32,
     y: f32,
@@ -255,7 +301,20 @@ pub fn draw_poly_lines(
     thickness: f32,
     color: Color,
 ) {
-    draw_arc(x, y, sides, radius, rotation, thickness, 360.0, color);
+    draw_arc(x, y, sides, radius, rotation, thickness, std::f32::consts::PI * 2.0, color);
+}
+
+pub fn draw_poly_lines_sorted(
+    draw_order: DrawOrder,
+    x: f32,
+    y: f32,
+    sides: u8,
+    radius: f32,
+    rotation: f32,
+    thickness: f32,
+    color: Color,
+) {
+    draw_arc_sorted(draw_order, x, y, sides, radius, rotation, thickness, std::f32::consts::PI * 2.0, color);
 }
 
 /// Draws a solid circle centered at `[x, y]` with a given radius `r` and `color`.
@@ -263,9 +322,19 @@ pub fn draw_circle(x: f32, y: f32, r: f32, color: Color) {
     draw_poly(x, y, 20, r, 0., color);
 }
 
+pub fn draw_circle_sorted(draw_order: DrawOrder, x: f32, y: f32, r: f32, color: Color) {
+    draw_poly_sorted(draw_order, x, y, 20, r, 0., color);
+}
+
 /// Draws a circle outline centered at `[x, y]` with a given radius, line `thickness` and `color`.
 pub fn draw_circle_lines(x: f32, y: f32, r: f32, thickness: f32, color: Color) {
     draw_poly_lines(x, y, 30, r, 0., thickness, color);
+}
+
+pub fn draw_circle_lines_sorted(draw_order: DrawOrder, x: f32, y: f32, r: f32, thickness: f32, color: Color) {
+    // draw_poly_lines_sorted(draw_order, x, y, 30, r, 0., thickness, color);
+    draw_circle_sorted(draw_order, x, y, r, color);
+    draw_circle_sorted(draw_order, x, y, r - thickness, crate::BLANK);
 }
 
 /// Draws a solid ellipse centered at `[x, y]` with a given size `[w, h]`,
@@ -381,44 +450,34 @@ pub fn draw_line(x1: f32, y1: f32, x2: f32, y2: f32, thickness: f32, color: Colo
 
 pub fn draw_line_sorted(draw_order: DrawOrder, x1: f32, y1: f32, x2: f32, y2: f32, thickness: f32, color: Color) {
     if let Some((vertices, indices)) = line(x1, y1, x2, y2, thickness, color) {
-        let (vertices, indices) = (Vec::from(vertices), Vec::from(indices));
-        get_context().gl.buffer_sorted_draw(draw_order, None, vertices, indices);
+        get_context().gl.buffer_sorted_draw(draw_order, None, Geometry::Rect(vertices, indices));
     }
 }
 
-/// Draw arc from `rotation`(in degrees) to `arc + rotation` (`arc` in degrees),
-/// centered at `[x, y]` with a given number of `sides`, `radius`, line `thickness`, and `color`.
-pub fn draw_arc(
+fn arc(
     x: f32,
     y: f32,
     sides: u8,
     radius: f32,
-    rotation: f32,
+    rot: f32,
     thickness: f32,
-    arc: f32,
+    part: f32,
     color: Color,
-) {
-    let rot = rotation.to_radians();
-    let part = arc.to_radians();
-
+) -> (Vec<Vertex>, Vec<u16>) {
     let sides = (sides as f32 * part / std::f32::consts::TAU)
         .ceil()
         .max(1.0);
     let span = part / sides;
     let sides = sides as usize;
 
-    let context = get_context();
-    context.gl.texture(None);
-    context.gl.draw_mode(DrawMode::Triangles);
-
-    let mut verticies = Vec::<Vertex>::with_capacity(sides * 2);
-    let mut indicies = Vec::<u16>::with_capacity(sides * 2);
+    let mut vertices = Vec::<Vertex>::with_capacity(sides * 2);
+    let mut indices = Vec::<u16>::with_capacity(sides * 2);
 
     for i in 0..sides {
         let start_angle = i as f32 * span + rot;
         let end_angle = start_angle + span;
 
-        indicies.extend([0, 1, 2, 2, 1, 3].map(|k| k + (verticies.len() as u16)));
+        indices.extend([0, 1, 2, 2, 1, 3].map(|k| k + (vertices.len() as u16)));
 
         for (angle, radius) in [
             (start_angle, radius),
@@ -427,9 +486,43 @@ pub fn draw_arc(
             (end_angle, radius + thickness),
         ] {
             let point = Vec2::new(x, y) + radius * Vec2::from_angle(angle);
-            verticies.push(Vertex::new(point.x, point.y, 0., 0., 0., color));
+            vertices.push(Vertex::new(point.x, point.y, 0., 0., 0., color));
         }
     }
 
-    context.gl.geometry(&verticies, &indicies);
+    (vertices, indices)
+}
+
+/// Draw arc from `rotation`(in radians) to `rotation + part` (`part` in radians),
+/// centered at `[x, y]` with a given number of `sides`, `radius`, line `thickness`, and `color`.
+pub fn draw_arc(
+    x: f32,
+    y: f32,
+    sides: u8,
+    radius: f32,
+    rotation: f32,
+    thickness: f32,
+    part: f32,
+    color: Color,
+) {
+    let (vertices, indices) = arc(x, y, sides, radius, rotation, thickness, part, color);
+    let context = get_context();
+    context.gl.texture(None);
+    context.gl.draw_mode(DrawMode::Triangles);
+    context.gl.geometry(&vertices, &indices);
+}
+
+pub fn draw_arc_sorted(
+    draw_order: DrawOrder,
+    x: f32,
+    y: f32,
+    sides: u8,
+    radius: f32,
+    rotation: f32,
+    thickness: f32,
+    part: f32,
+    color: Color,
+) {
+    let (vertices, indices) = arc(x, y, sides, radius, rotation, thickness, part, color);
+    get_context().gl.buffer_sorted_draw(draw_order, None, Geometry::Poly(vertices, indices));
 }
