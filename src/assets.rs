@@ -153,13 +153,14 @@ impl Assets {
         }
     }
     
-    /// Returns a &Font and it's base size. Clone when owned Font is needed
+    /// Returns a &Font. Clone when owned Font is needed.
     pub fn get_font<'a>(&'a self, name: FontName) -> &'a Font {
         match name {
             FontName::Small => &self.fonts.small.0,
         }
     }
     
+    /// Returns the smallest size the font can be without getting blurry.
     pub fn get_font_base_size(&self, name: FontName) -> u16 {
         match name {
             FontName::Small => self.fonts.small.1,

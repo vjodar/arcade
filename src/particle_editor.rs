@@ -2,7 +2,6 @@ use std::fmt::Debug;
 use macroquad::prelude::*;
 use crate::{
     context::Context,
-    draw::{ DrawType },
     common::{
         Position,
         // Velocity,
@@ -26,7 +25,7 @@ pub enum EmissionArea {
 #[derive(Debug, Copy, Clone)]
 enum ParticleType {
     Rectangle,
-    RectangleBordered,
+    // RectangleBordered,
     Circle,
 }
 
