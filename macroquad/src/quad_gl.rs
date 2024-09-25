@@ -65,15 +65,15 @@ impl DrawCall {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct DrawOrder(pub i32, pub i32);
-
 pub enum Geometry {
     Tri([Vertex; 3], [u16; 3]),
     Rect([Vertex; 4], [u16; 6]),
     RectLines([Vertex; 8], [u16; 24]),
     Poly(Vec<Vertex>, Vec<u16>),
+
 }
+
+pub type DrawOrder = (i32, i32);
 
 pub struct SortedDrawCall {
     draw_order: DrawOrder,
@@ -697,9 +697,9 @@ impl QuadGl {
     pub fn draw(&mut self, ctx: &mut dyn miniquad::RenderingBackend, projection: glam::Mat4) {
         
         // Sort all SortedDrawCalls before drawing them.
-        let replacement = Vec::with_capacity(self.sorted_draw_calls.capacity());
-        let mut sorted_draw_calls = std::mem::replace(&mut self.sorted_draw_calls, replacement);
-        sorted_draw_calls.sort_unstable_by(|a, b| a.draw_order.cmp(&b.draw_order));
+        let empty = Vec::with_capacity(self.sorted_draw_calls.capacity());
+        let mut sorted_draw_calls = std::mem::replace(&mut self.sorted_draw_calls, empty);
+        sorted_draw_calls.sort_unstable_by_key(|d| d.draw_order);
         for sdc in sorted_draw_calls.drain(..) {
             self.texture(sdc.texture.as_ref());
             self.draw_mode(DrawMode::Triangles);

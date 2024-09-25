@@ -463,13 +463,13 @@ impl Default for DrawTextureParams {
     }
 }
 
-pub fn texture_ex(
-    draw_order: Option<DrawOrder>,
+pub fn draw_texture_ex(
     texture: &Texture2D,
     x: f32,
     y: f32,
     color: Color,
     params: DrawTextureParams,
+    draw_order: Option<DrawOrder>,
 ) {
     let context = get_context();
 
@@ -566,29 +566,8 @@ pub fn texture_ex(
     }
 }
 
-pub fn draw_texture_ex(
-    texture: &Texture2D,
-    x: f32,
-    y: f32,
-    color: Color,
-    params: DrawTextureParams,
-) {
-    texture_ex(None, texture, x, y, color, params);
-}
-
-pub fn draw_texture_ex_sorted(
-    draw_order: DrawOrder,
-    texture: &Texture2D,
-    x: f32,
-    y: f32,
-    color: Color,
-    params: DrawTextureParams,
-) {
-    texture_ex(Some(draw_order), texture, x, y, color, params);
-}
-
 pub fn draw_texture(texture: &Texture2D, x: f32, y: f32, color: Color) {
-    draw_texture_ex(texture, x, y, color, Default::default());
+    draw_texture_ex(texture, x, y, color, Default::default(), None);
 }
 
 /// Get pixel data from screen buffer and return an Image (screenshot)

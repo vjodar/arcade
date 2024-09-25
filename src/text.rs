@@ -34,7 +34,7 @@ impl TextParams {
         Self { align, ..self }
     }
     
-    pub fn draw(&self, text: &str, font: Option<&Font>) {
+    pub fn draw(&self, text: &str, font: Option<&Font>, draw_order: Option<(i32, i32)>) {
         let TextParams { x, y, font_size, ref align, color, bg_color } = *self;
         let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, 1.0);
         let (x, y) = match align {
@@ -45,9 +45,9 @@ impl TextParams {
             // TextAlign::BottomRight => (x - width, y + offset_y - height),
         };	
         if let Some(c) = bg_color {
-            draw_rectangle(x, y - offset_y, width, height, c);
+            draw_rectangle(x, y - offset_y, width, height, c, draw_order);
         }
         let params = macroquad::text::TextParams { font, font_size, color, ..Default::default() };
-        draw_text_ex(text, x, y.floor(), params);
+        draw_text_ex(text, x, y.floor(), params, draw_order);
     }
 }

@@ -6,7 +6,7 @@ use crate::{
     color::Color,
     get_context, get_quad_context,
     quad_gl::DrawOrder,
-    texture::{Texture2D, DrawTextureParams, draw_texture_ex, draw_texture_ex_sorted},
+    texture::{Texture2D, DrawTextureParams, draw_texture_ex},
     math::{vec3, Rect},
     texture::{Image, TextureHandle},
     Error,
@@ -302,27 +302,18 @@ pub fn draw_text(text: &str, x: f32, y: f32, font_size: f32, color: Color) -> Te
             color,
             ..Default::default()
         },
+        None,
     )
-}
-
-/// Draw text with custom params such as font, font size and font scale
-/// Returns text size
-pub fn draw_text_ex(text: &str, x: f32, y: f32, params: TextParams) -> TextDimensions {
-    text_ex(None, text, x, y, params)
-}
-
-pub fn draw_text_ex_sorted(draw_order: DrawOrder, text: &str, x: f32, y: f32, params: TextParams) -> TextDimensions {
-    text_ex(Some(draw_order), text, x, y, params)
 }
     
 /// Draw text with custom params such as font, font size and font scale
 /// Returns text size
-fn text_ex(
-    draw_order: Option<DrawOrder>,
+pub fn draw_text_ex(
     text: &str, 
     x: f32, 
     y: f32, 
     params: TextParams, 
+    draw_order: Option<DrawOrder>,
 ) -> TextDimensions {
     if text.is_empty() {
         return TextDimensions::default();
@@ -385,10 +376,7 @@ fn text_ex(
             ..Default::default()
         };
         
-        match draw_order {
-            Some(order) => draw_texture_ex_sorted(order, texture, x, y, c, params),
-            None => draw_texture_ex(texture, x, y, c, params),
-        };
+        draw_texture_ex(texture, x, y, c, params, draw_order);
     }
 
     TextDimensions {
@@ -419,6 +407,7 @@ pub fn draw_multiline_text(
             color,
             ..Default::default()
         },
+        None,
     )
 }
 
@@ -430,6 +419,7 @@ pub fn draw_multiline_text_ex(
     mut y: f32,
     line_distance_factor: Option<f32>,
     params: TextParams,
+    draw_order: Option<DrawOrder>,
 ) {
     let line_distance = match line_distance_factor {
         Some(distance) => distance,
@@ -445,7 +435,7 @@ pub fn draw_multiline_text_ex(
     };
 
     for line in text.lines() {
-        draw_text_ex(line, x, y, params.clone());
+        draw_text_ex(line, x, y, params.clone(), draw_order);
         y += line_distance * params.font_size as f32 * params.font_scale;
     }
 }
