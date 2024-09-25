@@ -34,7 +34,7 @@ impl Sprite {
 		}
 	}
 	
-	pub fn draw(&self, position: Vec2, draw_order: Option<(i32, i32)>) {
+	pub fn draw(&self, position: Vec2, draw_order: Option<DrawOrder>) {
 		let texture = &self.texture;
 		let (source, size) = match self.animation {
 			Some(ref a) => (Some(a.frame().source_rect), a.frame().dest_size),
@@ -85,7 +85,6 @@ pub struct TextParams {
 	pub font_size: u16,
 	pub align: TextAlign,
 	pub color: Color,
-	pub bg_color: Option<Color>,
 }
 
 #[derive(Copy, Clone)]
@@ -99,7 +98,7 @@ pub enum TextAlign {
 
 impl TextParams {
     pub fn new() -> Self {
-        Self { font_size: 16, align: TextAlign::Center, color: WHITE, bg_color: None }
+        Self { font_size: 16, align: TextAlign::Center, color: WHITE }
     }
     
     pub fn font_size(self, font_size: u16) -> Self {
@@ -114,13 +113,9 @@ impl TextParams {
         Self { color, ..self }
     }
     
-    pub fn bg_color(self, bg_color: Option<Color>) -> Self {
-        Self { bg_color, ..self }
-    }
-    
-    pub fn draw(&self, text: &str, position: Vec2, font: Option<&Font>, draw_order: Option<(i32, i32)>) {
+    pub fn draw(&self, text: &str, position: Vec2, font: Option<&Font>, draw_order: Option<DrawOrder>) {
         let Vec2 { x, y } = position;
-        let TextParams { font_size, ref align, color, bg_color } = *self;
+        let TextParams { font_size, ref align, color } = *self;
         let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, 1.0);
         let (x, y) = match align {
             TextAlign::Center => (x - width * 0.5, y + offset_y - height * 0.5),
@@ -128,10 +123,7 @@ impl TextParams {
             TextAlign::TopRight => (x - width, y + offset_y),
             // TextAlign::BottomLeft => (x, y + offset_y - height),
             // TextAlign::BottomRight => (x - width, y + offset_y - height),
-        };	
-        if let Some(c) = bg_color {
-            draw_rectangle(x, y - offset_y, width, height, c, draw_order);
-        }
+        };
         let params = macroquad::text::TextParams { font, font_size, color, ..Default::default() };
         draw_text_ex(text, x, y.floor(), params, draw_order);
     }

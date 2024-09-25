@@ -69,7 +69,7 @@ pub fn draw_rectangle(x: f32, y: f32, w: f32, h: f32, color: Color, draw_order: 
 
 /// Draws a rectangle outline with its top-left corner at `[x, y]` with size `[w, h]` (width going to
 /// the right, height going down), with a given line `thickness` and `color`.
-pub fn rectangle_lines(
+pub fn draw_rectangle_lines(
     x: f32,
     y: f32, 
     w: f32, 

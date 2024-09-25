@@ -1,7 +1,6 @@
 mod draw;
 mod assets;
 mod utils;
-mod text;
 mod common;
 
 mod context {
@@ -14,7 +13,7 @@ mod context {
         assets::Assets,
     };
     
-    // Used to get unique, incrementing values (for draw ordering)
+    // Used to get unique, incrementing values (for DrawOrder by spawn order)
     struct Counter(i32);
     impl Counter {
         fn new() -> Self {
@@ -62,7 +61,7 @@ mod generational_array;
 // mod shmup_construction_kit;
 // mod particle_editor;
 
-// mod flappy_bird;
+mod flappy_bird;
 // mod breakout;
 // mod pong;
 mod roguelike;
@@ -74,11 +73,11 @@ mod roguelike;
 use macroquad::prelude::*;
 use crate::{
 	context::Context,
-	text::TextParams,
+	draw::TextParams,
 	// shmup_construction_kit::ShmupConstructionKit,
     // particle_editor::ParticleEditor,
 	
-	// flappy_bird::FlappyBird,
+	flappy_bird::FlappyBird,
     // pong::Pong,
 	// breakout::Breakout,
 	roguelike::Roguelike,
@@ -126,8 +125,7 @@ impl MainMenu {
 			return Some("Shmup");
 		} 
 		
-        let Vec2 { x, y } = SCREEN_RECT.center();
-        TextParams::new(x, y).font_size(32).draw("MainMenu", None, None);
+        TextParams::new().font_size(32).draw("MainMenu", SCREEN_RECT.center(), None, None);
 		
 		None
 	}
@@ -135,7 +133,7 @@ impl MainMenu {
 
 enum App {
 	MainMenuApp(MainMenu),
-	// FlappyBirdApp(FlappyBird),
+	FlappyBirdApp(FlappyBird),
 	// PongApp(Pong),
 	// BreakoutApp(Breakout),
 	RoguelikeApp(Roguelike),
@@ -151,7 +149,7 @@ impl App {
 		
 		match name {
 			"MainMenu" => MainMenuApp(MainMenu),
-			// "FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
+			"FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
 			// "Pong" => PongApp(Pong::new(ctx)),
 			// "Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
@@ -169,7 +167,7 @@ impl App {
 		
 		match self {
 			MainMenuApp(app) => app.update(),
-			// FlappyBirdApp(app) => app.update(ctx),
+			FlappyBirdApp(app) => app.update(ctx),
 			// PongApp(app) => app.update(ctx),
 			// BreakoutApp(app) => app.update(),
 			RoguelikeApp(app) => app.update(),

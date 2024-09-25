@@ -5,8 +5,7 @@ use crate::{
     SCREEN_RECT,
     Context,
     draw::{
-        Drawable, 
-        DrawType, 
+        Sprite,
         TextParams,
     },
     common::{ 
@@ -21,16 +20,21 @@ use crate::{
     },
 };
 
-const PIPE_LAYER: u32 = 3;
-const BIRD_LAYER: u32 = 4;
-const TEXT_LAYER: u32 = 5;
+const PIPE_LAYER: i32 = 3;
+const BIRD_LAYER: i32 = 4;
+const TEXT_LAYER: i32 = 5;
 
 struct Bird;
 struct Pipe;
 struct Checkpoint;
 struct DamageSource;
-struct Score(u32);
 struct Title;
+struct Score(u32);
+
+struct Text {
+    text: String,
+    params: TextParams,
+}
 
 fn spawn_bird(ctx: &mut Context) -> Entity {
     let sprite = ctx.assets.get_sprite("flappy_bird");
@@ -39,7 +43,8 @@ fn spawn_bird(ctx: &mut Context) -> Entity {
     ctx.world.spawn(
         (
             Bird,
-            ctx.drawable.generate(DrawType::Sprite(sprite), BIRD_LAYER),
+            sprite,
+            Some(DrawOrder(BIRD_LAYER, 0)),
             Position(vec2(50.0, 50.0) + offset),
             Hitbox(Rect::new(-offset.x, -offset.y, size.x, size.y)),
             Velocity(Vec2::ZERO),
@@ -82,7 +87,8 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
     let pipes = [
         ( // bottom pipe end
             Pipe,
-            ctx.drawable.generate(DrawType::Sprite(bottom_end_sprite), PIPE_LAYER),
+            bottom_end_sprite,
+            Some(DrawOrder(PIPE_LAYER, 0)),
             Position(bottom_end_position),
             Hitbox(bottom_end_hitbox),
             Velocity(PIPE_VELOCITY),
@@ -90,15 +96,17 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
         ),
         ( // bottom pipe base
             Pipe,
-            ctx.drawable.generate(DrawType::Sprite(bottom_base_sprite), PIPE_LAYER),
+            bottom_base_sprite,
+            Some(DrawOrder(PIPE_LAYER, 0)),
             Position(bottom_base_position),
             Hitbox(bottom_base_hitbox),
             Velocity(PIPE_VELOCITY),
             DamageSource,
         ),
         ( // top pipe end 
-            Pipe, 
-            ctx.drawable.generate(DrawType::Sprite(top_end_sprite), PIPE_LAYER),
+            Pipe,
+            top_end_sprite,
+            Some(DrawOrder(PIPE_LAYER, 0)),
             Position(top_end_position),
             Hitbox(top_end_hitbox),
             Velocity(PIPE_VELOCITY),
@@ -106,7 +114,8 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
         ),
         ( // top pipe base 
             Pipe,
-            ctx.drawable.generate(DrawType::Sprite(top_base_sprite), PIPE_LAYER),
+            top_base_sprite,
+            Some(DrawOrder(PIPE_LAYER, 0)),
             Position(top_base_position),
             Hitbox(top_base_hitbox),
             Velocity(PIPE_VELOCITY),
@@ -124,18 +133,15 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
 }
 
 fn spawn_gameover_text(ctx: &mut Context) {
-    let text = (
+    let t = (
         Position(SCREEN_RECT.center()),
-        ctx.drawable.generate(
-            DrawType::Text(
-                "Game Over!".to_owned(), 
-                None,
-                TextParams::new().font_size(32).bg_color(Some(BLACK)),
-            ),
-            TEXT_LAYER,
-        ),
+        Text {
+            text: "Game Over".into(),
+            params: TextParams::new().font_size(32),
+        },
+        Some(DrawOrder(TEXT_LAYER, 0)),
     );
-    ctx.world.spawn(text);
+    ctx.world.spawn(t);
 }
 
 fn spawn_play_again_text(ctx: &mut Context) {
@@ -143,14 +149,11 @@ fn spawn_play_again_text(ctx: &mut Context) {
     let y = y + 48.0;
     let text = (
         Position(vec2(x, y)),
-        ctx.drawable.generate(
-            DrawType::Text(
-                "Spacebar to play again".to_owned(), 
-                None,
-                TextParams::new().bg_color(Some(BLACK)),
-            ),
-            TEXT_LAYER,
-        ),
+        Text {
+            text: "Spacebar to play again".into(),
+            params: TextParams::new(),
+        },
+        Some(DrawOrder(TEXT_LAYER, 0)),
     );
     ctx.world.spawn(text);
 }
@@ -162,14 +165,11 @@ fn spawn_scoreboard(ctx: &mut Context) {
     let scoreboard = (
         Score(0),
         Position(vec2(x, y)),
-        ctx.drawable.generate(
-            DrawType::Text(
-                "Score: 0".to_owned(), 
-                None,
-                TextParams::new().bg_color(Some(BLACK)),
-            ),
-            TEXT_LAYER,
-        ),
+        Text {
+            text: "Score: 0".into(),
+            params: TextParams::new(),
+        },
+        Some(DrawOrder(TEXT_LAYER, 0)),
     );
     ctx.world.spawn(scoreboard);
 }
@@ -178,14 +178,11 @@ fn spawn_title_text(ctx: &mut Context) {
     let title_text = (
         Title,
         Position(SCREEN_RECT.center()),
-        ctx.drawable.generate(
-            DrawType::Text(
-                "Flappy Bird".to_owned(), 
-                None,
-                TextParams::new().font_size(32).bg_color(Some(BLACK)),
-            ),
-            TEXT_LAYER,
-        ),
+        Text {
+            text: "Flappy Bird".into(),
+            params: TextParams::new().font_size(32),
+        },
+        Some(DrawOrder(TEXT_LAYER, 0)),
     );
     ctx.world.spawn(title_text);
 }
@@ -243,6 +240,7 @@ impl FlappyBird {
                 if bird_has_died {
                     self.state = transition_to_gameover(ctx, player_id);
                 }
+                // _draw_debug(ctx);
                 
                 ctx.command_buffer.run_on(&mut ctx.world);
             },
@@ -266,12 +264,36 @@ impl FlappyBird {
                 }
             }
 		};
+        
+        draw_bird(ctx, player_id);
+        draw_pipes(ctx);
+        draw_text(ctx);
 		
 		match is_key_pressed(KeyCode::Backspace) {
 			true => Some("MainMenu"),
             false => None,
 		}
 	}
+}
+
+fn draw_bird(ctx: &mut Context, player_id: Entity) {
+    let query = ctx.world.query_one_mut::<(&Position, &Sprite, &Option<DrawOrder>)>(player_id);
+    let (Position(ref pos), spr, ord) = query.unwrap();
+    spr.draw(*pos, *ord);
+}
+
+fn draw_pipes(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>();
+    for (_, (Position(ref pos), spr, ord)) in query {
+        spr.draw(*pos, *ord)
+    }
+}
+
+fn draw_text(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&Position, &Text, &Option<DrawOrder>)>();
+    for (_, (Position(ref pos), Text { ref text, ref params }, ord)) in query {
+        params.draw(text, *pos, None, *ord);
+    }
 }
 
 const GRAVITY: f32 = 9.0 * FRAMERATE;
@@ -304,12 +326,10 @@ fn clamp_bird_to_ceiling(ctx: &mut Context, player_id: Entity) {
 }
 
 fn despawn_offscreen_pipes(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&Position, &Drawable)>().with::<&Pipe>();
-    for (id, (Position(ref pos), drawable)) in query {
-        if let DrawType::Sprite(ref spr) = drawable.draw_type {
-            if pos.x + spr.size().x < SCREEN_RECT.left() {
-                ctx.command_buffer.despawn(id);
-            }
+    let query = ctx.world.query_mut::<(&Position, &Sprite)>().with::<&Pipe>();
+    for (id, (Position(ref pos), spr)) in query {
+        if pos.x + spr.size().x < SCREEN_RECT.left() {
+            ctx.command_buffer.despawn(id);
         }
     }
 }
@@ -344,26 +364,26 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
         })
         .sum();
     
-    let query = ctx.world.query_mut::<(&mut Score, &mut Drawable)>();
-    for (_, (Score(ref mut score), drawable)) in query {
+    let query = ctx.world.query_mut::<(&mut Score, &mut Text)>();
+    for (_, (Score(ref mut score), Text { ref mut text, .. })) in query {
         *score += score_increase;
-        if let DrawType::Text(ref mut text, ..) = drawable.draw_type {
-            *text = format!("Score: {}", *score);
-        }
+        *text = format!("Score: {}", *score);
     }
 }
 
 fn _draw_debug(ctx: &mut Context) {
+    let draw_order = Some(DrawOrder(i32::MAX, 0));
+    
     let query = ctx.world.query_mut::<(&Position, &Hitbox)>();
     for (_, (Position(ref pos), Hitbox(ref rect))) in query {
         let Rect { x, y, w, h } = rect.offset(*pos);
         let Color { r, g, b, .. } = LIME;
         let c = Color::new(r, g, b, 0.5);
-        draw_rectangle(x, y, w, h, c);
+        draw_rectangle(x, y, w, h, c, draw_order);
     }
     
     for (_, Position(ref pos)) in ctx.world.query_mut::<&Position>().with::<&Checkpoint>() {
-        draw_line(pos.x, pos.y, pos.x, 200.0, 1.0, LIME);
+        draw_line(pos.x, pos.y, pos.x, 200.0, 1.0, LIME, draw_order);
     }
 }
 
@@ -377,12 +397,10 @@ fn transition_to_gameover(ctx: &mut Context, player_id: Entity) -> State {
     }
     
     // Mario like death bounce for bird
-    let query = ctx.world.query_one_mut::<(&mut Velocity, &mut Drawable)>(player_id);
-    let (Velocity(ref mut vel), drawable) = query.unwrap();
+    let query = ctx.world.query_one_mut::<(&mut Velocity, &mut Sprite)>(player_id);
+    let (Velocity(ref mut vel), spr) = query.unwrap();
     vel.y = DEATH_JUMP_VEL;
-    if let DrawType::Sprite(ref mut spr) = drawable.draw_type {
-        spr.set_flip_y(true);
-    }
+    spr.set_flip_y(true);
     
     // Spawn Game over text, move scoreboard text below it
     spawn_gameover_text(ctx);

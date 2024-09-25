@@ -73,7 +73,8 @@ pub enum Geometry {
 
 }
 
-pub type DrawOrder = (i32, i32);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DrawOrder(pub i32, pub i32);
 
 pub struct SortedDrawCall {
     draw_order: DrawOrder,
