@@ -63,7 +63,7 @@ mod generational_array;
 
 mod flappy_bird;
 // mod breakout;
-// mod pong;
+mod pong;
 mod roguelike;
 // mod match3;
 // mod shmup;
@@ -78,7 +78,7 @@ use crate::{
     // particle_editor::ParticleEditor,
 	
 	flappy_bird::FlappyBird,
-    // pong::Pong,
+    pong::Pong,
 	// breakout::Breakout,
 	roguelike::Roguelike,
 	// match3::Match3,
@@ -101,11 +101,11 @@ impl MainMenu {
             return Some("ParticleEditor");
         }
 		
-		if !is_key_pressed(KeyCode::Key1) {
+		if is_key_pressed(KeyCode::Key1) {
 			return Some("FlappyBird");
 		}
 		
-		if is_key_pressed(KeyCode::Key2) {
+		if !is_key_pressed(KeyCode::Key2) {
 			return Some("Pong");
 		}
 		
@@ -125,7 +125,7 @@ impl MainMenu {
 			return Some("Shmup");
 		} 
 		
-        TextParams::new().font_size(32).draw("MainMenu", SCREEN_RECT.center(), None, None);
+        TextParams::new().font_size(32).draw("MainMenu", SCREEN_RECT.center(), None);
 		
 		None
 	}
@@ -134,7 +134,7 @@ impl MainMenu {
 enum App {
 	MainMenuApp(MainMenu),
 	FlappyBirdApp(FlappyBird),
-	// PongApp(Pong),
+	PongApp(Pong),
 	// BreakoutApp(Breakout),
 	RoguelikeApp(Roguelike),
 	// Match3App(Match3),
@@ -150,7 +150,7 @@ impl App {
 		match name {
 			"MainMenu" => MainMenuApp(MainMenu),
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
-			// "Pong" => PongApp(Pong::new(ctx)),
+			"Pong" => PongApp(Pong::new(ctx)),
 			// "Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			// "Match3" => Match3App(Match3::new()),
@@ -168,7 +168,7 @@ impl App {
 		match self {
 			MainMenuApp(app) => app.update(),
 			FlappyBirdApp(app) => app.update(ctx),
-			// PongApp(app) => app.update(ctx),
+			PongApp(app) => app.update(ctx),
 			// BreakoutApp(app) => app.update(),
 			RoguelikeApp(app) => app.update(),
 			// Match3App(app) => app.update(),

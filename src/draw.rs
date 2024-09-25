@@ -2,8 +2,47 @@
 
 use macroquad::prelude::*;
 use macroquad::experimental::animation::AnimatedSprite;
+use crate::{
+    context::Context,
+    common::Position,
+};
 
-/// Used in DrawType::Text to draw text with a corresponding Font stored in Context
+// ECS Components
+pub struct Text {
+    pub text: String,
+    pub params: TextParams,
+}
+
+pub struct Shape {
+    pub shape: ShapeType,
+    pub draw_order: Option<DrawOrder>,
+}
+
+pub enum ShapeType {
+    Rectangle(Rect), 
+}
+
+// Ecs Systems
+pub fn draw_text(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&Position, &Text)>();
+    for (_, (Position(ref pos), Text { ref text, ref params })) in query {
+        params.draw(text, *pos, None);
+    }
+}
+
+pub fn draw_shapes(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&Position, &Shape)>();
+    for (_, (Position(ref pos), Shape { ref shape, ref draw_order })) in query {
+        match shape {
+            ShapeType::Rectangle(ref rect) => {
+                let Rect { x, y, w, h } = rect.offset(*pos);
+                draw_rectangle(x, y, w, h, WHITE, *draw_order);
+            },
+        }
+    }
+}
+
+/// Used to get a font from Assets::get_font()
 #[derive(Debug, Copy, Clone)]
 pub enum FontName {
     Small,
@@ -85,6 +124,7 @@ pub struct TextParams {
 	pub font_size: u16,
 	pub align: TextAlign,
 	pub color: Color,
+    pub draw_order: Option<DrawOrder>,
 }
 
 #[derive(Copy, Clone)]
@@ -98,7 +138,7 @@ pub enum TextAlign {
 
 impl TextParams {
     pub fn new() -> Self {
-        Self { font_size: 16, align: TextAlign::Center, color: WHITE }
+        Self { font_size: 16, align: TextAlign::Center, color: WHITE, draw_order: None }
     }
     
     pub fn font_size(self, font_size: u16) -> Self {
@@ -113,9 +153,13 @@ impl TextParams {
         Self { color, ..self }
     }
     
-    pub fn draw(&self, text: &str, position: Vec2, font: Option<&Font>, draw_order: Option<DrawOrder>) {
+    pub fn draw_order(self, draw_order: Option<DrawOrder>) -> Self {
+        Self { draw_order, ..self }
+    }
+    
+    pub fn draw(&self, text: &str, position: Vec2, font: Option<&Font>) {
         let Vec2 { x, y } = position;
-        let TextParams { font_size, ref align, color } = *self;
+        let TextParams { font_size, ref align, color, draw_order } = *self;
         let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, 1.0);
         let (x, y) = match align {
             TextAlign::Center => (x - width * 0.5, y + offset_y - height * 0.5),
