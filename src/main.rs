@@ -14,7 +14,7 @@ mod context {
     };
     
     // Used to get unique, incrementing values (for DrawOrder by spawn order)
-    struct Counter(i32);
+    pub struct Counter(i32);
     impl Counter {
         fn new() -> Self {
             Self(i32::MIN)
@@ -59,7 +59,7 @@ mod collision;
 mod grid;
 mod generational_array;
 // mod shmup_construction_kit;
-// mod particle_editor;
+mod particle_editor;
 
 mod flappy_bird;
 // mod breakout;
@@ -75,7 +75,7 @@ use crate::{
 	context::Context,
 	draw::TextParams,
 	// shmup_construction_kit::ShmupConstructionKit,
-    // particle_editor::ParticleEditor,
+    particle_editor::ParticleEditor,
 	
 	flappy_bird::FlappyBird,
     pong::Pong,
@@ -97,7 +97,7 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
         
-        if is_key_pressed(KeyCode::Q) {
+        if !is_key_pressed(KeyCode::Q) {
             return Some("ParticleEditor");
         }
 		
@@ -105,7 +105,7 @@ impl MainMenu {
 			return Some("FlappyBird");
 		}
 		
-		if !is_key_pressed(KeyCode::Key2) {
+		if is_key_pressed(KeyCode::Key2) {
 			return Some("Pong");
 		}
 		
@@ -140,7 +140,7 @@ enum App {
 	// Match3App(Match3),
 	// ShmupApp(Shmup),
 	// ShmupConstructionKitApp(ShmupConstructionKit),
-    // ParticleEditorApp(ParticleEditor),
+    ParticleEditorApp(ParticleEditor),
 }
 
 impl App {
@@ -156,7 +156,7 @@ impl App {
 			// "Match3" => Match3App(Match3::new()),
 			// "Shmup" => ShmupApp(Shmup::new(ctx)),
 			// "ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
-            // "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
+            "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -174,7 +174,7 @@ impl App {
 			// Match3App(app) => app.update(),
 			// ShmupApp(app) => app.update(ctx),
 			// ShmupConstructionKitApp(app) => app.update(ctx),
-            // ParticleEditorApp(app) => app.update(ctx),
+            ParticleEditorApp(app) => app.update(ctx),
 		}
 	}
 }

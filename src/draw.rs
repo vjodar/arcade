@@ -19,7 +19,10 @@ pub struct Shape {
 }
 
 pub enum ShapeType {
-    Rectangle(Rect), 
+    Rectangle(Rect),
+    RectangleBordered(Rect),
+    Circle(Circle),
+    CircleBordered(Circle),
 }
 
 // Ecs Systems
@@ -37,6 +40,20 @@ pub fn draw_shapes(ctx: &mut Context) {
             ShapeType::Rectangle(ref rect) => {
                 let Rect { x, y, w, h } = rect.offset(*pos);
                 draw_rectangle(x, y, w, h, WHITE, *draw_order);
+            },
+            ShapeType::RectangleBordered(ref rect) => {
+                let Rect { x, y, w, h } = rect.offset(*pos);
+                draw_rectangle(x, y, w, h, WHITE, *draw_order);
+                draw_rectangle_lines(x - 1.0, y - 1.0, w + 2.0, h + 2.0, 1.0, BLACK, *draw_order);
+            },
+            ShapeType::Circle(ref circ) => {
+                let Circle { x, y, r } = circ.offset(*pos);
+                draw_circle(x, y, r, WHITE, *draw_order);
+            },
+            ShapeType::CircleBordered(ref circ) => {
+                let Circle { x, y, r } = circ.offset(*pos);
+                draw_circle(x, y, r, WHITE, *draw_order);
+                draw_circle_lines(x, y, r, 1.0, BLACK, *draw_order);
             },
         }
     }
