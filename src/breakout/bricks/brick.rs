@@ -39,7 +39,7 @@ impl Brick {
 	
 	pub fn draw(&self) {
 		let Rect { x, y, w, h } = self.collider;
-		draw_rectangle(x, y, w, h, self.color);
+		draw_rectangle(x, y, w, h, self.color, None);
 	}
 	
 	pub fn collider(&self) -> &Rect {

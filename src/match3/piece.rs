@@ -59,24 +59,24 @@ impl Piece {
 		match self.piece_type {
 			PieceType::Color(c) => {
 				let s = size * 0.3;
-				draw_circle(x, y, size, c);
-				draw_circle(x - s, y - s, s, WHITE);
+				draw_circle(x, y, size, c, None);
+				draw_circle(x - s, y - s, s, WHITE, None);
 			},
 			
 			PieceType::Bomb(Bomb::Horizontal) => {
-				draw_circle(x, y, size, DARKGRAY);
-				draw_rect(x, y, size, 0.0);
+				draw_circle(x, y, size, DARKGRAY, None);
+				draw_rect(x, y, size, 0.0, None);
 			},
 			
 			PieceType::Bomb(Bomb::Vertical) => {
-				draw_circle(x, y, size, DARKGRAY);
-				draw_rect(x, y, size, f32::to_radians(90.0));
+				draw_circle(x, y, size, DARKGRAY, None);
+				draw_rect(x, y, size, f32::to_radians(90.0), None);
 			},
 			
 			PieceType::Bomb(Bomb::Cross) => {
-				draw_circle(x, y, size, DARKGRAY);
-				draw_rect(x, y, size, f32::to_radians(45.0));
-				draw_rect(x, y, size, f32::to_radians(-45.0));
+				draw_circle(x, y, size, DARKGRAY, None);
+				draw_rect(x, y, size, f32::to_radians(45.0), None);
+				draw_rect(x, y, size, f32::to_radians(-45.0), None);
 			},
 			
 			PieceType::Bomb(Bomb::Color) => {
@@ -84,13 +84,13 @@ impl Piece {
 					let i = i as f32;
 					let size = size - i * 3.0;
 					let y = y + i * 3.0;
-					draw_circle(x, y, size, c);
+					draw_circle(x, y, size, c, None);
 				}
 			},
 		}
 		
 		// Draw outline
-		draw_circle_lines(x, y, size + 0.0, 2.0, WHITE);
+		draw_circle_lines(x, y, size + 0.0, 2.0, WHITE, None);
 	}
 	
 	// Returns true if a given point is within bounds of piece.
@@ -119,7 +119,7 @@ impl Piece {
 }
 
 // Helper function to draw the rectangles on Horizontal, Vertical, and Cross Bombs
-fn draw_rect(x: f32, y: f32, piece_size: f32, rotation: f32) {
+fn draw_rect(x: f32, y: f32, piece_size: f32, rotation: f32, draw_order: Option<DrawOrder>) {
 	draw_rectangle_ex(
 		x, y,		
 		piece_size * 2.0, 
@@ -128,6 +128,7 @@ fn draw_rect(x: f32, y: f32, piece_size: f32, rotation: f32) {
 			rotation,
 			offset: vec2(0.5, 0.5),
 			color: YELLOW,
-		}
+		},
+        draw_order,
 	);
 }

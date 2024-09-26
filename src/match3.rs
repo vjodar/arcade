@@ -5,7 +5,7 @@ mod bubble;
 use macroquad::prelude::*;
 use crate::{
     SCREEN_RECT,
-    text::TextParams,
+    draw::TextParams,
 	match3::{
 		board::*,
 	}
@@ -53,12 +53,12 @@ impl Match3 {
 				}
 				
                 let Vec2 { x, y } = SCREEN_RECT.center();
-                TextParams::new(x, y * 0.5).font_size(32).draw("Match 3", None);
-                TextParams::new(x, y * 0.7).draw("*Swap pieces and match 3", None);
-                TextParams::new(x, y * 0.9).draw(" in a row to score points", None);
-                TextParams::new(x, y * 1.1).draw("*Match 4 or more for", None);
-                TextParams::new(x, y * 1.3).draw(" special bomb pieces", None);
-                TextParams::new(x, y * 1.5).draw("Start: SPACEBAR", None);
+                TextParams::new().font_size(32).draw("Match 3", vec2(x, y * 0.5), None);
+                TextParams::new().draw("*Swap pieces and match 3", vec2(x, y * 0.7), None);
+                TextParams::new().draw(" in a row to score points", vec2(x, y * 0.9), None);
+                TextParams::new().draw("*Match 4 or more for", vec2(x, y * 1.1), None);
+                TextParams::new().draw(" special bomb pieces", vec2(x, y * 1.3), None);
+                TextParams::new().draw("Start: SPACEBAR", vec2(x, y * 1.5), None);
 			},
 			
 			State::Play => {				
@@ -73,10 +73,10 @@ impl Match3 {
 			State::Gameover { ref gameover_text, ref score } => {
 				let score_text = &format!("{} bubbles popped", score);
                 let x = SCREEN_RECT.center().x;
-                TextParams::new(x, 50.0).font_size(32).draw(gameover_text, None);
-                TextParams::new(x, 75.0).draw(score_text, None);
-                TextParams::new(x, 100.0).draw("Play Again: SPACEBAR", None);
-                TextParams::new(x, 115.0).draw("Main Menu: BACKSPACE", None);
+                TextParams::new().font_size(32).draw(gameover_text, vec2(x, 50.0), None);
+                TextParams::new().draw(score_text, vec2(x, 75.0), None);
+                TextParams::new().draw("Play Again: SPACEBAR", vec2(x, 100.0), None);
+                TextParams::new().draw("Main Menu: BACKSPACE", vec2(x, 115.0), None);
 				
 				if is_key_pressed(KeyCode::Space) {
 					*self = Self::new();

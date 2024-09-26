@@ -62,11 +62,11 @@ mod generational_array;
 mod particle_editor;
 
 mod flappy_bird;
-// mod breakout;
+mod breakout;
 mod pong;
 mod roguelike;
-// mod match3;
-// mod shmup;
+mod match3;
+mod shmup;
 
 // mod ui;
 
@@ -79,10 +79,10 @@ use crate::{
 	
 	flappy_bird::FlappyBird,
     pong::Pong,
-	// breakout::Breakout,
+	breakout::Breakout,
 	roguelike::Roguelike,
-	// match3::Match3,
-	// shmup::Shmup,
+	match3::Match3,
+	shmup::Shmup,
 };
 
 const FRAMERATE: f32 = 60.0;
@@ -97,7 +97,7 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
         
-        if !is_key_pressed(KeyCode::Q) {
+        if is_key_pressed(KeyCode::Q) {
             return Some("ParticleEditor");
         }
 		
@@ -121,7 +121,7 @@ impl MainMenu {
 			return Some("Roguelike");
 		}
 		
-		if is_key_pressed(KeyCode::Key6) {
+		if !is_key_pressed(KeyCode::Key6) {
 			return Some("Shmup");
 		} 
 		
@@ -135,10 +135,10 @@ enum App {
 	MainMenuApp(MainMenu),
 	FlappyBirdApp(FlappyBird),
 	PongApp(Pong),
-	// BreakoutApp(Breakout),
+	BreakoutApp(Breakout),
 	RoguelikeApp(Roguelike),
-	// Match3App(Match3),
-	// ShmupApp(Shmup),
+	Match3App(Match3),
+	ShmupApp(Shmup),
 	// ShmupConstructionKitApp(ShmupConstructionKit),
     ParticleEditorApp(ParticleEditor),
 }
@@ -151,10 +151,10 @@ impl App {
 			"MainMenu" => MainMenuApp(MainMenu),
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
 			"Pong" => PongApp(Pong::new(ctx)),
-			// "Breakout" => BreakoutApp(Breakout::new()),
+			"Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
-			// "Match3" => Match3App(Match3::new()),
-			// "Shmup" => ShmupApp(Shmup::new(ctx)),
+			"Match3" => Match3App(Match3::new()),
+			"Shmup" => ShmupApp(Shmup::new(ctx)),
 			// "ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
             "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
 			
@@ -169,10 +169,10 @@ impl App {
 			MainMenuApp(app) => app.update(),
 			FlappyBirdApp(app) => app.update(ctx),
 			PongApp(app) => app.update(ctx),
-			// BreakoutApp(app) => app.update(),
+			BreakoutApp(app) => app.update(),
 			RoguelikeApp(app) => app.update(),
-			// Match3App(app) => app.update(),
-			// ShmupApp(app) => app.update(ctx),
+			Match3App(app) => app.update(),
+			ShmupApp(app) => app.update(ctx),
 			// ShmupConstructionKitApp(app) => app.update(ctx),
             ParticleEditorApp(app) => app.update(ctx),
 		}

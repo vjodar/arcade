@@ -28,7 +28,7 @@ impl Paddle {
 	
 	pub fn draw(&mut self) {
 		let Rect { x, y, w, h } = self.collider;
-		draw_rectangle(x, y, w, h, WHITE);
+		draw_rectangle(x, y, w, h, WHITE, None);
 	}
 	
 	pub fn collider(&self) -> &Rect {

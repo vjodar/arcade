@@ -67,7 +67,7 @@ impl Ball {
 	
 	pub fn draw(&self) {
 		let Rect { x, y, w, h } = self.collider;
-		draw_rectangle(x, y, w, h, WHITE);
+		draw_rectangle(x, y, w, h, WHITE, None);
 	}
 	
 	pub fn grow(&mut self) {

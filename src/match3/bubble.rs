@@ -70,8 +70,8 @@ impl Bubble {
 	pub fn draw(&self) {
 		let [x, y] = self.position.to_array();
 		let s = self.size * 0.3;
-		draw_circle(x, y, self.size, self.color);
-		draw_circle(x - s, y - s, s, WHITE);
-		draw_circle_lines(x, y, self.size + 1.0, 2.0, WHITE);
+		draw_circle(x, y, self.size, self.color, None);
+		draw_circle(x - s, y - s, s, WHITE, None);
+		draw_circle_lines(x, y, self.size + 1.0, 2.0, WHITE, None);
 	}
 }
