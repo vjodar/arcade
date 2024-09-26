@@ -6,10 +6,10 @@ mod common;
 mod context {
     use hecs::{ World, EntityBuilder, CommandBuffer };
     use crate::{
-        // shmup::definitions::{
-            // ShmupDefinitions,
-            // shmup_definitions,
-        // },
+        shmup::definitions::{
+            ShmupDefinitions,
+            shmup_definitions,
+        },
         assets::Assets,
     };
     
@@ -28,7 +28,7 @@ mod context {
     }
     
     pub struct Context {
-        // pub shmup_definitions: ShmupDefinitions,        
+        pub shmup_definitions: ShmupDefinitions,        
         pub assets: Assets,
         pub world: World,
         pub entity_builder: EntityBuilder,
@@ -39,7 +39,7 @@ mod context {
     impl Context {
         pub async fn new() -> Self {
             Self {
-                // shmup_definitions: shmup_definitions(),
+                shmup_definitions: shmup_definitions(),
                 assets: Assets::new().await,
                 world: World::new(),
                 entity_builder: EntityBuilder::new(),

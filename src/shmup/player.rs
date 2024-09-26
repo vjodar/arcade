@@ -2,11 +2,6 @@ use macroquad::prelude::*;
 use crate::{
     SCREEN_RECT,
     FRAMERATE,
-    draw::{
-        Drawable,
-        DrawType,
-        DrawOrder,
-    },
     context::Context,
     utils::{
         Timer,
@@ -16,7 +11,7 @@ use crate::{
         Velocity,
     },
     shmup::{
-        PLAYER_LAYER,
+        PLAYER_DRAW_ORDER,
         Hitbox,
         bullet_pattern::BulletPattern,
     },
@@ -27,7 +22,7 @@ pub struct FireHoldTimer(pub Timer);
 pub enum PlayerState {
 	Idle,
 	Spreadshot,	
-	Beam(Rect),
+	Beam,
 }
 
 pub struct Player;
@@ -50,7 +45,8 @@ impl Player {
         ctx.world.spawn(
             (
                 PlayerState::Idle,
-                Drawable::new(DrawType::Sprite(sprite), DrawOrder(PLAYER_LAYER, 0)),
+                sprite,
+                PLAYER_DRAW_ORDER,
                 Position(spawn),
                 Velocity(Vec2::ZERO),
                 Hitbox(Self::HITBOX),

@@ -1,11 +1,7 @@
 use macroquad::prelude::*;
 use crate::{
     assets::Assets,
-    draw::{
-        DrawableGenerator,
-        Drawable,
-        DrawType,
-    },
+    draw::Sprite,
     common::Position,
     shmup::{
         ENEMY_LAYER,
@@ -36,7 +32,8 @@ impl EnemyData {
 }
 
 pub type EnemyBundle = (
-    Drawable,
+    Sprite,
+    DrawOrder,
     Position,
     Hitbox,
     Ai,
@@ -50,14 +47,15 @@ impl Enemy {
         position: Vec2, 
         defs: &ShmupDefinitions, 
         assets: &Assets,
-        drawable: &mut DrawableGenerator,
+        sort_order: i32,
     ) -> EnemyBundle {
 		let data = &defs.enemy_data[id];
         let sprite = assets.get_sprite(data.sprite_id).flip_y(true);
 		let ai = Ai::new(data.ai_id, position, defs);
 		
 		(
-            drawable.generate(DrawType::Sprite(sprite), ENEMY_LAYER),
+            sprite,
+            DrawOrder(ENEMY_LAYER, sort_order),
             Position(position),
             Hitbox(data.hitbox),
             ai,

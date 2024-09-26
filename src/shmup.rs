@@ -15,10 +15,7 @@ use crate::{
     context::Context,
     collision,
     utils::TimerResult,
-    draw::{
-        Drawable,
-        DrawType,
-    },
+    draw::Sprite,
     common::{
         Position,
         Velocity,
@@ -43,13 +40,15 @@ use crate::{
 	},
 };
 
-pub const ENEMY_LAYER: u32 = 0;
-pub const BEAM_LAYER: u32 = 1;
-pub const PLAYER_LAYER: u32 = 2;
-pub const PLAYER_BULLET_LAYER: u32 = 3;
-pub const LARGE_BULLET_LAYER: u32 = 4;
-pub const MEDIUM_BULLET_LAYER: u32 = 5;
-pub const SMALL_BULLET_LAYER: u32 = 6;
+pub const ENEMY_LAYER: i32 = 0;
+pub const BEAM_LAYER: i32 = 1;
+pub const PLAYER_LAYER: i32 = 2;
+pub const PLAYER_BULLET_LAYER: i32 = 3;
+pub const LARGE_BULLET_LAYER: i32 = 4;
+pub const MEDIUM_BULLET_LAYER: i32 = 5;
+pub const SMALL_BULLET_LAYER: i32 = 6;
+pub const BEAM_DRAW_ORDER: DrawOrder = DrawOrder(PLAYER_LAYER, 0);
+pub const PLAYER_DRAW_ORDER: DrawOrder = DrawOrder(PLAYER_LAYER, 1);
 
 // Common Components
 pub struct Health(pub i32);
@@ -89,6 +88,7 @@ impl Shmup {
                 move_and_collide_player_bullets(ctx, enemy_hitboxes);
                 collide_enemy_bullets(ctx, player);
                 update_sprites(ctx);
+                draw_sprites(ctx);
                 
                 despawn_offscreen_bullets(ctx);
                 despawn_dead_enemies(ctx);
@@ -122,7 +122,7 @@ fn process_player_movement_input(ctx: &mut Context, player: Entity) {
     let (player_state, Velocity(ref mut vel)) = query.unwrap();
     
     let speed = match player_state {
-        PlayerState::Beam(..) => Player::BEAM_MOVESPEED,
+        PlayerState::Beam => Player::BEAM_MOVESPEED,
         _ => Player::FULL_MOVESPEED,
     };
     
@@ -141,7 +141,7 @@ fn process_player_attack_input(ctx: &mut Context, player: Entity) {
     let (shot_btn, beam_btn) = (is_key_down(KeyCode::Z), is_key_down(KeyCode::X));
     let next_state = match (&player_state, shot_btn, beam_btn) {
         (PlayerState::Idle, false, false) => None,
-        (PlayerState::Idle, false, true) => Some(PlayerState::Beam(Default::default())),
+        (PlayerState::Idle, false, true) => Some(PlayerState::Beam),
         (PlayerState::Idle, true, _) => {
             fire_hold_timer.restart();
             Some(PlayerState::Spreadshot)
@@ -158,8 +158,8 @@ fn process_player_attack_input(ctx: &mut Context, player: Entity) {
             },
             TimerResult::Stopped => Some(PlayerState::Idle),
         },
-        (PlayerState::Beam(..), _, true) => None,
-        (PlayerState::Beam(..), _, false) => Some(PlayerState::Idle),
+        (PlayerState::Beam, _, true) => None,
+        (PlayerState::Beam, _, false) => Some(PlayerState::Idle),
     };
     
     if let Some(state) = next_state {
@@ -172,21 +172,18 @@ fn update_player_spreadshot_attack(ctx: &mut Context, player: Entity) {
     let (state, Position(ref pos), bullet_pattern) = query.unwrap();
     if let PlayerState::Spreadshot = state {
         let target = Vec2::ZERO;
-        bullet_pattern.update(pos, &target, &mut ctx.command_buffer, &mut ctx.drawable);
+        bullet_pattern.update(pos, &target, &mut ctx.command_buffer, &mut ctx.counter);
     }
 }
 
 fn update_player_beam_attack(ctx: &mut Context, player: Entity, enemies: &[(Entity, Rect)]) {    
-    let query = ctx.world.query_one_mut::<(&mut PlayerState, &Position, &Drawable)>(player);
-    let (state, Position(ref pos), drawable) = query.unwrap();
+    let query = ctx.world.query_one_mut::<(&mut PlayerState, &Position)>(player);
+    let (state, Position(ref pos)) = query.unwrap();
     
-    if let PlayerState::Beam(ref mut beam_rect) = state {
+    if let PlayerState::Beam = state {
         let beam_w = Player::BEAM_WIDTH;
         let x = pos.x - beam_w * 0.5;
-        let bottom = pos.y - 0.5 * match drawable.draw_type {
-            DrawType::Sprite(ref spr) => spr.size().y,
-            _ => unreachable!(),
-        };
+        let bottom = pos.y;
         let mut top = SCREEN_RECT.top();
         let beam = Rect::new(x, bottom, beam_w, 1.0);
         
@@ -198,25 +195,20 @@ fn update_player_beam_attack(ctx: &mut Context, player: Entity, enemies: &[(Enti
             beamed_enemy
         });
         
-        // Update beam_rect for drawing 
-        *beam_rect = Rect::new(x, top, beam_w, bottom - top);
-        {
-            // TESTING
-            let Rect { x, y, w, h } = *beam_rect;
-            draw_rectangle(x, y, w, h, WHITE);
-        }
-        
         // Damage the beamed enemy 
         if let Some(enemy) = damaged_enemy {
             let query = ctx.world.query_one_mut::<&mut Health>(enemy);
             let Health(ref mut hp) = query.unwrap();   
             *hp -= Player::BEAM_DAMAGE;            
         }
+        
+        // Draw Beam
+        draw_rectangle(x, top, beam_w, bottom - top, WHITE, Some(BEAM_DRAW_ORDER));
     }
 }
 
 fn update_enemy_ai(ctx: &mut Context, player: Entity) {
-    let Context { world, command_buffer, shmup_definitions, assets, drawable, .. } = ctx;
+    let Context { world, command_buffer, shmup_definitions, assets, counter, .. } = ctx;
     
     let query = world.query_one_mut::<(&Hitbox, &Position)>(player);
     let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
@@ -224,17 +216,14 @@ fn update_enemy_ai(ctx: &mut Context, player: Entity) {
     
     let query = world.query_mut::<(&mut Ai, &mut Position)>();
     for (_, (ai, Position(ref mut pos))) in query {
-        ai.update(pos, player_position, command_buffer, shmup_definitions, assets, drawable);
+        ai.update(pos, player_position, command_buffer, shmup_definitions, assets, counter);
     }
 }
 
 fn clamp_player_to_screen(ctx: &mut Context, player: Entity) {
-    let query = ctx.world.query_one_mut::<(&mut Position, &Drawable)>(player);
-    let (Position(ref mut pos), drawable) = query.unwrap();
-    let [w, h] = match drawable.draw_type {
-        DrawType::Sprite(ref spr) => spr.size().to_array(),
-        _ => unreachable!(),
-    };    
+    let query = ctx.world.query_one_mut::<(&mut Position, &Sprite)>(player);
+    let (Position(ref mut pos), spr) = query.unwrap();
+    let [w, h] = spr.size().to_array();
     let Rect { x, y, w, h } = Rect::new(pos.x - w * 0.5, pos.y - h * 0.5, w, h);
     let min = SCREEN_RECT.point();
     let max = vec2(SCREEN_RECT.right() - w, SCREEN_RECT.bottom() - h);
@@ -287,17 +276,22 @@ fn collide_enemy_bullets(ctx: &mut Context, player: Entity) {
         if enemy_hitbox.overlaps(&player_hitbox) {
             println!("Hit Player!"); // TODO
             let Rect { x, y, w, h } = SCREEN_RECT;
-            draw_rectangle(x, y, w, h, RED);
+            draw_rectangle(x, y, w, h, RED, None); // TESTING
             ctx.command_buffer.despawn(id);
         }
     }
 }
 
 fn update_sprites(ctx: &mut Context) {
-    for (_, drawable) in ctx.world.query_mut::<&mut Drawable>() {
-        if let DrawType::Sprite(ref mut spr) = drawable.draw_type {
-            spr.update();            
-        }
+    for (_, spr) in ctx.world.query_mut::<&mut Sprite>() {
+        spr.update();
+    }
+}
+
+fn draw_sprites(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&Position, &Sprite, &DrawOrder)>();
+    for (_, (Position(ref pos), spr, ord)) in query {
+        spr.draw(*pos, Some(*ord));
     }
 }
 
@@ -305,7 +299,7 @@ fn _draw_hitboxes(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Hitbox, &Position)>();
     for (_, (Hitbox(ref rect), Position(ref pos))) in query {
         let Rect { x, y, w, h } = rect.offset(*pos);
-        draw_rectangle_lines(x, y, w, h, 2.0, LIME);
+        draw_rectangle_lines(x, y, w, h, 2.0, LIME, Some(DrawOrder(i32::MAX, 0)));
     }
 }
 

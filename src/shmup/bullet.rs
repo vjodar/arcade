@@ -1,11 +1,6 @@
 use macroquad::prelude::*;
 use crate::{
-    draw::{
-        Sprite,
-        Drawable,
-        DrawType,
-        DrawOrder,
-    },
+    draw::Sprite,
     common::{
         Position,
         Velocity,
@@ -21,7 +16,7 @@ use crate::{
 
 pub struct BulletSpawnParams {
     pub sprite: Sprite,
-    pub draw_order: u32,
+    pub sort_order: i32,
     pub size: BulletSize,
     pub position: Vec2,
     pub velocity: Vec2,
@@ -42,7 +37,8 @@ pub struct TunnelingVelocity(pub Vec2);
 // Entities
 pub type EnemyBulletBundle = (
     EnemyBullet,
-    Drawable,
+    Sprite,
+    DrawOrder,
     Position,
     Velocity,
     BulletSize,
@@ -50,7 +46,8 @@ pub type EnemyBulletBundle = (
 );
 pub type PlayerBulletBundle = (
     PlayerBullet,
-    Drawable,
+    Sprite,
+    DrawOrder,
     Position,
     TunnelingVelocity,
     BulletSize,
@@ -62,17 +59,15 @@ impl From<BulletSpawnParams> for EnemyBulletBundle {
         let hitbox = new_bullet_hitbox(&params);
         (
             EnemyBullet,
-            Drawable::new(
-                DrawType::Sprite(params.sprite),
-                DrawOrder(
-                    match params.size {
-                        BulletSize::Small => SMALL_BULLET_LAYER,
-                        BulletSize::Medium => MEDIUM_BULLET_LAYER,
-                        BulletSize::Large => LARGE_BULLET_LAYER,
-                        BulletSize::Player => unreachable!(),
-                    },
-                    params.draw_order,
-                ),
+            params.sprite,
+            DrawOrder(
+                match params.size {
+                    BulletSize::Small => SMALL_BULLET_LAYER,
+                    BulletSize::Medium => MEDIUM_BULLET_LAYER,
+                    BulletSize::Large => LARGE_BULLET_LAYER,
+                    BulletSize::Player => unreachable!(),
+                },
+                params.sort_order,
             ),
             Position(params.position),
             Velocity(params.velocity),
@@ -87,10 +82,8 @@ impl From<BulletSpawnParams> for PlayerBulletBundle {
         let hitbox = new_bullet_hitbox(&params);
         (
             PlayerBullet,
-            Drawable::new(
-                DrawType::Sprite(params.sprite),
-                DrawOrder(PLAYER_BULLET_LAYER, params.draw_order),
-            ),
+            params.sprite,
+            DrawOrder(PLAYER_BULLET_LAYER, params.sort_order),
             Position(params.position),
             TunnelingVelocity(params.velocity),
             params.size,
