@@ -65,9 +65,8 @@ impl Ui {
         self.indent(self.tab_width, f);
     }
     
-    /// Doesn't actually draw anything since implementing sorted draw calls, 
-    /// so just reset and counter for next frame.
-    pub fn draw(&mut self) {
+    /// Should be called once per frame to reset counter and cursor.
+    pub fn reset(&mut self) {
         self.counter = 0;
         self.cursor = Vec2::ZERO;        
     }

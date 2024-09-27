@@ -151,8 +151,8 @@ pub struct StampGrid {
 }
 
 impl StampGrid {
-    pub fn new(enemy_i: usize, defs: &ShmupDefinitions, assets: &Assets, sort_order: i32) -> Self {
-		let (enemy_sprite, ..) = Enemy::new(0, Vec2::ZERO, defs, assets, sort_order);
+    pub fn new(enemy_i: usize, defs: &ShmupDefinitions, assets: &Assets) -> Self {
+		let (enemy_sprite, ..) = Enemy::new(0, Vec2::ZERO, defs, assets, 0);
 		
         Self {
             position: SCREEN_RECT.center(),
@@ -189,7 +189,7 @@ impl StampGrid {
         let mut counter = 0;
         let mut draw_order = || {
             counter += 1;
-            Some(DrawOrder(ENEMY_GRID_LAYER, counter))
+            Some(DrawOrder(LINE_LAYER, counter))
         };
         
         let sprite = &self.enemy_sprite;
@@ -208,10 +208,9 @@ impl StampGrid {
         &mut self, 
         enemy_i: usize, 
         defs: &ShmupDefinitions, 
-        assets: &Assets, 
-        sort_order: i32,
+        assets: &Assets,
     ) {
-		let (sprite, ..) = Enemy::new(enemy_i, Vec2::ZERO, defs, assets, sort_order);
+		let (sprite, ..) = Enemy::new(enemy_i, Vec2::ZERO, defs, assets, 0);
         self.enemy_i = enemy_i;
         self.enemy_sprite = sprite;
     }

@@ -7,7 +7,7 @@ use crate::context::Context;
 pub struct Position(pub Vec2);
 pub struct Hitbox(pub Rect);
 pub struct Velocity(pub Vec2);
-pub struct Acceleration(pub Vec2);
+// pub struct Acceleration(pub Vec2);
 
 // Systems
 pub fn apply_velocity(ctx: &mut Context) {

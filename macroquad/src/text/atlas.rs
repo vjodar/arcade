@@ -78,13 +78,13 @@ impl Atlas {
         self.sprites.get(&key).cloned()
     }
 
-    pub fn width(&self) -> u16 {
-        self.image.width
-    }
+    // pub fn width(&self) -> u16 {
+        // self.image.width
+    // }
 
-    pub fn height(&self) -> u16 {
-        self.image.height
-    }
+    // pub fn height(&self) -> u16 {
+        // self.image.height
+    // }
 
     pub fn texture(&mut self) -> miniquad::TextureId {
         let ctx = get_quad_context();

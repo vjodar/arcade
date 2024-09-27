@@ -41,12 +41,11 @@ use crate::{
 };
 
 pub const ENEMY_LAYER: i32 = 0;
-pub const BEAM_LAYER: i32 = 1;
-pub const PLAYER_LAYER: i32 = 2;
-pub const PLAYER_BULLET_LAYER: i32 = 3;
-pub const LARGE_BULLET_LAYER: i32 = 4;
-pub const MEDIUM_BULLET_LAYER: i32 = 5;
-pub const SMALL_BULLET_LAYER: i32 = 6;
+pub const PLAYER_LAYER: i32 = 10;
+pub const PLAYER_BULLET_LAYER: i32 = 20;
+pub const LARGE_BULLET_LAYER: i32 = 30;
+pub const MEDIUM_BULLET_LAYER: i32 = 40;
+pub const SMALL_BULLET_LAYER: i32 = 50;
 pub const BEAM_DRAW_ORDER: DrawOrder = DrawOrder(PLAYER_LAYER, 0);
 pub const PLAYER_DRAW_ORDER: DrawOrder = DrawOrder(PLAYER_LAYER, 1);
 
