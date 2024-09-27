@@ -1,6 +1,10 @@
 use macroquad::prelude::*;
 use hecs::Entity;
-use crate::shmup_construction_kit::*;
+use crate::{
+    assets::Assets,
+    shmup::definitions::ShmupDefinitions,
+    shmup_construction_kit::*,
+};
 
 pub enum EditEmitterEntryState {
 	Select,
@@ -147,8 +151,8 @@ pub struct StampGrid {
 }
 
 impl StampGrid {
-    pub fn new(enemy_i: usize, ctx: &Context) -> Self {
-		let (enemy_sprite, ..) = Enemy::new(0, Vec2::ZERO, ctx);
+    pub fn new(enemy_i: usize, defs: &ShmupDefinitions, assets: &Assets, sort_order: i32) -> Self {
+		let (enemy_sprite, ..) = Enemy::new(0, Vec2::ZERO, defs, assets, sort_order);
 		
         Self {
             position: SCREEN_RECT.center(),
@@ -182,20 +186,32 @@ impl StampGrid {
     }
     
     pub fn draw(&self) {
+        let mut counter = 0;
+        let mut draw_order = || {
+            counter += 1;
+            Some(DrawOrder(ENEMY_GRID_LAYER, counter))
+        };
+        
         let sprite = &self.enemy_sprite;
         for offset in self.array.iter() {
             let position = self.position + *offset;
             
-            sprite.draw(position);
+            sprite.draw(position, draw_order());
             
             let Vec2 { x, y } = position - sprite.size() * 0.5;
             let [w, h] = sprite.size().to_array();
-            draw_rectangle_lines(x, y, w, h, 2.0, LIME);
+            draw_rectangle_lines(x, y, w, h, 2.0, LIME, draw_order());
         }
     }
     
-    pub fn set_enemy_i(&mut self, enemy_i: usize, ctx: &Context) {
-		let (sprite, ..) = Enemy::new(enemy_i, Vec2::ZERO, ctx);
+    pub fn set_enemy_i(
+        &mut self, 
+        enemy_i: usize, 
+        defs: &ShmupDefinitions, 
+        assets: &Assets, 
+        sort_order: i32,
+    ) {
+		let (sprite, ..) = Enemy::new(enemy_i, Vec2::ZERO, defs, assets, sort_order);
         self.enemy_i = enemy_i;
         self.enemy_sprite = sprite;
     }

@@ -8,15 +8,9 @@ enum ButtonAction {
     Press,
 }
 
-struct Label {
-    position: Vec2, 
-    text: String,
-    color: Color,
-}
-
 pub struct Ui {
     cursor: Vec2,
-    labels: Vec<Label>,
+    counter: i32,
     font: Option<Font>,
     text_params: TextParams,
     height_increment: f32,
@@ -29,16 +23,14 @@ impl Ui {
             Some((f, s)) => (Some(f.clone()), s),
             None => (None, 16),
         };
-        let Color { r, g, b, .. } = BLACK;
-        let bgc = Some(Color::new(r, g, b, 0.7));
-        let text_params = TextParams::new().font_size(size).align(TopLeft).bg_color(bgc);
+        let text_params = TextParams::new().font_size(size).align(TopLeft);
         let TextDimensions { height, .. } = measure_text("H", font.as_ref(), size, 1.0);
         let height_increment = height + 1.0;
         let tab_width = height_increment;
         
         Self {
             cursor: Vec2::ZERO,
-            labels: Vec::new(),
+            counter: 0,
             font,
             text_params,
             height_increment,
@@ -50,12 +42,13 @@ impl Ui {
         self.colored_label(text, WHITE);
     }
     
+    /// Does the actual draw call, Macroquad will internally sort these at the end of frame.
     pub fn colored_label(&mut self, text: &str, color: Color) {
-        self.labels.push(Label { 
-            position: self.cursor, 
-            text: text.to_owned(),
-            color,
-        });
+        self.text_params
+            .color(color)
+            .draw_order(Some(DrawOrder(i32::MAX, self.counter)))
+            .draw(&text, self.cursor, self.font.as_ref());
+        self.counter += 1;
         self.cursor.y += self.height_increment;
     }
     
@@ -72,12 +65,11 @@ impl Ui {
         self.indent(self.tab_width, f);
     }
     
-    /// Draws all elements then clears the labels vec and reset's cursor for next render pass.
+    /// Doesn't actually draw anything since implementing sorted draw calls, 
+    /// so just reset and counter for next frame.
     pub fn draw(&mut self) {
-        for Label { position, text, color } in self.labels.drain(..) {
-            self.text_params.color(color).draw(&text, position, self.font.as_ref());
-        }
-        self.cursor = Vec2::ZERO;
+        self.counter = 0;
+        self.cursor = Vec2::ZERO;        
     }
     
     fn button(&mut self, key: KeyCode, text: &str, action: ButtonAction) -> bool {
