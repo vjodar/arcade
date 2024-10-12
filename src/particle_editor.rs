@@ -1,4 +1,7 @@
-use std::fmt::Debug;
+use std::{
+    fmt::Debug,
+    cmp::PartialOrd,
+};
 use macroquad::prelude::*;
 use crate::{
     context::Context,
@@ -32,16 +35,21 @@ enum ParticleType {
     CircleBordered,
 }
 
-/// Initial and Optional Final values.
-/// If Final is specified, Entity will get a corresponding 'Delta' component.
+/// Initial value and Optional Change amount (final value or delta).
 #[derive(Debug)]
-pub struct InitialFinal<T: Debug>(T, Option<T>);
+pub struct InitialFinal<T: Debug>(T, Option<Change<T>>);
+
+#[derive(Debug)]
+pub enum Change<T: Debug> {
+    Final(T),
+    Delta(T),
+}
 
 /// (min, max) Range. Range::rnd() will return a random value with range.
 /// If min >= max, just return min.
 #[derive(Debug, Copy, Clone)]
 pub struct Range<T: Debug>(T, T);
-impl<T: Copy + Debug + rand::RandomRange + std::cmp::PartialOrd> Range<T> {
+impl<T: Copy + Debug + rand::RandomRange + PartialOrd> Range<T> {
     fn rnd(&self) -> T {
         let Range(min, max) = *self;
         match min >= max {
@@ -61,7 +69,7 @@ pub struct EmitterConfig {
 }
 
 impl EmitterConfig {
-    pub fn emit(&self, ctx: &mut Context, position: Vec2, draw_layer: i32) { 
+    pub fn emit(&self, ctx: &mut Context, position: Vec2, draw_layer: i32) {
         for _ in 0..self.emission_count.rnd() {
             let entity_builder = &mut ctx.entity_builder;
             
@@ -90,13 +98,14 @@ impl EmitterConfig {
             );
             
             // Size / SizeDelta
-            let InitialFinal(size_initial_range, size_final_range) = self.size;
+            let InitialFinal(size_initial_range, size_final_range) = &self.size;
             let size = size_initial_range.rnd();
             
-            if let Some(range) = size_final_range {
-                let size_final = range.rnd();
-                let total = size_final - size;
-                let delta = total / lifespan;
+            if let Some(change) = size_final_range {
+                let delta = match change {
+                    Change::Delta(delta_range) => delta_range.rnd(),
+                    Change::Final(final_range) => (final_range.rnd() - size) / lifespan,
+                };
                 entity_builder.add(SizeDelta(delta));
             }
             
@@ -130,11 +139,12 @@ impl ParticleEditor {
             emission_area: EmissionArea::Circle(40.0),
             // emission_area: EmissionArea::Point,
             emission_count: Range(5, 5),
-            particle_type: ParticleType::RectangleBordered,
+            particle_type: ParticleType::CircleBordered,
             lifespan: Range(3.0, 3.0),
             size: InitialFinal(
                 Range(20.0, 20.0),
-                Some(Range(0.0, 0.0)),
+                // Some(Change::Final(Range(0.0, 0.0))),
+                Some(Change::Delta(Range(-5.0, -5.0))),
             ),
         };
         
@@ -156,8 +166,6 @@ impl ParticleEditor {
         draw_shapes(ctx);
         
         ctx.command_buffer.run_on(&mut ctx.world);
-        
-        draw_rectangle(0., 0., 200., 200., RED, None);
         
         None
     }

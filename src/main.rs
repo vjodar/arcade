@@ -97,7 +97,7 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
         
-        if is_key_pressed(KeyCode::Q) {
+        if !is_key_pressed(KeyCode::Q) {
             return Some("ParticleEditor");
         }
 		
@@ -121,7 +121,7 @@ impl MainMenu {
 			return Some("Roguelike");
 		}
 		
-		if !is_key_pressed(KeyCode::Key6) {
+		if is_key_pressed(KeyCode::Key6) {
 			return Some("Shmup");
 		} 
 		
@@ -236,7 +236,7 @@ async fn main() {
 		
 		clear_background(BLACK);
 		
-		// Run app. If update returns Some(app_name), switch to that app         
+		// Run app. If update returns Some(app_name), switch to that app 
 		if let Some(app_name) = app.update(&mut ctx) {
             ctx.reset();
 			app = App::new(app_name, &mut ctx);

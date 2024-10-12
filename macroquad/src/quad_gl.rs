@@ -700,7 +700,7 @@ impl QuadGl {
         // Sort all SortedDrawCalls before drawing them.
         let empty = Vec::with_capacity(self.sorted_draw_calls.capacity());
         let mut sorted_draw_calls = std::mem::replace(&mut self.sorted_draw_calls, empty);
-        sorted_draw_calls.sort_unstable_by_key(|d| d.draw_order);
+        sorted_draw_calls.sort_by_key(|d| d.draw_order);
         for sdc in sorted_draw_calls.drain(..) {
             self.texture(sdc.texture.as_ref());
             self.draw_mode(DrawMode::Triangles);

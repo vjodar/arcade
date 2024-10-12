@@ -53,7 +53,7 @@ pub fn draw_shapes(ctx: &mut Context) {
             ShapeType::CircleBordered(ref circ) => {
                 let Circle { x, y, r } = circ.offset(*pos);
                 draw_circle(x, y, r, WHITE, *draw_order);
-                draw_circle_lines(x, y, r, 1.0, BLACK, *draw_order);
+                draw_circle_lines(x, y, r - 0.5, 1.0, BLACK, *draw_order);
             },
         }
     }
