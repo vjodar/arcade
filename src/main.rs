@@ -67,6 +67,7 @@ mod pong;
 mod roguelike;
 mod match3;
 mod shmup;
+mod asteroids;
 
 mod ui;
 
@@ -83,6 +84,7 @@ use crate::{
 	roguelike::Roguelike,
 	match3::Match3,
 	shmup::Shmup,
+    asteroids::Asteroids,
 };
 
 const FRAMERATE: f32 = 60.0;
@@ -97,8 +99,12 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
         
-        if !is_key_pressed(KeyCode::Q) {
+        if is_key_pressed(KeyCode::Q) {
             return Some("ParticleEditor");
+        }
+        
+        if !is_key_pressed(KeyCode::W) {
+            return Some("Asteroids");
         }
 		
 		if is_key_pressed(KeyCode::Key1) {
@@ -141,6 +147,7 @@ enum App {
 	ShmupApp(Shmup),
 	ShmupConstructionKitApp(ShmupConstructionKit),
     ParticleEditorApp(ParticleEditor),
+    AsteroidsApp(Asteroids),
 }
 
 impl App {
@@ -157,6 +164,7 @@ impl App {
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
             "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
+            "Asteroids" => AsteroidsApp(Asteroids::new(ctx)),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -175,6 +183,7 @@ impl App {
 			ShmupApp(app) => app.update(ctx),
 			ShmupConstructionKitApp(app) => app.update(ctx),
             ParticleEditorApp(app) => app.update(ctx),
+            AsteroidsApp(app) => app.update(ctx),
 		}
 	}
 }

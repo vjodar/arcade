@@ -148,6 +148,42 @@ impl ParticleEditor {
             ),
         };
         
+        // Construct all variants to prevent compiler warnings
+        let _compiler_warnings = [
+            EmitterConfig {
+                emission_area: EmissionArea::Rect(40.0, 20.0),
+                emission_count: Range(5, 5),
+                particle_type: ParticleType::Rectangle,
+                lifespan: Range(3.0, 3.0),
+                size: InitialFinal(
+                    Range(20.0, 20.0),
+                    Some(Change::Final(Range(0.0, 0.0))),
+                ),
+            },
+            
+            EmitterConfig {
+                emission_area: EmissionArea::Point,
+                emission_count: Range(5, 5),
+                particle_type: ParticleType::RectangleBordered,
+                lifespan: Range(3.0, 3.0),
+                size: InitialFinal(
+                    Range(20.0, 20.0),
+                    Some(Change::Delta(Range(-5.0, -5.0))),
+                ),
+            },
+            
+            EmitterConfig {
+                emission_area: EmissionArea::Point,
+                emission_count: Range(5, 5),
+                particle_type: ParticleType::Circle,
+                lifespan: Range(3.0, 3.0),
+                size: InitialFinal(
+                    Range(20.0, 20.0),
+                    Some(Change::Delta(Range(-5.0, -5.0))),
+                ),
+            },        
+        ];
+        
         Self {
             emitter,
         }
