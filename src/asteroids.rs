@@ -26,16 +26,25 @@ impl Asteroids {
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {
-        systems::update_ship_blasters(ctx, self.player_id);
-        systems::apply_velocity(ctx);
-        systems::apply_radial_velocity(ctx);
-        systems::wrap_position(ctx);
-        systems::steer_ship(ctx, self.player_id);
-        systems::thrust_ship(ctx, self.player_id);
-        systems::draw_polygons(ctx);       
-        
-        systems::_draw_hitboxes(ctx);
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {        
+        match self.state {
+            State::Play => {
+                systems::update_ship_blasters(ctx, self.player_id);
+                systems::apply_velocity(ctx);
+                systems::apply_radial_velocity(ctx);
+                systems::wrap_position(ctx);
+                systems::steer_ship(ctx, self.player_id);
+                systems::thrust_ship(ctx, self.player_id);
+                systems::run_lifespans(ctx);
+                systems::handle_missile_asteroid_collisions(ctx);
+                systems::destroy_dead_asteroids(ctx);
+                
+                systems::draw_polygons(ctx);
+                // systems::_draw_hitboxes(ctx);
+                
+                ctx.command_buffer.run_on(&mut ctx.world);                
+            }
+        }
         
         match is_key_pressed(KeyCode::Backspace) {
 			true => Some("MainMenu"),
@@ -54,10 +63,20 @@ mod components {
         },
     };
     
+    pub struct Missile;
     pub struct Rotation(pub f32);
     pub struct RadialVelocity(pub f32);
     pub struct Hitbox(pub Circle);
     pub struct BlasterCooldown(pub Timer);
+    pub struct Lifespan(pub Timer);
+    pub struct Health(pub i32);
+    
+    #[derive(Copy, Clone)]
+    pub enum Asteroid {
+        Large,
+        Medium,
+        Small,
+    }
     
     pub struct DrawPoly {
         pub sides: u8,
@@ -66,7 +85,7 @@ mod components {
 }
 
 mod entities {
-    use hecs::Entity;
+    use hecs::{ Entity, CommandBuffer };
     use macroquad::{
         rand,
         math::{ vec2, Vec2, Circle },
@@ -77,16 +96,44 @@ mod entities {
     };
     use super::components::*;
     
+    const MISSILE_SPEED: f32 = 200.0;
+    const MIDDILE_LIFESPAN: f32 = 0.6;
+    const BLASTER_COOLDOWN: f32 = 0.2;
+    
+    pub fn spawn_missile(cmd: &mut CommandBuffer, pos: Vec2, angle: f32) {
+        let vx = angle.cos() * MISSILE_SPEED;
+        let vy = angle.sin() * MISSILE_SPEED;
+        let radius = 1.0;
+        
+        cmd.spawn(
+            (
+                Missile,
+                Position(pos),
+                Velocity(vec2(vx, vy)),
+                Lifespan(Timer::new(MIDDILE_LIFESPAN, true)),
+                Rotation(angle),
+                Hitbox(Circle::new(0.0, 0.0, radius)),
+                DrawPoly {
+                    sides: 3,
+                    radius,
+                }
+            )
+        );
+    }
+    
     pub fn spawn_ship(ctx: &mut Context) -> Entity {
+        let radius = 4.0;
+        
         ctx.world.spawn(
             (
                 Position(vec2(100.0, 100.0)),
                 Velocity(Vec2::ZERO),
                 Rotation(0.0),
-                BlasterCooldown(Timer::new(0.5, false)),
+                BlasterCooldown(Timer::new(BLASTER_COOLDOWN, false)),
+                Hitbox(Circle::new(0.0, 0.0, radius)),
                 DrawPoly {
                     sides: 3,
-                    radius: 4.0,
+                    radius,
                 },
             )
         )
@@ -111,11 +158,13 @@ mod entities {
             let hitbox = Circle::new(0.0, 0.0, radius);
             
             (
+                Asteroid::Large,
                 Velocity(vel),
                 Position(spawn_pos),
                 Rotation(0.0),
                 RadialVelocity(rand::gen_range(0.0, 6.0)),
                 Hitbox(hitbox),
+                Health(5),
                 DrawPoly {
                     sides: rand::gen_range(5.0, 9.0) as u8,
                     radius,
@@ -135,12 +184,94 @@ mod systems {
         Context,
     };
     pub use crate::common::apply_velocity;
-    use super::components::*;
+    use super::{
+        entities,
+        components::*,
+    };
     
     const STEER_SPEED: f32 = 5.0;
     const THRUST_FORCE: f32 = 50.0;
     const MAX_VEL_F32: f32 = 100.0;
     const MAX_VEL: Vec2 = Vec2 { x: MAX_VEL_F32, y: MAX_VEL_F32 };
+    
+    pub fn destroy_dead_asteroids(ctx: &mut Context) {
+        let query = ctx.world.query_mut::<(&Health, &Asteroid, &Velocity, &Position, &Hitbox)>();
+        for (id, (Health(hp), size, Velocity(vel), Position(pos), Hitbox(Circle { r, .. }))) in query {
+            if *hp > 0 { continue }
+            
+            ctx.command_buffer.despawn(id);
+            
+            if let Asteroid::Small = size { continue }
+            
+            let (size, hp) = match size {
+                Asteroid::Large => (Asteroid::Medium, 3),
+                Asteroid::Medium => (Asteroid::Small, 1),
+                _ => unreachable!(),
+            };
+            
+            let radius = r * 0.6;
+            let hitbox = Circle::new(0.0, 0.0, radius);
+            
+            ctx.command_buffer.spawn(
+                (
+                    size,
+                    Velocity(vel.perp() * 2.0),
+                    Position(*pos),
+                    Rotation(0.0),
+                    RadialVelocity(rand::gen_range(0.0, 6.0)),
+                    Hitbox(hitbox),
+                    Health(hp),
+                    DrawPoly {
+                        sides: rand::gen_range(5.0, 9.0) as u8,
+                        radius,
+                    },
+                )
+            );
+            
+            ctx.command_buffer.spawn(
+                (
+                    size,
+                    Velocity(-vel.perp() * 2.0),
+                    Position(*pos),
+                    Rotation(0.0),
+                    RadialVelocity(rand::gen_range(0.0, 6.0)),
+                    Hitbox(hitbox),
+                    Health(hp),
+                    DrawPoly {
+                        sides: rand::gen_range(5.0, 9.0) as u8,
+                        radius,
+                    },
+                )
+            );
+        }
+    }
+    
+    pub fn handle_missile_asteroid_collisions(ctx: &mut Context) {
+        let missiles: Vec<_> = ctx.world
+            .query_mut::<(&Position, &Hitbox)>()
+            .with::<&Missile>()
+            .into_iter()
+            .map(|(id, (Position(pos), Hitbox(circ)))| (id, circ.offset(*pos)))
+            .collect();
+            
+        let query = ctx.world.query_mut::<(&Position, &Hitbox, &mut Health)>().with::<&Asteroid>();
+        for (_, (Position(ref pos), Hitbox(ref circ), Health(ref mut hp))) in query {
+            let a = circ.offset(*pos);
+            if let Some((missile_id, _)) = missiles.iter().find(|(_, m)| a.overlaps(m)) {
+                *hp -= 1;
+                ctx.command_buffer.despawn(*missile_id);
+            }
+        }
+    }
+    
+    pub fn run_lifespans(ctx: &mut Context) {
+        let query = ctx.world.query_mut::<&mut Lifespan>();
+        for (id, Lifespan(ref mut timer)) in query {
+            if let TimerResult::Elapsed = timer.update() {
+                ctx.command_buffer.despawn(id);
+            }
+        }
+    }
     
     // Fires ship blaster, updates blaster cooldown timer 
     pub fn update_ship_blasters(ctx: &mut Context, player_id: Entity) {
@@ -150,9 +281,9 @@ mod systems {
         match timer.update() {
             TimerResult::Running => (),
             TimerResult::Elapsed => timer.stop(),
-            TimerResult::Stopped => if is_key_down(KeyCode::Space) {
-                println!("fire!");
-                timer.restart();
+            TimerResult::Stopped => if is_key_down(KeyCode::Space) {                
+                entities::spawn_missile(&mut ctx.command_buffer, *pos, *angle);
+                timer.restart();                
             },
         }
     }
@@ -206,7 +337,7 @@ mod systems {
         let query = ctx.world.query_mut::<(&DrawPoly, &Position, &Rotation)>();
         for (_, (DrawPoly { sides, radius }, Position(pos), Rotation(rot))) in query {
             let [x, y] = pos.to_array();
-            macroquad::shapes::draw_poly_lines(x, y, *sides, *radius, *rot, 1.0, WHITE, None);
+            draw_poly_lines(x, y, *sides, *radius, *rot, 1.0, WHITE, None);
         }
     }
     
