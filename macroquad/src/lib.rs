@@ -1,3 +1,5 @@
+#![allow(static_mut_refs)]
+
 //!
 //! `macroquad` is a simple and easy to use game library for Rust programming language.
 //!

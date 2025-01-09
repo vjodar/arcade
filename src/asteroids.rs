@@ -201,12 +201,10 @@ mod systems {
             
             ctx.command_buffer.despawn(id);
             
-            if let Asteroid::Small = size { continue }
-            
             let (size, hp) = match size {
                 Asteroid::Large => (Asteroid::Medium, 3),
                 Asteroid::Medium => (Asteroid::Small, 1),
-                _ => unreachable!(),
+                Asteroid::Small => continue,
             };
             
             let radius = r * 0.6;
@@ -215,7 +213,7 @@ mod systems {
             ctx.command_buffer.spawn(
                 (
                     size,
-                    Velocity(vel.perp() * 2.0),
+                    Velocity(*vel * 2.0 + vel.perp()),
                     Position(*pos),
                     Rotation(0.0),
                     RadialVelocity(rand::gen_range(0.0, 6.0)),
@@ -231,7 +229,7 @@ mod systems {
             ctx.command_buffer.spawn(
                 (
                     size,
-                    Velocity(-vel.perp() * 2.0),
+                    Velocity(*vel * 2.0 - vel.perp()),
                     Position(*pos),
                     Rotation(0.0),
                     RadialVelocity(rand::gen_range(0.0, 6.0)),
@@ -337,7 +335,7 @@ mod systems {
         let query = ctx.world.query_mut::<(&DrawPoly, &Position, &Rotation)>();
         for (_, (DrawPoly { sides, radius }, Position(pos), Rotation(rot))) in query {
             let [x, y] = pos.to_array();
-            draw_poly_lines(x, y, *sides, *radius, *rot, 1.0, WHITE, None);
+            draw_poly_lines(x, y, *sides, *radius, *rot, 1.5, WHITE, None);
         }
     }
     
