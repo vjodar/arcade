@@ -4,10 +4,14 @@ use macroquad::input::{
 };
 use crate::{
     Context,
+    SCREEN_RECT,
+    draw::TextParams,
 };
 
 enum State {
+    Title,
     Play,
+    Gameover,
 }
 
 pub struct Asteroids {
@@ -21,13 +25,21 @@ impl Asteroids {
         entities::spawn_asteroid_wave(ctx);
         
         Self {
-            state: State::Play,
+            state: State::Title,
             player_id,
         }
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {        
         match self.state {
+            State::Title => {
+                TextParams::new().font_size(32).draw("Asteroids", SCREEN_RECT.center(), None);
+                
+                if is_key_pressed(KeyCode::Space) {
+                    self.state = State::Play;
+                }
+            }
+            
             State::Play => {
                 systems::update_ship_blasters(ctx, self.player_id);
                 systems::apply_velocity(ctx);
@@ -38,11 +50,24 @@ impl Asteroids {
                 systems::run_lifespans(ctx);
                 systems::handle_missile_asteroid_collisions(ctx);
                 systems::destroy_dead_asteroids(ctx);
+                let player_killed = systems::handle_asteroid_ship_collisions(ctx, self.player_id);
                 
                 systems::draw_polygons(ctx);
                 // systems::_draw_hitboxes(ctx);
                 
+                if player_killed {
+                    self.state = State::Gameover;                    
+                }
+                
                 ctx.command_buffer.run_on(&mut ctx.world);                
+            },
+            
+            State::Gameover => {
+                TextParams::new().font_size(32).draw("Game Over!", SCREEN_RECT.center(), None);
+                
+                if is_key_pressed(KeyCode::Space) {
+                    return Some("Asteroids");
+                }
             }
         }
         
@@ -129,7 +154,7 @@ mod entities {
                 Position(vec2(100.0, 100.0)),
                 Velocity(Vec2::ZERO),
                 Rotation(0.0),
-                BlasterCooldown(Timer::new(BLASTER_COOLDOWN, false)),
+                BlasterCooldown(Timer::new(BLASTER_COOLDOWN, true)),
                 Hitbox(Circle::new(0.0, 0.0, radius)),
                 DrawPoly {
                     sides: 3,
@@ -193,6 +218,29 @@ mod systems {
     const THRUST_FORCE: f32 = 50.0;
     const MAX_VEL_F32: f32 = 100.0;
     const MAX_VEL: Vec2 = Vec2 { x: MAX_VEL_F32, y: MAX_VEL_F32 };
+    const SHIP_COLLISION_DAMAGE: i32 = 5;
+    
+    pub fn handle_asteroid_ship_collisions(ctx: &mut Context, player_id: Entity) -> bool {
+        let asteroids: Vec<_> = ctx.world
+            .query_mut::<(&Hitbox, &Position)>()
+            .with::<&Asteroid>()
+            .into_iter()
+            .map(|(id, (Hitbox(circ), Position(pos)))| (id, circ.offset(*pos)))
+            .collect();
+            
+        let query = ctx.world.query_one_mut::<(&Hitbox, &Position)>(player_id);
+        let (Hitbox(ref circ), Position(ref pos)) = query.unwrap();
+        let ship = circ.offset(*pos);
+        
+        match asteroids.iter().find(|(_, asteroid)| ship.overlaps(asteroid)) {
+            Some((a_id, _)) => {
+                let Health(ref mut hp) = ctx.world.query_one_mut::<&mut Health>(*a_id).unwrap();
+                *hp -= SHIP_COLLISION_DAMAGE;
+                true
+            }
+            None => false,
+        }
+    }
     
     pub fn destroy_dead_asteroids(ctx: &mut Context) {
         let query = ctx.world.query_mut::<(&Health, &Asteroid, &Velocity, &Position, &Hitbox)>();
