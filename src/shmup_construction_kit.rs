@@ -6,7 +6,7 @@ use hecs::{ World, Entity, CommandBuffer };
 use data_define::*;
 use crate::{
     context::Context,
-	draw::{ TextParams, Sprite, FontName },
+	draw::{ TextParams, Sprite },
     ui::Ui,
     SCREEN_RECT,
     common::{
@@ -67,8 +67,8 @@ impl ShmupConstructionKit {
 	pub fn new(ctx: &mut Context) -> Self {
         request_new_screen_size(800.0, 800.0);
         let custom_font = (
-            ctx.assets.get_font(FontName::Small),
-            ctx.assets.get_font_base_size(FontName::Small),
+            ctx.assets.get_font("small"),
+            ctx.assets.get_font_base_size("small"),
         );
         
 		Self {

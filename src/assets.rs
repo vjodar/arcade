@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use macroquad::prelude::*;
 use macroquad::experimental::animation::{ Animation, AnimatedSprite };
-use crate::draw::{ Sprite, FontName };
+use crate::draw::Sprite;
 
 struct Fonts {
     small: (Font, u16),
@@ -154,16 +154,18 @@ impl Assets {
     }
     
     /// Returns a &Font. Clone when owned Font is needed.
-    pub fn get_font<'a>(&'a self, name: FontName) -> &'a Font {
+    pub fn get_font<'a>(&'a self, name: &str) -> &'a Font {
         match name {
-            FontName::Small => &self.fonts.small.0,
+            "small" => &self.fonts.small.0,
+            _ => panic!(),
         }
     }
     
     /// Returns the smallest size the font can be without getting blurry.
-    pub fn get_font_base_size(&self, name: FontName) -> u16 {
+    pub fn get_font_base_size(&self, name: &str) -> u16 {
         match name {
-            FontName::Small => self.fonts.small.1,
+            "small" => self.fonts.small.1,
+            _ => panic!(),
         }
     }
 }

@@ -59,12 +59,6 @@ pub fn draw_shapes(ctx: &mut Context) {
     }
 }
 
-/// Used to get a font from Assets::get_font()
-#[derive(Debug, Copy, Clone)]
-pub enum FontName {
-    Small,
-}
-
 pub struct Sprite {
 	texture: Texture2D,
 	animation: Option<AnimatedSprite>,

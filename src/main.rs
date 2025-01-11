@@ -65,7 +65,7 @@ mod flappy_bird;
 mod breakout;
 mod pong;
 mod roguelike;
-mod match3;
+mod match3_ecs;
 mod shmup;
 mod asteroids;
 
@@ -82,7 +82,7 @@ use crate::{
     pong::Pong,
 	breakout::Breakout,
 	roguelike::Roguelike,
-	match3::Match3,
+	match3_ecs::Match3,
 	shmup::Shmup,
     asteroids::Asteroids,
 };
@@ -160,7 +160,7 @@ impl App {
 			"Pong" => PongApp(Pong::new(ctx)),
 			"Breakout" => BreakoutApp(Breakout::new()),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
-			"Match3" => Match3App(Match3::new()),
+			"Match3" => Match3App(Match3::new(ctx)),
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
             "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
@@ -179,7 +179,7 @@ impl App {
 			PongApp(app) => app.update(ctx),
 			BreakoutApp(app) => app.update(),
 			RoguelikeApp(app) => app.update(),
-			Match3App(app) => app.update(),
+			Match3App(app) => app.update(ctx),
 			ShmupApp(app) => app.update(ctx),
 			ShmupConstructionKitApp(app) => app.update(ctx),
             ParticleEditorApp(app) => app.update(ctx),
