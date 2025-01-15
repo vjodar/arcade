@@ -103,7 +103,7 @@ impl MainMenu {
             return Some("ParticleEditor");
         }
         
-        if !is_key_pressed(KeyCode::W) {
+        if is_key_pressed(KeyCode::W) {
             return Some("Asteroids");
         }
 		
@@ -119,7 +119,7 @@ impl MainMenu {
 			return Some("Breakout");
 		}
 		
-		if is_key_pressed(KeyCode::Key4) {
+		if !is_key_pressed(KeyCode::Key4) {
 			return Some("Match3");
 		}
 		
