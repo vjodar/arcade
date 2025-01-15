@@ -1,53 +1,35 @@
+mod hex_grid;
+
 use macroquad::prelude::*;
 use crate::{
     Context,
+    match3_ecs::{
+        hex_grid::*,
+    },
 };
 
-const GRID_W: i32 = 5;
-const GRID_H: i32 = 5;
-const GRID_SIZE: usize = (GRID_W * GRID_H) as usize;
-const PIECE_SIZE: f32 = 10.0;
-
-// Returns the index of the element in the flat array given its grid position 
-fn to_array_index(x: i32, y: i32) -> usize {
-	return (x + y * GRID_W) as usize;
-}
-
-// Returns the board position of a Piece given its index in the pieces array
-fn to_grid_position(index: usize) -> (i32, i32) {
-	let i = index as i32;
-	return (i % GRID_W, i / GRID_W);
-}
-
-// Returns the screen position of a Piece given its index in pieces array 
-fn to_screen_pos(index: usize) -> (f32, f32) {
-	let (bx, by) = to_grid_position(index);
-	let mut sx = bx as f32 * PIECE_SIZE * 2.0 + PIECE_SIZE;
-	let sy = by as f32 * PIECE_SIZE * 1.5 + PIECE_SIZE;
-    if by % 2 == 0 { sx += PIECE_SIZE }
-	return (sx, sy);
-} 
-
 pub struct Match3 {
-    
+    grid: HexGrid,
 }
 
 impl Match3 {
-    pub fn new(ctx: &mut Context) -> Self {
-        // let mut hex_grid = [None; GRID_SIZE];
-        
+    pub fn new(ctx: &mut Context) -> Self {     
+        let mut grid = HexGrid::new();
+        for i in 0..50 {
+            let grid_position = GridPosition::from_index(i);
+            let bubble = entities::spawn_bubble(ctx, grid_position);
+            grid.set(grid_position, bubble);
+        }
+    
         Self {
-            // hex_grid,
+            grid,
         }
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {
-        let Color { r, g, b, .. } = RED;
-        let c = Color::new(r, g, b, 0.5);
-        for i in 0..GRID_SIZE {
-            let (x, y) = to_screen_pos(i);
-            draw_poly_lines(x, y, 6, PIECE_SIZE, 90.0_f32.to_radians(), 1.0, c, None);
-        }
+        // self.grid._debug_draw();
+        
+        systems::draw_bubbles(ctx);
         
         match is_key_pressed(KeyCode::Backspace) {
             true => Some("MainMenu"),
@@ -56,33 +38,43 @@ impl Match3 {
     }
 }
 
-// mod components {
-    // pub use macroquad::color::colors;
-    // pub use crate::{
-        // common::{ Position, },
-    // };
+mod components {
+    pub use macroquad::prelude::*;
+    pub use crate::{
+        common::{ Position },
+        match3_ecs::{
+            hex_grid::GridPosition,
+        },
+    };
     
-    // pub struct Grid(pub i32, pub i32);
-// }
+    pub struct Bubble;
+}
 
-// mod entities {
-    // use macroquad::prelude::{
-        // vec2,
-    // };
-    // use crate::Context;
-    // use super::components::*;
+mod entities {
+    use hecs::Entity;
+    use crate::Context;
+    use super::components::*;
     
-    // pub fn spawn_piece(ctx: &mut Context) {
-        // let piece = (
-            // Position(vec2(100.0, 100.0)),
-            // colors::WHITE,
-            // Grid(0, 0),
-        // );
+    pub fn spawn_bubble(ctx: &mut Context, grid_position: GridPosition) -> Entity {
+        let bubble = (
+            Bubble,
+            Position(grid_position.to_screen_position()),
+            grid_position,
+            BLUE,
+        );
         
-        // ctx.world.spawn(piece);
-    // }
-// }
+        ctx.world.spawn(bubble)
+    }
+}
 
-// mod systems {
+mod systems {
+    use crate::Context;
+    use super::components::*;
     
-// }
+    pub fn draw_bubbles(ctx: &mut Context) {
+        let query = ctx.world.query_mut::<(&Position, &Color)>().with::<&Bubble>();
+        for (_, (Position(pos), color)) in query {
+            macroquad::prelude::draw_circle(pos.x, pos.y, 8.0, *color, None);
+        }
+    }
+}
