@@ -20,6 +20,8 @@ impl Match3 {
             let bubble = entities::spawn_bubble(ctx, grid_position);
             grid.set(grid_position, bubble);
         }
+        
+        entities::spawn_player_bubble(ctx);
     
         Self {
             grid,
@@ -29,7 +31,13 @@ impl Match3 {
     pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {
         // self.grid._debug_draw();
         
+        systems::launch_player_bubble(ctx);
+        systems::move_player_bubble(ctx);
+        systems::handle_bubble_collisions(ctx, &mut self.grid);
+        
         systems::draw_bubbles(ctx);
+        
+        ctx.command_buffer.run_on(&mut ctx.world);
         
         match is_key_pressed(KeyCode::Backspace) {
             true => Some("MainMenu"),
@@ -48,33 +56,114 @@ mod components {
     };
     
     pub struct Bubble;
+    pub struct Player;
+    pub struct Idle;
+    pub struct Move(pub Vec2);
 }
 
 mod entities {
+    use macroquad::prelude::{ Color, rand, vec2 };
     use hecs::Entity;
     use crate::Context;
     use super::components::*;
     
-    pub fn spawn_bubble(ctx: &mut Context, grid_position: GridPosition) -> Entity {
+    pub const BUBBLE_RADIUS: f32 = 7.5;
+    
+    fn rnd_color() -> Color {
+        let colors = [WHITE, RED, BLUE, GREEN, YELLOW, PURPLE];
+        colors[rand::gen_range(0.0, colors.len() as f32) as usize]
+    }
+    
+    pub fn spawn_bubble(ctx: &mut Context, grid_position: GridPosition) -> Entity {        
         let bubble = (
             Bubble,
             Position(grid_position.to_screen_position()),
             grid_position,
-            BLUE,
+            rnd_color(),
         );
         
         ctx.world.spawn(bubble)
     }
+    
+    pub fn spawn_player_bubble(ctx: &mut Context) {
+        let player_bubble = (
+            Bubble,
+            Player,
+            Position(vec2(100.0, 190.0)),
+            Idle,
+            rnd_color(),
+        );
+        
+        ctx.world.spawn(player_bubble);
+    }
 }
 
 mod systems {
-    use crate::Context;
-    use super::components::*;
+    use macroquad::prelude::{
+        is_mouse_button_pressed,
+        MouseButton,
+        vec2,
+        get_frame_time,
+    };
+    use crate::{
+        Context,
+        match3_ecs::{
+            HexGrid,
+            components::*,
+            entities::BUBBLE_RADIUS,
+        },
+    };
     
     pub fn draw_bubbles(ctx: &mut Context) {
         let query = ctx.world.query_mut::<(&Position, &Color)>().with::<&Bubble>();
         for (_, (Position(pos), color)) in query {
-            macroquad::prelude::draw_circle(pos.x, pos.y, 8.0, *color, None);
+            macroquad::prelude::draw_circle(pos.x, pos.y, BUBBLE_RADIUS, *color, None);
+        }
+    }
+    
+    pub fn launch_player_bubble(ctx: &mut Context) {
+        if !is_mouse_button_pressed(MouseButton::Left) { return }
+        
+        let query = ctx.world.query_mut::<(&Player, &Idle)>();
+        for (id, _) in query {
+            ctx.command_buffer.remove_one::<Idle>(id);
+            ctx.command_buffer.insert_one(id, Move(vec2(0.0, -100.0)));
+        }
+    }
+    
+    pub fn move_player_bubble(ctx: &mut Context) {
+        let query = ctx.world.query_mut::<(&Move, &mut Position)>();
+        for (_, (Move(ref vel), Position(ref mut pos))) in query {
+            *pos += *vel * get_frame_time();
+        }
+    }
+    
+    /// When player bubble collides with a bubble on the grid, place player bubble in closest
+    /// available grid position.
+    pub fn handle_bubble_collisions(ctx: &mut Context, grid: &mut HexGrid) {
+        let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+        
+        let bubbles_on_grid: Vec<_> = world
+            .query_mut::<&GridPosition>()
+            .into_iter()
+            .map(|(_, grid_pos)| (
+                Circle::new(0.0, 0.0, BUBBLE_RADIUS).offset(grid_pos.to_screen_position()), 
+                *grid_pos
+            ))
+            .collect();
+            
+        let query = world.query_mut::<&Position>().with::<&Move>();
+        for (player_bubble_id, Position(ref pos)) in query {
+            let player_bubble = Circle::new(0.0, 0.0, BUBBLE_RADIUS).offset(*pos);
+            
+            for (grid_bubble, grid_pos) in bubbles_on_grid.iter() {
+                if player_bubble.overlaps(grid_bubble) {
+                    let grid_pos = GridPosition(10, 10); // TODO
+                    let pos = Position(grid_pos.to_screen_position());
+                    cmd.remove::<(Player, Move)>(player_bubble_id);
+                    cmd.insert(player_bubble_id, (grid_pos, pos));
+                }
+            }
         }
     }
 }
