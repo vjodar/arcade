@@ -10,6 +10,13 @@ const GRID_OFFSET: Vec2 = Vec2 {
     y: HEXAGON_SIZE,
 };
 
+// Position offsets resulting in positions adjacent to center hexagon
+const ADJACENT_OFFSETS: [(i32, i32); 6] = [
+    (0, -1), (1, -1),
+    (-1, 0), (1, 0),
+    (0, 1), (1, 1),
+];
+
 #[derive(Debug, Copy, Clone)]
 pub struct GridPosition(pub i32, pub i32);
 
@@ -21,7 +28,7 @@ impl GridPosition {
     }
     
     /// Returns the center point of the hexagon given a grid position.
-    /// Grid orientation is Pointy Top, Even rows shifted right
+    /// Grid orientation is Pointy Top, Odd rows shifted right
     pub fn to_screen_position(&self) -> Vec2 {
         let Self(x, y) = *self;
         let mut sx = x as f32 * HEXAGON_SIZE * 2.0 + GRID_OFFSET.x;
@@ -63,6 +70,30 @@ impl HexGrid {
         if self.get(pos).is_some() { panic!("bubble already exists in {pos:?}") }
         
         self.array[pos.to_index()] = Some(entity);
+    }
+    
+    /// Given a GridPosition, returns the neighboring open GridPosition whose screen position 
+    /// is nearest to the given screen position. Returns None if no neighbor is open.
+    pub fn get_nearest_open_adjacent(
+        &mut self, 
+        grid_pos: GridPosition, 
+        screen_pos: Vec2
+    ) -> Option<GridPosition> {
+        let GridPosition(gx, gy) = grid_pos;
+        ADJACENT_OFFSETS
+            .into_iter()
+            .filter_map(|(off_x, off_y)| {
+                let g_pos = GridPosition(gx + off_x, gy + off_y);
+                match !g_pos.out_of_bounds() && self.get(g_pos).is_none() {
+                    true => Some((g_pos, g_pos.to_screen_position().distance_squared(screen_pos))),
+                    false => None,
+                }
+            })
+            .reduce(|nearest, next|  match next.1 < nearest.1 {
+                true => next,
+                false => nearest,
+            })
+            .map(|(g_pos, _)| g_pos)
     }
     
     /// Draws the Hexagon Grid

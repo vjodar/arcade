@@ -16,6 +16,7 @@ impl Match3 {
     pub fn new(ctx: &mut Context) -> Self {     
         let mut grid = HexGrid::new();
         for i in 0..50 {
+            if i % 12 != 0 { continue }
             let grid_position = GridPosition::from_index(i);
             let bubble = entities::spawn_bubble(ctx, grid_position);
             grid.set(grid_position, bubble);
@@ -107,12 +108,15 @@ mod systems {
     };
     use crate::{
         Context,
+        get_virtual_mouse,
         match3_ecs::{
             HexGrid,
             components::*,
             entities::BUBBLE_RADIUS,
         },
     };
+    
+    const BALL_SPEED: f32 = 3.0 * 60.0;
     
     pub fn draw_bubbles(ctx: &mut Context) {
         let query = ctx.world.query_mut::<(&Position, &Color)>().with::<&Bubble>();
@@ -122,12 +126,15 @@ mod systems {
     }
     
     pub fn launch_player_bubble(ctx: &mut Context) {
-        if !is_mouse_button_pressed(MouseButton::Left) { return }
+        if !is_mouse_button_pressed(MouseButton::Left) { return }        
         
-        let query = ctx.world.query_mut::<(&Player, &Idle)>();
-        for (id, _) in query {
+        let query = ctx.world.query_mut::<&Position>().with::<(&Player, &Idle)>();
+        for (id, Position(ref pos)) in query {
+            let (mx, my) = get_virtual_mouse();
+            let vel = (vec2(mx, my) - *pos).normalize() * BALL_SPEED;
+            
             ctx.command_buffer.remove_one::<Idle>(id);
-            ctx.command_buffer.insert_one(id, Move(vec2(0.0, -100.0)));
+            ctx.command_buffer.insert_one(id, Move(vel));
         }
     }
     
@@ -158,10 +165,10 @@ mod systems {
             
             for (grid_bubble, grid_pos) in bubbles_on_grid.iter() {
                 if player_bubble.overlaps(grid_bubble) {
-                    let grid_pos = GridPosition(10, 10); // TODO
-                    let pos = Position(grid_pos.to_screen_position());
+                    let neareset_grid_pos = grid.get_nearest_open_adjacent(*grid_pos, *pos).unwrap();
+                    let screen_position = Position(neareset_grid_pos.to_screen_position());
                     cmd.remove::<(Player, Move)>(player_bubble_id);
-                    cmd.insert(player_bubble_id, (grid_pos, pos));
+                    cmd.insert(player_bubble_id, (neareset_grid_pos, screen_position));
                 }
             }
         }
