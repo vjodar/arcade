@@ -34,7 +34,9 @@ impl Match3 {
         
         systems::launch_player_bubble(ctx);
         systems::move_player_bubble(ctx);
+        systems::bounce_player_bubble(ctx);
         systems::handle_bubble_collisions(ctx, &mut self.grid);
+        systems::handle_player_bubble_ceiling_collisions(ctx, &mut self.grid);
         
         systems::draw_bubbles(ctx);
         
@@ -64,11 +66,12 @@ mod components {
 
 mod entities {
     use macroquad::prelude::{ Color, rand, vec2 };
-    use hecs::Entity;
+    use hecs::{ CommandBuffer, Entity };
     use crate::Context;
     use super::components::*;
     
     pub const BUBBLE_RADIUS: f32 = 7.5;
+    pub const BUBBLE_COLLIDER: Circle = Circle { x: 0.0, y: 0.0, r: BUBBLE_RADIUS };
     
     fn rnd_color() -> Color {
         let colors = [WHITE, RED, BLUE, GREEN, YELLOW, PURPLE];
@@ -97,6 +100,13 @@ mod entities {
         
         ctx.world.spawn(player_bubble);
     }
+    
+    /// Converts a Player Bubble entity to a Bubble on the Grid at given position.
+    pub fn to_grid_bubble(cmd: &mut CommandBuffer, id: Entity, grid_pos: GridPosition) {
+        let screen_position = Position(grid_pos.to_screen_position());
+        cmd.remove::<(Player, Move)>(id);
+        cmd.insert(id, (grid_pos, screen_position));
+    }
 }
 
 mod systems {
@@ -107,16 +117,18 @@ mod systems {
         get_frame_time,
     };
     use crate::{
+        SCREEN_RECT,
         Context,
         get_virtual_mouse,
         match3_ecs::{
             HexGrid,
+            entities,
+            entities::*,
             components::*,
-            entities::BUBBLE_RADIUS,
         },
     };
     
-    const BALL_SPEED: f32 = 3.0 * 60.0;
+    const BALL_SPEED: f32 = 4.0 * 60.0;
     
     pub fn draw_bubbles(ctx: &mut Context) {
         let query = ctx.world.query_mut::<(&Position, &Color)>().with::<&Bubble>();
@@ -145,31 +157,54 @@ mod systems {
         }
     }
     
+    pub fn bounce_player_bubble(ctx: &mut Context) {
+        let query = ctx.world.query_mut::<(&mut Move, &mut Position)>().with::<&Player>();
+        for (_, (Move(ref mut vel), Position(ref mut pos))) in query {
+            let dx_left = pos.x - BUBBLE_RADIUS;
+            let dx_right = pos.x + BUBBLE_RADIUS - SCREEN_RECT.w;
+            
+            if dx_left < 0.0 {
+                pos.x -= dx_left;
+                vel.x *= -1.0;
+            } else if dx_right > 0.0 {
+                pos.x -= dx_right;
+                vel.x *= -1.0;
+            }
+        }
+    }
+    
     /// When player bubble collides with a bubble on the grid, place player bubble in closest
-    /// available grid position.
-    pub fn handle_bubble_collisions(ctx: &mut Context, grid: &mut HexGrid) {
-        let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
-        
-        let bubbles_on_grid: Vec<_> = world
+    /// available adjacent grid position.
+    pub fn handle_bubble_collisions(ctx: &mut Context, grid: &mut HexGrid) {        
+        let bubbles_on_grid: Vec<_> = ctx.world
             .query_mut::<&GridPosition>()
             .into_iter()
             .map(|(_, grid_pos)| (
-                Circle::new(0.0, 0.0, BUBBLE_RADIUS).offset(grid_pos.to_screen_position()), 
+                BUBBLE_COLLIDER.offset(grid_pos.to_screen_position()), 
                 *grid_pos
             ))
             .collect();
             
-        let query = world.query_mut::<&Position>().with::<&Move>();
+        let query = ctx.world.query_mut::<&Position>().with::<(&Move, &Player)>();
         for (player_bubble_id, Position(ref pos)) in query {
-            let player_bubble = Circle::new(0.0, 0.0, BUBBLE_RADIUS).offset(*pos);
+            let player_bubble = BUBBLE_COLLIDER.offset(*pos);
             
             for (grid_bubble, grid_pos) in bubbles_on_grid.iter() {
                 if player_bubble.overlaps(grid_bubble) {
                     let neareset_grid_pos = grid.get_nearest_open_adjacent(*grid_pos, *pos).unwrap();
-                    let screen_position = Position(neareset_grid_pos.to_screen_position());
-                    cmd.remove::<(Player, Move)>(player_bubble_id);
-                    cmd.insert(player_bubble_id, (neareset_grid_pos, screen_position));
+                    entities::to_grid_bubble(&mut ctx.command_buffer, player_bubble_id, neareset_grid_pos);
                 }
+            }
+        }
+    }
+    
+    /// When player bubble hits the ceiling, snap to nearest open grid position in top row of grid.
+    pub fn handle_player_bubble_ceiling_collisions(ctx: &mut Context, grid: &mut HexGrid) {
+        let query = ctx.world.query_mut::<&Position>().with::<(&Move, &Player)>();
+        for (id, Position(ref pos)) in query {
+            if pos.y - BUBBLE_RADIUS < 0.0 {
+                let grid_pos = grid.get_nearest_open_top_row(*pos).unwrap();
+                entities::to_grid_bubble(&mut ctx.command_buffer, id, grid_pos);
             }
         }
     }

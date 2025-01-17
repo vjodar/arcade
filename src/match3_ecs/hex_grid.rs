@@ -10,12 +10,24 @@ const GRID_OFFSET: Vec2 = Vec2 {
     y: HEXAGON_SIZE,
 };
 
+struct AdjacentOffsets {
+    odd_row: [(i32, i32); 6],
+    even_row: [(i32, i32); 6],
+}
+
 // Position offsets resulting in positions adjacent to center hexagon
-const ADJACENT_OFFSETS: [(i32, i32); 6] = [
-    (0, -1), (1, -1),
-    (-1, 0), (1, 0),
-    (0, 1), (1, 1),
-];
+const ADJACENT_OFFSETS: AdjacentOffsets = AdjacentOffsets {
+    odd_row: [
+        (0, -1), (1, -1),
+        (-1, 0), (1, 0),
+        (0, 1), (1, 1),
+    ],
+    even_row: [
+        (-1, -1), (0, -1),
+        (-1, 0), (1, 0),
+        (-1, 1), (0, 1),
+    ],
+};
 
 #[derive(Debug, Copy, Clone)]
 pub struct GridPosition(pub i32, pub i32);
@@ -75,34 +87,50 @@ impl HexGrid {
     /// Given a GridPosition, returns the neighboring open GridPosition whose screen position 
     /// is nearest to the given screen position. Returns None if no neighbor is open.
     pub fn get_nearest_open_adjacent(
-        &mut self, 
+        &self, 
         grid_pos: GridPosition, 
         screen_pos: Vec2
     ) -> Option<GridPosition> {
         let GridPosition(gx, gy) = grid_pos;
-        ADJACENT_OFFSETS
-            .into_iter()
-            .filter_map(|(off_x, off_y)| {
-                let g_pos = GridPosition(gx + off_x, gy + off_y);
-                match !g_pos.out_of_bounds() && self.get(g_pos).is_none() {
-                    true => Some((g_pos, g_pos.to_screen_position().distance_squared(screen_pos))),
-                    false => None,
-                }
-            })
-            .reduce(|nearest, next|  match next.1 < nearest.1 {
-                true => next,
-                false => nearest,
-            })
-            .map(|(g_pos, _)| g_pos)
+        let offsets = if gy % 2 == 0 { ADJACENT_OFFSETS.even_row } else { ADJACENT_OFFSETS.odd_row };
+        let iter = offsets.into_iter().map(|(off_x, off_y)| GridPosition(gx + off_x, gy + off_y));        
+        self.nearest_open_grid_position(iter, screen_pos)
+    }
+    
+    /// Returns the open GridPosition of the top most row nearest to given screen position.
+    pub fn get_nearest_open_top_row(&self, screen_pos: Vec2) -> Option<GridPosition> {
+        self.nearest_open_grid_position((0..GRID_W).map(|x| GridPosition(x, 0)), screen_pos)
+    }
+    
+    /// Returns the open GridPosition, yeilded by given grid_positions iterator, 
+    /// nearest to given screen position.
+    fn nearest_open_grid_position(
+        &self, 
+        grid_positions: impl std::iter::Iterator<Item = GridPosition>, 
+        screen_pos: Vec2
+    ) -> Option<GridPosition> {
+        grid_positions
+        .filter_map(|g_pos| match !g_pos.out_of_bounds() && self.get(g_pos).is_none() {
+            true => Some((g_pos, g_pos.to_screen_position().distance_squared(screen_pos))),
+            false => None,
+        })
+        .reduce(|nearest, next| match next.1 < nearest.1 {
+            true => next,
+            false => nearest,
+        })
+        .map(|(g_pos, _)| g_pos)
     }
     
     /// Draws the Hexagon Grid
-    pub fn _debug_draw(&self) {
+    pub fn _debug_draw(&self) {        
         let Color { r, g, b, .. } = GREEN;
         let c = Color::new(r, g, b, 0.5);
         for i in 0..GRID_SIZE {
-            let pos = GridPosition::from_index(i).to_screen_position();
+            let g_pos = GridPosition::from_index(i);
+            let pos = g_pos.to_screen_position();
             draw_poly_lines(pos.x, pos.y, 6, HEXAGON_SIZE, 90.0_f32.to_radians(), 1.0, c, None);
+            let GridPosition(gx, gy) = g_pos;
+            crate::draw::TextParams::new().font_size(8).draw(&format!("{gx},{gy}"), pos, None);
         }
     }
 }
