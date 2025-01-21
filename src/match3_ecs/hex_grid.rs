@@ -1,3 +1,4 @@
+use std::iter::Iterator;
 use macroquad::prelude::*;
 use hecs::Entity;
 
@@ -8,25 +9,6 @@ const HEXAGON_SIZE: f32 = 9.0;
 const GRID_OFFSET: Vec2 = Vec2 {
     x: HEXAGON_SIZE * 1.5,
     y: HEXAGON_SIZE,
-};
-
-struct AdjacentOffsets {
-    odd_row: [(i32, i32); 6],
-    even_row: [(i32, i32); 6],
-}
-
-// Position offsets resulting in positions adjacent to center hexagon
-const ADJACENT_OFFSETS: AdjacentOffsets = AdjacentOffsets {
-    odd_row: [
-        (0, -1), (1, -1),
-        (-1, 0), (1, 0),
-        (0, 1), (1, 1),
-    ],
-    even_row: [
-        (-1, -1), (0, -1),
-        (-1, 0), (1, 0),
-        (-1, 1), (0, 1),
-    ],
 };
 
 #[derive(Debug, Copy, Clone)]
@@ -91,10 +73,10 @@ impl HexGrid {
         grid_pos: GridPosition, 
         screen_pos: Vec2
     ) -> Option<GridPosition> {
-        let GridPosition(gx, gy) = grid_pos;
-        let offsets = if gy % 2 == 0 { ADJACENT_OFFSETS.even_row } else { ADJACENT_OFFSETS.odd_row };
-        let iter = offsets.into_iter().map(|(off_x, off_y)| GridPosition(gx + off_x, gy + off_y));        
-        self.nearest_open_grid_position(iter, screen_pos)
+        // let GridPosition(gx, gy) = grid_pos;
+        // let offsets = if gy % 2 == 0 { ADJACENT_OFFSETS.even_row } else { ADJACENT_OFFSETS.odd_row };
+        // let iter = offsets.into_iter().map(|(off_x, off_y)| GridPosition(gx + off_x, gy + off_y));        
+        self.nearest_open_grid_position(get_adjacent_positions(grid_pos), screen_pos)
     }
     
     /// Returns the open GridPosition of the top most row nearest to given screen position.
@@ -106,7 +88,7 @@ impl HexGrid {
     /// nearest to given screen position.
     fn nearest_open_grid_position(
         &self, 
-        grid_positions: impl std::iter::Iterator<Item = GridPosition>, 
+        grid_positions: impl Iterator<Item = GridPosition>, 
         screen_pos: Vec2
     ) -> Option<GridPosition> {
         grid_positions
@@ -121,6 +103,11 @@ impl HexGrid {
         .map(|(g_pos, _)| g_pos)
     }
     
+    // /// Checks for match 3+ starting at given GridPosition
+    // pub fn check_match_3(&mut self, grid_pos: GridPosition) -> {
+        
+    // }
+    
     /// Draws the Hexagon Grid
     pub fn _debug_draw(&self) {        
         let Color { r, g, b, .. } = GREEN;
@@ -133,4 +120,27 @@ impl HexGrid {
             crate::draw::TextParams::new().font_size(8).draw(&format!("{gx},{gy}"), pos, None);
         }
     }
+}
+
+/// Returns the 6 positions surrounding given GridPosition 
+fn get_adjacent_positions(grid_pos: GridPosition) -> impl Iterator<Item = GridPosition> {
+    let odd_row_offsets = [
+        (0, -1), (1, -1),
+        (-1, 0), (1, 0),
+        (0, 1), (1, 1),
+    ];
+    
+    let even_row_offsets = [
+        (-1, -1), (0, -1),
+        (-1, 0), (1, 0),
+        (-1, 1), (0, 1),
+    ];
+    
+    let GridPosition(gx, gy) = grid_pos;
+    let offsets = match gy % 2 == 0 {
+        true => even_row_offsets,
+        false => odd_row_offsets,
+    };
+    
+    offsets.into_iter().map(move |(ox, oy)| GridPosition(gx + ox, gy + oy))
 }
