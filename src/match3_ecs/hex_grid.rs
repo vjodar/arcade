@@ -11,7 +11,7 @@ const GRID_OFFSET: Vec2 = Vec2 {
     y: HEXAGON_SIZE,
 };
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct GridPosition(pub i32, pub i32);
 
 impl GridPosition {    
@@ -60,6 +60,10 @@ impl HexGrid {
         self.array[pos.to_index()]
     }
     
+    pub fn take(&mut self, pos: GridPosition) -> Option<Entity> {
+        self.array[pos.to_index()].take()
+    }
+    
     pub fn set(&mut self, pos: GridPosition, entity: Entity) {
         if self.get(pos).is_some() { panic!("bubble already exists in {pos:?}") }
         
@@ -103,10 +107,32 @@ impl HexGrid {
         .map(|(g_pos, _)| g_pos)
     }
     
-    // /// Checks for match 3+ starting at given GridPosition
-    // pub fn check_match_3(&mut self, grid_pos: GridPosition) -> {
+    /// Checks for match 3+ starting at given GridPosition
+    pub fn check_match_3(
+        &mut self, 
+        start_pos: GridPosition, 
+        mut accept: impl FnMut(Entity) -> bool
+    ) -> Vec<GridPosition> {
+        let mut match_3 = Vec::new();
+        let mut visited = std::collections::HashSet::new();
+        let mut next: Vec<_> = get_adjacent_positions(start_pos).collect();
         
-    // }
+        while let Some(current_pos) = next.pop() {
+            // If out of bounds or already visited, continue. Insert into visited otherwise.
+            if current_pos.out_of_bounds() || !visited.insert(current_pos) { continue }
+            
+            // If there is an entity in the current position and passing it to 'accept' returns true,
+            // add current grid position to match_3.
+            if let Some(entity_id) = self.get(current_pos) {
+                if accept(entity_id) {
+                    match_3.push(current_pos);
+                    next.extend(get_adjacent_positions(current_pos));
+                }
+            }
+        }
+        
+        match_3
+    }
     
     /// Draws the Hexagon Grid
     pub fn _debug_draw(&self) {        
