@@ -30,7 +30,6 @@ impl Match3 {
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {
-        // self.grid._debug_draw();
         
         let grid = &mut self.grid;
         let mut player_bubble_grid_positions = Vec::new();
@@ -46,6 +45,7 @@ impl Match3 {
         }
         
         systems::draw_bubbles(ctx);
+        self.grid._debug_draw();
         
         ctx.command_buffer.run_on(&mut ctx.world);
         
@@ -206,6 +206,7 @@ mod systems {
                     entities::to_grid_bubble(&mut ctx.command_buffer, player_bubble_id, neareset_grid_pos);
                     grid.set(neareset_grid_pos, player_bubble_id);
                     landed_positions.push(neareset_grid_pos);
+                    break; // This player bubble has collided, break to continue to next player bubble
                 }
             }
         }

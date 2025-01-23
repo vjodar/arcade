@@ -76,10 +76,7 @@ impl HexGrid {
         &self, 
         grid_pos: GridPosition, 
         screen_pos: Vec2
-    ) -> Option<GridPosition> {
-        // let GridPosition(gx, gy) = grid_pos;
-        // let offsets = if gy % 2 == 0 { ADJACENT_OFFSETS.even_row } else { ADJACENT_OFFSETS.odd_row };
-        // let iter = offsets.into_iter().map(|(off_x, off_y)| GridPosition(gx + off_x, gy + off_y));        
+    ) -> Option<GridPosition> {      
         self.nearest_open_grid_position(get_adjacent_positions(grid_pos), screen_pos)
     }
     
@@ -113,8 +110,8 @@ impl HexGrid {
         start_pos: GridPosition, 
         mut accept: impl FnMut(Entity) -> bool
     ) -> Vec<GridPosition> {
-        let mut match_3 = Vec::new();
-        let mut visited = std::collections::HashSet::new();
+        let mut match_3 = Vec::from([start_pos]);
+        let mut visited = std::collections::HashSet::from([start_pos]);
         let mut next: Vec<_> = get_adjacent_positions(start_pos).collect();
         
         while let Some(current_pos) = next.pop() {
