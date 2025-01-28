@@ -50,7 +50,7 @@ pub fn resolve(
     dest: Vec2, 
     others: impl Iterator<Item=Rect>
 ) -> Option<ResolutionResult> {	
-    if let Some(CheckResult { position, minkowsky, index }) = check(rect, dest, others) {
+    check(rect, dest, others).map(|CheckResult { position, minkowsky, index } | {
 		let Vec2 { x, y } = position;
 		let dl = minkowsky.left() - x;
 		let dr = minkowsky.right() - x;
@@ -68,10 +68,8 @@ pub fn resolve(
 			(vec2(x, y + smallest + ERROR_MARGIN), vec2(0.0, 1.0))			
 		};
 		
-		return Some(ResolutionResult { position, direction, index });
-	} 
-	
-	None
+		ResolutionResult { position, direction, index }        
+    })
 }
 
 // Bresenham's line rasterization algorithm. Returns an iterator of points that make up the
