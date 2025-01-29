@@ -3,6 +3,7 @@ mod hex_grid;
 use macroquad::prelude::*;
 use crate::{
     Context,
+    utils::{ Timer, TimerResult },
     match3_ecs::{
         hex_grid::*,
     },
@@ -10,12 +11,13 @@ use crate::{
 
 pub struct Match3 {
     grid: HexGrid,
+    player_bubble_spawn_timer: Timer,
 }
 
 impl Match3 {
     pub fn new(ctx: &mut Context) -> Self {     
         let mut grid = HexGrid::new();
-        for i in 0..50 {
+        for i in 0..70 {
             // if i % 12 != 0 { continue }
             let grid_position = GridPosition::from_index(i);
             let bubble = entities::spawn_bubble(ctx, grid_position);
@@ -27,6 +29,7 @@ impl Match3 {
     
         Self {
             grid,
+            player_bubble_spawn_timer: Timer::new(1.0, false),
         }
     }
     
@@ -35,17 +38,24 @@ impl Match3 {
         let grid = &mut self.grid;
         let mut player_bubble_grid_positions = Vec::new();
         
-        systems::launch_player_bubble(ctx);
+        if systems::launch_player_bubble(ctx) {
+            self.player_bubble_spawn_timer.restart();
+        }
         systems::move_and_resolve_player_bubble(ctx, grid, &mut player_bubble_grid_positions);
         
         for pos in player_bubble_grid_positions.iter() {
             systems::check_match_3(ctx, grid, *pos);
         }
         
+        if let TimerResult::Elapsed = self.player_bubble_spawn_timer.update() {
+            entities::spawn_player_bubble(ctx);
+            self.player_bubble_spawn_timer.stop();
+        }
+        
         systems::draw_bubbles(ctx);
         
-        systems::_draw_colliders(ctx);
-        self.grid._debug_draw();
+        // systems::_draw_colliders(ctx);
+        // self.grid._debug_draw();
         
         ctx.command_buffer.run_on(&mut ctx.world);
         
@@ -184,8 +194,8 @@ mod systems {
         }
     }
     
-    pub fn launch_player_bubble(ctx: &mut Context) {
-        if !is_mouse_button_pressed(MouseButton::Left) { return }        
+    pub fn launch_player_bubble(ctx: &mut Context) -> bool {
+        if !is_mouse_button_pressed(MouseButton::Left) { return false }        
         
         let query = ctx.world.query_mut::<&Position>().with::<(&Player, &Idle)>();
         for (id, Position(ref pos)) in query {
@@ -195,6 +205,8 @@ mod systems {
             ctx.command_buffer.remove_one::<Idle>(id);
             ctx.command_buffer.insert_one(id, Move(vel));
         }
+        
+        true
     }
     
     pub fn move_and_resolve_player_bubble(
