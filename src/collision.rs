@@ -9,6 +9,12 @@ pub struct CheckResult {
 	minkowsky: Rect,	// Minkowsky sum of 'rect' and the 'other' that collision occured in
 }
 
+pub struct CheckResultCircle {
+    pub position: Vec2,
+    pub index: usize,
+    minkowsky: Circle,
+}
+
 pub struct ResolutionResult {
 	pub position: Vec2,			// Point where the collision resolved to 
 	pub direction: Vec2,		// Direction of resolution from point of collision
@@ -50,7 +56,7 @@ pub fn resolve(
     dest: Vec2, 
     others: impl Iterator<Item=Rect>
 ) -> Option<ResolutionResult> {	
-    check(rect, dest, others).map(|CheckResult { position, minkowsky, index } | {
+    check(rect, dest, others).map(|CheckResult { position, minkowsky, index }| {
 		let Vec2 { x, y } = position;
 		let dl = minkowsky.left() - x;
 		let dr = minkowsky.right() - x;
@@ -69,6 +75,44 @@ pub fn resolve(
 		};
 		
 		ResolutionResult { position, direction, index }        
+    })
+}
+
+pub fn check_circle(
+    circ: &Circle, 
+    dest: Vec2, 
+    others: impl Iterator<Item=Circle>
+) -> Option<CheckResultCircle> {
+    let Vec2 { x, y } = dest;
+    let bounds = circle_bounds(*circ);
+    let broadphase_area = bounds.combine_with(circle_bounds(Circle::new(x, y, circ.r)));
+	let f = |(_, c): &(usize, Circle)| broadphase_area.overlaps(&circle_bounds(*c));
+    let broadphase: Vec<_> = others.enumerate().filter(f).collect();
+    
+    if broadphase.is_empty() { return None }
+    
+    for position in bresenham(circ.x, circ.y, x, y) {
+		for (i, other) in broadphase.iter() {
+			let minkowsky = Circle::new(other.x, other.y, other.r + circ.r);
+			
+			if minkowsky.contains(&position) {
+				return Some(CheckResultCircle { position, minkowsky, index: *i });
+			}
+		}
+	}
+    
+    None
+}
+
+pub fn resolve_circle(
+    circ: &Circle,
+    dest: Vec2,
+    others: impl Iterator<Item=Circle>,
+) -> Option<ResolutionResult> {
+    check_circle(circ, dest, others).map(|CheckResultCircle { position, minkowsky, index }| {
+        let direction = (position - minkowsky.point()).normalize();
+        let position = minkowsky.point() + direction * (minkowsky.r + ERROR_MARGIN);
+        ResolutionResult { position, direction, index }
     })
 }
 
@@ -103,4 +147,8 @@ fn bresenham(x1: f32, y1: f32, x2: f32, y2: f32) -> impl Iterator<Item=Vec2> {
 	};
 	
 	std::iter::once(vec2(x1, y1)).chain((0..count).map(b))
+}
+
+fn circle_bounds(c: Circle) -> Rect {
+    Rect::new(c.x, c.y, c.r * 2.0, c.r * 2.0).offset(-vec2(c.r, c.r))
 }
