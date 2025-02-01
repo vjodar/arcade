@@ -36,16 +36,21 @@ impl Match3 {
         
         let grid = &mut self.grid;
         let mut player_bubble_grid_positions = Vec::new();
+        let landed_positions = &mut player_bubble_grid_positions;
         
-        if systems::launch_player_bubble(ctx) {
+        if systems::launch_player_bubble(ctx) && !self.player_bubble_spawn_timer.is_running() {
             self.player_bubble_spawn_timer.restart();
         }
-        systems::move_and_resolve_player_bubble(ctx, grid, &mut player_bubble_grid_positions);
+        systems::move_and_resolve_player_bubble(ctx, grid, landed_positions);
         systems::bounce_player_bubbles(ctx);
-        systems::handle_player_ceiling_collisions(ctx, grid, &mut player_bubble_grid_positions);
+        systems::handle_player_ceiling_collisions(ctx, grid, landed_positions);
+        systems::move_falling_bubbles(ctx);
+        systems::remove_fallen_bubbles(ctx);
         
-        for pos in player_bubble_grid_positions.iter() {
-            systems::check_match_3(ctx, grid, *pos);
+        if !landed_positions.is_empty() {
+            if landed_positions.iter().any(|pos| systems::check_match_3(ctx, grid, *pos)) {
+                systems::drop_unsuspended_bubbles(ctx, grid);                
+            }
         }
         
         if let TimerResult::Elapsed = self.player_bubble_spawn_timer.update() {
@@ -55,7 +60,7 @@ impl Match3 {
         
         systems::draw_bubbles(ctx);
         
-        // self.grid._debug_draw();
+        self.grid._debug_draw();
         
         ctx.command_buffer.run_on(&mut ctx.world);
         
@@ -79,17 +84,22 @@ mod components {
     pub struct Player;
     pub struct Idle;
     pub struct Move(pub Vec2);
+    pub struct Fall(pub Vec2);
 }
 
 mod entities {
     use macroquad::prelude::{ Color, rand, vec2 };
     use hecs::{ CommandBuffer, Entity };
     use crate::{
-        Context,
+        Context,        
     };
-    use super::components::*;
+    use super::{
+        HexGrid,
+        components::*,
+    };
     
     pub const BUBBLE_RADIUS: f32 = 7.5;
+    const BUBBLE_DROP_VELOCITY: Vec2 = Vec2 { x: 0.0, y: 4.0 * 60.0 };
     
     fn rnd_color() -> Color {
         // let colors = [WHITE, RED, BLUE, GREEN, YELLOW, PURPLE];
@@ -121,10 +131,29 @@ mod entities {
     }
     
     /// Converts a Player Bubble entity to a Bubble on the Grid at given position.
-    pub fn to_grid_bubble(cmd: &mut CommandBuffer, id: Entity, grid_pos: GridPosition) {
+    /// Updates the Grid with the newly placed Bubble.
+    pub fn to_grid_bubble(
+        cmd: &mut CommandBuffer, 
+        id: Entity, 
+        grid: &mut HexGrid, 
+        grid_pos: GridPosition
+    ) {
         let screen_position = Position(grid_pos.to_screen_position());
         cmd.remove::<(Player, Move)>(id);
         cmd.insert(id, (screen_position, grid_pos));
+        grid.set(grid_pos, id);
+    }
+    
+    /// Converts a Grid Bubble to a bubble falling down, removes bubble from grid
+    pub fn to_falling_bubble(
+        cmd: &mut CommandBuffer, 
+        id: Entity, 
+        grid: &mut HexGrid,
+        grid_pos: GridPosition
+    ) {
+        cmd.remove_one::<GridPosition>(id);
+        cmd.insert_one(id, Fall(BUBBLE_DROP_VELOCITY));
+        grid.remove(grid_pos);
     }
 }
 
@@ -141,6 +170,8 @@ mod systems {
         get_virtual_mouse,
         collision,
         match3_ecs::{
+            GRID_W,
+            GRID_H,
             HexGrid,
             entities,
             entities::*,
@@ -203,8 +234,7 @@ mod systems {
             let pos = result.position;
             let (_, grid_pos) = grid_bubbles[result.index];
             let neareset_grid_pos = grid.get_nearest_open_adjacent(grid_pos, pos).unwrap();
-            entities::to_grid_bubble(&mut ctx.command_buffer, id, neareset_grid_pos);
-            grid.set(neareset_grid_pos, id);
+            entities::to_grid_bubble(&mut ctx.command_buffer, id, grid, neareset_grid_pos);
             landed_positions.push(neareset_grid_pos);
         }
     }
@@ -235,14 +265,16 @@ mod systems {
             let dt = pos.y - BUBBLE_RADIUS;
             if dt < 0.0 {                
                 let grid_pos = grid.get_nearest_open_top_row(*pos - dt).unwrap();
-                entities::to_grid_bubble(&mut ctx.command_buffer, id, grid_pos);
-                grid.set(grid_pos, id);
+                entities::to_grid_bubble(&mut ctx.command_buffer, id, grid, grid_pos);
                 landed_positions.push(grid_pos);
             }
         }        
     }
     
-    pub fn check_match_3(ctx: &mut Context, grid: &mut HexGrid, start_pos: GridPosition) {
+    
+    /// Checks for any and all match 3+ on the board, and removes the grid bubbles involved.
+    /// Returns true if at least one match 3+ was found.
+    pub fn check_match_3(ctx: &mut Context, grid: &mut HexGrid, start_pos: GridPosition) -> bool {
         let start_bubble = grid.get(start_pos).expect(&format!("invalid start pos: {start_pos:?}"));
         let color_1 = *ctx.world.query_one_mut::<&Color>(start_bubble).unwrap();
         
@@ -252,12 +284,49 @@ mod systems {
             color_1 == *color_2
         });
         
-        if match_3.len() < 3 { return }
+        if match_3.len() < 3 { return false }
         
         // Remove all bubbles from grid and world 
         for pos in match_3 {
             let id = grid.take(pos).unwrap();
             ctx.command_buffer.despawn(id);
+        }
+        
+        true
+    }
+    
+    pub fn move_falling_bubbles(ctx: &mut Context) {
+        let query = ctx.world.query_mut::<(&mut Position, &Fall)>();
+        for (_, (Position(ref mut pos), Fall(ref vel))) in query {
+            *pos += *vel * get_frame_time();
+        }
+    }
+    
+    pub fn remove_fallen_bubbles(ctx: &mut Context) {
+        let query = ctx.world.query_mut::<&Position>();
+        for (id, Position(ref pos)) in query {            
+            if pos.y > SCREEN_RECT.bottom() {
+                ctx.command_buffer.despawn(id);
+            }            
+        }
+    }
+    
+    // Iterate through grid, starting from second row; set all bubbles without either
+    pub fn drop_unsuspended_bubbles(ctx: &mut Context, grid: &mut HexGrid) {
+        for y in 1..GRID_H {
+            for x in 0..GRID_W {
+                let grid_pos = GridPosition(x, y);
+                if let Some(id) = grid.get(grid_pos) {
+                    let no_parents = grid_pos
+                        .get_above_positions()
+                        .filter(|p| !p.out_of_bounds())
+                        .all(|p| grid.get(p).is_none());
+                        
+                    if no_parents {
+                        entities::to_falling_bubble(&mut ctx.command_buffer, id, grid, grid_pos);
+                    }                    
+                }
+            }
         }
     }
 }

@@ -2,8 +2,8 @@ use std::iter::Iterator;
 use macroquad::prelude::*;
 use hecs::Entity;
 
-const GRID_W: i32 = 12;
-const GRID_H: i32 = 10;
+pub const GRID_W: i32 = 12;
+pub const GRID_H: i32 = 10;
 const GRID_SIZE: usize = (GRID_W * GRID_H) as usize;
 const HEXAGON_SIZE: f32 = crate::match3_ecs::entities::BUBBLE_RADIUS + 1.0;
 const GRID_OFFSET: Vec2 = Vec2 {
@@ -42,13 +42,41 @@ impl GridPosition {
         let GridPosition(x, y) = *self;
         x < 0 || x >= GRID_W || y < 0 || y >= GRID_H
     }    
+
+    /// Returns the 6 positions surrounding given GridPosition 
+    pub fn get_adjacent_positions(&self) -> impl Iterator<Item=GridPosition> {
+        let odd_row_offsets = [
+            (0, -1), (1, -1),
+            (-1, 0), (1, 0),
+            (0, 1), (1, 1),
+        ];
+        
+        let even_row_offsets = [
+            (-1, -1), (0, -1),
+            (-1, 0), (1, 0),
+            (-1, 1), (0, 1),
+        ];
+        
+        let GridPosition(gx, gy) = *self;
+        let offsets = match gy % 2 == 0 {
+            true => even_row_offsets,
+            false => odd_row_offsets,
+        };
+        
+        offsets.into_iter().map(move |(ox, oy)| GridPosition(gx + ox, gy + oy))
+    }
+    
+    /// Returns this GirdPosition's adjacent positions only on the row above
+    pub fn get_above_positions(&self) -> impl Iterator<Item=GridPosition> {
+        self.get_adjacent_positions().take(2)
+    }
 }
 
 pub struct HexGrid {
     array: [Option<Entity>; GRID_SIZE],
 }
 
-impl HexGrid {
+impl HexGrid {    
     pub fn new() -> Self {
         Self {
             array: [None; GRID_SIZE],
@@ -64,6 +92,10 @@ impl HexGrid {
         self.array[pos.to_index()].take()
     }
     
+    pub fn remove(&mut self, pos: GridPosition) {
+        let _ = self.take(pos);
+    }
+    
     pub fn set(&mut self, pos: GridPosition, entity: Entity) {
         if self.get(pos).is_some() { panic!("bubble already exists in {pos:?}") }
         
@@ -77,7 +109,7 @@ impl HexGrid {
         grid_pos: GridPosition, 
         screen_pos: Vec2
     ) -> Option<GridPosition> {      
-        self.nearest_open_grid_position(get_adjacent_positions(grid_pos), screen_pos)
+        self.nearest_open_grid_position(grid_pos.get_adjacent_positions(), screen_pos)
     }
     
     /// Returns the open GridPosition of the top most row nearest to given screen position.
@@ -112,7 +144,7 @@ impl HexGrid {
     ) -> Vec<GridPosition> {
         let mut match_3 = Vec::from([start_pos]);
         let mut visited = std::collections::HashSet::from([start_pos]);
-        let mut next: Vec<_> = get_adjacent_positions(start_pos).collect();
+        let mut next: Vec<_> = start_pos.get_adjacent_positions().collect();
         
         while let Some(current_pos) = next.pop() {
             // If out of bounds or already visited, continue. Insert into visited otherwise.
@@ -123,7 +155,7 @@ impl HexGrid {
             if let Some(entity_id) = self.get(current_pos) {
                 if accept(entity_id) {
                     match_3.push(current_pos);
-                    next.extend(get_adjacent_positions(current_pos));
+                    next.extend(current_pos.get_adjacent_positions());
                 }
             }
         }
@@ -143,27 +175,4 @@ impl HexGrid {
             crate::draw::TextParams::new().font_size(8).draw(&format!("{gx},{gy}"), pos, None);
         }
     }
-}
-
-/// Returns the 6 positions surrounding given GridPosition 
-fn get_adjacent_positions(grid_pos: GridPosition) -> impl Iterator<Item = GridPosition> {
-    let odd_row_offsets = [
-        (0, -1), (1, -1),
-        (-1, 0), (1, 0),
-        (0, 1), (1, 1),
-    ];
-    
-    let even_row_offsets = [
-        (-1, -1), (0, -1),
-        (-1, 0), (1, 0),
-        (-1, 1), (0, 1),
-    ];
-    
-    let GridPosition(gx, gy) = grid_pos;
-    let offsets = match gy % 2 == 0 {
-        true => even_row_offsets,
-        false => odd_row_offsets,
-    };
-    
-    offsets.into_iter().map(move |(ox, oy)| GridPosition(gx + ox, gy + oy))
 }

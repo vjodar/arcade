@@ -142,6 +142,7 @@ pub struct TextParams {
 pub enum TextAlign {
 	Center,
 	TopLeft,
+    #[allow(dead_code)]
 	TopRight,
 	// BottomLeft,
 	// BottomRight,
