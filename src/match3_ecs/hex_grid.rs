@@ -65,11 +65,6 @@ impl GridPosition {
         
         offsets.into_iter().map(move |(ox, oy)| GridPosition(gx + ox, gy + oy))
     }
-    
-    /// Returns this GirdPosition's adjacent positions only on the row above
-    pub fn get_above_positions(&self) -> impl Iterator<Item=GridPosition> {
-        self.get_adjacent_positions().take(2)
-    }
 }
 
 pub struct HexGrid {
@@ -136,13 +131,14 @@ impl HexGrid {
         .map(|(g_pos, _)| g_pos)
     }
     
-    /// Checks for match 3+ starting at given GridPosition
-    pub fn check_match_3(
+    /// Traverse Grid starting at start_pos, returns an Vec of all GridPositions whose entity_id
+    /// passes given 'accept' function.
+    pub fn traverse(
         &mut self, 
         start_pos: GridPosition, 
         mut accept: impl FnMut(Entity) -> bool
     ) -> Vec<GridPosition> {
-        let mut match_3 = Vec::from([start_pos]);
+        let mut subgraph = Vec::from([start_pos]);
         let mut visited = std::collections::HashSet::from([start_pos]);
         let mut next: Vec<_> = start_pos.get_adjacent_positions().collect();
         
@@ -151,16 +147,16 @@ impl HexGrid {
             if current_pos.out_of_bounds() || !visited.insert(current_pos) { continue }
             
             // If there is an entity in the current position and passing it to 'accept' returns true,
-            // add current grid position to match_3.
+            // add current grid position to subgraph.
             if let Some(entity_id) = self.get(current_pos) {
                 if accept(entity_id) {
-                    match_3.push(current_pos);
+                    subgraph.push(current_pos);
                     next.extend(current_pos.get_adjacent_positions());
                 }
             }
         }
         
-        match_3
+        subgraph
     }
     
     /// Draws the Hexagon Grid

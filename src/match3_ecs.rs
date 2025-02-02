@@ -47,10 +47,8 @@ impl Match3 {
         systems::move_falling_bubbles(ctx);
         systems::remove_fallen_bubbles(ctx);
         
-        if !landed_positions.is_empty() {
-            if landed_positions.iter().any(|pos| systems::check_match_3(ctx, grid, *pos)) {
-                systems::drop_unsuspended_bubbles(ctx, grid);                
-            }
+        if landed_positions.iter().any(|pos| systems::check_match_3(ctx, grid, *pos)) {
+            systems::drop_disconnected_bubbles(ctx, grid);                
         }
         
         if let TimerResult::Elapsed = self.player_bubble_spawn_timer.update() {
@@ -158,6 +156,7 @@ mod entities {
 }
 
 mod systems {
+    use std::collections::HashSet;
     use macroquad::prelude::{
         is_mouse_button_pressed,
         MouseButton,
@@ -171,7 +170,6 @@ mod systems {
         collision,
         match3_ecs::{
             GRID_W,
-            GRID_H,
             HexGrid,
             entities,
             entities::*,
@@ -279,7 +277,7 @@ mod systems {
         let color_1 = *ctx.world.query_one_mut::<&Color>(start_bubble).unwrap();
         
         // Find positions of all matching adjacent bubbles 
-        let match_3 = grid.check_match_3(start_pos, |id| {
+        let match_3 = grid.traverse(start_pos, |id| {
             let color_2 = ctx.world.query_one_mut::<&Color>(id).unwrap();
             color_1 == *color_2
         });
@@ -311,22 +309,31 @@ mod systems {
         }
     }
     
-    // Iterate through grid, starting from second row; set all bubbles without either
-    pub fn drop_unsuspended_bubbles(ctx: &mut Context, grid: &mut HexGrid) {
-        for y in 1..GRID_H {
-            for x in 0..GRID_W {
-                let grid_pos = GridPosition(x, y);
-                if let Some(id) = grid.get(grid_pos) {
-                    let no_parents = grid_pos
-                        .get_above_positions()
-                        .filter(|p| !p.out_of_bounds())
-                        .all(|p| grid.get(p).is_none());
-                        
-                    if no_parents {
-                        entities::to_falling_bubble(&mut ctx.command_buffer, id, grid, grid_pos);
-                    }                    
-                }
-            }
+    /// Iterate through grid, starting from second row; set all bubbles disconnected from any other
+    /// Bubble to the Fall state.
+    /// Disconnected bubbles are any bubbles that can't be reached by traversing the grid starting 
+    /// at any of the bubbles in the topmost row.
+    pub fn drop_disconnected_bubbles(ctx: &mut Context, grid: &mut HexGrid) {
+        
+        // Create a HashSet of all grid bubble id's that are reachable by
+        // travsersing the grid starting from any top row bubble.
+        let mut connected = HashSet::new();
+        for x in 0..GRID_W {
+            let start_pos = GridPosition(x, 0);            
+            let start_id = match grid.get(start_pos) {
+                Some(id) => id,
+                None => continue,
+            };
+            
+            connected.insert(start_id);
+            grid.traverse(start_pos, |id| connected.insert(id));
+        }
+        
+        // Convert all Grid Bubbles not in connected HashSet to the Fall state.
+        let query = ctx.world.query_mut::<&GridPosition>().with::<&Bubble>();
+        for (id, grid_pos) in query {
+            if connected.contains(&id) { continue }            
+            entities::to_falling_bubble(&mut ctx.command_buffer, id, grid, *grid_pos);
         }
     }
 }
