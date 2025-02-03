@@ -1,6 +1,7 @@
 mod hex_grid;
 
 use macroquad::prelude::*;
+use hecs::Entity;
 use crate::{
     Context,
     utils::{ Timer, TimerResult },
@@ -12,7 +13,7 @@ use crate::{
 const PLAYER_MISS_LIMIT: usize = 3;
 
 pub struct Match3 {
-    grid: HexGrid,
+    grid: HexGrid<Entity>,
     player_bubble_spawn_timer: Timer,
     player_miss_counter: usize,
 }
@@ -150,7 +151,7 @@ mod entities {
     pub fn to_grid_bubble(
         cmd: &mut CommandBuffer, 
         id: Entity, 
-        grid: &mut HexGrid, 
+        grid: &mut HexGrid<Entity>, 
         grid_pos: GridPosition
     ) {
         let screen_position = Position(grid_pos.to_screen_position());
@@ -163,7 +164,7 @@ mod entities {
     pub fn to_falling_bubble(
         cmd: &mut CommandBuffer, 
         id: Entity, 
-        grid: &mut HexGrid,
+        grid: &mut HexGrid<Entity>,
         grid_pos: GridPosition
     ) {
         cmd.remove_one::<GridPosition>(id);
@@ -180,6 +181,7 @@ mod systems {
         vec2,
         get_frame_time,
     };
+    use hecs::Entity;
     use crate::{
         SCREEN_RECT,
         Context,
@@ -222,7 +224,7 @@ mod systems {
     /// it collided with, if any. Otherwise just move player bubble according to it's velocity.
     pub fn move_and_resolve_player_bubble(
         ctx: &mut Context, 
-        grid: &mut HexGrid, 
+        grid: &mut HexGrid<Entity>, 
         landed_positions: &mut Vec<GridPosition>) 
     {
         let grid_bubbles: Vec<_> = ctx.world
@@ -272,7 +274,7 @@ mod systems {
     /// If player bubble contacts ceiling, place it on nearest open grid position in top row.
     pub fn handle_player_ceiling_collisions(
         ctx: &mut Context, 
-        grid: &mut HexGrid,
+        grid: &mut HexGrid<Entity>,
         landed_positions: &mut Vec<GridPosition>,
     ) {
         let query = ctx.world.query_mut::<&mut Position>().with::<&Player>();
@@ -289,7 +291,11 @@ mod systems {
     
     /// Checks for any and all match 3+ on the board, and removes the grid bubbles involved.
     /// Returns true if at least one match 3+ was found.
-    pub fn check_match_3(ctx: &mut Context, grid: &mut HexGrid, start_pos: GridPosition) -> bool {
+    pub fn check_match_3(
+        ctx: &mut Context, 
+        grid: &mut HexGrid<Entity>, 
+        start_pos: GridPosition,
+    ) -> bool {
         let start_bubble = grid.get(start_pos).expect(&format!("invalid start pos: {start_pos:?}"));
         let color_1 = *ctx.world.query_one_mut::<&Color>(start_bubble).unwrap();
         
@@ -330,7 +336,7 @@ mod systems {
     /// Bubble to the Fall state.
     /// Disconnected bubbles are any bubbles that can't be reached by traversing the grid starting 
     /// at any of the bubbles in the topmost row.
-    pub fn drop_disconnected_bubbles(ctx: &mut Context, grid: &mut HexGrid) {
+    pub fn drop_disconnected_bubbles(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
         
         // Create a HashSet of all grid bubble id's that are reachable by
         // travsersing the grid starting from any top row bubble.
@@ -355,7 +361,7 @@ mod systems {
     }
     
     /// Moves all existing Grid Bubbles down one GridPosition, then adds a new top row of bubbles.
-    pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid) {
+    pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
         grid.clear();
         
         let query = ctx.world.query_mut::<(&mut Position, &mut GridPosition)>();

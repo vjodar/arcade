@@ -1,6 +1,5 @@
 use std::iter::Iterator;
 use macroquad::prelude::*;
-use hecs::Entity;
 
 pub const GRID_W: i32 = 12;
 pub const GRID_H: i32 = 10;
@@ -67,23 +66,23 @@ impl GridPosition {
     }
 }
 
-pub struct HexGrid {
-    array: [Option<Entity>; GRID_SIZE],
+pub struct HexGrid<T> {
+    array: [Option<T>; GRID_SIZE],
 }
 
-impl HexGrid {    
+impl<T: Copy> HexGrid<T> {    
     pub fn new() -> Self {
         Self {
             array: [None; GRID_SIZE],
         }
     }
     
-    /// Returns the ID of the entity at a given grid position, or None
-    pub fn get(&self, pos: GridPosition) -> Option<Entity> {
+    /// Returns the item at a given grid position, or None
+    pub fn get(&self, pos: GridPosition) -> Option<T> {
         self.array[pos.to_index()]
     }
     
-    pub fn take(&mut self, pos: GridPosition) -> Option<Entity> {
+    pub fn take(&mut self, pos: GridPosition) -> Option<T> {
         self.array[pos.to_index()].take()
     }
     
@@ -91,10 +90,10 @@ impl HexGrid {
         let _ = self.take(pos);
     }
     
-    pub fn set(&mut self, pos: GridPosition, entity: Entity) {
-        if self.get(pos).is_some() { panic!("bubble already exists in {pos:?}") }
+    pub fn set(&mut self, pos: GridPosition, item: T) {
+        if self.get(pos).is_some() { panic!("an item already exists in {pos:?}") }
         
-        self.array[pos.to_index()] = Some(entity);
+        self.array[pos.to_index()] = Some(item);
     }
     
     /// Given a GridPosition, returns the neighboring open GridPosition whose screen position 
@@ -131,12 +130,12 @@ impl HexGrid {
         .map(|(g_pos, _)| g_pos)
     }
     
-    /// Traverse Grid starting at start_pos, returns an Vec of all GridPositions whose entity_id
+    /// Traverse Grid starting at start_pos, returns an Vec of all GridPositions whose item
     /// passes given 'accept' function.
     pub fn traverse(
         &mut self, 
         start_pos: GridPosition, 
-        mut accept: impl FnMut(Entity) -> bool
+        mut accept: impl FnMut(T) -> bool
     ) -> Vec<GridPosition> {
         let mut subgraph = Vec::from([start_pos]);
         let mut visited = std::collections::HashSet::from([start_pos]);
@@ -146,8 +145,8 @@ impl HexGrid {
             // If out of bounds or already visited, continue. Insert into visited otherwise.
             if current_pos.out_of_bounds() || !visited.insert(current_pos) { continue }
             
-            // If there is an entity in the current position and passing it to 'accept' returns true,
-            // add current grid position to subgraph.
+            // If there is an item in the current position and passing it to 'accept'
+            // returns true, add current grid position to subgraph.
             if let Some(entity_id) = self.get(current_pos) {
                 if accept(entity_id) {
                     subgraph.push(current_pos);
