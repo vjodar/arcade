@@ -159,6 +159,11 @@ impl HexGrid {
         subgraph
     }
     
+    /// Clears the Grid of all entities
+    pub fn clear(&mut self) {
+        self.array.iter_mut().for_each(|e| *e = None);
+    }
+    
     /// Draws the Hexagon Grid
     pub fn _debug_draw(&self) {        
         let Color { r, g, b, .. } = GREEN;

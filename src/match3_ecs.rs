@@ -9,9 +9,12 @@ use crate::{
     },
 };
 
+const PLAYER_MISS_LIMIT: usize = 3;
+
 pub struct Match3 {
     grid: HexGrid,
     player_bubble_spawn_timer: Timer,
+    player_miss_counter: usize,
 }
 
 impl Match3 {
@@ -29,6 +32,7 @@ impl Match3 {
         Self {
             grid,
             player_bubble_spawn_timer: Timer::new(1.0, false),
+            player_miss_counter: 0,
         }
     }
     
@@ -37,6 +41,12 @@ impl Match3 {
         let grid = &mut self.grid;
         let mut player_bubble_grid_positions = Vec::new();
         let landed_positions = &mut player_bubble_grid_positions;
+        
+        if self.player_miss_counter >= PLAYER_MISS_LIMIT {
+            systems::add_new_top_row(ctx, grid);
+            systems::drop_disconnected_bubbles(ctx, grid);  
+            self.player_miss_counter = 0;
+        }
         
         if systems::launch_player_bubble(ctx) && !self.player_bubble_spawn_timer.is_running() {
             self.player_bubble_spawn_timer.restart();
@@ -47,9 +57,16 @@ impl Match3 {
         systems::move_falling_bubbles(ctx);
         systems::remove_fallen_bubbles(ctx);
         
-        if landed_positions.iter().any(|pos| systems::check_match_3(ctx, grid, *pos)) {
+        let total_launches = landed_positions.len();
+        let successful_launches = landed_positions
+            .iter()
+            .filter(|pos| systems::check_match_3(ctx, grid, **pos))
+            .count();        
+        if successful_launches > 0 {
             systems::drop_disconnected_bubbles(ctx, grid);                
-        }
+        }        
+        self.player_miss_counter += total_launches - successful_launches;
+        
         
         if let TimerResult::Elapsed = self.player_bubble_spawn_timer.update() {
             entities::spawn_player_bubble(ctx);
@@ -334,6 +351,26 @@ mod systems {
         for (id, grid_pos) in query {
             if connected.contains(&id) { continue }            
             entities::to_falling_bubble(&mut ctx.command_buffer, id, grid, *grid_pos);
+        }
+    }
+    
+    /// Moves all existing Grid Bubbles down one GridPosition, then adds a new top row of bubbles.
+    pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid) {
+        grid.clear();
+        
+        let query = ctx.world.query_mut::<(&mut Position, &mut GridPosition)>();
+        for (id, (position, grid_pos)) in query {
+            let GridPosition(gx, gy) = *grid_pos;
+            let new_grid_pos = GridPosition(gx, gy + 1);
+            *grid_pos = new_grid_pos;
+            *position = Position(grid_pos.to_screen_position());
+            grid.set(*grid_pos, id); 
+        } 
+        
+        for i in 0..GRID_W as usize {
+            let grid_pos = GridPosition::from_index(i);
+            let bubble = entities::spawn_bubble(ctx, grid_pos);
+            grid.set(grid_pos, bubble);
         }
     }
 }
