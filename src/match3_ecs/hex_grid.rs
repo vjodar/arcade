@@ -64,6 +64,13 @@ impl GridPosition {
         
         offsets.into_iter().map(move |(ox, oy)| GridPosition(gx + ox, gy + oy))
     }
+    
+    /// Returns the screen distance between the two GridPositions
+    pub fn distance(&self, other: Self) -> f32 {
+        let p1 = self.to_screen_position();
+        let p2 = other.to_screen_position();
+        p1.distance(p2)
+    }
 }
 
 pub struct HexGrid<T> {
