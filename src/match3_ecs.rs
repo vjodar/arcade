@@ -12,10 +12,16 @@ use crate::{
 
 const PLAYER_MISS_LIMIT: usize = 3;
 
+struct State {
+    PlayerInput,
+    PopBubbles,
+}
+
 pub struct Match3 {
+    state: State,
     grid: HexGrid<Entity>,
-    player_bubble_spawn_timer: Timer,
-    player_miss_counter: usize,
+    player_bubble_spawn_timer: Timer,   // Time between launching a bubble and another respawning
+    player_miss_counter: usize,         // Used to track launches that don't result in a match 3
 }
 
 impl Match3 {
@@ -31,52 +37,82 @@ impl Match3 {
         entities::spawn_player_bubble(ctx);
     
         Self {
+            state: State::PlayerInput,
             grid,
             player_bubble_spawn_timer: Timer::new(1.0, false),
             player_miss_counter: 0,
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {
-        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {        
         let grid = &mut self.grid;
-        let mut player_bubble_grid_positions = Vec::new();
-        let landed_positions = &mut player_bubble_grid_positions;
         
-        if self.player_miss_counter >= PLAYER_MISS_LIMIT {
-            systems::add_new_top_row(ctx, grid);
-            systems::drop_disconnected_bubbles(ctx, grid);  
-            self.player_miss_counter = 0;
-        }
-        
-        if systems::launch_player_bubble(ctx) && !self.player_bubble_spawn_timer.is_running() {
-            self.player_bubble_spawn_timer.restart();
-        }
-        systems::move_and_resolve_player_bubble(ctx, grid, landed_positions);
-        systems::bounce_player_bubbles(ctx);
-        systems::handle_player_ceiling_collisions(ctx, grid, landed_positions);
-        systems::move_falling_bubbles(ctx);
-        systems::remove_fallen_bubbles(ctx);
-        
-        let total_launches = landed_positions.len();
-        let successful_launches = landed_positions
-            .iter()
-            .filter(|pos| systems::check_match_3(ctx, grid, **pos))
-            .count();        
-        if successful_launches > 0 {
-            systems::drop_disconnected_bubbles(ctx, grid);                
-        }        
-        self.player_miss_counter += total_launches - successful_launches;
-        
-        
-        if let TimerResult::Elapsed = self.player_bubble_spawn_timer.update() {
-            entities::spawn_player_bubble(ctx);
-            self.player_bubble_spawn_timer.stop();
+        match self.state {
+            State::PlayerInput => {
+                let mut player_bubble_grid_positions = Vec::new();
+                let landed_positions = &mut player_bubble_grid_positions;
+                
+                // Add new top row if player consecutive miss limit is exceeded.
+                if self.player_miss_counter >= PLAYER_MISS_LIMIT {
+                    systems::add_new_top_row(ctx, grid);
+                    systems::drop_disconnected_bubbles(ctx, grid);  
+                    self.player_miss_counter = 0;
+                }
+                
+                // Launch player bubble if input is pressed, start timer to spawn another bubble.
+                if systems::launch_player_bubble(ctx) 
+                && !self.player_bubble_spawn_timer.is_running() 
+                {
+                    self.player_bubble_spawn_timer.restart();
+                }
+                
+                // Update player bubble position, land on grid upon collision with grid bubble.
+                systems::move_and_resolve_player_bubble(ctx, grid, landed_positions);
+                
+                // Ricochet ball off side walls 
+                systems::bounce_player_bubbles(ctx);
+                
+                // Land on closest topmost row upon colliding with ceiling.
+                systems::handle_player_ceiling_collisions(ctx, grid, landed_positions);
+                
+                // Update falling bubbles' position
+                systems::move_falling_bubbles(ctx);
+                
+                // Despawn fallen bubbles once offscreen.
+                systems::remove_fallen_bubbles(ctx);
+                
+                // Upon player bubble landing on the grid, check for any match 3 and remove bubbles 
+                // a part of the match 3. Count how many successful launches and misses this frame.
+                let total_launches = landed_positions.len();
+                let successful_launches = landed_positions
+                    .iter()
+                    .filter(|pos| systems::check_match_3(ctx, grid, **pos))
+                    .count();
+                    
+                // Upon a match 3, check for and drop all disconnected bubbles. Reset miss counter.
+                // Add miss count this frame to running total.
+                if successful_launches > 0 {
+                    // systems::drop_disconnected_bubbles(ctx, grid);
+                    self.state = State::PopBubbles;
+                    self.player_miss_counter = 0;
+                }
+                self.player_miss_counter += total_launches - successful_launches;                
+                
+                // Spawn new player bubble when timer elapses
+                if let TimerResult::Elapsed = self.player_bubble_spawn_timer.update() {
+                    entities::spawn_player_bubble(ctx);
+                    self.player_bubble_spawn_timer.stop();
+                }                
+            },
+            
+            State::PopBubbles => {
+                
+            }
         }
         
         systems::draw_bubbles(ctx);
         
-        self.grid._debug_draw();
+        // self.grid._debug_draw();
         
         ctx.command_buffer.run_on(&mut ctx.world);
         
@@ -99,8 +135,13 @@ mod components {
     pub struct Bubble;
     pub struct Player;
     pub struct Idle;
+    pub struct Scale(f32);
     pub struct Move(pub Vec2);
     pub struct Fall(pub Vec2);
+    
+    pub struct Pop {
+        pub delay: Timer,
+    }
 }
 
 mod entities {
@@ -115,10 +156,12 @@ mod entities {
     };
     
     pub const BUBBLE_RADIUS: f32 = 7.5;
+    const BUBBLE_DEFAULT_SCALE: f32 = 1.0;
     const BUBBLE_DROP_VELOCITY: Vec2 = Vec2 { x: 0.0, y: 4.0 * 60.0 };
     
     fn rnd_color() -> Color {
         // let colors = [WHITE, RED, BLUE, GREEN, YELLOW, PURPLE];
+        // let colors = [WHITE, RED, BLUE, GREEN, YELLOW];
         let colors = [WHITE, RED, BLUE];
         colors[rand::gen_range(0.0, colors.len() as f32) as usize]
     }
@@ -126,6 +169,7 @@ mod entities {
     pub fn spawn_bubble(ctx: &mut Context, grid_position: GridPosition) -> Entity {        
         let bubble = (
             Bubble,
+            Scale(BUBBLE_DEFAULT_SCALE),
             Position(grid_position.to_screen_position()),
             grid_position,
             rnd_color(),
@@ -137,6 +181,7 @@ mod entities {
     pub fn spawn_player_bubble(ctx: &mut Context) {
         let player_bubble = (
             Bubble,
+            Scale(BUBBLE_DEFAULT_SCALE),
             Player,
             Position(vec2(100.0, 190.0)),
             Idle,
@@ -171,6 +216,13 @@ mod entities {
         cmd.insert_one(id, Fall(BUBBLE_DROP_VELOCITY));
         grid.remove(grid_pos);
     }
+    
+    /// Converts a Grid Bubble to a bubble being popped
+    pub fn to_popping_bubble(cmd: &mut CommandBuffer, id: Entity, pop_delay: f32) {
+        cmd.remove_one::<Idle>(id);
+        let delay = Timer::new(pop_delay);
+        cmd.insert_one(id, Pop { delay })
+    }
 }
 
 mod systems {
@@ -199,9 +251,9 @@ mod systems {
     const BALL_SPEED: f32 = 4.0 * 60.0;
     
     pub fn draw_bubbles(ctx: &mut Context) {
-        let query = ctx.world.query_mut::<(&Position, &Color)>().with::<&Bubble>();
-        for (_, (Position(pos), color)) in query {
-            macroquad::prelude::draw_circle(pos.x, pos.y, BUBBLE_RADIUS, *color, None);
+        let query = ctx.world.query_mut::<(&Scale, &Position, &Color)>().with::<&Bubble>();
+        for (_, (Scale(s), Position(pos), color)) in query {
+            macroquad::prelude::draw_circle(pos.x, pos.y, BUBBLE_RADIUS * *s, *color, None);
         }
     }
     
@@ -307,10 +359,11 @@ mod systems {
         
         if match_3.len() < 3 { return false }
         
-        // Remove all bubbles from grid and world 
-        for pos in match_3 {
-            let id = grid.take(pos).unwrap();
-            ctx.command_buffer.despawn(id);
+        // Set all bubbles in match 3 to the Pop state 
+        for (i, pos) in match_3.into_iter().enumerate() {
+            let id = grid.get(pos).unwrap();
+            let pop_delay = (i as f32) * 0.1;
+            entities::to_popping_bubble(&mut ctx.command_buffer, id, pop_delay);
         }
         
         true
