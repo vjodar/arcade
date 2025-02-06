@@ -110,11 +110,10 @@ impl Match3 {
                 // Upon a match 3, check for and drop all disconnected bubbles. Reset miss counter.
                 // Add miss count this frame to running total.
                 if successful_launches > 0 {
-                    // systems::drop_disconnected_bubbles(ctx, grid);
                     self.state = State::PopBubbles;
                     self.player_miss_counter = 0;
                 }
-                self.player_miss_counter += total_launches - successful_launches;                
+                self.player_miss_counter += total_launches - successful_launches;
                 
                 // Spawn new player bubble when timer elapses
                 if let TimerResult::Elapsed = self.player_bubble_spawn_timer.update() {
@@ -123,28 +122,20 @@ impl Match3 {
                 }                
             },
             
-            State::PopBubbles => {
-                // Wait for delay duration to elapse before popping bubbles 
-                systems::update_pop_delay_timers(ctx);
-                
-                // Pop bubble by increasing its scale
-                systems::update_popping_bubble_scale(ctx);
-                
-                // Once pop duration is complete, remove bubble from game.
-                systems::update_pop_duration_timers(ctx, grid);
-                
-                if systems::no_more_popping_bubbles(ctx) {
+            State::PopBubbles => match systems::pop_bubbles(ctx, grid) {
+                true => {
                     systems::drop_disconnected_bubbles(ctx, grid);
                     self.state = State::PlayerInput;
-                }
+                },
+                false => (),
             },
             
-            State::AddNewTopRow => {
-                systems::update_push_down_bubbles(ctx);
-                if systems::no_more_push_down_bubbles(ctx) {                    
+            State::AddNewTopRow => match systems::push_down_bubbles(ctx) {
+                true => {
                     systems::drop_disconnected_bubbles(ctx, grid);
                     self.state = State::PlayerInput;
-                }
+                },
+                false => (),
             },
         }
         
@@ -171,26 +162,29 @@ mod components {
         },
     };
     
-    pub struct Bubble;
-    pub struct Player;
-    pub struct Idle;
-    pub struct Scale(pub f32);
-    pub struct Move(pub Vec2);
-    pub struct Fall(pub Vec2);
-    pub struct PopDelay(pub Timer);
-    pub struct Pop(pub Timer);
-    pub struct PushDown(pub Timer, pub Vec2);
+    pub struct Scale(pub f32);    
+    pub enum BubbleState {
+        Idle,
+        Move(Vec2),
+        Fall(Vec2),
+        Pop {
+            delay: Timer,
+            duration: Timer,
+        },
+        PushDown {
+            delay: Timer,
+            target: Vec2,
+        },
+    }
 }
 
 mod entities {
     use macroquad::prelude::{ Color, rand, vec2 };
-    use hecs::{ CommandBuffer, Entity };
+    use hecs::{ Entity };
     use crate::{
         Context,
-        utils::Timer,
     };
     use super::{
-        HexGrid,
         consts::*,
         components::*,
     };
@@ -204,7 +198,7 @@ mod entities {
     
     pub fn spawn_bubble(ctx: &mut Context, grid_position: GridPosition) -> Entity {        
         let bubble = (
-            Bubble,
+            BubbleState::Idle,
             Scale(BUBBLE_DEFAULT_SCALE),
             Position(grid_position.to_screen_position()),
             grid_position,
@@ -216,79 +210,12 @@ mod entities {
     
     pub fn spawn_player_bubble(ctx: &mut Context) {
         let player_bubble = (
-            Bubble,
+            BubbleState::Idle,
             Scale(BUBBLE_DEFAULT_SCALE),
-            Player,
             Position(vec2(100.0, 190.0)),
-            Idle,
             rnd_color(),
         );
         
         ctx.world.spawn(player_bubble);
-    }
-    
-    /// Converts a Player Bubble entity to a Bubble on the Grid at given position.
-    /// Updates the Grid with the newly placed Bubble.
-    pub fn to_grid_bubble(
-        cmd: &mut CommandBuffer, 
-        id: Entity, 
-        grid: &mut HexGrid<Entity>, 
-        grid_pos: GridPosition
-    ) {
-        let screen_position = Position(grid_pos.to_screen_position());
-        cmd.remove::<(Player, Move)>(id);
-        cmd.insert(id, (screen_position, grid_pos));
-        grid.set(grid_pos, id);
-    }
-    
-    /// Converts a Grid Bubble to a bubble falling down, removes bubble from grid
-    pub fn to_falling_bubble(
-        cmd: &mut CommandBuffer, 
-        id: Entity, 
-        grid: &mut HexGrid<Entity>,
-        grid_pos: GridPosition
-    ) {
-        cmd.remove_one::<GridPosition>(id);
-        cmd.insert_one(id, Fall(BUBBLE_DROP_VELOCITY));
-        grid.remove(grid_pos);
-    }
-    
-    /// Converts an Idle Grid Bubble to a bubble waiting to pop
-    pub fn to_pop_delay_bubble(cmd: &mut CommandBuffer, id: Entity, pop_delay: f32) {
-        cmd.remove_one::<Idle>(id);
-        cmd.insert_one(id, PopDelay(Timer::new(pop_delay, true)));
-    }
-    
-    /// Converts a bubble waiting to pop to a bubble currently being popped
-    pub fn to_popping_bubble(cmd: &mut CommandBuffer, id: Entity) {
-        cmd.remove_one::<PopDelay>(id);
-        cmd.insert_one(id, Pop(Timer::new(BUBBLE_POP_DURATION, true)));
-    }
-    
-    /// Converts an Idle bubble to PushDown state 
-    pub fn to_push_down_bubble(
-        cmd: &mut CommandBuffer, 
-        id: Entity, 
-        delay: f32,
-        target_pos: Vec2,
-    ) {
-        cmd.remove_one::<Idle>(id);
-        cmd.insert_one(id, PushDown(Timer::new(delay, true), target_pos));
-    }
-    
-    /// Converts a PushDown Bubble to Idle state 
-    pub fn to_idle_bubble(cmd: &mut CommandBuffer, id: Entity) {
-        cmd.remove_one::<PushDown>(id);
-        cmd.insert_one(id, Idle);
-    }
-    
-    /// Removes Bubble from World and Grid.
-    pub fn remove_bubble(
-        cmd: &mut CommandBuffer, 
-        grid_pos: GridPosition, 
-        grid: &mut HexGrid<Entity>,
-    ) {
-        let id = grid.take(grid_pos).unwrap();
-        cmd.despawn(id);
     }
 }

@@ -22,7 +22,7 @@ use crate::{
 };
 
 pub fn draw_bubbles(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&Scale, &Position, &Color)>().with::<&Bubble>();
+    let query = ctx.world.query_mut::<(&Scale, &Position, &Color)>().with::<&BubbleState>();
     for (_, (Scale(s), Position(pos), color)) in query {
         macroquad::prelude::draw_circle(pos.x, pos.y, BUBBLE_RADIUS * *s, *color, None);
     }
@@ -31,13 +31,13 @@ pub fn draw_bubbles(ctx: &mut Context) {
 pub fn launch_player_bubble(ctx: &mut Context) -> bool {
     if !is_mouse_button_pressed(MouseButton::Left) { return false }        
     
-    let query = ctx.world.query_mut::<&Position>().with::<(&Player, &Idle)>();
-    for (id, Position(ref pos)) in query {
+    let query = ctx.world.query_mut::<(&Position, &mut BubbleState)>().without::<&GridPosition>();
+    for (_, (Position(ref pos), state)) in query {
+        let BubbleState::Idle = state else { continue };
+        
         let (mx, my) = get_virtual_mouse();
         let vel = (vec2(mx, my) - *pos).normalize() * BALL_SPEED;
-        
-        ctx.command_buffer.remove_one::<Idle>(id);
-        ctx.command_buffer.insert_one(id, Move(vel));
+        *state = BubbleState::Move(vel);
     }
     
     true
@@ -52,13 +52,15 @@ pub fn move_and_resolve_player_bubble(
 {
     let grid_bubbles: Vec<_> = ctx.world
         .query_mut::<(&Position, &GridPosition)>()
-        .with::<&Bubble>()
+        .with::<&BubbleState>()
         .into_iter()
         .map(|(_, (Position(pos), g_pos))| (Circle::new(pos.x, pos.y, BUBBLE_RADIUS), *g_pos))
         .collect();
     
-    let query = ctx.world.query_mut::<(&mut Move, &mut Position)>().with::<&Player>();
-    for (id, (Move(ref mut vel), Position(ref mut pos))) in query {
+    let query = ctx.world.query_mut::<(&mut Position, &mut BubbleState)>().without::<&GridPosition>();
+    for (id, (Position(ref mut pos), state)) in query {
+        let BubbleState::Move(ref vel) = state else { continue };
+        
         let player = Circle::new(pos.x, pos.y, BUBBLE_RADIUS);
         let dest = *pos + *vel * get_frame_time();
         
@@ -71,17 +73,23 @@ pub fn move_and_resolve_player_bubble(
             },
         };
         
-        let pos = result.position;
         let (_, grid_pos) = grid_bubbles[result.index];
-        let neareset_grid_pos = grid.get_nearest_open_adjacent(grid_pos, pos).unwrap();
-        entities::to_grid_bubble(&mut ctx.command_buffer, id, grid, neareset_grid_pos);
-        landed_positions.push(neareset_grid_pos);
+        let grid_pos = grid.get_nearest_open_adjacent(grid_pos, result.position).unwrap();
+        
+        *pos = grid_pos.to_screen_position();
+        *state = BubbleState::Idle;
+        ctx.command_buffer.insert_one(id, grid_pos);
+        grid.set(grid_pos, id);
+        
+        landed_positions.push(grid_pos);
     }
 }
 
 pub fn bounce_player_bubbles(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&mut Move, &mut Position)>().with::<&Player>();
-    for (_, (Move(ref mut vel), Position(ref mut pos))) in query {
+    let query = ctx.world.query_mut::<(&mut BubbleState, &mut Position)>().without::<&GridPosition>();
+    for (_, (state, Position(ref mut pos))) in query {
+        let BubbleState::Move(ref mut vel) = state else { continue };
+        
         let dl = pos.x - BUBBLE_RADIUS;
         let dr = pos.x + BUBBLE_RADIUS - SCREEN_RECT.right();
         if dl < 0.0 {
@@ -100,14 +108,18 @@ pub fn handle_player_ceiling_collisions(
     grid: &mut HexGrid<Entity>,
     landed_positions: &mut Vec<GridPosition>,
 ) {
-    let query = ctx.world.query_mut::<&mut Position>().with::<&Player>();
-    for (id, Position(ref mut pos)) in query {
+    let query = ctx.world.query_mut::<(&mut Position, &mut BubbleState)>().without::<&GridPosition>();
+    for (id, (Position(ref mut pos), state)) in query {
+        let BubbleState::Move(_) = state else { continue };
         let dt = pos.y - BUBBLE_RADIUS;
-        if dt < 0.0 {                
-            let grid_pos = grid.get_nearest_open_top_row(*pos - dt).unwrap();
-            entities::to_grid_bubble(&mut ctx.command_buffer, id, grid, grid_pos);
-            landed_positions.push(grid_pos);
-        }
+        if dt > 0.0 { continue };
+        
+        let grid_pos = grid.get_nearest_open_top_row(*pos - dt).unwrap();
+        *pos = grid_pos.to_screen_position();
+        *state = BubbleState::Idle;
+        ctx.command_buffer.insert_one(id, grid_pos);
+        grid.set(grid_pos, id);        
+        landed_positions.push(grid_pos);
     }        
 }
 
@@ -133,16 +145,20 @@ pub fn check_match_3(
     // Set all bubbles in match 3 to the Pop state 
     for pos in match_3 {
         let id = grid.get(pos).unwrap();
-        let pop_delay = start_pos.distance(pos) * BUBBLE_POP_DELAY_FACTOR;
-        entities::to_pop_delay_bubble(&mut ctx.command_buffer, id, pop_delay);
+        let state = ctx.world.query_one_mut::<&mut BubbleState>(id).unwrap();
+        *state = BubbleState::Pop {
+            delay: Timer::new(start_pos.distance(pos) * BUBBLE_POP_DELAY_FACTOR, true),
+            duration: Timer::new(BUBBLE_POP_DURATION, false),
+        };
     }
     
     true
 }
 
 pub fn move_falling_bubbles(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&mut Position, &Fall)>();
-    for (_, (Position(ref mut pos), Fall(ref vel))) in query {
+    let query = ctx.world.query_mut::<(&mut Position, &BubbleState)>().with::<&GridPosition>();
+    for (_, (Position(ref mut pos), state)) in query {
+        let BubbleState::Fall(ref vel) = state else { continue };
         *pos += *vel * get_frame_time();
     }
 }
@@ -177,10 +193,11 @@ pub fn drop_disconnected_bubbles(ctx: &mut Context, grid: &mut HexGrid<Entity>) 
     }
     
     // Convert all Grid Bubbles not in connected HashSet to the Fall state.
-    let query = ctx.world.query_mut::<&GridPosition>().with::<&Bubble>();
-    for (id, grid_pos) in query {
-        if connected.contains(&id) { continue }            
-        entities::to_falling_bubble(&mut ctx.command_buffer, id, grid, *grid_pos);
+    let query = ctx.world.query_mut::<(&GridPosition, &mut BubbleState)>();
+    for (id, (grid_pos, state)) in query {
+        if connected.contains(&id) { continue }
+        *state = BubbleState::Fall(BUBBLE_DROP_VELOCITY);
+        grid.remove(*grid_pos);
     }
 }
 
@@ -188,16 +205,16 @@ pub fn drop_disconnected_bubbles(ctx: &mut Context, grid: &mut HexGrid<Entity>) 
 pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
     grid.clear();
     
-    let query = ctx.world.query_mut::<&mut GridPosition>();
-    for (id, grid_pos) in query {
+    let query = ctx.world.query_mut::<(&mut GridPosition, &mut BubbleState)>();
+    for (id, (grid_pos, state)) in query {
         let GridPosition(gx, gy) = *grid_pos;
         let new_grid_pos = GridPosition(gx, gy + 1);
         *grid_pos = new_grid_pos;
-        grid.set(*grid_pos, id); 
-        
-        let delay = gy as f32 * BUBBLE_PUSH_DOWN_DELAY_FACTOR;
-        let position = grid_pos.to_screen_position();
-        entities::to_push_down_bubble(&mut ctx.command_buffer, id, delay, position);
+        grid.set(*grid_pos, id);         
+        *state = BubbleState::PushDown {
+            delay: Timer::new(gy as f32 * BUBBLE_PUSH_DOWN_DELAY_FACTOR, true),
+            target: grid_pos.to_screen_position(),
+        }
     } 
     
     for i in 0..GRID_W as usize {
@@ -207,53 +224,59 @@ pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
     }
 }
 
-pub fn update_pop_delay_timers(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<&mut PopDelay>();
-    for (id, PopDelay(ref mut timer)) in query {
-        if let TimerResult::Elapsed = timer.update() {
-            entities::to_popping_bubble(&mut ctx.command_buffer, id);
-        }
+/// Pops bubbles, returns true when all bubbles are popped
+pub fn pop_bubbles(ctx: &mut Context, grid: &mut HexGrid<Entity>) -> bool {
+    let mut done = true;
+    
+    let query = ctx.world.query_mut::<(&mut BubbleState, &mut Scale, &GridPosition)>();
+    for (id, (state, Scale(ref mut scale), grid_pos)) in query {
+        let BubbleState::Pop { ref mut delay, ref mut duration } = state else { continue };
+        
+        match (delay.update(), duration.update()) {
+            (TimerResult::Elapsed, _) => {
+                delay.stop();
+                duration.start();
+            },
+            
+            (_, TimerResult::Running) => {
+                *scale += BUBBLE_POP_SCALE_INCREASE * get_frame_time();
+            },
+            
+            (_, TimerResult::Elapsed) => {
+                ctx.command_buffer.despawn(id);
+                grid.remove(*grid_pos);
+            },
+            
+            _ => (),
+        };
+        
+        done = false;
     }
+    
+    done
 }
 
-pub fn update_pop_duration_timers(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
-    let query = ctx.world.query_mut::<(&mut Pop, &GridPosition)>();
-    for (_, (Pop(ref mut timer), grid_pos)) in query {
-        if let TimerResult::Elapsed = timer.update() {
-            entities::remove_bubble(&mut ctx.command_buffer, *grid_pos, grid);
-        }
-    }
-}
-
-pub fn update_popping_bubble_scale(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<&mut Scale>().with::<&Pop>();
-    for (_, Scale(ref mut scale)) in query {
-        *scale += BUBBLE_POP_SCALE_INCREASE * get_frame_time();
-    }
-}
-
-pub fn no_more_popping_bubbles(ctx: &mut Context) -> bool {
-    if ctx.world.query_mut::<&PopDelay>().into_iter().next().is_some() { return false }
-    if ctx.world.query_mut::<&Pop>().into_iter().next().is_some() { return false }
-    true
-}
-
-pub fn update_push_down_bubbles(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&mut Position, &mut PushDown)>();
-    for (id, (Position(ref mut pos), PushDown(ref mut delay_timer, ref target_pos))) in query { 
-        match delay_timer.update() {
+/// Pushes down all Bubbles in the PushDown state. Returns true when complete
+pub fn push_down_bubbles(ctx: &mut Context) -> bool {
+    let mut done = true;
+    
+    let query = ctx.world.query_mut::<(&mut Position, &mut BubbleState)>().with::<&GridPosition>();
+    for (_, (Position(ref mut pos), state)) in query {
+        let BubbleState::PushDown { ref mut delay, ref target } = state else { continue };
+        
+        match delay.update() {
             TimerResult::Running => (),
-            TimerResult::Elapsed => delay_timer.stop(),
+            TimerResult::Elapsed => delay.stop(),
             TimerResult::Stopped => {
-                *pos = pos.move_towards(*target_pos, BUBBLE_PUSH_SPEED * get_frame_time());
-                if *pos == *target_pos {
-                    entities::to_idle_bubble(&mut ctx.command_buffer, id);
+                *pos = pos.move_towards(*target, BUBBLE_PUSH_SPEED * get_frame_time());
+                if *pos == *target {
+                    *state = BubbleState::Idle;
                 }
             },
-        }
+        } 
+        
+        done = false;
     }
-}
-
-pub fn no_more_push_down_bubbles(ctx: &mut Context) -> bool {
-    ctx.world.query_mut::<&PushDown>().into_iter().next().is_none()
+    
+    done
 }
