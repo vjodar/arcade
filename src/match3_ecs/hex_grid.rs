@@ -4,7 +4,7 @@ use macroquad::prelude::*;
 pub const GRID_W: i32 = 12;
 pub const GRID_H: i32 = 10;
 const GRID_SIZE: usize = (GRID_W * GRID_H) as usize;
-const HEXAGON_SIZE: f32 = crate::match3_ecs::entities::BUBBLE_RADIUS + 1.0;
+const HEXAGON_SIZE: f32 = crate::match3_ecs::BUBBLE_RADIUS + 1.0;
 const GRID_OFFSET: Vec2 = Vec2 {
     x: HEXAGON_SIZE * 0.25,
     y: HEXAGON_SIZE,

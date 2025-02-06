@@ -16,14 +16,10 @@ use crate::{
         GRID_W,
         HexGrid,
         entities,
-        entities::*,
+        consts::*,
         components::*,
     },
 };
-
-const BALL_SPEED: f32 = 4.0 * 60.0;
-const BUBBLE_POP_SCALE_INCREASE: f32 = 0.1 * 60.0;
-const BUBBLE_POP_DELAY_FACTOR: f32 = 0.005;
 
 pub fn draw_bubbles(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Scale, &Position, &Color)>().with::<&Bubble>();
@@ -188,17 +184,20 @@ pub fn drop_disconnected_bubbles(ctx: &mut Context, grid: &mut HexGrid<Entity>) 
     }
 }
 
-/// Moves all existing Grid Bubbles down one GridPosition, then adds a new top row of bubbles.
+/// Add a new top row of bubbles, sets all previous grid bubbles to the PushDown state.
 pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
     grid.clear();
     
-    let query = ctx.world.query_mut::<(&mut Position, &mut GridPosition)>();
-    for (id, (position, grid_pos)) in query {
+    let query = ctx.world.query_mut::<&mut GridPosition>();
+    for (id, grid_pos) in query {
         let GridPosition(gx, gy) = *grid_pos;
         let new_grid_pos = GridPosition(gx, gy + 1);
         *grid_pos = new_grid_pos;
-        *position = Position(grid_pos.to_screen_position());
         grid.set(*grid_pos, id); 
+        
+        let delay = gy as f32 * BUBBLE_PUSH_DOWN_DELAY_FACTOR;
+        let position = grid_pos.to_screen_position();
+        entities::to_push_down_bubble(&mut ctx.command_buffer, id, delay, position);
     } 
     
     for i in 0..GRID_W as usize {
@@ -237,4 +236,24 @@ pub fn no_more_popping_bubbles(ctx: &mut Context) -> bool {
     if ctx.world.query_mut::<&PopDelay>().into_iter().next().is_some() { return false }
     if ctx.world.query_mut::<&Pop>().into_iter().next().is_some() { return false }
     true
+}
+
+pub fn update_push_down_bubbles(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&mut Position, &mut PushDown)>();
+    for (id, (Position(ref mut pos), PushDown(ref mut delay_timer, ref target_pos))) in query { 
+        match delay_timer.update() {
+            TimerResult::Running => (),
+            TimerResult::Elapsed => delay_timer.stop(),
+            TimerResult::Stopped => {
+                *pos = pos.move_towards(*target_pos, BUBBLE_PUSH_SPEED * get_frame_time());
+                if *pos == *target_pos {
+                    entities::to_idle_bubble(&mut ctx.command_buffer, id);
+                }
+            },
+        }
+    }
+}
+
+pub fn no_more_push_down_bubbles(ctx: &mut Context) -> bool {
+    ctx.world.query_mut::<&PushDown>().into_iter().next().is_none()
 }

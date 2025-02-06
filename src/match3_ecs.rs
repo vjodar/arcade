@@ -8,14 +8,31 @@ use crate::{
     utils::{ Timer, TimerResult },
     match3_ecs::{
         hex_grid::*,
+        consts::*,
     },
 };
 
-const PLAYER_MISS_LIMIT: usize = 3;
+
+mod consts {
+    use macroquad::prelude::Vec2;
+    
+    pub const PLAYER_MISS_LIMIT: usize = 3;
+    pub const BALL_SPEED: f32 = 4.0 * 60.0;
+    pub const BUBBLE_POP_SCALE_INCREASE: f32 = 0.1 * 60.0;
+    pub const BUBBLE_POP_DELAY_FACTOR: f32 = 0.005;
+    pub const BUBBLE_RADIUS: f32 = 7.5;
+    pub const BUBBLE_DEFAULT_SCALE: f32 = 1.0;
+    pub const BUBBLE_DROP_VELOCITY: Vec2 = Vec2 { x: 0.0, y: 4.0 * 60.0 };
+    pub const BUBBLE_POP_DURATION: f32 = 0.1;
+    pub const PLAYER_LAUNCH_RESPAWN: f32 = 0.5;
+    pub const BUBBLE_PUSH_SPEED: f32 = 1.0 * 60.0;
+    pub const BUBBLE_PUSH_DOWN_DELAY_FACTOR: f32 = 0.08;
+}
 
 enum State {
     PlayerInput,
     PopBubbles,
+    AddNewTopRow,
 }
 
 pub struct Match3 {
@@ -40,7 +57,7 @@ impl Match3 {
         Self {
             state: State::PlayerInput,
             grid,
-            player_bubble_spawn_timer: Timer::new(1.0, false),
+            player_bubble_spawn_timer: Timer::new(PLAYER_LAUNCH_RESPAWN, false),
             player_miss_counter: 0,
         }
     }
@@ -55,9 +72,9 @@ impl Match3 {
                 
                 // Add new top row if player consecutive miss limit is exceeded.
                 if self.player_miss_counter >= PLAYER_MISS_LIMIT {
-                    systems::add_new_top_row(ctx, grid);
-                    systems::drop_disconnected_bubbles(ctx, grid);  
+                    systems::add_new_top_row(ctx, grid); 
                     self.player_miss_counter = 0;
+                    self.state = State::AddNewTopRow;
                 }
                 
                 // Launch player bubble if input is pressed, start timer to spawn another bubble.
@@ -120,7 +137,15 @@ impl Match3 {
                     systems::drop_disconnected_bubbles(ctx, grid);
                     self.state = State::PlayerInput;
                 }
-            }
+            },
+            
+            State::AddNewTopRow => {
+                systems::update_push_down_bubbles(ctx);
+                if systems::no_more_push_down_bubbles(ctx) {                    
+                    systems::drop_disconnected_bubbles(ctx, grid);
+                    self.state = State::PlayerInput;
+                }
+            },
         }
         
         systems::draw_bubbles(ctx);
@@ -154,6 +179,7 @@ mod components {
     pub struct Fall(pub Vec2);
     pub struct PopDelay(pub Timer);
     pub struct Pop(pub Timer);
+    pub struct PushDown(pub Timer, pub Vec2);
 }
 
 mod entities {
@@ -165,13 +191,9 @@ mod entities {
     };
     use super::{
         HexGrid,
+        consts::*,
         components::*,
     };
-    
-    pub const BUBBLE_RADIUS: f32 = 7.5;
-    const BUBBLE_DEFAULT_SCALE: f32 = 1.0;
-    const BUBBLE_DROP_VELOCITY: Vec2 = Vec2 { x: 0.0, y: 4.0 * 60.0 };
-    const BUBBLE_POP_DURATION: f32 = 0.1;
     
     fn rnd_color() -> Color {
         // let colors = [WHITE, RED, BLUE, GREEN, YELLOW, PURPLE];
@@ -241,6 +263,23 @@ mod entities {
     pub fn to_popping_bubble(cmd: &mut CommandBuffer, id: Entity) {
         cmd.remove_one::<PopDelay>(id);
         cmd.insert_one(id, Pop(Timer::new(BUBBLE_POP_DURATION, true)));
+    }
+    
+    /// Converts an Idle bubble to PushDown state 
+    pub fn to_push_down_bubble(
+        cmd: &mut CommandBuffer, 
+        id: Entity, 
+        delay: f32,
+        target_pos: Vec2,
+    ) {
+        cmd.remove_one::<Idle>(id);
+        cmd.insert_one(id, PushDown(Timer::new(delay, true), target_pos));
+    }
+    
+    /// Converts a PushDown Bubble to Idle state 
+    pub fn to_idle_bubble(cmd: &mut CommandBuffer, id: Entity) {
+        cmd.remove_one::<PushDown>(id);
+        cmd.insert_one(id, Idle);
     }
     
     /// Removes Bubble from World and Grid.
