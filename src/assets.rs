@@ -22,6 +22,15 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
         ("flappy_pipe_base", None),
     ]); 
     
+    defs.insert("match3", vec![
+        ("match3_piece_1", None),
+        ("match3_piece_2", None),
+        ("match3_piece_3", None),
+        ("match3_piece_4", None),
+        ("match3_piece_5", None),
+        ("match3_piece_6", None),
+    ]);
+    
     defs.insert("shmup_bullet", vec![
         ("shmup_bullet_small", Some(
             AnimatedSprite::new(

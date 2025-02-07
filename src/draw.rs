@@ -127,6 +127,14 @@ impl Sprite {
     pub fn set_size(&mut self, size: Vec2) {
         self.scale = size / self.size();
     }
+    
+    pub fn get_scale(&self) -> Vec2 {
+        self.scale
+    }
+    
+    pub fn set_scale(&mut self, scale: Vec2) {
+        self.scale = scale;
+    }
 }
 
 /// Custom TextParams with Alignment and Background

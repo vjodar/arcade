@@ -12,6 +12,7 @@ use crate::{
     get_virtual_mouse,
     collision,
     utils::TimerResult,
+    draw::Sprite,
     match3_ecs::{
         GRID_W,
         HexGrid,
@@ -22,14 +23,14 @@ use crate::{
 };
 
 pub fn draw_bubbles(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&Scale, &Position, &Color)>().with::<&BubbleState>();
-    for (_, (Scale(s), Position(pos), color)) in query {
-        macroquad::prelude::draw_circle(pos.x, pos.y, BUBBLE_RADIUS * *s, *color, None);
+    let query = ctx.world.query_mut::<(&Sprite, &Position)>();
+    for (_, (spr, Position(pos))) in query {
+        spr.draw(*pos, None);
     }
 }
 
-pub fn launch_player_bubble(ctx: &mut Context) -> bool {
-    if !is_mouse_button_pressed(MouseButton::Left) { return false }        
+pub fn launch_player_bubble(ctx: &mut Context) {
+    if !is_mouse_button_pressed(MouseButton::Left) { return }        
     
     let query = ctx.world.query_mut::<(&Position, &mut BubbleState)>().without::<&GridPosition>();
     for (_, (Position(ref pos), state)) in query {
@@ -39,8 +40,6 @@ pub fn launch_player_bubble(ctx: &mut Context) -> bool {
         let vel = (vec2(mx, my) - *pos).normalize() * BALL_SPEED;
         *state = BubbleState::Move(vel);
     }
-    
-    true
 }
 
 /// Place player bubble in nearest open grid position surrounding the grid bubble 
@@ -99,6 +98,12 @@ pub fn bounce_player_bubbles(ctx: &mut Context) {
             pos.x -= dr;
             vel.x *= -1.0;
         }
+        
+        let db = pos.y + BUBBLE_RADIUS - SCREEN_RECT.bottom();
+        if db > 0.0 {
+            pos.y -= db;
+            vel.y *= -1.0;
+        }
     }
 }
 
@@ -132,12 +137,12 @@ pub fn check_match_3(
     start_pos: GridPosition,
 ) -> bool {
     let start_bubble = grid.get(start_pos).expect(&format!("invalid start pos: {start_pos:?}"));
-    let color_1 = *ctx.world.query_one_mut::<&Color>(start_bubble).unwrap();
+    let BubbleId(id_1) = *ctx.world.query_one_mut::<&BubbleId>(start_bubble).unwrap();
     
     // Find positions of all matching adjacent bubbles 
     let match_3 = grid.traverse(start_pos, |id| {
-        let color_2 = ctx.world.query_one_mut::<&Color>(id).unwrap();
-        color_1 == *color_2
+        let BubbleId(id_2) = *ctx.world.query_one_mut::<&BubbleId>(id).unwrap();
+        id_1 == id_2
     });
     
     if match_3.len() < 3 { return false }
@@ -228,8 +233,8 @@ pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
 pub fn pop_bubbles(ctx: &mut Context, grid: &mut HexGrid<Entity>) -> bool {
     let mut done = true;
     
-    let query = ctx.world.query_mut::<(&mut BubbleState, &mut Scale, &GridPosition)>();
-    for (id, (state, Scale(ref mut scale), grid_pos)) in query {
+    let query = ctx.world.query_mut::<(&mut BubbleState, &mut Sprite, &GridPosition)>();
+    for (id, (state, spr, grid_pos)) in query {
         let BubbleState::Pop { ref mut delay, ref mut duration } = state else { continue };
         
         match (delay.update(), duration.update()) {
@@ -239,7 +244,8 @@ pub fn pop_bubbles(ctx: &mut Context, grid: &mut HexGrid<Entity>) -> bool {
             },
             
             (_, TimerResult::Running) => {
-                *scale += BUBBLE_POP_SCALE_INCREASE * get_frame_time();
+                // spr.scale_by(Vec2::splat(BUBBLE_POP_SCALE_INCREASE * get_frame_time()));
+                spr.set_scale(spr.get_scale() + BUBBLE_POP_SCALE_INCREASE * get_frame_time());
             },
             
             (_, TimerResult::Elapsed) => {
