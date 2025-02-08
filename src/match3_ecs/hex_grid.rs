@@ -25,7 +25,7 @@ impl GridPosition {
     pub fn to_screen_position(&self) -> Vec2 {
         let Self(x, y) = *self;
         let mut sx = x as f32 * HEXAGON_SIZE * 2.0 + GRID_OFFSET.x;
-        let sy = y as f32 * HEXAGON_SIZE * 1.5 + GRID_OFFSET.y;
+        let sy = y as f32 * HEXAGON_SIZE * 1.6 + GRID_OFFSET.y;
         if y % 2 != 0 { sx += HEXAGON_SIZE }
         Vec2::new(sx, sy)
     }
@@ -82,6 +82,12 @@ impl<T: Copy> HexGrid<T> {
         Self {
             array: [None; GRID_SIZE],
         }
+    }
+    
+    pub fn from(iter: impl Iterator<Item=T>) -> Self {
+        let mut grid = Self::new();
+        grid.array.iter_mut().zip(iter).for_each(|(slot, item)| *slot = Some(item));
+        grid
     }
     
     /// Returns the item at a given grid position, or None
@@ -168,6 +174,15 @@ impl<T: Copy> HexGrid<T> {
     /// Clears the Grid of all entities
     pub fn clear(&mut self) {
         self.array.iter_mut().for_each(|e| *e = None);
+    }
+    
+    /// Returns true if bottom row is occupied by any items.
+    pub fn is_bottom_row_occupied(&self) -> bool {
+        self.array
+            .iter()
+            .rev()
+            .take(GRID_W as usize)
+            .any(|e| e.is_some())
     }
     
     /// Draws the Hexagon Grid

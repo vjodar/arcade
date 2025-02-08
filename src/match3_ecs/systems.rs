@@ -24,7 +24,7 @@ use crate::{
 
 pub fn draw_bubbles(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Sprite, &Position)>();
-    for (_, (spr, Position(pos))) in query {
+    for (_, (spr, Position(ref pos))) in query {
         spr.draw(*pos, None);
     }
 }
@@ -50,10 +50,12 @@ pub fn move_and_resolve_player_bubble(
     landed_positions: &mut Vec<GridPosition>) 
 {
     let grid_bubbles: Vec<_> = ctx.world
-        .query_mut::<(&Position, &GridPosition)>()
-        .with::<&BubbleState>()
+        .query_mut::<&GridPosition>()
         .into_iter()
-        .map(|(_, (Position(pos), g_pos))| (Circle::new(pos.x, pos.y, BUBBLE_RADIUS), *g_pos))
+        .map(|(_, g_pos)| {
+            let pos = g_pos.to_screen_position();
+            (Circle::new(pos.x, pos.y, BUBBLE_RADIUS), *g_pos)
+        })
         .collect();
     
     let query = ctx.world.query_mut::<(&mut Position, &mut BubbleState)>().without::<&GridPosition>();

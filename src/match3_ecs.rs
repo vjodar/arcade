@@ -15,13 +15,14 @@ use crate::{
 mod consts {
     use macroquad::prelude::Vec2;
     
+    pub const PLAYER_BUBBLE_SPAWN: Vec2 = Vec2 { x: 100.0, y: 180.0 };
     pub const PLAYER_MISS_LIMIT: usize = 3;
     pub const BALL_SPEED: f32 = 6.0 * 60.0;
-    pub const BUBBLE_POP_SCALE_INCREASE: f32 = 0.1 * 60.0;
     pub const BUBBLE_POP_DELAY_FACTOR: f32 = 0.005;
-    pub const BUBBLE_RADIUS: f32 = 7.5;
+    pub const BUBBLE_POP_DURATION: f32 = 0.15;
+    pub const BUBBLE_POP_SCALE_INCREASE: f32 = 0.08 * 60.0;
+    pub const BUBBLE_RADIUS: f32 = 8.0;
     pub const BUBBLE_DROP_VELOCITY: Vec2 = Vec2 { x: 0.0, y: 4.0 * 60.0 };
-    pub const BUBBLE_POP_DURATION: f32 = 0.1;
     pub const BUBBLE_PUSH_SPEED: f32 = 1.0 * 60.0;
     pub const BUBBLE_PUSH_DOWN_DELAY_FACTOR: f32 = 0.08;
 }
@@ -39,20 +40,16 @@ pub struct Match3 {
 }
 
 impl Match3 {
-    pub fn new(ctx: &mut Context) -> Self {     
-        let mut grid = HexGrid::new();
-        for i in 0..70 {
-            // if i % 12 != 0 { continue }
-            let grid_position = GridPosition::from_index(i);
-            let bubble = entities::spawn_bubble(ctx, grid_position);
-            grid.set(grid_position, bubble);
-        }
-        
+    pub fn new(ctx: &mut Context) -> Self {        
         entities::spawn_player_bubble(ctx);
+        
+        // Spawn a bubble in all but last 4 rows
+        let range = 0..(GRID_W * (GRID_H - 4)) as usize;
+        let spawn_iter = range.map(|i| entities::spawn_bubble(ctx, GridPosition::from_index(i)));
     
         Self {
             state: State::PlayerInput,
-            grid,
+            grid: HexGrid::from(spawn_iter),
             player_miss_counter: 0,
         }
     }
@@ -99,17 +96,16 @@ impl Match3 {
                     .count();
                     
                 // If match3, reset miss counter and transition to PopBubbles state.
-                // Otherwise spawn a new ball upon last one landing on grid.
+                // Otherwise spawn a new ball upon landing on grid.
                 match (total_launches > 0, match_3s > 0) {
                     (true, true) => {
                         self.player_miss_counter = 0;
                         self.state = State::PopBubbles;
+                    },                    
+                    (true, false) => match grid.is_bottom_row_occupied() {
+                        true => println!("gameover!"),
+                        false => entities::spawn_player_bubble(ctx),
                     },
-                    
-                    (true, false) => {                        
-                        entities::spawn_player_bubble(ctx);  
-                    },
-                    
                     _ => (),
                 }
                 
@@ -169,19 +165,20 @@ mod components {
 }
 
 mod entities {
-    use macroquad::prelude::{ rand, vec2 };
+    use macroquad::prelude::{ rand };
     use hecs::{ Entity };
     use crate::{
         draw::Sprite,
         Context,
     };
     use super::{
+        consts::*,
         components::*,
     };
     
     fn rnd_bubble(ctx: &Context) -> (usize, Sprite) {
         let sprite_names = ctx.assets.get_sprite_names("match3");
-        let i = rand::gen_range(0.0, sprite_names.len() as f32) as usize;
+        let i = rand::gen_range(3.0, sprite_names.len() as f32) as usize;
         
         (i, ctx.assets.get_sprite(sprite_names[i]))
     }
@@ -207,7 +204,7 @@ mod entities {
             sprite,
             BubbleId(id),
             BubbleState::Idle,
-            Position(vec2(100.0, 190.0)),
+            Position(PLAYER_BUBBLE_SPAWN),
         );
         
         ctx.world.spawn(player_bubble);

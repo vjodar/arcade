@@ -151,11 +151,11 @@ impl Assets {
         }
     }
     
-    pub fn get_sprite_names(&self, category: &str) -> &[&'static str] {
+    pub fn get_sprite_names(&self, category: &'static str) -> &[&'static str] {
         &self.sprite_names[category]
     }
     
-    pub fn get_sprite(&self, name: &str) -> Sprite {
+    pub fn get_sprite(&self, name: &'static str) -> Sprite {
         match self.sprites.get(name) {
             Some(ref spr) => spr.clone_sprite(),
             None => panic!("No entry found for key {name}"),
@@ -163,7 +163,7 @@ impl Assets {
     }
     
     /// Returns a &Font. Clone when owned Font is needed.
-    pub fn get_font<'a>(&'a self, name: &str) -> &'a Font {
+    pub fn get_font<'a>(&'a self, name: &'static str) -> &'a Font {
         match name {
             "small" => &self.fonts.small.0,
             _ => panic!(),
@@ -171,7 +171,7 @@ impl Assets {
     }
     
     /// Returns the smallest size the font can be without getting blurry.
-    pub fn get_font_base_size(&self, name: &str) -> u16 {
+    pub fn get_font_base_size(&self, name: &'static str) -> u16 {
         match name {
             "small" => self.fonts.small.1,
             _ => panic!(),
