@@ -65,13 +65,10 @@ pub fn move_and_resolve_player_bubble(
         let player = Circle::new(pos.x, pos.y, BUBBLE_RADIUS);
         let dest = *pos + *vel * get_frame_time();
         
-        let others = grid_bubbles.iter().map(|(c, _)| *c);
-        let result = match collision::resolve_circle(&player, dest, others) {
-            Some(r) => r,
-            None => {
-                *pos = dest;
-                continue;
-            },
+        let others = grid_bubbles.iter().map(|(c, _)| *c);        
+        let Some(result) = collision::resolve_circle(&player, dest, others) else {
+            *pos = dest;
+            continue;
         };
         
         let (_, grid_pos) = grid_bubbles[result.index];
@@ -163,7 +160,7 @@ pub fn check_match_3(
 }
 
 pub fn move_falling_bubbles(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&mut Position, &BubbleState)>().with::<&GridPosition>();
+    let query = ctx.world.query_mut::<(&mut Position, &BubbleState)>();
     for (_, (Position(ref mut pos), state)) in query {
         let BubbleState::Fall(ref vel) = state else { continue };
         *pos += *vel * get_frame_time();
@@ -190,11 +187,7 @@ pub fn drop_disconnected_bubbles(ctx: &mut Context, grid: &mut HexGrid<Entity>) 
     let mut connected = HashSet::new();
     for x in 0..GRID_W {
         let start_pos = GridPosition(x, 0);            
-        let start_id = match grid.get(start_pos) {
-            Some(id) => id,
-            None => continue,
-        };
-        
+        let Some(start_id) = grid.get(start_pos) else { continue };        
         connected.insert(start_id);
         grid.traverse(start_pos, |id| connected.insert(id));
     }
@@ -204,6 +197,7 @@ pub fn drop_disconnected_bubbles(ctx: &mut Context, grid: &mut HexGrid<Entity>) 
     for (id, (grid_pos, state)) in query {
         if connected.contains(&id) { continue }
         *state = BubbleState::Fall(BUBBLE_DROP_VELOCITY);
+        ctx.command_buffer.remove_one::<GridPosition>(id);
         grid.remove(*grid_pos);
     }
 }

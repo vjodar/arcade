@@ -23,63 +23,32 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     ]); 
     
     defs.insert("match3", vec![
-        ("match3_piece_1", None),
-        ("match3_piece_2", None),
-        ("match3_piece_3", None),
-        ("match3_piece_4", None),
-        ("match3_piece_5", None),
-        ("match3_piece_6", None),
+        ("match3_bubble_1", None),
+        ("match3_bubble_2", None),
+        ("match3_bubble_3", None),
+        ("match3_bubble_4", None),
+        ("match3_bubble_5", None),
+        ("match3_bubble_6", None),
     ]);
     
+    let shmup_bullet_animation_def = |w, h| { 
+        AnimatedSprite::new(
+            w, h, &[
+                Animation {
+                    name: String::new(),
+                    row: 0,
+                    frames: 2,
+                    fps: 12,
+                }
+            ], true
+        )
+    };
+    
     defs.insert("shmup_bullet", vec![
-        ("shmup_bullet_small", Some(
-            AnimatedSprite::new(
-                5, 5, &[
-                    Animation {
-                        name: String::new(),
-                        row: 0,
-                        frames: 2,
-                        fps: 12,
-                    }
-                ], true
-            )
-        )),
-        ("shmup_bullet_medium", Some(
-            AnimatedSprite::new(
-                7, 7, &[
-                    Animation {
-                        name: String::new(),
-                        row: 0,
-                        frames: 2,
-                        fps: 12,
-                    }
-                ], true
-            )
-        )),
-        ("shmup_bullet_large", Some(
-            AnimatedSprite::new(
-                8, 8, &[
-                    Animation {
-                        name: String::new(),
-                        row: 0,
-                        frames: 2,
-                        fps: 12,
-                    }
-                ], true
-            )
-        )),
-        ("shmup_bullet_player", Some(
-            AnimatedSprite::new(
-                9, 17, &[
-                    Animation {
-                        name: String::new(),
-                        row: 0,
-                        frames: 2,
-                        fps: 60,
-                    }
-                ], true
-            )
-        )),
+        ("shmup_bullet_small", Some(shmup_bullet_animation_def(5, 5))),
+        ("shmup_bullet_medium", Some(shmup_bullet_animation_def(7, 7))),
+        ("shmup_bullet_large", Some(shmup_bullet_animation_def(8, 8))),
+        ("shmup_bullet_player", Some(shmup_bullet_animation_def(9, 17))),
     ]);
     
     defs.insert("shmup_enemy", vec![

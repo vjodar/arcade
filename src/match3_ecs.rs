@@ -5,6 +5,8 @@ use macroquad::prelude::*;
 use hecs::Entity;
 use crate::{
     Context,
+    SCREEN_RECT,
+    draw::TextParams,
     match3_ecs::{
         hex_grid::*,
         consts::*,
@@ -31,6 +33,7 @@ enum State {
     PlayerInput,
     PopBubbles,
     AddNewTopRow,
+    GameOver,
 }
 
 pub struct Match3 {
@@ -67,31 +70,19 @@ impl Match3 {
                     systems::add_new_top_row(ctx, grid); 
                     self.player_miss_counter = 0;
                     self.state = State::AddNewTopRow;
-                }
-                
-                // Launch player bubble if input is pressed
+                }                
                 systems::launch_player_bubble(ctx);
-                
-                // Update player bubble position, land on grid upon collision with grid bubble.
                 systems::move_and_resolve_player_bubble(ctx, grid, landed_positions);
-                
-                // Ricochet ball off side walls 
                 systems::bounce_player_bubbles(ctx);
-                
-                // Land on closest topmost row upon colliding with ceiling.
                 systems::handle_player_ceiling_collisions(ctx, grid, landed_positions);
-                
-                // Update falling bubbles' position
                 systems::move_falling_bubbles(ctx);
-                
-                // Despawn fallen bubbles once offscreen.
                 systems::remove_fallen_bubbles(ctx);
                 
                 // Upon player bubble landing on the grid, check for any match 3 and remove bubbles 
                 // a part of the match 3. Count how many successful launches and misses this frame.
                 let total_launches = landed_positions.len();
                 let match_3s = landed_positions
-                    .iter()
+                    .into_iter()
                     .filter(|pos| systems::check_match_3(ctx, grid, **pos))
                     .count();
                     
@@ -103,7 +94,7 @@ impl Match3 {
                         self.state = State::PopBubbles;
                     },                    
                     (true, false) => match grid.is_bottom_row_occupied() {
-                        true => println!("gameover!"),
+                        true => self.state = State::GameOver,
                         false => entities::spawn_player_bubble(ctx),
                     },
                     _ => (),
@@ -121,7 +112,17 @@ impl Match3 {
             
             State::AddNewTopRow => if systems::push_down_bubbles(ctx) {
                 systems::drop_disconnected_bubbles(ctx, grid);
-                self.state = State::PlayerInput;
+                self.state = match grid.is_bottom_row_occupied() {
+                    true => State::GameOver,
+                    false => State::PlayerInput,
+                };
+            },
+            
+            State::GameOver => {
+                TextParams::new().draw("Game Over!", SCREEN_RECT.center(), None);
+                if is_key_pressed(KeyCode::Space) {
+                    return Some("Match3");
+                }
             },
         }
         
@@ -178,7 +179,7 @@ mod entities {
     
     fn rnd_bubble(ctx: &Context) -> (usize, Sprite) {
         let sprite_names = ctx.assets.get_sprite_names("match3");
-        let i = rand::gen_range(3.0, sprite_names.len() as f32) as usize;
+        let i = rand::gen_range(0.0, sprite_names.len() as f32) as usize;
         
         (i, ctx.assets.get_sprite(sprite_names[i]))
     }
