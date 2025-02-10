@@ -220,7 +220,7 @@ pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
     
     for i in 0..GRID_W as usize {
         let grid_pos = GridPosition::from_index(i);
-        let bubble = entities::spawn_bubble(ctx, grid_pos);
+        let bubble = entities::spawn_bubble(ctx, grid_pos, 0);
         grid.set(grid_pos, bubble);
     }
 }

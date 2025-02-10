@@ -42,17 +42,41 @@ pub struct Match3 {
     player_miss_counter: usize, // Used to track launches that don't result in a match 3
 }
 
+fn new_bubble_grid(ctx: &mut Context) -> HexGrid<Entity> {    
+    let max_id = 5;
+    
+    let mut top_row = Vec::new();
+    let gw = GRID_W as usize;
+    let range_max = gw / 3;
+    for _ in 0..GRID_W {
+        let id = rand::gen_range(0.0, max_id as f32 + 1.0) as usize;
+        let range = match top_row.len() + range_max > gw {
+            true => gw - top_row.len(),
+            false => rand::gen_range(1.0, range_max as f32) as usize,
+        };
+        top_row.extend((0..range).map(|_| id));
+        if top_row.len() >= gw { break }
+    }
+    
+    // Create a HexGrid of ids from top_row vec.
+    // Then fill out the rest of the grid by 
+    let mut id_grid = HexGrid::from(top_row.iter().map(|id| *id));    
+    for y in 1..GRID_H {
+        for x in 0..GRID_W {
+            
+        }
+    }
+    
+    HexGrid::new()
+}
+
 impl Match3 {
     pub fn new(ctx: &mut Context) -> Self {        
         entities::spawn_player_bubble(ctx);
-        
-        // Spawn a bubble in all but last 4 rows
-        let range = 0..(GRID_W * (GRID_H - 4)) as usize;
-        let spawn_iter = range.map(|i| entities::spawn_bubble(ctx, GridPosition::from_index(i)));
     
         Self {
             state: State::PlayerInput,
-            grid: HexGrid::from(spawn_iter),
+            grid: new_bubble_grid(ctx),
             player_miss_counter: 0,
         }
     }
@@ -107,7 +131,10 @@ impl Match3 {
             State::PopBubbles => if systems::pop_bubbles(ctx, grid) {
                 systems::drop_disconnected_bubbles(ctx, grid);
                 entities::spawn_player_bubble(ctx);
-                self.state = State::PlayerInput;
+                self.state = match grid.is_clear() {
+                    true => State::GameOver,
+                    false => State::PlayerInput,
+                };
             },
             
             State::AddNewTopRow => if systems::push_down_bubbles(ctx) {
@@ -184,15 +211,16 @@ mod entities {
         (i, ctx.assets.get_sprite(sprite_names[i]))
     }
     
-    pub fn spawn_bubble(ctx: &mut Context, grid_position: GridPosition) -> Entity {   
-        let (id, sprite) = rnd_bubble(ctx);
+    pub fn spawn_bubble(ctx: &mut Context, grid_pos: GridPosition, id: usize) -> Entity {
+        let sprite_names = ctx.assets.get_sprite_names("match3");
+        let sprite = ctx.assets.get_sprite(sprite_names[id]);
     
         let bubble = (
             sprite,
             BubbleId(id),
             BubbleState::Idle,
-            Position(grid_position.to_screen_position()),
-            grid_position,
+            Position(grid_pos.to_screen_position()),
+            grid_pos,
         );
         
         ctx.world.spawn(bubble)

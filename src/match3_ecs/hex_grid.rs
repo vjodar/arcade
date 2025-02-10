@@ -176,6 +176,14 @@ impl<T: Copy> HexGrid<T> {
         self.array.iter_mut().for_each(|e| *e = None);
     }
     
+    /// Returns true when no items are present on Grid 
+    pub fn is_clear(&self) -> bool {
+        0 == self.array 
+            .iter()
+            .filter_map(|e| *e)
+            .count()
+    }
+    
     /// Returns true if bottom row is occupied by any items.
     pub fn is_bottom_row_occupied(&self) -> bool {
         self.array
