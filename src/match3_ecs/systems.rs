@@ -19,6 +19,7 @@ use crate::{
         entities,
         consts::*,
         components::*,
+        create_ranges,
     },
 };
 
@@ -218,10 +219,20 @@ pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
         }
     } 
     
-    for i in 0..GRID_W as usize {
-        let grid_pos = GridPosition::from_index(i);
-        let bubble = entities::spawn_bubble(ctx, grid_pos, 0);
-        grid.set(grid_pos, bubble);
+    for [l, r] in create_ranges() {
+        let below_center_of_range = GridPosition((l + r) as i32 / 2, 1);
+        let id = grid
+            .get(below_center_of_range)
+            .map(|id| ctx.world.query_one_mut::<&BubbleId>(id).ok())
+            .flatten()
+            .map(|BubbleId(id)| *id)
+            .unwrap_or_else(|| rand::gen_range(0.0, 6.0) as usize);
+        
+        for x in l..=r {
+            let grid_pos = GridPosition(x as i32, 0);
+            let bubble = entities::spawn_bubble(ctx, grid_pos, id);
+            grid.set(grid_pos, bubble);
+        }
     }
 }
 

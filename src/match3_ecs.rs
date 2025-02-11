@@ -42,41 +42,66 @@ pub struct Match3 {
     player_miss_counter: usize, // Used to track launches that don't result in a match 3
 }
 
+/// Splits a grid row into discrete [start, end] ranges.
+/// Used to fill grid row with contiguous runs of bubbles.
+pub fn create_ranges() -> impl Iterator<Item=[usize; 2]> {
+    let max_range = 3.0;
+    let mut l = 0;
+    let mut ranges = Vec::new();
+
+    while l < GRID_W as usize {
+        let l_f32 = l as f32;
+        let r_min = l_f32 + 1.0;
+        let r_max = (r_min + max_range).min(GRID_W as f32);
+        let r = rand::gen_range(l_f32, r_max) as usize;
+        ranges.push([l, r]);
+        l = r + 1;
+    }
+    
+    ranges.into_iter()
+}
+
+/// Returns a new grid of bubbles, with the last 3 rows empty.
 fn new_bubble_grid(ctx: &mut Context) -> HexGrid<Entity> {    
     let max_id = 5;
     
-    let mut top_row = Vec::new();
-    let gw = GRID_W as usize;
-    let range_max = gw / 3;
-    for _ in 0..GRID_W {
+    let ranges = create_ranges();
+    let top_row_iter = ranges.flat_map(|[l, r]| {
         let id = rand::gen_range(0.0, max_id as f32 + 1.0) as usize;
-        let range = match top_row.len() + range_max > gw {
-            true => gw - top_row.len(),
-            false => rand::gen_range(1.0, range_max as f32) as usize,
-        };
-        top_row.extend((0..range).map(|_| id));
-        if top_row.len() >= gw { break }
-    }
+        (l..=r).map(move |_| id)
+    });
     
-    // Create a HexGrid of ids from top_row vec.
-    // Then fill out the rest of the grid by 
-    let mut id_grid = HexGrid::from(top_row.iter().map(|id| *id));    
-    for y in 1..GRID_H {
-        for x in 0..GRID_W {
-            
+    let mut id_grid = HexGrid::from(top_row_iter);
+    for y in 1..GRID_H - 3 {
+        for [l, r] in create_ranges() {
+            let id = match rand::gen_range(0.0, 3.0) < 2.0 {
+                true => rand::gen_range(0.0, max_id as f32 + 1.0) as usize,
+                false => {
+                    let above_center_of_range = GridPosition((l + r) as i32 / 2, y - 1);
+                    id_grid.get(above_center_of_range).unwrap()
+                },
+            };
+            (l..=r).for_each(|x| id_grid.set(GridPosition(x as i32, y), id));
         }
     }
     
-    HexGrid::new()
+    let bubble_iter = id_grid.array
+        .iter()
+        .enumerate()
+        .filter_map(|(i, id_opt)| id_opt.map(|id| {
+            entities::spawn_bubble(ctx, GridPosition::from_index(i), id)
+        }));
+    HexGrid::from(bubble_iter)
 }
 
 impl Match3 {
-    pub fn new(ctx: &mut Context) -> Self {        
-        entities::spawn_player_bubble(ctx);
+    pub fn new(ctx: &mut Context) -> Self {
+        let grid = new_bubble_grid(ctx);
+        entities::spawn_player_bubble(ctx, &grid);
     
         Self {
             state: State::PlayerInput,
-            grid: new_bubble_grid(ctx),
+            grid,
             player_miss_counter: 0,
         }
     }
@@ -119,7 +144,7 @@ impl Match3 {
                     },                    
                     (true, false) => match grid.is_bottom_row_occupied() {
                         true => self.state = State::GameOver,
-                        false => entities::spawn_player_bubble(ctx),
+                        false => entities::spawn_player_bubble(ctx, grid),
                     },
                     _ => (),
                 }
@@ -130,7 +155,7 @@ impl Match3 {
             
             State::PopBubbles => if systems::pop_bubbles(ctx, grid) {
                 systems::drop_disconnected_bubbles(ctx, grid);
-                entities::spawn_player_bubble(ctx);
+                entities::spawn_player_bubble(ctx, grid);
                 self.state = match grid.is_clear() {
                     true => State::GameOver,
                     false => State::PlayerInput,
@@ -146,6 +171,9 @@ impl Match3 {
             },
             
             State::GameOver => {
+                systems::move_falling_bubbles(ctx);
+                systems::remove_fallen_bubbles(ctx);
+                
                 TextParams::new().draw("Game Over!", SCREEN_RECT.center(), None);
                 if is_key_pressed(KeyCode::Space) {
                     return Some("Match3");
@@ -193,23 +221,16 @@ mod components {
 }
 
 mod entities {
-    use macroquad::prelude::{ rand };
+    use macroquad::prelude::rand;
     use hecs::{ Entity };
     use crate::{
-        draw::Sprite,
         Context,
+        match3_ecs::{
+            consts::*,
+            components::*,
+            hex_grid::HexGrid,
+        },
     };
-    use super::{
-        consts::*,
-        components::*,
-    };
-    
-    fn rnd_bubble(ctx: &Context) -> (usize, Sprite) {
-        let sprite_names = ctx.assets.get_sprite_names("match3");
-        let i = rand::gen_range(0.0, sprite_names.len() as f32) as usize;
-        
-        (i, ctx.assets.get_sprite(sprite_names[i]))
-    }
     
     pub fn spawn_bubble(ctx: &mut Context, grid_pos: GridPosition, id: usize) -> Entity {
         let sprite_names = ctx.assets.get_sprite_names("match3");
@@ -226,8 +247,18 @@ mod entities {
         ctx.world.spawn(bubble)
     }
     
-    pub fn spawn_player_bubble(ctx: &mut Context) {
-        let (id, sprite) = rnd_bubble(ctx);
+    pub fn spawn_player_bubble(ctx: &mut Context, grid: &HexGrid<Entity>) {
+        let id = {
+            let visible_bubbles = grid.get_bottom_visible_items();            
+            let select_i = rand::gen_range(0.0, visible_bubbles.len() as f32 + 1.0) as usize;
+            let e_id = visible_bubbles[select_i];
+            let BubbleId(b_id) = ctx.world.query_one_mut::<&BubbleId>(e_id)
+                .expect(&format!("{:?}", std::backtrace::Backtrace::capture()));
+            *b_id
+        };
+        
+        let sprite_names = ctx.assets.get_sprite_names("match3");
+        let sprite = ctx.assets.get_sprite(sprite_names[id]);
         
         let player_bubble = (
             sprite,

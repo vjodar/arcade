@@ -1,4 +1,7 @@
-use std::iter::Iterator;
+use std::{
+    iter::Iterator,
+    collections::HashSet,
+};
 use macroquad::prelude::*;
 
 pub const GRID_W: i32 = 12;
@@ -65,6 +68,10 @@ impl GridPosition {
         offsets.into_iter().map(move |(ox, oy)| GridPosition(gx + ox, gy + oy))
     }
     
+    pub fn get_bottom_positions(&self) -> impl Iterator<Item=GridPosition> {
+        self.get_adjacent_positions().skip(4)
+    }
+    
     /// Returns the screen distance between the two GridPositions
     pub fn distance(&self, other: Self) -> f32 {
         let p1 = self.to_screen_position();
@@ -74,7 +81,7 @@ impl GridPosition {
 }
 
 pub struct HexGrid<T> {
-    array: [Option<T>; GRID_SIZE],
+    pub array: [Option<T>; GRID_SIZE],
 }
 
 impl<T: Copy> HexGrid<T> {    
@@ -151,7 +158,7 @@ impl<T: Copy> HexGrid<T> {
         mut accept: impl FnMut(T) -> bool
     ) -> Vec<GridPosition> {
         let mut subgraph = Vec::from([start_pos]);
-        let mut visited = std::collections::HashSet::from([start_pos]);
+        let mut visited = HashSet::from([start_pos]);
         let mut next: Vec<_> = start_pos.get_adjacent_positions().collect();
         
         while let Some(current_pos) = next.pop() {
@@ -191,6 +198,27 @@ impl<T: Copy> HexGrid<T> {
             .rev()
             .take(GRID_W as usize)
             .any(|e| e.is_some())
+    }
+    
+    /// Returns a list of all items that don't have an item in either position directly below.
+    pub fn get_bottom_visible_items(&self) -> Vec<T> {
+        let mut res = Vec::new();
+        
+        for i in 0..self.array.len() {
+            let grid_pos = GridPosition::from_index(i);
+            if let Some(item) = self.get(grid_pos) {
+                let is_visible = grid_pos
+                    .get_bottom_positions()
+                    .filter(|g_pos| !g_pos.out_of_bounds())
+                    .any(|g_pos| self.get(g_pos).is_none());
+                    
+                if is_visible {
+                    res.push(item);
+                }             
+            }
+        }
+        
+        res
     }
     
     /// Draws the Hexagon Grid
