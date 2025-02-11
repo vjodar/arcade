@@ -42,58 +42,6 @@ pub struct Match3 {
     player_miss_counter: usize, // Used to track launches that don't result in a match 3
 }
 
-/// Splits a grid row into discrete [start, end] ranges.
-/// Used to fill grid row with contiguous runs of bubbles.
-pub fn create_ranges() -> impl Iterator<Item=[usize; 2]> {
-    let max_range = 3.0;
-    let mut l = 0;
-    let mut ranges = Vec::new();
-
-    while l < GRID_W as usize {
-        let l_f32 = l as f32;
-        let r_min = l_f32 + 1.0;
-        let r_max = (r_min + max_range).min(GRID_W as f32);
-        let r = rand::gen_range(l_f32, r_max) as usize;
-        ranges.push([l, r]);
-        l = r + 1;
-    }
-    
-    ranges.into_iter()
-}
-
-/// Returns a new grid of bubbles, with the last 3 rows empty.
-fn new_bubble_grid(ctx: &mut Context) -> HexGrid<Entity> {    
-    let max_id = 5;
-    
-    let ranges = create_ranges();
-    let top_row_iter = ranges.flat_map(|[l, r]| {
-        let id = rand::gen_range(0.0, max_id as f32 + 1.0) as usize;
-        (l..=r).map(move |_| id)
-    });
-    
-    let mut id_grid = HexGrid::from(top_row_iter);
-    for y in 1..GRID_H - 3 {
-        for [l, r] in create_ranges() {
-            let id = match rand::gen_range(0.0, 3.0) < 2.0 {
-                true => rand::gen_range(0.0, max_id as f32 + 1.0) as usize,
-                false => {
-                    let above_center_of_range = GridPosition((l + r) as i32 / 2, y - 1);
-                    id_grid.get(above_center_of_range).unwrap()
-                },
-            };
-            (l..=r).for_each(|x| id_grid.set(GridPosition(x as i32, y), id));
-        }
-    }
-    
-    let bubble_iter = id_grid.array
-        .iter()
-        .enumerate()
-        .filter_map(|(i, id_opt)| id_opt.map(|id| {
-            entities::spawn_bubble(ctx, GridPosition::from_index(i), id)
-        }));
-    HexGrid::from(bubble_iter)
-}
-
 impl Match3 {
     pub fn new(ctx: &mut Context) -> Self {
         let grid = new_bubble_grid(ctx);
@@ -248,16 +196,21 @@ mod entities {
     }
     
     pub fn spawn_player_bubble(ctx: &mut Context, grid: &HexGrid<Entity>) {
+        let sprite_names = ctx.assets.get_sprite_names("match3");
+        
         let id = {
             let visible_bubbles = grid.get_bottom_visible_items();            
-            let select_i = rand::gen_range(0.0, visible_bubbles.len() as f32 + 1.0) as usize;
-            let e_id = visible_bubbles[select_i];
-            let BubbleId(b_id) = ctx.world.query_one_mut::<&BubbleId>(e_id)
-                .expect(&format!("{:?}", std::backtrace::Backtrace::capture()));
-            *b_id
+            match visible_bubbles.is_empty() {
+                true => rand::gen_range(0, sprite_names.len()),
+                false => {
+                    let select_i = rand::gen_range(0, visible_bubbles.len());
+                    let e_id = visible_bubbles[select_i];
+                    let BubbleId(b_id) = ctx.world.query_one_mut::<&BubbleId>(e_id).unwrap();
+                    *b_id                    
+                }
+            }            
         };
         
-        let sprite_names = ctx.assets.get_sprite_names("match3");
         let sprite = ctx.assets.get_sprite(sprite_names[id]);
         
         let player_bubble = (
@@ -269,4 +222,58 @@ mod entities {
         
         ctx.world.spawn(player_bubble);
     }
+}
+
+/// Splits a grid row into discrete [start, end] ranges.
+/// Used to fill grid row with contiguous runs of bubbles.
+pub fn create_ranges() -> impl Iterator<Item=[usize; 2]> {
+    let max_range = 3;
+    let mut l = 0;
+    let mut ranges = Vec::new();
+    let gw = GRID_W as usize;
+
+    while l < gw {
+        let r = gw.min(l + rand::gen_range(1, max_range));
+        ranges.push([l, r]);
+        l = r;
+    }
+    
+    ranges.into_iter()
+}
+
+/// Returns a new grid of bubbles, with the last 3 rows empty.
+fn new_bubble_grid(ctx: &mut Context) -> HexGrid<Entity> {    
+    let id_count = ctx.assets.get_sprite_names("match3").len();
+    
+    let ranges = create_ranges();
+    let top_row_iter = ranges.flat_map(|[l, r]| {
+        let id = rand::gen_range(0, id_count);
+        (l..r).map(move |_| id)
+    });
+    
+    let rnd_id = || rand::gen_range(0, id_count);
+    
+    let mut id_grid = HexGrid::from(top_row_iter);
+    for y in 1..GRID_H - 3 {
+        for [l, r] in create_ranges() {
+            // 1/3 chance that id will be the id above the center of the range, 
+            // otherwise chosen at random.
+            let id = match rand::gen_range(0, 3) == 0 {
+                true => {
+                    let above_center_of_range = GridPosition((l + r) as i32 / 2, y - 1);
+                    id_grid.get(above_center_of_range).unwrap_or_else(rnd_id)
+                },
+                false => rnd_id(),
+            };
+            (l..r).for_each(|x| id_grid.set(GridPosition(x as i32, y), id));
+        }
+    }
+    
+    let bubble_iter = id_grid.array
+        .iter()
+        .enumerate()
+        .filter_map(|(i, id_opt)| id_opt.map(|id| {
+            entities::spawn_bubble(ctx, GridPosition::from_index(i), id)
+        }));
+    HexGrid::from(bubble_iter)
 }

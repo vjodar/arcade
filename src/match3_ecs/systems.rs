@@ -219,6 +219,7 @@ pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
         }
     } 
     
+    let id_count = ctx.assets.get_sprite_names("match3").len();
     for [l, r] in create_ranges() {
         let below_center_of_range = GridPosition((l + r) as i32 / 2, 1);
         let id = grid
@@ -226,9 +227,9 @@ pub fn add_new_top_row(ctx: &mut Context, grid: &mut HexGrid<Entity>) {
             .map(|id| ctx.world.query_one_mut::<&BubbleId>(id).ok())
             .flatten()
             .map(|BubbleId(id)| *id)
-            .unwrap_or_else(|| rand::gen_range(0.0, 6.0) as usize);
+            .unwrap_or_else(|| rand::gen_range(0, id_count));
         
-        for x in l..=r {
+        for x in l..r {
             let grid_pos = GridPosition(x as i32, 0);
             let bubble = entities::spawn_bubble(ctx, grid_pos, id);
             grid.set(grid_pos, bubble);
