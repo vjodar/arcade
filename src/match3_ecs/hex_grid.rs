@@ -4,12 +4,12 @@ use std::{
 };
 use macroquad::prelude::*;
 
-pub const GRID_W: i32 = 11;
-pub const GRID_H: i32 = 10;
+pub const GRID_W: i32 = 13;
+pub const GRID_H: i32 = 09;
 const GRID_SIZE: usize = (GRID_W * GRID_H) as usize;
 const HEXAGON_SIZE: f32 = crate::match3_ecs::BUBBLE_RADIUS + 1.0;
 const GRID_OFFSET: Vec2 = Vec2 {
-    x: HEXAGON_SIZE * 0.5,
+    x: HEXAGON_SIZE,
     y: HEXAGON_SIZE,
 };
 
@@ -24,12 +24,12 @@ impl GridPosition {
     }
     
     /// Returns the center point of the hexagon given a grid position.
-    /// Grid orientation is Pointy Top, Odd rows shifted right
+    /// Grid orientation is Flat Top, Even columns shifted down
     pub fn to_screen_position(&self) -> Vec2 {
         let Self(x, y) = *self;
-        let mut sx = x as f32 * HEXAGON_SIZE * 2.0 + GRID_OFFSET.x;
-        let sy = y as f32 * HEXAGON_SIZE * 1.6 + GRID_OFFSET.y;
-        if y % 2 != 0 { sx += HEXAGON_SIZE }
+        let sx = x as f32 * HEXAGON_SIZE * 1.685 + GRID_OFFSET.x;
+        let mut sy = y as f32 * HEXAGON_SIZE * 2.0 + GRID_OFFSET.y;
+        if x % 2 != 0 { sy += HEXAGON_SIZE }
         Vec2::new(sx, sy)
     }
     
@@ -46,30 +46,24 @@ impl GridPosition {
     }    
 
     /// Returns the 6 positions surrounding given GridPosition 
-    pub fn get_adjacent_positions(&self) -> impl Iterator<Item=GridPosition> {
-        let odd_row_offsets = [
-            (0, -1), (1, -1),
-            (-1, 0), (1, 0),
-            (0, 1), (1, 1),
-        ];
-        
-        let even_row_offsets = [
-            (-1, -1), (0, -1),
-            (-1, 0), (1, 0),
-            (-1, 1), (0, 1),
-        ];
-        
+    pub fn get_adjacent_positions(&self) -> impl Iterator<Item=GridPosition> {        
         let GridPosition(gx, gy) = *self;
-        let offsets = match gy % 2 == 0 {
-            true => even_row_offsets,
-            false => odd_row_offsets,
+        let offsets = match gx % 2 == 0 {
+            true => [
+                (-1, 0), (0, 1), (1, 0),
+                (-1, -1), (0, -1), (1, -1),
+            ],
+            false => [
+                (-1, 1), (0, 1), (1, 1),
+                (-1, 0), (0, -1), (1, 0),
+            ],
         };
         
         offsets.into_iter().map(move |(ox, oy)| GridPosition(gx + ox, gy + oy))
     }
     
     pub fn get_bottom_positions(&self) -> impl Iterator<Item=GridPosition> {
-        self.get_adjacent_positions().skip(4)
+        self.get_adjacent_positions().take(3)
     }
     
     /// Returns the screen distance between the two GridPositions

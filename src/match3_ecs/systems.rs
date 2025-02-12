@@ -249,18 +249,14 @@ pub fn pop_bubbles(ctx: &mut Context, grid: &mut HexGrid<Entity>) -> bool {
             (TimerResult::Elapsed, _) => {
                 delay.stop();
                 duration.start();
-            },
-            
+            },            
             (_, TimerResult::Running) => {
-                // spr.scale_by(Vec2::splat(BUBBLE_POP_SCALE_INCREASE * get_frame_time()));
                 spr.set_scale(spr.get_scale() + BUBBLE_POP_SCALE_INCREASE * get_frame_time());
-            },
-            
+            },            
             (_, TimerResult::Elapsed) => {
                 ctx.command_buffer.despawn(id);
                 grid.remove(*grid_pos);
-            },
-            
+            },            
             _ => (),
         };
         

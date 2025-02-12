@@ -83,13 +83,10 @@ impl Match3 {
                     .filter(|pos| systems::check_match_3(ctx, grid, **pos))
                     .count();
                     
-                // If match3, reset miss counter and transition to PopBubbles state.
+                // If match3, transition to PopBubbles state.
                 // Otherwise spawn a new ball upon landing on grid.
                 match (total_launches > 0, match_3s > 0) {
-                    (true, true) => {
-                        self.player_miss_counter = 0;
-                        self.state = State::PopBubbles;
-                    },                    
+                    (true, true) => self.state = State::PopBubbles,
                     (true, false) => match grid.is_bottom_row_occupied() {
                         true => self.state = State::GameOver,
                         false => entities::spawn_player_bubble(ctx, grid),
