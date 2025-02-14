@@ -9,7 +9,7 @@ pub const GRID_H: i32 = 09;
 const GRID_SIZE: usize = (GRID_W * GRID_H) as usize;
 const HEXAGON_SIZE: f32 = crate::match3_ecs::BUBBLE_RADIUS + 1.0;
 const GRID_OFFSET: Vec2 = Vec2 {
-    x: HEXAGON_SIZE,
+    x: HEXAGON_SIZE * 1.1,
     y: HEXAGON_SIZE * 1.4,
 };
 
@@ -27,7 +27,7 @@ impl GridPosition {
     /// Grid orientation is Flat Top, Even columns shifted down
     pub fn to_screen_position(&self) -> Vec2 {
         let Self(x, y) = *self;
-        let sx = x as f32 * HEXAGON_SIZE * 1.685 + GRID_OFFSET.x;
+        let sx = x as f32 * 15.0 + GRID_OFFSET.x;
         let mut sy = y as f32 * HEXAGON_SIZE * 2.0 + GRID_OFFSET.y;
         if x % 2 != 0 { sy += HEXAGON_SIZE }
         Vec2::new(sx, sy)

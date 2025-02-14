@@ -207,7 +207,7 @@ impl FlappyBird {
 		}
 	}	
 	
-	pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {
+	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         let player_id = self.player_id;
         
 		match self.state {	

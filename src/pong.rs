@@ -112,7 +112,7 @@ impl Pong {
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
 		match self.state {
             State::Title { ref mut player_count } => {
                 let prev = *player_count;

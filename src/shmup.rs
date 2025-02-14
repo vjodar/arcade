@@ -71,7 +71,7 @@ impl Shmup {
 		}
 	}
 	
-	pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {
+	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
 		match self.state { 
 			GameState::Play => {
                 let player = self.player;

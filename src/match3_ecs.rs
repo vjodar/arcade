@@ -44,7 +44,7 @@ pub struct Match3 {
 
 impl Match3 {
     pub fn new(ctx: &mut Context) -> Self {
-        let grid = new_bubble_grid(ctx, true);
+        let grid = new_bubble_grid(ctx, false);
         entities::spawn_player_bubble(ctx, &grid);
         entities::spawn_ceiling_blocks(ctx);
     
@@ -55,7 +55,7 @@ impl Match3 {
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
         let grid = &mut self.grid;
         
         match self.state {

@@ -30,7 +30,7 @@ impl Asteroids {
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
         match self.state {
             State::Title => {
                 TextParams::new().font_size(32).draw("Asteroids", SCREEN_RECT.center(), None);
@@ -51,11 +51,12 @@ impl Asteroids {
                 systems::handle_missile_asteroid_collisions(ctx);
                 systems::destroy_dead_asteroids(ctx);
                 let player_killed = systems::handle_asteroid_ship_collisions(ctx, self.player_id);
+                let player_won = systems::no_more_asteroids(ctx);
                 
                 systems::draw_polygons(ctx);
                 // systems::_draw_hitboxes(ctx);
                 
-                if player_killed {
+                if player_killed || player_won {
                     self.state = State::Gameover;                    
                 }
                 
@@ -165,7 +166,7 @@ mod entities {
     }
     
     pub fn spawn_asteroid_wave(ctx: &mut Context) {        
-        let asteroids = (0..10).map(|_| {
+        let asteroids = (0..1).map(|_| {
             
             // Spawn asteroid on random edge of screen
             let rand_val = rand::gen_range(0.0, 200.0);
@@ -377,6 +378,13 @@ mod systems {
         for (_, (Rotation(ref mut rot), RadialVelocity(rv))) in query {
             *rot += rv * get_frame_time();
         }
+    }
+    
+    pub fn no_more_asteroids(ctx: &mut Context) -> bool {
+        !ctx.world
+            .query_mut::<&Asteroid>()
+            .into_iter()
+            .any(|_| true)
     }
     
     pub fn draw_polygons(ctx: &mut Context) {

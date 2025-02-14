@@ -85,7 +85,7 @@ impl ShmupConstructionKit {
 		}
 	}
 	
-	pub fn update(&mut self, ctx: &mut Context) -> Option<&str> {		
+	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {		
         let Context { world, shmup_definitions, assets, command_buffer, counter, .. } = ctx;
         
         let query = world.query_one_mut::<(&mut Position, &mut Velocity)>(self.preview_player);

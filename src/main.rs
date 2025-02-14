@@ -68,6 +68,7 @@ mod roguelike;
 mod match3_ecs;
 mod shmup;
 mod asteroids;
+mod bejeweled;
 
 mod ui;
 
@@ -85,6 +86,7 @@ use crate::{
 	match3_ecs::Match3,
 	shmup::Shmup,
     asteroids::Asteroids,
+    bejeweled::Bejeweled,
 };
 
 const FRAMERATE: f32 = 60.0;
@@ -94,7 +96,7 @@ const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIG
 
 struct MainMenu; 
 impl MainMenu {	
-	fn update(&mut self) -> Option<&str> {
+	fn update(&mut self) -> Option<&'static str> {
         
 		if is_key_pressed(KeyCode::Key0) {
 			return Some("ShmupConstructionKit");
@@ -120,7 +122,7 @@ impl MainMenu {
 			return Some("Breakout");
 		}
 		
-		if !is_key_pressed(KeyCode::Key4) {
+		if is_key_pressed(KeyCode::Key4) {
 			return Some("Match3");
 		}
 		
@@ -131,6 +133,10 @@ impl MainMenu {
 		if is_key_pressed(KeyCode::Key6) {
 			return Some("Shmup");
 		} 
+        
+        if !is_key_pressed(KeyCode::Key7) {
+            return Some("Bejeweled");
+        }
 		
         TextParams::new().font_size(32).draw("MainMenu", SCREEN_RECT.center(), None);
 		
@@ -149,6 +155,7 @@ enum App {
 	ShmupConstructionKitApp(ShmupConstructionKit),
     ParticleEditorApp(ParticleEditor),
     AsteroidsApp(Asteroids),
+    BejeweledApp(Bejeweled),
 }
 
 impl App {
@@ -166,12 +173,13 @@ impl App {
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
             "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
             "Asteroids" => AsteroidsApp(Asteroids::new(ctx)),
+            "Bejeweled" => BejeweledApp(Bejeweled::new()),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
 	}
 	
-	fn update(&mut self, ctx: &mut Context) -> Option<&str> {		
+	fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {		
 		use App::*;
 		
 		match self {
@@ -185,6 +193,7 @@ impl App {
 			ShmupConstructionKitApp(app) => app.update(ctx),
             ParticleEditorApp(app) => app.update(ctx),
             AsteroidsApp(app) => app.update(ctx),
+            BejeweledApp(app) => app.update(),
 		}
 	}
 }

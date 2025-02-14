@@ -26,7 +26,7 @@ impl Roguelike {
 		return Self;
 	}
 	
-	pub fn update(&mut self) -> Option<&str> {
+	pub fn update(&mut self) -> Option<&'static str> {
 		return None;
 	}
 }

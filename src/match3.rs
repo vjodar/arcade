@@ -44,7 +44,7 @@ impl Match3 {
 		}
 	}
 	
-	pub fn update(&mut self) -> Option<&str> {
+	pub fn update(&mut self) -> Option<&'static str> {
 		match self.state {	
 		
 			State::Title => {
