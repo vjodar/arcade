@@ -44,8 +44,9 @@ pub struct Match3 {
 
 impl Match3 {
     pub fn new(ctx: &mut Context) -> Self {
-        let grid = new_bubble_grid(ctx);
+        let grid = new_bubble_grid(ctx, true);
         entities::spawn_player_bubble(ctx, &grid);
+        entities::spawn_ceiling_blocks(ctx);
     
         Self {
             state: State::PlayerInput,
@@ -126,6 +127,7 @@ impl Match3 {
             },
         }
         
+        systems::draw_ceiling_blocks(ctx);
         systems::draw_bubbles(ctx);
         
         // self.grid._debug_draw();
@@ -149,6 +151,7 @@ mod components {
         },
     };
     
+    pub struct CeilingBlock(pub Rect);
     pub struct BubbleId(pub usize);
     pub enum BubbleState {
         Idle,
@@ -173,7 +176,7 @@ mod entities {
         match3_ecs::{
             consts::*,
             components::*,
-            hex_grid::HexGrid,
+            hex_grid::{ GRID_W, HexGrid },
         },
     };
     
@@ -219,11 +222,27 @@ mod entities {
         
         ctx.world.spawn(player_bubble);
     }
+    
+    pub fn spawn_ceiling_blocks(ctx: &mut Context) {
+        let [w, h] = ctx.assets.get_sprite("match3_bubble_1").size().to_array();
+        let block_collider = Rect::new(w * -0.5, h * -0.5, w, h);
+        
+        let blocks_spawn_iter = (0..GRID_W).map(|x| {
+            let pos = GridPosition(x, 0).to_screen_position() - vec2(0.0, h);
+            
+            (
+                CeilingBlock(block_collider),
+                Position(pos),   
+            )
+        });
+        
+        ctx.world.spawn_batch(blocks_spawn_iter);
+    }
 }
 
 /// Splits a grid row into discrete [start, end] ranges.
 /// Used to fill grid row with contiguous runs of bubbles.
-pub fn create_ranges() -> impl Iterator<Item=[usize; 2]> {
+fn create_ranges() -> impl Iterator<Item=[usize; 2]> {
     let max_range = 3;
     let mut l = 0;
     let mut ranges = Vec::new();
@@ -239,7 +258,15 @@ pub fn create_ranges() -> impl Iterator<Item=[usize; 2]> {
 }
 
 /// Returns a new grid of bubbles, with the last 3 rows empty.
-fn new_bubble_grid(ctx: &mut Context) -> HexGrid<Entity> {    
+fn new_bubble_grid(ctx: &mut Context, debug: bool) -> HexGrid<Entity> {
+    if debug {
+        let mut grid = HexGrid::new();
+        let g_pos = GridPosition(0, 0);
+        let e = entities::spawn_bubble(ctx, g_pos, 0);
+        grid.set(g_pos, e);
+        return grid;
+    }
+    
     let id_count = ctx.assets.get_sprite_names("match3").len();
     
     let ranges = create_ranges();

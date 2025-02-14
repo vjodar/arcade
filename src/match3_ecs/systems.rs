@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use macroquad::prelude::{
+    draw_rectangle_lines,
     is_mouse_button_pressed,
     MouseButton,
     vec2,
@@ -27,6 +28,14 @@ pub fn draw_bubbles(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Sprite, &Position)>();
     for (_, (spr, Position(ref pos))) in query {
         spr.draw(*pos, None);
+    }
+}
+
+pub fn draw_ceiling_blocks(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&CeilingBlock, &Position)>();
+    for (_, (CeilingBlock(ref rect), Position(ref pos))) in query {
+        let Rect { x, y, w, h } = rect.offset(*pos);
+        draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
     }
 }
 
@@ -84,6 +93,7 @@ pub fn move_and_resolve_player_bubble(
     }
 }
 
+/// Bounce player bubble off bottom and side walls.
 pub fn bounce_player_bubbles(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&mut BubbleState, &mut Position)>().without::<&GridPosition>();
     for (_, (state, Position(ref mut pos))) in query {
@@ -107,25 +117,37 @@ pub fn bounce_player_bubbles(ctx: &mut Context) {
     }
 }
 
-/// If player bubble contacts ceiling, place it on nearest open grid position in top row.
+/// If player bubble contacts a ceiling block, place it on nearest open grid position in top row.
 pub fn handle_player_ceiling_collisions(
     ctx: &mut Context, 
     grid: &mut HexGrid<Entity>,
     landed_positions: &mut Vec<GridPosition>,
 ) {
+    let ceiling_blocks: Vec<_> = ctx.world 
+        .query_mut::<(&CeilingBlock, &Position)>()
+        .into_iter()
+        .map(|(_, (CeilingBlock(ref rect), Position(ref pos)))| rect.offset(*pos))
+        .collect();
+        
+    let player_bubble_collider = {
+        let s = BUBBLE_RADIUS;
+        Rect::new(s * -0.5, s * -0.5, s, s)
+    };
+    
     let query = ctx.world.query_mut::<(&mut Position, &mut BubbleState)>().without::<&GridPosition>();
     for (id, (Position(ref mut pos), state)) in query {
         let BubbleState::Move(_) = state else { continue };
-        let dt = pos.y - BUBBLE_RADIUS;
-        if dt > 0.0 { continue };
         
-        let grid_pos = grid.get_nearest_open_top_row(*pos - dt).unwrap();
-        *pos = grid_pos.to_screen_position();
-        *state = BubbleState::Idle;
-        ctx.command_buffer.insert_one(id, grid_pos);
-        grid.set(grid_pos, id);        
-        landed_positions.push(grid_pos);
-    }        
+        let player_bubble = player_bubble_collider.offset(*pos);
+        if ceiling_blocks.iter().any(|b| player_bubble.overlaps(b)) {
+            let grid_pos = grid.get_nearest_open_top_row(*pos).unwrap();
+            *pos = grid_pos.to_screen_position();
+            *state = BubbleState::Idle;
+            ctx.command_buffer.insert_one(id, grid_pos);
+            grid.set(grid_pos, id);        
+            landed_positions.push(grid_pos);
+        }
+    }
 }
 
 

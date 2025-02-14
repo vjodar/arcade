@@ -10,7 +10,7 @@ const GRID_SIZE: usize = (GRID_W * GRID_H) as usize;
 const HEXAGON_SIZE: f32 = crate::match3_ecs::BUBBLE_RADIUS + 1.0;
 const GRID_OFFSET: Vec2 = Vec2 {
     x: HEXAGON_SIZE,
-    y: HEXAGON_SIZE,
+    y: HEXAGON_SIZE * 1.4,
 };
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
