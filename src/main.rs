@@ -173,7 +173,7 @@ impl App {
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
             "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
             "Asteroids" => AsteroidsApp(Asteroids::new(ctx)),
-            "Bejeweled" => BejeweledApp(Bejeweled::new()),
+            "Bejeweled" => BejeweledApp(Bejeweled::new(ctx)),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -193,7 +193,7 @@ impl App {
 			ShmupConstructionKitApp(app) => app.update(ctx),
             ParticleEditorApp(app) => app.update(ctx),
             AsteroidsApp(app) => app.update(ctx),
-            BejeweledApp(app) => app.update(),
+            BejeweledApp(app) => app.update(ctx),
 		}
 	}
 }
