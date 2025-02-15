@@ -6,8 +6,7 @@ use hecs::Entity;
 use crate::{
     Context,
 };
-use grid::{ Grid, GridPosition };
-use entities::{ spawn_piece };
+use grid::Grid;
 use consts::*;
 
 mod consts {    
@@ -20,19 +19,19 @@ mod consts {
 }
 
 pub struct Bejeweled {
-    grid: Grid<Entity>
+    grid: Grid<Entity>,
 }
 
 impl Bejeweled {
     pub fn new(ctx: &mut Context) -> Self {
-        let spawn_piece_iter = (0..GRID_SIZE).map(|i| spawn_piece(ctx, GridPosition::from(i)));
+        let spawn_piece_iter = (0..GRID_SIZE).map(|i| entities::spawn_piece(ctx, i.into()));
         
         Self {
             grid: Grid::from(spawn_piece_iter),
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         systems::draw_sprites(ctx);
         
         match is_key_pressed(KeyCode::Backspace) {
@@ -49,6 +48,20 @@ mod components {
     };
     
     pub struct PieceId(pub usize);
+    
+    pub struct PieceState<S>(S);
+    pub struct Idle;
+    pub struct Swap;
+    
+    impl PieceState<Idle> {
+        pub fn new() -> PieceState<Idle> {
+            PieceState(Idle)
+        }
+        
+        pub fn to_swap(&self) -> PieceState<Swap> {
+            PieceState(Swap)
+        }
+    }
 }
 
 mod entities {
