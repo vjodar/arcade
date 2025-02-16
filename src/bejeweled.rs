@@ -9,17 +9,40 @@ use crate::{
 use grid::Grid;
 use consts::*;
 
-mod consts {    
+mod consts {
+    use macroquad::prelude::{ Vec2, Rect };
+    use crate::SCREEN_RECT;
+    
     pub const GRID_W: i32 = 8;
     pub const GRID_H: i32 = 8;
     pub const GRID_SIZE: usize = (GRID_W * GRID_H) as usize;
     pub const ADJACENT_GRID_POSITIONS: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
-    pub const CELL_SIZE: f32 = 24.0;
-    pub const CELL_OFFSET: f32 = 16.0;
+    pub const CELL_SIZE: Vec2 = Vec2::splat(22.0);
+    pub const CELL_OFFSET: Vec2 = {
+        let bounds_w = GRID_W as f32 * CELL_SIZE.x;
+        let bounds_h = GRID_H as f32 * CELL_SIZE.y;
+        let Rect { w, h, .. } = SCREEN_RECT;
+        let (diff_w, diff_h) = (w - bounds_w, h - bounds_h);
+        Vec2::new((diff_w + CELL_SIZE.x) * 0.5, (diff_h + CELL_SIZE.y) * 0.5)
+    };
+    pub const PIECE_RECT: Rect = Rect {
+        x: CELL_SIZE.x * -0.5,
+        y: CELL_SIZE.y * -0.5,
+        w: CELL_SIZE.x,
+        h: CELL_SIZE.y,
+    };
+    pub const RAISED_PIECE_SCALE: Vec2 = Vec2::splat(1.2);
+}
+
+enum State {
+    SelectFirstPiece,
+    SelectSecondPiece,
+    Swap,
 }
 
 pub struct Bejeweled {
     grid: Grid<Entity>,
+    state: State,
 }
 
 impl Bejeweled {
@@ -28,11 +51,26 @@ impl Bejeweled {
         
         Self {
             grid: Grid::from(spawn_piece_iter),
+            state: State::SelectFirstPiece,
         }
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-        systems::draw_sprites(ctx);
+        let grid = &mut self.grid;
+        
+        match self.state {
+            State::SelectFirstPiece => {
+                systems::raise_mouse_over_pieces(ctx);
+                systems::idle_mouse_off_pieces(ctx);
+            },            
+            State::SelectSecondPiece => {},            
+            State::Swap => {},
+        }
+        
+        systems::draw_idle_pieces(ctx);
+        systems::draw_raised_pieces(ctx);
+        
+        // grid._debug_draw();
         
         match is_key_pressed(KeyCode::Backspace) {
             true => Some("MainMenu"),
@@ -42,6 +80,7 @@ impl Bejeweled {
 }
 
 mod components {
+    use hecs::{ CommandBuffer, Entity };
     pub use crate::{
         draw::Sprite,
         common::Position,
@@ -49,17 +88,20 @@ mod components {
     
     pub struct PieceId(pub usize);
     
-    pub struct PieceState<S>(S);
-    pub struct Idle;
-    pub struct Swap;
+    pub struct IdleState;
+    pub struct RaisedState;
     
-    impl PieceState<Idle> {
-        pub fn new() -> PieceState<Idle> {
-            PieceState(Idle)
+    impl IdleState {
+        pub fn to_raised(&self, cmd: &mut CommandBuffer, id: Entity) {
+            cmd.remove_one::<IdleState>(id);
+            cmd.insert_one(id, RaisedState);
         }
-        
-        pub fn to_swap(&self) -> PieceState<Swap> {
-            PieceState(Swap)
+    }
+    
+    impl RaisedState {
+        pub fn to_idle(&self, cmd: &mut CommandBuffer, id: Entity) {
+            cmd.remove_one::<RaisedState>(id);
+            cmd.insert_one(id, IdleState);
         }
     }
 }
@@ -79,10 +121,11 @@ mod entities {
         let sprite = ctx.assets.get_sprite(sprite_names[id]);
         
         let piece = (
+            PieceId(id),
             sprite,
             Position(g_pos.into()),
             g_pos,
-            PieceId(id),
+            IdleState,
         );
         
         ctx.world.spawn(piece)
@@ -90,21 +133,80 @@ mod entities {
 }
 
 mod systems {
-    use crate::Context;
+    use crate::{
+        Context,
+        get_virtual_mouse,
+    };
+    use macroquad::prelude::Vec2;
     use super::{
+        consts::*,
         components::*,
     };
     
-    pub fn draw_sprites(ctx: &mut Context) {
-        let query = ctx.world.query_mut::<(&Position, &Sprite)>();
-        for (_, (Position(ref pos), spr)) in query {
-            spr.draw(*pos, None);
-        }
+    pub fn draw_idle_pieces(ctx: &mut Context) {
+        ctx.world
+            .query_mut::<(&Position, &Sprite)>()
+            .with::<&IdleState>()
+            .into_iter()
+            .map(|(_, (&Position(pos), spr))| (pos, spr))
+            .for_each(|(pos, spr)| spr.draw(pos, None))
+    }
+    
+    pub fn draw_raised_pieces(ctx: &mut Context) {
+        ctx.world
+            .query_mut::<(&Position, &mut Sprite)>()
+            .with::<&RaisedState>()
+            .into_iter()
+            .map(|(_, (&Position(pos), spr))| (pos, spr))
+            .for_each(|(pos, spr)| {
+                spr.set_scale(RAISED_PIECE_SCALE);
+                spr.draw(pos, None);
+                spr.set_scale(Vec2::ONE);
+            });
+    }
+    
+    pub fn raise_mouse_over_pieces(ctx: &mut Context) {
+        let (mx, my) = get_virtual_mouse();
+        let mouse = Vec2::new(mx, my);
+        
+        ctx.world
+            .query_mut::<(&Position, &IdleState)>()
+            .into_iter()
+            .map(|(id, (&Position(pos), idle))| (id, PIECE_RECT.offset(pos), idle))
+            .filter_map(|(id, piece_rect, idle)| match piece_rect.contains(mouse) {
+                true => Some((id, idle)),
+                false => None,
+            })
+            .for_each(|(id, idle)| idle.to_raised(&mut ctx.command_buffer, id));
+        
+        ctx.command_buffer.run_on(&mut ctx.world);
+    }
+    
+    pub fn idle_mouse_off_pieces(ctx: &mut Context) {
+        let (mx, my) = get_virtual_mouse();
+        let mouse = Vec2::new(mx, my);
+        
+        ctx.world
+            .query_mut::<(&Position, &RaisedState)>()
+            .into_iter()
+            .map(|(id, (&Position(pos), raised))| (id, PIECE_RECT.offset(pos), raised))
+            .filter_map(|(id, piece_rect, raised)| match piece_rect.contains(mouse) {
+                true => None,
+                false => Some((id, raised)),
+            })
+            .for_each(|(id, raised)| raised.to_idle(&mut ctx.command_buffer, id));
+        
+        ctx.command_buffer.run_on(&mut ctx.world);
     }
 }
 
 mod grid {
-    use macroquad::prelude::{ vec2, Vec2 };
+    use macroquad::prelude::{ 
+        Vec2,        
+        Rect,
+        Color,
+        draw_rectangle_lines,
+    };
     use super::consts::*;
     
     #[derive(Debug, Copy, Clone)]
@@ -144,6 +246,23 @@ mod grid {
             
             self.array[usize::from(pos)] = Some(item);
         }
+        
+        const _DEBUG_COLOR: Color = {
+            let Color { r, b, g, .. } = macroquad::prelude::GREEN;
+            Color::new(r, g, b, 0.5)
+        };
+        pub fn _debug_draw(&self) {
+            (0..GRID_SIZE)
+                .map(|i| {
+                    let Vec2 { x, y } = Vec2::from(GridPosition::from(i));
+                    let s = CELL_SIZE;
+                    let hs = s * 0.5;
+                    Rect::new(x - hs.x, y - hs.y, s.x, s.y)
+                })
+                .for_each(|Rect { x, y, w, h }| {
+                    draw_rectangle_lines(x, y, w, h, 1.0, Self::_DEBUG_COLOR, None);
+                });
+        }
     }
     
     impl From<GridPosition> for usize {
@@ -156,7 +275,7 @@ mod grid {
     impl From<GridPosition> for Vec2 {
         fn from(g_pos: GridPosition) -> Vec2 {
             let GridPosition(gx, gy) = g_pos;
-            vec2(gx as f32, gy as f32) * CELL_SIZE + CELL_OFFSET
+            Vec2::new(gx as f32, gy as f32) * CELL_SIZE + CELL_OFFSET
         }
     }
     
