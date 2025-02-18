@@ -5,8 +5,10 @@ use macroquad::prelude::{
 use hecs::Entity;
 use crate::{
     Context,
+    draw::Sprite,
 };
-use grid::Grid;
+use grid::{ Grid, GridPosition };
+use components::*;
 use consts::*;
 
 mod consts {
@@ -31,17 +33,18 @@ mod consts {
         w: CELL_SIZE.x,
         h: CELL_SIZE.y,
     };
-    pub const RAISED_PIECE_SCALE: Vec2 = Vec2::splat(1.2);
+    pub const PIECE_SWAP_SPEED: f32 = 2.0 * 60.0;
 }
 
 enum State {
-    SelectFirstPiece,
-    SelectSecondPiece,
-    Swap,
+    Play {
+        selected_piece: Option<(Entity, GridPosition)>,
+    }
 }
 
 pub struct Bejeweled {
     grid: Grid<Entity>,
+    select_icon: Sprite,
     state: State,
 }
 
@@ -51,24 +54,46 @@ impl Bejeweled {
         
         Self {
             grid: Grid::from(spawn_piece_iter),
-            state: State::SelectFirstPiece,
+            select_icon: ctx.assets.get_sprite("bejeweled_select"),
+            state: State::Play { selected_piece: None },
         }
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-        let grid = &mut self.grid;
         
         match self.state {
-            State::SelectFirstPiece => {
-                systems::raise_mouse_over_pieces(ctx);
-                systems::idle_mouse_off_pieces(ctx);
-            },            
-            State::SelectSecondPiece => {},            
-            State::Swap => {},
+            State::Play { ref mut selected_piece } => {                
+                match (*selected_piece, systems::get_clicked_idle_piece(ctx)) {
+                    (Some((id_a, pos_a)), Some((id_b, pos_b))) => match pos_a.is_adjacent(pos_b) {
+                        true => {
+                            // both selected are adjacent, transition both to SwapState
+                            // prev piece is in SelectedState, new piece is in IdleState 
+                            ctx.world.selected_to_swap(id_a, pos_b);
+                            ctx.world.idle_to_swap(id_b, pos_a);
+                            *selected_piece = None;
+                        },
+                        false => {
+                            // newly selected piece is not adjacent to prev selected piece, 
+                            // transition prev piece to IdleState, new piece to SelectedState 
+                            ctx.world.selected_to_idle(id_a);
+                            ctx.world.idle_to_selected(id_b);
+                            *selected_piece = Some((id_b, pos_b));
+                        }
+                    },
+                    // No previously selected piece, transition new piece to SelectedState 
+                    (None, Some((id, pos))) => {
+                        ctx.world.idle_to_selected(id);
+                        *selected_piece = Some((id, pos));
+                    },
+                    _ => {},
+                }
+                
+                systems::update_swap_piece_positions(ctx);
+            }
         }
         
-        systems::draw_idle_pieces(ctx);
-        systems::draw_raised_pieces(ctx);
+        systems::draw_sprites(ctx);
+        systems::draw_select_icon(ctx, &self.select_icon);
         
         // grid._debug_draw();
         
@@ -79,29 +104,112 @@ impl Bejeweled {
     }
 }
 
+mod systems {
+    use macroquad::prelude::{
+        is_mouse_button_pressed,
+        MouseButton,
+        get_frame_time,
+    };
+    use hecs::Entity;
+    use crate::{
+        Context,
+        get_virtual_mouse,
+    };
+    use super::{
+        consts::*,
+        components::*,
+    };
+    
+    pub fn draw_sprites(ctx: &mut Context) {
+        ctx.world
+            .query_mut::<(&Position, &Sprite)>()
+            .into_iter()
+            .for_each(|(_, (&Position(pos), spr))| spr.draw(pos, None))
+    }
+    
+    pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
+        ctx.world 
+            .query_mut::<&Position>()
+            .with::<&SelectedState>()
+            .into_iter()
+            .for_each(|(_, &Position(pos))| select_icon.draw(pos, None));
+    }
+    
+    pub fn get_clicked_idle_piece(ctx: &mut Context) -> Option<(Entity, GridPosition)> {
+        if !is_mouse_button_pressed(MouseButton::Left) { return None }
+        
+        let mouse = get_virtual_mouse();
+        
+        ctx.world 
+            .query_mut::<&GridPosition>()
+            .with::<&IdleState>()
+            .into_iter()
+            .filter_map(|(id, &g_pos)| match PIECE_RECT.offset(g_pos.into()).contains(mouse) {
+               true => Some((id, g_pos)),
+               false => None,
+            })
+            .next()
+    }
+    
+    pub fn update_swap_piece_positions(ctx: &mut Context) {
+        let vel = PIECE_SWAP_SPEED * get_frame_time();
+        
+        ctx.world 
+            .query_mut::<(&SwapState, &mut Position)>()
+            .into_iter()
+            .map(|(_, (&SwapState { target }, Position(ref mut pos)))| (target, pos))
+            .for_each(|(target, pos)| *pos = pos.move_towards(target.into(), vel));
+    }
+}
+
 mod components {
-    use hecs::{ CommandBuffer, Entity };
+    use hecs::{ World, CommandBuffer, Entity };
     pub use crate::{
         draw::Sprite,
         common::Position,
     };
+    pub use super::grid::GridPosition;
     
     pub struct PieceId(pub usize);
     
     pub struct IdleState;
-    pub struct RaisedState;
-    
-    impl IdleState {
-        pub fn to_raised(&self, cmd: &mut CommandBuffer, id: Entity) {
-            cmd.remove_one::<IdleState>(id);
-            cmd.insert_one(id, RaisedState);
-        }
+    pub struct SelectedState;
+    pub struct SwapState {
+        pub target: GridPosition,
     }
     
-    impl RaisedState {
-        pub fn to_idle(&self, cmd: &mut CommandBuffer, id: Entity) {
-            cmd.remove_one::<RaisedState>(id);
-            cmd.insert_one(id, IdleState);
+    pub trait PieceStateMachine {
+        fn idle_to_selected(&mut self, id: Entity);
+        fn selected_to_idle(&mut self, id: Entity);
+        fn idle_to_swap(&mut self, id: Entity, target: GridPosition);
+        fn selected_to_swap(&mut self, id: Entity, target: GridPosition);
+    }
+    
+    impl PieceStateMachine for World {
+        fn idle_to_selected(&mut self, id: Entity) {
+            if let Err(e) = self.exchange_one::<IdleState, SelectedState>(id, SelectedState) {
+                panic!("{e}");
+            }
+        }
+        
+        fn selected_to_idle(&mut self, id: Entity) {
+            if let Err(e) = self.exchange_one::<SelectedState, IdleState>(id, IdleState) {
+                panic!("{e}");
+            }
+        }
+        
+        fn idle_to_swap(&mut self, id: Entity, target: GridPosition) {
+            let new_state = SwapState { target };
+            if let Err(e) = self.exchange_one::<IdleState, SwapState>(id, new_state) {
+                panic!("{e}");
+            }
+        }
+        
+        fn selected_to_swap(&mut self, id: Entity, target: GridPosition) {
+            let new_state = SwapState { target };
+            if let Err(e) = self.exchange_one::<SelectedState, SwapState>(id, new_state) {
+                panic!("{e}");
+            }
         }
     }
 }
@@ -116,7 +224,7 @@ mod entities {
     };
     
     pub fn spawn_piece(ctx: &mut Context, g_pos: GridPosition) -> Entity {
-        let sprite_names = ctx.assets.get_sprite_names("match3");        
+        let sprite_names = ctx.assets.get_sprite_names("bejeweled_pieces");        
         let id = gen_range(0, sprite_names.len());
         let sprite = ctx.assets.get_sprite(sprite_names[id]);
         
@@ -129,74 +237,6 @@ mod entities {
         );
         
         ctx.world.spawn(piece)
-    }
-}
-
-mod systems {
-    use crate::{
-        Context,
-        get_virtual_mouse,
-    };
-    use macroquad::prelude::Vec2;
-    use super::{
-        consts::*,
-        components::*,
-    };
-    
-    pub fn draw_idle_pieces(ctx: &mut Context) {
-        ctx.world
-            .query_mut::<(&Position, &Sprite)>()
-            .with::<&IdleState>()
-            .into_iter()
-            .map(|(_, (&Position(pos), spr))| (pos, spr))
-            .for_each(|(pos, spr)| spr.draw(pos, None))
-    }
-    
-    pub fn draw_raised_pieces(ctx: &mut Context) {
-        ctx.world
-            .query_mut::<(&Position, &mut Sprite)>()
-            .with::<&RaisedState>()
-            .into_iter()
-            .map(|(_, (&Position(pos), spr))| (pos, spr))
-            .for_each(|(pos, spr)| {
-                spr.set_scale(RAISED_PIECE_SCALE);
-                spr.draw(pos, None);
-                spr.set_scale(Vec2::ONE);
-            });
-    }
-    
-    pub fn raise_mouse_over_pieces(ctx: &mut Context) {
-        let (mx, my) = get_virtual_mouse();
-        let mouse = Vec2::new(mx, my);
-        
-        ctx.world
-            .query_mut::<(&Position, &IdleState)>()
-            .into_iter()
-            .map(|(id, (&Position(pos), idle))| (id, PIECE_RECT.offset(pos), idle))
-            .filter_map(|(id, piece_rect, idle)| match piece_rect.contains(mouse) {
-                true => Some((id, idle)),
-                false => None,
-            })
-            .for_each(|(id, idle)| idle.to_raised(&mut ctx.command_buffer, id));
-        
-        ctx.command_buffer.run_on(&mut ctx.world);
-    }
-    
-    pub fn idle_mouse_off_pieces(ctx: &mut Context) {
-        let (mx, my) = get_virtual_mouse();
-        let mouse = Vec2::new(mx, my);
-        
-        ctx.world
-            .query_mut::<(&Position, &RaisedState)>()
-            .into_iter()
-            .map(|(id, (&Position(pos), raised))| (id, PIECE_RECT.offset(pos), raised))
-            .filter_map(|(id, piece_rect, raised)| match piece_rect.contains(mouse) {
-                true => None,
-                false => Some((id, raised)),
-            })
-            .for_each(|(id, raised)| raised.to_idle(&mut ctx.command_buffer, id));
-        
-        ctx.command_buffer.run_on(&mut ctx.world);
     }
 }
 
@@ -301,6 +341,15 @@ mod grid {
                     false => None,
                 }
             })
+        }
+        
+        /// Returns true if other is immediately left, right, above, or below self.
+        pub fn is_adjacent(&self, other: Self) -> bool {
+            let Self(x0, y0) = *self;
+            let Self(x1, y1) = other;
+            let dx = (x1 - x0).abs();
+            let dy = (y1 - y0).abs();
+            dx + dy == 1
         }
     }
 }

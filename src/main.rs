@@ -215,12 +215,12 @@ fn get_scale() -> f32 {
 }
 
 // Return the mouse position in virtual screen space.
-fn get_virtual_mouse() -> (f32, f32) {
+fn get_virtual_mouse() -> Vec2 {
 	let scale = get_scale();
 	let (mouse_x, mouse_y) = mouse_position();
 	let mouse_x = (mouse_x - (screen_width() - (WINDOW_WIDTH * scale)) * 0.5) / scale;
 	let mouse_y = (mouse_y - (screen_height() - (WINDOW_HEIGHT * scale)) * 0.5) / scale;
-	return (mouse_x, mouse_y);
+	return vec2(mouse_x, mouse_y);
 }
 
 #[macroquad::main(window_conf)]

@@ -31,6 +31,19 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
         ("match3_bubble_6", None),
     ]);
     
+    defs.insert("bejeweled_pieces", vec![
+        ("bejeweled_piece_1", None),
+        ("bejeweled_piece_2", None),
+        ("bejeweled_piece_3", None),
+        ("bejeweled_piece_4", None),
+        ("bejeweled_piece_5", None),
+        ("bejeweled_piece_6", None),
+    ]);
+    
+    defs.insert("bejeweled_icons", vec![
+        ("bejeweled_select", None),
+    ]);
+    
     let shmup_bullet_animation_def = |w, h| { 
         AnimatedSprite::new(
             w, h, &[

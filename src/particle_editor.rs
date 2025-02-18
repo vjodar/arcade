@@ -191,8 +191,7 @@ impl ParticleEditor {
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         if is_mouse_button_pressed(MouseButton::Left) {
-            let (mx, my) = crate::get_virtual_mouse();
-            self.emitter.emit(ctx, vec2(mx, my), 0);
+            self.emitter.emit(ctx, crate::get_virtual_mouse(), 0);
             ctx.command_buffer.run_on(&mut ctx.world);
         }
         

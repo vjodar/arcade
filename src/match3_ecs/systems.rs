@@ -3,7 +3,6 @@ use macroquad::prelude::{
     draw_rectangle_lines,
     is_mouse_button_pressed,
     MouseButton,
-    vec2,
     get_frame_time,
 };
 use hecs::Entity;
@@ -46,8 +45,7 @@ pub fn launch_player_bubble(ctx: &mut Context) {
     for (_, (Position(ref pos), state)) in query {
         let BubbleState::Idle = state else { continue };
         
-        let (mx, my) = get_virtual_mouse();
-        let vel = (vec2(mx, my) - *pos).normalize() * BALL_SPEED;
+        let vel = (get_virtual_mouse() - *pos).normalize() * BALL_SPEED;
         *state = BubbleState::Move(vel);
     }
 }
