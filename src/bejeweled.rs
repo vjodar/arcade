@@ -8,7 +8,6 @@ use crate::{
     draw::Sprite,
 };
 use grid::{ Grid, GridPosition };
-use components::*;
 use consts::*;
 
 mod consts {
@@ -38,7 +37,7 @@ mod consts {
 
 enum State {
     Play {
-        selected_piece: Option<(Entity, GridPosition)>,
+        current_piece: Option<(Entity, GridPosition)>,
     }
 }
 
@@ -55,40 +54,24 @@ impl Bejeweled {
         Self {
             grid: Grid::from(spawn_piece_iter),
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
-            state: State::Play { selected_piece: None },
+            state: State::Play { current_piece: None },
         }
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
+        let grid = &mut self.grid;
         
         match self.state {
-            State::Play { ref mut selected_piece } => {                
-                match (*selected_piece, systems::get_clicked_idle_piece(ctx)) {
-                    (Some((id_a, pos_a)), Some((id_b, pos_b))) => match pos_a.is_adjacent(pos_b) {
-                        true => {
-                            // both selected are adjacent, transition both to SwapState
-                            // prev piece is in SelectedState, new piece is in IdleState 
-                            ctx.world.selected_to_swap(id_a, pos_b);
-                            ctx.world.idle_to_swap(id_b, pos_a);
-                            *selected_piece = None;
-                        },
-                        false => {
-                            // newly selected piece is not adjacent to prev selected piece, 
-                            // transition prev piece to IdleState, new piece to SelectedState 
-                            ctx.world.selected_to_idle(id_a);
-                            ctx.world.idle_to_selected(id_b);
-                            *selected_piece = Some((id_b, pos_b));
-                        }
-                    },
-                    // No previously selected piece, transition new piece to SelectedState 
-                    (None, Some((id, pos))) => {
-                        ctx.world.idle_to_selected(id);
-                        *selected_piece = Some((id, pos));
-                    },
-                    _ => {},
-                }
-                
+            State::Play { ref mut current_piece } => {
+                let new_piece = systems::get_clicked_idle_piece(ctx);
+                systems::select_new_piece(ctx, current_piece, new_piece);
+                systems::switch_to_new_selected_piece(ctx, current_piece, new_piece);
+                systems::swap_selected_pieces(ctx, current_piece, new_piece);
                 systems::update_swap_piece_positions(ctx);
+                systems::transition_swap_pieces_to_check(ctx);
+                systems::check_match_3(ctx, grid);
+                systems::update_swapback_piece_positions(ctx);
+                systems::transition_swapback_pieces_to_idle(ctx);
             }
         }
         
@@ -118,6 +101,7 @@ mod systems {
     use super::{
         consts::*,
         components::*,
+        grid::Grid,
     };
     
     pub fn draw_sprites(ctx: &mut Context) {
@@ -151,19 +135,110 @@ mod systems {
             .next()
     }
     
+    pub fn select_new_piece(
+        ctx: &mut Context, 
+        cur_piece: &mut Option<(Entity, GridPosition)>,
+        new_piece: Option<(Entity, GridPosition)>,
+    ) {
+        let (None, Some((id, _))) = (*cur_piece, new_piece) else { return };
+        ctx.command_buffer.idle_to_selected(id);
+        ctx.command_buffer.run_on(&mut ctx.world);
+        *cur_piece = new_piece;
+    }
+    
+    pub fn switch_to_new_selected_piece(
+        ctx: &mut Context, 
+        cur_piece: &mut Option<(Entity, GridPosition)>,
+        new_piece: Option<(Entity, GridPosition)>,
+    ) {
+        let (Some((id_a, pos_a)), Some((id_b, pos_b))) = (*cur_piece, new_piece) else { return };
+        if pos_a.is_adjacent(pos_b) { return }
+        ctx.command_buffer.selected_to_idle(id_a);
+        ctx.command_buffer.idle_to_selected(id_b);
+        ctx.command_buffer.run_on(&mut ctx.world);
+        *cur_piece = new_piece;
+    }
+    
+    pub fn swap_selected_pieces(
+        ctx: &mut Context, 
+        cur_piece: &mut Option<(Entity, GridPosition)>,
+        new_piece: Option<(Entity, GridPosition)>,
+    ) {
+        let (Some((id_a, pos_a)), Some((id_b, pos_b))) = (*cur_piece, new_piece) else { return };
+        if pos_a.is_adjacent(pos_b) == false { return }
+        ctx.command_buffer.selected_to_swap(id_a, pos_b);
+        ctx.command_buffer.idle_to_swap(id_b, pos_a);
+        ctx.command_buffer.run_on(&mut ctx.world);
+        *cur_piece = None;
+    }
+    
     pub fn update_swap_piece_positions(ctx: &mut Context) {
         let vel = PIECE_SWAP_SPEED * get_frame_time();
         
         ctx.world 
             .query_mut::<(&SwapState, &mut Position)>()
             .into_iter()
-            .map(|(_, (&SwapState { target }, Position(ref mut pos)))| (target, pos))
+            .map(|(_, (state, Position(ref mut pos)))| (state.target, pos))
             .for_each(|(target, pos)| *pos = pos.move_towards(target.into(), vel));
+    }
+    
+    pub fn transition_swap_pieces_to_check(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<(&SwapState, &Position, &mut GridPosition)>()
+            .into_iter()
+            .filter_map(|(id, (state, &Position(pos), g_pos))| match pos == state.target.into() {
+                true => Some((id, g_pos, state.target)),
+                false => None,
+            })
+            .for_each(|(id, g_pos, target)| {
+                ctx.command_buffer.swap_to_check(id, *g_pos);
+                *g_pos = target;
+            });
+            
+        ctx.command_buffer.run_on(&mut ctx.world);
+    }
+    
+    pub fn check_match_3(ctx: &mut Context, grid: &mut Grid<Entity>) {
+        ctx.world 
+            .query_mut::<&CheckState>()
+            .into_iter()
+            .for_each(|(id, check_state)| match grid.check_match_3() {
+                true => {},
+                false => ctx.command_buffer.check_to_swapback(id, check_state),
+            });
+            
+        ctx.command_buffer.run_on(&mut ctx.world);
+    }
+    
+    pub fn update_swapback_piece_positions(ctx: &mut Context) {
+        let vel = PIECE_SWAP_SPEED * get_frame_time();
+        
+        ctx.world 
+            .query_mut::<(&SwapBackState, &mut Position)>()
+            .into_iter()
+            .map(|(_, (&SwapBackState { target }, Position(ref mut pos)))| (target, pos))
+            .for_each(|(target, pos)| *pos = pos.move_towards(target.into(), vel));
+    }
+    
+    pub fn transition_swapback_pieces_to_idle(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<(&SwapBackState, &Position, &mut GridPosition)>()
+            .into_iter()
+            .filter_map(|(id, (state, &Position(pos), g_pos))| match pos == state.target.into() {
+                true => Some((id, g_pos, state.target)),
+                false => None,
+            })
+            .for_each(|(id, g_pos, target)| {
+                ctx.command_buffer.swapback_to_idle(id);
+                *g_pos = target;
+            });
+            
+        ctx.command_buffer.run_on(&mut ctx.world);
     }
 }
 
 mod components {
-    use hecs::{ World, CommandBuffer, Entity };
+    use hecs::{ CommandBuffer, Entity };
     pub use crate::{
         draw::Sprite,
         common::Position,
@@ -174,7 +249,13 @@ mod components {
     
     pub struct IdleState;
     pub struct SelectedState;
+    pub struct CheckState {
+        pub prev_position: GridPosition,
+    }
     pub struct SwapState {
+        pub target: GridPosition,
+    }
+    pub struct SwapBackState {
         pub target: GridPosition,
     }
     
@@ -183,33 +264,45 @@ mod components {
         fn selected_to_idle(&mut self, id: Entity);
         fn idle_to_swap(&mut self, id: Entity, target: GridPosition);
         fn selected_to_swap(&mut self, id: Entity, target: GridPosition);
+        fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition);
+        fn check_to_swapback(&mut self, id: Entity, check_state: &CheckState);
+        fn swapback_to_idle(&mut self, id: Entity);
     }
     
-    impl PieceStateMachine for World {
+    impl PieceStateMachine for CommandBuffer {
         fn idle_to_selected(&mut self, id: Entity) {
-            if let Err(e) = self.exchange_one::<IdleState, SelectedState>(id, SelectedState) {
-                panic!("{e}");
-            }
+            self.remove_one::<IdleState>(id);
+            self.insert_one(id, SelectedState);
         }
         
         fn selected_to_idle(&mut self, id: Entity) {
-            if let Err(e) = self.exchange_one::<SelectedState, IdleState>(id, IdleState) {
-                panic!("{e}");
-            }
+            self.remove_one::<SelectedState>(id);
+            self.insert_one(id, IdleState);
         }
         
         fn idle_to_swap(&mut self, id: Entity, target: GridPosition) {
-            let new_state = SwapState { target };
-            if let Err(e) = self.exchange_one::<IdleState, SwapState>(id, new_state) {
-                panic!("{e}");
-            }
+            self.remove_one::<IdleState>(id);
+            self.insert_one(id, SwapState { target });
         }
         
         fn selected_to_swap(&mut self, id: Entity, target: GridPosition) {
-            let new_state = SwapState { target };
-            if let Err(e) = self.exchange_one::<SelectedState, SwapState>(id, new_state) {
-                panic!("{e}");
-            }
+            self.remove_one::<SelectedState>(id);
+            self.insert_one(id, SwapState { target });
+        }
+        
+        fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition) {
+            self.remove_one::<SwapState>(id);
+            self.insert_one(id, CheckState { prev_position });
+        }
+        
+        fn check_to_swapback(&mut self, id: Entity, check_state: &CheckState) {
+            self.remove_one::<CheckState>(id);
+            self.insert_one(id, SwapBackState { target: check_state.prev_position });
+        }
+        
+        fn swapback_to_idle(&mut self, id: Entity) {
+            self.remove_one::<SwapBackState>(id);
+            self.insert_one(id, IdleState);
         }
     }
 }
@@ -249,7 +342,7 @@ mod grid {
     };
     use super::consts::*;
     
-    #[derive(Debug, Copy, Clone)]
+    #[derive(Debug, Copy, Clone, PartialEq)]
     pub struct GridPosition(pub i32, pub i32);
     
     pub struct Grid<T> {
@@ -287,11 +380,14 @@ mod grid {
             self.array[usize::from(pos)] = Some(item);
         }
         
-        const _DEBUG_COLOR: Color = {
-            let Color { r, b, g, .. } = macroquad::prelude::GREEN;
-            Color::new(r, g, b, 0.5)
-        };
+        pub fn check_match_3(&self) -> bool {
+            false
+        }
+        
         pub fn _debug_draw(&self) {
+            let Color { r, b, g, .. } = macroquad::prelude::GREEN;
+            let c = Color::new(r, g, b, 0.5);
+            
             (0..GRID_SIZE)
                 .map(|i| {
                     let Vec2 { x, y } = Vec2::from(GridPosition::from(i));
@@ -299,9 +395,7 @@ mod grid {
                     let hs = s * 0.5;
                     Rect::new(x - hs.x, y - hs.y, s.x, s.y)
                 })
-                .for_each(|Rect { x, y, w, h }| {
-                    draw_rectangle_lines(x, y, w, h, 1.0, Self::_DEBUG_COLOR, None);
-                });
+                .for_each(|Rect { x, y, w, h }| draw_rectangle_lines(x, y, w, h, 1.0, c, None));
         }
     }
     
@@ -329,7 +423,7 @@ mod grid {
     impl GridPosition {
         pub fn in_bounds(&self) -> bool {
             let GridPosition(x, y) = *self;
-            x < 0 || x >= GRID_W || y < 0 || y >= GRID_H
+            x >= 0 && x < GRID_W && y >= 0 && y < GRID_H
         }    
 
         pub fn get_adjacent_positions(&self) -> impl Iterator<Item=GridPosition> {        
@@ -343,13 +437,14 @@ mod grid {
             })
         }
         
-        /// Returns true if other is immediately left, right, above, or below self.
         pub fn is_adjacent(&self, other: Self) -> bool {
-            let Self(x0, y0) = *self;
-            let Self(x1, y1) = other;
-            let dx = (x1 - x0).abs();
-            let dy = (y1 - y0).abs();
-            dx + dy == 1
+            other.in_bounds() && {
+                let Self(x0, y0) = *self;
+                let Self(x1, y1) = other;
+                let dx = (x1 - x0).abs();
+                let dy = (y1 - y0).abs();
+                dx + dy == 1                
+            }
         }
     }
 }
