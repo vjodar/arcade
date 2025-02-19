@@ -68,10 +68,12 @@ impl Bejeweled {
                 systems::switch_to_new_selected_piece(ctx, current_piece, new_piece);
                 systems::swap_selected_pieces(ctx, current_piece, new_piece);
                 systems::update_swap_piece_positions(ctx);
-                systems::transition_swap_pieces_to_check(ctx);
-                systems::check_match_3(ctx, grid);
+                systems::transition_swap_pieces_to_check(ctx, grid);
+                let match_3s = systems::find_match_3s(ctx, grid);
+                systems::remove_match3_pieces(ctx, grid, &match_3s);
+                systems::transition_swap_partners(ctx, grid, &match_3s);
                 systems::update_swapback_piece_positions(ctx);
-                systems::transition_swapback_pieces_to_idle(ctx);
+                systems::transition_swapback_pieces_to_idle(ctx, grid);
             }
         }
         
@@ -88,6 +90,7 @@ impl Bejeweled {
 }
 
 mod systems {
+    use std::collections::HashSet;
     use macroquad::prelude::{
         is_mouse_button_pressed,
         MouseButton,
@@ -182,7 +185,7 @@ mod systems {
             .for_each(|(target, pos)| *pos = pos.move_towards(target.into(), vel));
     }
     
-    pub fn transition_swap_pieces_to_check(ctx: &mut Context) {
+    pub fn transition_swap_pieces_to_check(ctx: &mut Context, grid: &mut Grid<Entity>) {
         ctx.world 
             .query_mut::<(&SwapState, &Position, &mut GridPosition)>()
             .into_iter()
@@ -193,18 +196,63 @@ mod systems {
             .for_each(|(id, g_pos, target)| {
                 ctx.command_buffer.swap_to_check(id, *g_pos);
                 *g_pos = target;
+                grid.set(target, id);
             });
             
         ctx.command_buffer.run_on(&mut ctx.world);
     }
     
-    pub fn check_match_3(ctx: &mut Context, grid: &mut Grid<Entity>) {
-        ctx.world 
-            .query_mut::<&CheckState>()
+    pub fn find_match_3s(ctx: &mut Context, grid: &mut Grid<Entity>) -> HashSet<GridPosition> {
+        let check_pieces: Vec<_> = ctx.world 
+            .query_mut::<(&PieceId, &GridPosition)>()
+            .with::<&CheckState>()
             .into_iter()
-            .for_each(|(id, check_state)| match grid.check_match_3() {
-                true => {},
-                false => ctx.command_buffer.check_to_swapback(id, check_state),
+            .map(|(_, (&PieceId(piece), g_pos))| (piece, *g_pos))
+            .collect();
+        
+        check_pieces
+            .into_iter()
+            .filter_map(|(piece_a, g_pos)| {
+                let subgraph = grid.traverse(g_pos, |id| {
+                    let query = ctx.world.query_one_mut::<(&IdleState, &PieceId)>(id);
+                    let Result::Ok((_, &PieceId(piece_b))) = query else { return false };
+                    piece_a == piece_b
+                });
+                
+                match subgraph.len() > 2 {
+                    true => Some(subgraph),
+                    false => None,
+                }                
+            })
+            .flatten()
+            .collect()
+    }
+    
+    pub fn remove_match3_pieces(
+        ctx: &mut Context, 
+        grid: &mut Grid<Entity>, 
+        match_3s: &HashSet<GridPosition>,
+    ) {
+        match_3s.iter().for_each(|g_pos| ctx.command_buffer.despawn(grid.remove(*g_pos)));
+        ctx.command_buffer.run_on(&mut ctx.world);
+    }
+    
+    // Any CheckState pieces remaining due to not being in match_3s will either remain in 
+    // new GridPosition in IdleState or return to previous position in SwapBackState.
+    pub fn transition_swap_partners(
+        ctx: &mut Context, 
+        grid: &mut Grid<Entity>, 
+        match_3s: &HashSet<GridPosition>,
+    ) {
+        ctx.world
+            .query_mut::<(&CheckState, &GridPosition)>()
+            .into_iter()
+            .for_each(|(id, (state, g_pos))| match match_3s.contains(&state.prev_position) {
+                true => {
+                    ctx.command_buffer.check_to_idle(id);
+                    grid.set(*g_pos, id);
+                },
+                false => ctx.command_buffer.check_to_swapback(id, state.prev_position),
             });
             
         ctx.command_buffer.run_on(&mut ctx.world);
@@ -220,7 +268,7 @@ mod systems {
             .for_each(|(target, pos)| *pos = pos.move_towards(target.into(), vel));
     }
     
-    pub fn transition_swapback_pieces_to_idle(ctx: &mut Context) {
+    pub fn transition_swapback_pieces_to_idle(ctx: &mut Context, grid: &mut Grid<Entity>) {
         ctx.world 
             .query_mut::<(&SwapBackState, &Position, &mut GridPosition)>()
             .into_iter()
@@ -231,6 +279,7 @@ mod systems {
             .for_each(|(id, g_pos, target)| {
                 ctx.command_buffer.swapback_to_idle(id);
                 *g_pos = target;
+                grid.set(target, id);
             });
             
         ctx.command_buffer.run_on(&mut ctx.world);
@@ -265,7 +314,8 @@ mod components {
         fn idle_to_swap(&mut self, id: Entity, target: GridPosition);
         fn selected_to_swap(&mut self, id: Entity, target: GridPosition);
         fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition);
-        fn check_to_swapback(&mut self, id: Entity, check_state: &CheckState);
+        fn check_to_swapback(&mut self, id: Entity, target: GridPosition);
+        fn check_to_idle(&mut self, id: Entity);
         fn swapback_to_idle(&mut self, id: Entity);
     }
     
@@ -295,9 +345,14 @@ mod components {
             self.insert_one(id, CheckState { prev_position });
         }
         
-        fn check_to_swapback(&mut self, id: Entity, check_state: &CheckState) {
+        fn check_to_swapback(&mut self, id: Entity, target: GridPosition) {
             self.remove_one::<CheckState>(id);
-            self.insert_one(id, SwapBackState { target: check_state.prev_position });
+            self.insert_one(id, SwapBackState { target });
+        }
+        
+        fn check_to_idle(&mut self, id: Entity) {
+            self.remove_one::<CheckState>(id);
+            self.insert_one(id, IdleState);
         }
         
         fn swapback_to_idle(&mut self, id: Entity) {
@@ -334,6 +389,7 @@ mod entities {
 }
 
 mod grid {
+    use std::collections::HashSet;
     use macroquad::prelude::{ 
         Vec2,        
         Rect,
@@ -342,7 +398,7 @@ mod grid {
     };
     use super::consts::*;
     
-    #[derive(Debug, Copy, Clone, PartialEq)]
+    #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
     pub struct GridPosition(pub i32, pub i32);
     
     pub struct Grid<T> {
@@ -366,22 +422,39 @@ mod grid {
             self.array[usize::from(pos)]
         }
         
-        // pub fn take(&mut self, pos: GridPosition) -> Option<T> {
-            // self.array[usize::from(pos)].take()
-        // }
+        pub fn remove(&mut self, pos: GridPosition) -> T {
+            self.array[usize::from(pos)].take().unwrap()
+        }
         
-        // pub fn remove(&mut self, pos: GridPosition) {
-            // let _ = self.take(pos);
-        // }
-        
-        pub fn set(&mut self, pos: GridPosition, item: T) {
-            if self.get(pos).is_some() { panic!("an item already exists in {pos:?}") }
-            
+        pub fn set(&mut self, pos: GridPosition, item: T) {            
             self.array[usize::from(pos)] = Some(item);
         }
         
-        pub fn check_match_3(&self) -> bool {
-            false
+        /// Traverse Grid starting at start_pos, returns an Vec of all GridPositions whose item
+        /// passes given 'accept' function.
+        pub fn traverse(
+            &mut self, 
+            start_pos: GridPosition, 
+            mut accept: impl FnMut(T) -> bool
+        ) -> Vec<GridPosition> {
+            let mut subgraph = Vec::from([start_pos]);
+            let mut visited = HashSet::from([start_pos]);
+            let mut next: Vec<_> = start_pos.get_adjacent_positions().collect();
+            
+            while let Some(current_pos) = next.pop() {
+                if !visited.insert(current_pos) { continue }
+                
+                // If there is an item in the current position and passing it to 'accept'
+                // returns true, add current grid position to subgraph.
+                if let Some(entity_id) = self.get(current_pos) {
+                    if accept(entity_id) {
+                        subgraph.push(current_pos);
+                        next.extend(current_pos.get_adjacent_positions());
+                    }
+                }
+            }
+            
+            subgraph
         }
         
         pub fn _debug_draw(&self) {
