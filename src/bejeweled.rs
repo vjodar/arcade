@@ -33,6 +33,7 @@ mod consts {
         h: CELL_SIZE.y,
     };
     pub const PIECE_SWAP_SPEED: f32 = 2.0 * 60.0;
+    pub const PIECE_SHRINK_FACTOR: f32 = 0.1 * 60.0;
 }
 
 enum State {
@@ -49,10 +50,10 @@ pub struct Bejeweled {
 
 impl Bejeweled {
     pub fn new(ctx: &mut Context) -> Self {
-        let spawn_piece_iter = (0..GRID_SIZE).map(|i| entities::spawn_piece(ctx, i.into()));
+        let grid = Grid::from((0..GRID_SIZE).map(|i| entities::spawn_piece(ctx, i.into())));
         
         Self {
-            grid: Grid::from(spawn_piece_iter),
+            grid,
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
             state: State::Play { current_piece: None },
         }
@@ -69,11 +70,12 @@ impl Bejeweled {
                 systems::swap_selected_pieces(ctx, current_piece, new_piece);
                 systems::update_swap_piece_positions(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
-                let match_3s = systems::find_match_3s(ctx, grid);
-                systems::remove_match3_pieces(ctx, grid, &match_3s);
-                systems::transition_swap_partners(ctx, grid, &match_3s);
+                let swapped_pairs = systems::get_swapped_pairs(ctx);
+                systems::check_swapped_pieces(&swapped_pairs, ctx, grid);
                 systems::update_swapback_piece_positions(ctx);
                 systems::transition_swapback_pieces_to_idle(ctx, grid);
+                systems::shrink_pieces(ctx);
+                systems::remove_shrunk_pieces(ctx);
             }
         }
         
@@ -95,6 +97,7 @@ mod systems {
         is_mouse_button_pressed,
         MouseButton,
         get_frame_time,
+        Vec2,
     };
     use hecs::Entity;
     use crate::{
@@ -169,8 +172,8 @@ mod systems {
     ) {
         let (Some((id_a, pos_a)), Some((id_b, pos_b))) = (*cur_piece, new_piece) else { return };
         if pos_a.is_adjacent(pos_b) == false { return }
-        ctx.command_buffer.selected_to_swap(id_a, pos_b);
-        ctx.command_buffer.idle_to_swap(id_b, pos_a);
+        ctx.command_buffer.selected_to_swap(id_a, pos_b, id_b);
+        ctx.command_buffer.idle_to_swap(id_b, pos_a, id_a);
         ctx.command_buffer.run_on(&mut ctx.world);
         *cur_piece = None;
     }
@@ -190,72 +193,83 @@ mod systems {
             .query_mut::<(&SwapState, &Position, &mut GridPosition)>()
             .into_iter()
             .filter_map(|(id, (state, &Position(pos), g_pos))| match pos == state.target.into() {
-                true => Some((id, g_pos, state.target)),
+                true => Some((id, g_pos, state)),
                 false => None,
             })
-            .for_each(|(id, g_pos, target)| {
-                ctx.command_buffer.swap_to_check(id, *g_pos);
-                *g_pos = target;
-                grid.set(target, id);
+            .for_each(|(id, g_pos, state)| {
+                ctx.command_buffer.swap_to_check(id, *g_pos, state.swap_partner);
+                *g_pos = state.target;
+                grid.set(*g_pos, id);
             });
             
         ctx.command_buffer.run_on(&mut ctx.world);
     }
     
-    pub fn find_match_3s(ctx: &mut Context, grid: &mut Grid<Entity>) -> HashSet<GridPosition> {
-        let check_pieces: Vec<_> = ctx.world 
-            .query_mut::<(&PieceId, &GridPosition)>()
-            .with::<&CheckState>()
-            .into_iter()
-            .map(|(_, (&PieceId(piece), g_pos))| (piece, *g_pos))
-            .collect();
+    // Find all pairs of CheckState::Swap pieces, 
+    // using a HashSet to ensure swap_partners are also in CheckState::Swap.
+    pub fn get_swapped_pairs(ctx: &mut Context) -> Vec<[Entity; 2]> {
+        let mut ready = HashSet::new();
         
-        check_pieces
+        ctx.world 
+            .query_mut::<&CheckState>()
             .into_iter()
-            .filter_map(|(piece_a, g_pos)| {
-                let subgraph = grid.traverse(g_pos, |id| {
-                    let query = ctx.world.query_one_mut::<(&IdleState, &PieceId)>(id);
-                    let Result::Ok((_, &PieceId(piece_b))) = query else { return false };
-                    piece_a == piece_b
-                });
-                
-                match subgraph.len() > 2 {
-                    true => Some(subgraph),
-                    false => None,
-                }                
+            .filter_map(|(id, state)| match state {
+                &CheckState::Swap { swap_partner, .. } => Some((id, swap_partner)),
+                _ => None,
             })
-            .flatten()
+            .filter_map(|(id_a, id_b)| match (ready.insert(id_a), ready.insert(id_b)) {
+                (_, true) => None,
+                (_, false) => Some([id_a, id_b]),
+            })
             .collect()
     }
     
-    pub fn remove_match3_pieces(
+    // Check both pieces in each pair for match_3s, transition all match_3s pieces to SkrinkState.
+    // Any piece that doesn't result in a match_3 will either swap back if their parter also didn't
+    // result in a match_3, otherwise it will remain in place.
+    pub fn check_swapped_pieces(
+        swapped_pairs: &[[Entity; 2]],
         ctx: &mut Context, 
-        grid: &mut Grid<Entity>, 
-        match_3s: &HashSet<GridPosition>,
+        grid: &mut Grid<Entity>,
     ) {
-        match_3s.iter().for_each(|g_pos| ctx.command_buffer.despawn(grid.remove(*g_pos)));
-        ctx.command_buffer.run_on(&mut ctx.world);
-    }
-    
-    // Any CheckState pieces remaining due to not being in match_3s will either remain in 
-    // new GridPosition in IdleState or return to previous position in SwapBackState.
-    pub fn transition_swap_partners(
-        ctx: &mut Context, 
-        grid: &mut Grid<Entity>, 
-        match_3s: &HashSet<GridPosition>,
-    ) {
-        ctx.world
-            .query_mut::<(&CheckState, &GridPosition)>()
-            .into_iter()
-            .for_each(|(id, (state, g_pos))| match match_3s.contains(&state.prev_position) {
-                true => {
-                    ctx.command_buffer.check_to_idle(id);
-                    grid.set(*g_pos, id);
-                },
-                false => ctx.command_buffer.check_to_swapback(id, state.prev_position),
+        let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+        
+        swapped_pairs.into_iter().for_each(|pair| {
+            let mut found_match_3 = false;
+            
+            pair.iter().for_each(|id_a| {                
+                let query = world.query_one_mut::<(&PieceId, &GridPosition)>(*id_a);
+                let (&PieceId(piece_a), &grid_pos_a) = query.unwrap();
+                let subgraph = grid.traverse(grid_pos_a, |id_b| {
+                    let query = world.query_one_mut::<(&IdleState, &PieceId)>(id_b);
+                    let Ok((_, &PieceId(piece_b))) = query else { return false };
+                    piece_a == piece_b
+                });
+                
+                if subgraph.len() > 2 {
+                    found_match_3 = true;
+                    subgraph.iter().for_each(|g_pos| cmd.check_to_shrink(grid.remove(*g_pos)));
+                    cmd.run_on(world);
+                }
             });
             
-        ctx.command_buffer.run_on(&mut ctx.world);
+            pair.iter()
+                .filter_map(|&id| match world.query_one_mut::<(&CheckState, &GridPosition)>(id) {
+                    Ok((state, &g_pos)) => match state {
+                        &CheckState::Swap { prev_position, .. } => Some((id, prev_position, g_pos)),
+                        _ => None,
+                    },
+                    Err(_) => None,
+                })
+                .for_each(|(id, prev_pos, curr_pos)| match found_match_3 {
+                    true => {
+                        cmd.check_to_idle(id);
+                        grid.set(curr_pos, id);
+                    },
+                    false => cmd.check_to_swapback(id, prev_pos),
+                });
+            cmd.run_on(world);
+        })
     }
     
     pub fn update_swapback_piece_positions(ctx: &mut Context) {
@@ -284,6 +298,31 @@ mod systems {
             
         ctx.command_buffer.run_on(&mut ctx.world);
     }
+    
+    pub fn shrink_pieces(ctx: &mut Context) {
+        let shink_factor = PIECE_SHRINK_FACTOR * get_frame_time();
+        
+        ctx.world 
+            .query_mut::<&mut Sprite>()
+            .with::<&ShrinkState>()
+            .into_iter()
+            .for_each(|(_, spr)| spr.set_scale(spr.get_scale() - shink_factor));
+    }
+    
+    pub fn remove_shrunk_pieces(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<&Sprite>()
+            .with::<&ShrinkState>()
+            .into_iter()
+            .map(|(id, spr)| (id, spr.get_scale()))
+            .filter_map(|(id, Vec2 { x: w, y: h })| match w < 0.0 || h < 0.0  {
+                true => Some(id),
+                false => None,
+            })
+            .for_each(|id| ctx.command_buffer.despawn(id));
+            
+        ctx.command_buffer.run_on(&mut ctx.world);
+    }
 }
 
 mod components {
@@ -298,25 +337,32 @@ mod components {
     
     pub struct IdleState;
     pub struct SelectedState;
-    pub struct CheckState {
-        pub prev_position: GridPosition,
+    pub enum CheckState {
+        Swap {
+            prev_position: GridPosition,
+            swap_partner: Entity,
+        },
+        Fall,
     }
     pub struct SwapState {
         pub target: GridPosition,
+        pub swap_partner: Entity,
     }
     pub struct SwapBackState {
         pub target: GridPosition,
-    }
+    }    
+    pub struct ShrinkState;
     
     pub trait PieceStateMachine {
         fn idle_to_selected(&mut self, id: Entity);
         fn selected_to_idle(&mut self, id: Entity);
-        fn idle_to_swap(&mut self, id: Entity, target: GridPosition);
-        fn selected_to_swap(&mut self, id: Entity, target: GridPosition);
-        fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition);
+        fn idle_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity);
+        fn selected_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity);
+        fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition, swap_partner: Entity);
         fn check_to_swapback(&mut self, id: Entity, target: GridPosition);
         fn check_to_idle(&mut self, id: Entity);
         fn swapback_to_idle(&mut self, id: Entity);
+        fn check_to_shrink(&mut self, id: Entity);
     }
     
     impl PieceStateMachine for CommandBuffer {
@@ -330,19 +376,24 @@ mod components {
             self.insert_one(id, IdleState);
         }
         
-        fn idle_to_swap(&mut self, id: Entity, target: GridPosition) {
+        fn idle_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity) {
             self.remove_one::<IdleState>(id);
-            self.insert_one(id, SwapState { target });
+            self.insert_one(id, SwapState { target, swap_partner });
         }
         
-        fn selected_to_swap(&mut self, id: Entity, target: GridPosition) {
+        fn selected_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity) {
             self.remove_one::<SelectedState>(id);
-            self.insert_one(id, SwapState { target });
+            self.insert_one(id, SwapState { target, swap_partner });
         }
         
-        fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition) {
+        fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition, swap_partner: Entity) {
             self.remove_one::<SwapState>(id);
-            self.insert_one(id, CheckState { prev_position });
+            self.insert_one(id, CheckState::Swap { prev_position, swap_partner });
+        }
+        
+        fn check_to_shrink(&mut self, id: Entity) {
+            self.remove_one::<CheckState>(id);
+            self.insert_one(id, ShrinkState);
         }
         
         fn check_to_swapback(&mut self, id: Entity, target: GridPosition) {
