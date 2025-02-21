@@ -116,14 +116,16 @@ impl GridPosition {
         })
     }
     
+    pub fn distance(self, other: Self) -> i32 {
+        let Self(x0, y0) = self;
+        let Self(x1, y1) = other;
+        let dx = (x1 - x0).abs();
+        let dy = (y1 - y0).abs();
+        dx + dy
+    }
+    
     pub fn is_adjacent(self, other: Self) -> bool {
-        other.in_bounds() && {
-            let Self(x0, y0) = self;
-            let Self(x1, y1) = other;
-            let dx = (x1 - x0).abs();
-            let dy = (y1 - y0).abs();
-            dx + dy == 1                
-        }
+        other.in_bounds() && self.distance(other) == 1
     }
     
     pub fn offset(&self, offset: (i32, i32)) -> Self {

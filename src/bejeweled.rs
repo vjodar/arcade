@@ -1,5 +1,6 @@
 mod grid;
 mod systems;
+mod match_3;
 
 use macroquad::prelude::{
     is_key_pressed,
@@ -63,7 +64,28 @@ pub struct Bejeweled {
 
 impl Bejeweled {
     pub fn new(ctx: &mut Context) -> Self {
-        let grid = Grid::from((0..GRID_SIZE).map(|i| entities::spawn_piece(ctx, i.into())));
+        
+        let debug = true;
+        let debug_grid = [
+            0, 2, 0, 1, 0, 1, 0, 1,
+            2, 3, 2, 2, 1, 0, 1, 0,
+            0, 2, 0, 1, 0, 1, 0, 1,
+            1, 0, 1, 0, 1, 0, 1, 0,
+            0, 1, 0, 1, 0, 1, 0, 1,
+            1, 0, 1, 0, 1, 0, 1, 0,
+            0, 1, 0, 1, 0, 1, 0, 1,
+            1, 0, 1, 0, 1, 0, 1, 0,
+        ];
+        
+        let grid = match debug {
+            true => Grid::from(
+                debug_grid
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &id)| entities::spawn_piece(ctx, i.into(), Some(id)))
+            ),
+            false => Grid::from((0..GRID_SIZE).map(|i| entities::spawn_piece(ctx, i.into(), None))),
+        };
         
         Self {
             grid,
@@ -101,84 +123,6 @@ impl Bejeweled {
             true => Some("MainMenu"),
             false => None,
         }
-    }
-}
-
-mod match_3 {
-    use super::{
-        consts::MATCH3_CONFIGURATIONS,
-        grid::GridPosition,
-    };
-    
-    #[derive(Debug)]
-    pub enum MatchShape {
-        ThreeLine,
-        FourLine,
-        FiveLine,
-        FiveL,
-        SixL,
-        SevenL,
-    }
-    
-    pub struct Match3 {
-        positions: Vec<GridPosition>,
-        shape: MatchShape,
-    }
-    
-    impl Match3 {        
-        pub fn new(positions: Vec<GridPosition>) -> Self {
-            let shape = match positions.len() {
-                0..3 => unreachable!(),
-                3 => MatchShape::ThreeLine,
-                4 => MatchShape::FourLine,
-                5 => match get_max_bounds_dimension(&positions) {
-                    1 => MatchShape::FiveLine,
-                    _ => MatchShape::FiveL,
-                },
-                6 => MatchShape::SixL,
-                7 => MatchShape::SevenL,
-                8.. => unreachable!(),
-            };
-            
-            Self { positions, shape }
-        }
-        
-        pub fn iter(&self) -> impl Iterator<Item = GridPosition> + '_ {
-            self.positions.iter().map(|&g_pos| g_pos)
-        }
-    }
-    
-    impl TryFrom<Vec<GridPosition>> for Match3 {
-        type Error = ();
-        
-        fn try_from(subgraph: Vec<GridPosition>) -> Result<Self, Self::Error> {
-            if subgraph.len() < 3 { return Err(()) }
-            
-            let valid: Vec<_> = subgraph
-                .iter()
-                .filter_map(|&g_pos| match MATCH3_CONFIGURATIONS
-                        .iter()
-                        .any(|offsets| offsets
-                            .iter()
-                            .map(|&off| g_pos.offset(off))
-                            .all(|pos| subgraph.contains(&pos)))
-                    {
-                        true => Some(g_pos),
-                        false => None,
-                    })
-                .collect();
-
-            Ok(Self::new(valid))
-        }
-    }
-    
-    // Returns the larger dimension of the bounds of given subgraph
-    fn get_max_bounds_dimension(subgraph: &[GridPosition]) -> i32 {
-        let x_min = subgraph.iter().map(|pos| pos.0).min().unwrap();
-        let x_max = subgraph.iter().map(|pos| pos.0).max().unwrap();
-        let y_min = subgraph.iter().map(|pos| pos.1).min().unwrap();
-        let y_max = subgraph.iter().map(|pos| pos.1).max().unwrap();
-        i32::max(x_max - x_min, y_max - y_min)
     }
 }
 
@@ -279,9 +223,9 @@ mod entities {
         grid::GridPosition,
     };
     
-    pub fn spawn_piece(ctx: &mut Context, g_pos: GridPosition) -> Entity {
+    pub fn spawn_piece(ctx: &mut Context, g_pos: GridPosition, piece_id: Option<usize>) -> Entity {
         let sprite_names = ctx.assets.get_sprite_names("bejeweled_pieces");        
-        let id = gen_range(0, sprite_names.len());
+        let id = piece_id.unwrap_or_else(|| gen_range(0, sprite_names.len()));
         let sprite = ctx.assets.get_sprite(sprite_names[id]);
         
         let piece = (
