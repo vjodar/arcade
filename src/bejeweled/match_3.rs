@@ -17,34 +17,34 @@ pub enum MatchShape {
 pub struct Match3 {
     positions: Vec<GridPosition>,
     shape: MatchShape,
-    origin: GridPosition,
 }
 
 impl Match3 {        
     pub fn new(positions: Vec<GridPosition>) -> Self {
-        let origin = positions[0];
         let shape = match positions.len() {
             0..3 => unreachable!(),
             3 => MatchShape::ThreeLine,
             4 => MatchShape::FourLine,
-            5 => match get_min_bounds_dimension(&positions) {
+            5 => match min_distance_from_origin(&positions) {
                 0 => MatchShape::FiveLine,
                 1 => MatchShape::FiveCross,
-                2 => MatchShape::FiveL,
-                _ => unreachable(),
-            },
+                _ => MatchShape::FiveL,
+            }
             6 => MatchShape::SixCross,
-            7 => MatchShape::SevenCross,
-            8.. => unreachable!(),
+            _ => MatchShape::SevenCross,
         };
         
-        println!("origin: {origin:?}, shape: {shape:?}");
+        println!("shape: {shape:?}");
         
-        Self { positions, shape, origin }
+        Self { positions, shape }
     }
     
     pub fn iter(&self) -> impl Iterator<Item = GridPosition> + '_ {
         self.positions.iter().map(|&g_pos| g_pos)
+    }
+    
+    pub fn origin(&self) -> GridPosition {
+        self.positions[0]
     }
 }
 
@@ -68,29 +68,18 @@ impl TryFrom<Vec<GridPosition>> for Match3 {
                 })
             .collect();
         
-        match valid.is_empty() {
+        match valid.len() < 3 {
             true => Err(()),
             false => Ok(Self::new(valid)),
         }
     }
 }
 
-// Returns the smaller dimension of the bounds of given subgraph.
-// Used to determine whether or not subgraph is a line.
-fn get_min_bounds_dimension(subgraph: &[GridPosition]) -> i32 {
-    let x_min = subgraph.iter().map(|pos| pos.0).min().unwrap();
-    let x_max = subgraph.iter().map(|pos| pos.0).max().unwrap();
-    let y_min = subgraph.iter().map(|pos| pos.1).min().unwrap();
-    let y_max = subgraph.iter().map(|pos| pos.1).max().unwrap();
-    i32::min(x_max - x_min, y_max - y_min)
-}
-
-fn min_bounding_distance_from_origin(subgraph: &[GridPosition]) -> i32 {
-    let origin = subgraph[0];
-    subgraph
-        .iter()
-        .skip(1)
-        .map(|&g_pos| origin.distance(g_pos))
-        .min()
-        .unwrap();
+// Returns the minimum x/y distance from origin position.
+// Used to determine MatchShape of length 5.
+fn min_distance_from_origin(subgraph: &[GridPosition]) -> i32 {
+    let GridPosition(x, y) = subgraph[0];
+    let x_dist = subgraph.iter().skip(1).map(|pos| (pos.0 - x).abs()).max().unwrap();
+    let y_dist = subgraph.iter().skip(1).map(|pos| (pos.1 - y).abs()).max().unwrap();
+    i32::min(x_dist, y_dist)
 }
