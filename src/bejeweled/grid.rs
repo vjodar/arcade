@@ -31,18 +31,28 @@ impl<T: Copy> Grid<T> {
         self.array[usize::from(pos)]
     }
     
+    pub fn take(&mut self, pos: GridPosition) -> Option<T> {
+        self.array[usize::from(pos)].take()        
+    }
+    
     pub fn remove(&mut self, pos: GridPosition) -> T {
-        self.array[usize::from(pos)].take().unwrap()
+        self.take(pos).unwrap()
     }
     
     pub fn set(&mut self, pos: GridPosition, item: T) {            
         self.array[usize::from(pos)] = Some(item);
     }
     
+    pub fn swap(&mut self, pos_a: GridPosition, pos_b: GridPosition) {
+        let (a, b) = (self.take(pos_a), self.take(pos_b));
+        b.map(|item| self.set(pos_a, item));
+        a.map(|item| self.set(pos_b, item));
+    }
+    
     /// Traverse Grid starting at start_pos, returns an Vec of all GridPositions whose item
     /// passes given 'accept' function.
     pub fn traverse(
-        &mut self, 
+        &self, 
         start_pos: GridPosition, 
         mut accept: impl FnMut(T) -> bool
     ) -> Vec<GridPosition> {
@@ -132,5 +142,9 @@ impl GridPosition {
         let (off_x, off_y) = offset;
         let Self(x, y) = *self;
         Self(x + off_x, y + off_y)
+    }
+    
+    pub fn below(&self) -> Self {
+        self.offset((0, 1))
     }
 }

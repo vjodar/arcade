@@ -38,6 +38,7 @@ mod consts {
     };
     pub const PIECE_SWAP_SPEED: f32 = 2.0 * 60.0;
     pub const PIECE_SHRINK_FACTOR: f32 = 0.1 * 60.0;
+    pub const PIECE_FALL_SPEED: f32 = 1.0 * 60.0;
     
     // Offsets used to determine if a given GridPosition is part of a Match3
     pub const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
@@ -110,7 +111,11 @@ impl Bejeweled {
                 systems::update_swapback_piece_positions(ctx);
                 systems::transition_swapback_pieces_to_idle(ctx, grid);
                 systems::shrink_pieces(ctx);
-                systems::remove_shrunk_pieces(ctx);
+                systems::despawn_shrunk_pieces(ctx, grid);
+                systems::transition_idle_pieces_to_fall(ctx, grid);
+                systems::update_fall_piece_positions(ctx);
+                systems::transition_fallen_pieces(ctx, grid);
+                systems::check_fallen_pieces(ctx, grid);
             }
         }
         
@@ -153,17 +158,22 @@ mod components {
         pub target: GridPosition,
     }    
     pub struct ShrinkState;
+    pub struct FallState {
+        pub target: GridPosition,
+    }
     
     pub trait PieceStateMachine {
         fn idle_to_selected(&mut self, id: Entity);
-        fn selected_to_idle(&mut self, id: Entity);
         fn idle_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity);
+        fn idle_to_fall(&mut self, id: Entity, target: GridPosition);
+        fn selected_to_idle(&mut self, id: Entity);
         fn selected_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity);
         fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition, swap_partner: Entity);
+        fn swapback_to_idle(&mut self, id: Entity);
         fn check_to_swapback(&mut self, id: Entity, target: GridPosition);
         fn check_to_idle(&mut self, id: Entity);
-        fn swapback_to_idle(&mut self, id: Entity);
         fn check_to_shrink(&mut self, id: Entity);
+        fn fall_to_check(&mut self, id: Entity, grid_pos: GridPosition);
     }
     
     impl PieceStateMachine for CommandBuffer {
@@ -172,14 +182,19 @@ mod components {
             self.insert_one(id, SelectedState);
         }
         
-        fn selected_to_idle(&mut self, id: Entity) {
-            self.remove_one::<SelectedState>(id);
-            self.insert_one(id, IdleState);
-        }
-        
         fn idle_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity) {
             self.remove_one::<IdleState>(id);
             self.insert_one(id, SwapState { target, swap_partner });
+        }
+        
+        fn idle_to_fall(&mut self, id: Entity, target: GridPosition) {
+            self.remove::<(IdleState, GridPosition)>(id);
+            self.insert_one(id, FallState { target });
+        }
+        
+        fn selected_to_idle(&mut self, id: Entity) {
+            self.remove_one::<SelectedState>(id);
+            self.insert_one(id, IdleState);
         }
         
         fn selected_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity) {
@@ -190,6 +205,11 @@ mod components {
         fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition, swap_partner: Entity) {
             self.remove_one::<SwapState>(id);
             self.insert_one(id, CheckState::Swap { prev_position, swap_partner });
+        }
+        
+        fn swapback_to_idle(&mut self, id: Entity) {
+            self.remove_one::<SwapBackState>(id);
+            self.insert_one(id, IdleState);
         }
         
         fn check_to_shrink(&mut self, id: Entity) {
@@ -207,9 +227,9 @@ mod components {
             self.insert_one(id, IdleState);
         }
         
-        fn swapback_to_idle(&mut self, id: Entity) {
-            self.remove_one::<SwapBackState>(id);
-            self.insert_one(id, IdleState);
+        fn fall_to_check(&mut self, id: Entity, grid_pos: GridPosition) {
+            self.remove_one::<FallState>(id);
+            self.insert(id, (CheckState::Fall, grid_pos));
         }
     }
 }

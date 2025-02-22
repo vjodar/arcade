@@ -155,7 +155,7 @@ pub fn check_swapped_pieces(
             
             if let Ok(match_3) = Match3::try_from(subgraph) {
                 found_match_3 = true;
-                match_3.iter().for_each(|g_pos| cmd.check_to_shrink(grid.remove(g_pos)));
+                match_3.iter().for_each(|g_pos| cmd.check_to_shrink(grid.get(g_pos).unwrap()));
                 cmd.run_on(world);
             }
         });
@@ -215,17 +215,87 @@ pub fn shrink_pieces(ctx: &mut Context) {
         .for_each(|(_, spr)| spr.set_scale(spr.get_scale() - shink_factor));
 }
 
-pub fn remove_shrunk_pieces(ctx: &mut Context) {
+pub fn despawn_shrunk_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.world 
-        .query_mut::<&Sprite>()
+        .query_mut::<(&Sprite, &GridPosition)>()
         .with::<&ShrinkState>()
         .into_iter()
-        .map(|(id, spr)| (id, spr.get_scale()))
-        .filter_map(|(id, Vec2 { x: w, y: h })| match w < 0.0 || h < 0.0  {
-            true => Some(id),
+        .map(|(_, (spr, &g_pos))| (spr.get_scale(), g_pos))
+        .filter_map(|(Vec2 { x: w, y: h }, g_pos)| match w < 0.0 || h < 0.0  {
+            true => Some(g_pos),
             false => None,
         })
-        .for_each(|id| ctx.command_buffer.despawn(id));
+        .for_each(|g_pos| ctx.command_buffer.despawn(grid.remove(g_pos)));
         
     ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+pub fn transition_idle_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    ctx.world
+        .query_mut::<&GridPosition>()
+        .with::<&IdleState>()
+        .into_iter()
+        .map(|(id, &g_pos)| (id, g_pos, g_pos.below()))
+        .for_each(|(id, pos, below)| if below.in_bounds() && grid.get(below).is_none() {
+            ctx.command_buffer.idle_to_fall(id, below);
+            grid.swap(pos, below); // swap to 'reserve' position while falling
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+    
+    
+}
+
+pub fn update_fall_piece_positions(ctx: &mut Context) {
+    let vel = PIECE_FALL_SPEED * get_frame_time();
+    
+    ctx.world 
+        .query_mut::<(&mut Position, &FallState)>()
+        .into_iter()
+        .map(|(_, (Position(ref mut pos), state))| (pos, state.target.into()))
+        .for_each(|(pos, target_pos)| *pos = pos.move_towards(target_pos, vel));
+}
+
+pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    ctx.world 
+        .query_mut::<(&Position, &mut FallState)>()
+        .into_iter()
+        .filter_map(|(id, (&Position(pos), state))| match pos == state.target.into() {
+            true => Some((id, state.target.below(), state)),
+            false => None,
+        })
+        .for_each(|(id, below, state)| match below.in_bounds() && grid.get(below).is_none() {
+            true => state.target = below,
+            false => ctx.command_buffer.fall_to_check(id, state.target),
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    
+    world
+        .query_mut::<&CheckState>()
+        .into_iter()
+        .filter_map(|(id, state)| match state {
+            CheckState::Fall => Some(id),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .iter()
+        .for_each(|&id_a| {
+            let query = world.query_one_mut::<(&PieceId, &GridPosition)>(id_a);
+            let (&PieceId(piece_a), &grid_pos_a) = query.unwrap();
+            let subgraph = grid.traverse(grid_pos_a, |id_b| {
+                let query = world.query_one_mut::<(&IdleState, &PieceId)>(id_b);
+                let Ok((_, &PieceId(piece_b))) = query else { return false };
+                piece_a == piece_b
+            });
+            
+            if let Ok(match_3) = Match3::try_from(subgraph) {
+                match_3.iter().for_each(|g_pos| cmd.check_to_shrink(grid.get(g_pos).unwrap()));
+                cmd.run_on(world);
+            }
+        });
 }

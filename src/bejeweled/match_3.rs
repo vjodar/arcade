@@ -43,7 +43,7 @@ impl Match3 {
         self.positions.iter().map(|&g_pos| g_pos)
     }
     
-    pub fn origin(&self) -> GridPosition {
+    pub fn _origin(&self) -> GridPosition {
         self.positions[0]
     }
 }
