@@ -31,7 +31,7 @@ impl<T: Copy> Grid<T> {
         self.array[usize::from(pos)]
     }
     
-    pub fn get_check_bounds(&self, pos: GridPosition) -> Result<Option<T>, ()> {
+    pub fn try_get(&self, pos: GridPosition) -> Result<Option<T>, ()> {
         match pos.in_bounds() {
             true => Ok(self.get(pos)),
             false => Err(()),
