@@ -38,7 +38,7 @@ mod consts {
     };
     pub const PIECE_SWAP_SPEED: f32 = 2.0 * 60.0;
     pub const PIECE_SHRINK_FACTOR: f32 = 0.1 * 60.0;
-    pub const PIECE_FALL_SPEED: f32 = 1.0 * 60.0;
+    pub const PIECE_FALL_SPEED: f32 = 1.5 * 60.0;
     
     // Offsets used to determine if a given GridPosition is part of a Match3
     pub const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
@@ -116,6 +116,7 @@ impl Bejeweled {
                 systems::update_fall_piece_positions(ctx);
                 systems::transition_fallen_pieces(ctx, grid);
                 systems::check_fallen_pieces(ctx, grid);
+                systems::spawn_new_top_row_pieces(ctx, grid);
             }
         }
         
@@ -254,6 +255,21 @@ mod entities {
             Position(g_pos.into()),
             g_pos,
             IdleState,
+        );
+        
+        ctx.world.spawn(piece)
+    }
+    
+    pub fn spawn_falling_piece(ctx: &mut Context, g_pos: GridPosition, piece_id: Option<usize>) -> Entity {
+        let sprite_names = ctx.assets.get_sprite_names("bejeweled_pieces");        
+        let id = piece_id.unwrap_or_else(|| gen_range(0, sprite_names.len()));
+        let sprite = ctx.assets.get_sprite(sprite_names[id]);
+        
+        let piece = (
+            PieceId(id),
+            sprite,
+            Position(g_pos.offset((0, -1)).into()),
+            FallState { target: g_pos },
         );
         
         ctx.world.spawn(piece)

@@ -13,6 +13,7 @@ use crate::{
 use super::{
     consts::*,
     components::*,
+    entities::spawn_falling_piece,
     grid::Grid,
     match_3::Match3,
 };
@@ -146,7 +147,7 @@ pub fn check_swapped_pieces(
         
         pair.iter().for_each(|&id| if let Ok(match_3) = get_match_3(id, world, grid) {
             found_match_3 = true;
-            match_3.iter().for_each(|g_pos| cmd.check_to_shrink(grid.get(g_pos).unwrap()));
+            match_3.for_each(|g_pos| cmd.check_to_shrink(grid.get(g_pos).unwrap()));
             cmd.run_on(world);
         });
         
@@ -202,7 +203,7 @@ pub fn shrink_pieces(ctx: &mut Context) {
         .query_mut::<&mut Sprite>()
         .with::<&ShrinkState>()
         .into_iter()
-        .for_each(|(_, spr)| spr.set_scale((spr.get_scale() - shink_factor).min(Vec2::ZERO)));
+        .for_each(|(_, spr)| spr.set_scale(Vec2::ZERO.max(spr.get_scale() - shink_factor)));
 }
 
 pub fn despawn_shrunk_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
@@ -226,9 +227,9 @@ pub fn transition_idle_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>
         .with::<&IdleState>()
         .into_iter()
         .map(|(id, &g_pos)| (id, g_pos, g_pos.below()))
-        .for_each(|(id, pos, below)| if below.in_bounds() && grid.get(below).is_none() {
+        .for_each(|(id, pos, below)| if let Ok(None) = grid.try_get(below) {
             ctx.command_buffer.idle_to_fall(id, below);
-            grid.swap(pos, below); // swap to 'reserve' position while falling
+            grid.swap(pos, below);
         });
         
     ctx.command_buffer.run_on(&mut ctx.world);
@@ -284,12 +285,21 @@ pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
         .iter()
         .for_each(|&id_a| {
             match get_match_3(id_a, world, grid) {
-                Ok(m) => m.iter().for_each(|p| cmd.check_to_shrink(grid.get(p).unwrap())),
+                Ok(m) => m.for_each(|p| cmd.check_to_shrink(grid.get(p).unwrap())),
                 Err(_) => cmd.check_to_idle(id_a),
             }
             
             cmd.run_on(world);
         });   
+}
+
+pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    (0..GRID_W as usize)
+        .map(|i| GridPosition::from(i))
+        .for_each(|g_pos| if let None = grid.get(g_pos) {
+            let piece = spawn_falling_piece(ctx, g_pos, None);
+            grid.set(g_pos, piece);
+        });
 }
 
 fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, ()> {

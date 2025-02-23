@@ -39,8 +39,8 @@ impl Match3 {
         Self { positions, shape }
     }
     
-    pub fn iter(&self) -> impl Iterator<Item = GridPosition> + '_ {
-        self.positions.iter().map(|&g_pos| g_pos)
+    pub fn for_each(&self, f: impl FnMut(GridPosition)) {
+        self.positions.iter().map(|&g_pos| g_pos).for_each(f);
     }
     
     pub fn _origin(&self) -> GridPosition {
@@ -56,21 +56,18 @@ impl TryFrom<Vec<GridPosition>> for Match3 {
         
         let valid: Vec<_> = subgraph
             .iter()
-            .filter_map(|&g_pos| match MATCH3_CONFIGURATIONS
+            .map(|&g_pos| g_pos)
+            .filter(|g_pos| MATCH3_CONFIGURATIONS
                     .iter()
                     .any(|offsets| offsets
                         .iter()
                         .map(|&off| g_pos.offset(off))
-                        .all(|pos| subgraph.contains(&pos)))
-                {
-                    true => Some(g_pos),
-                    false => None,
-                })
+                        .all(|pos| subgraph.contains(&pos))))
             .collect();
         
-        match valid.len() < 3 {
-            true => Err(()),
-            false => Ok(Self::new(valid)),
+        match valid.len() > 2 {
+            true => Ok(Self::new(valid)),
+            false => Err(()),
         }
     }
 }
