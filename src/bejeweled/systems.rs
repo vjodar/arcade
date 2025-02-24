@@ -86,29 +86,33 @@ pub fn swap_selected_pieces(
     *cur_piece = None;
 }
 
-pub fn update_swap_piece_positions(ctx: &mut Context) {
-    let vel = PIECE_SWAP_SPEED * get_frame_time();
+// Updates Position based on Move component, removes Move once movement is complete.
+pub fn move_pieces(ctx: &mut Context) {
+    let dt = get_frame_time();
     
-    ctx.world 
-        .query_mut::<(&SwapState, &mut Position)>()
+    ctx.world
+        .query_mut::<(&mut Position, &Move)>()
         .into_iter()
-        .map(|(_, (state, Position(ref mut pos)))| (state.target, pos))
-        .for_each(|(target, pos)| *pos = pos.move_towards(target.into(), vel));
+        .filter_map(|(id, (Position(ref mut pos), &Move { target, speed }))| {
+            *pos = pos.move_towards(target, speed * dt);
+            match *pos == target {
+                true => Some(id),
+                false => None,
+            }
+        })
+        .for_each(|id| ctx.command_buffer.stop_movement(id));
 }
 
-pub fn transition_swap_pieces_to_check(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    ctx.world 
-        .query_mut::<(&SwapState, &Position, &mut GridPosition)>()
-        .into_iter()
-        .filter_map(|(id, (state, &Position(pos), g_pos))| match pos == state.target.into() {
-            true => Some((id, g_pos, state)),
-            false => None,
-        })
-        .for_each(|(id, g_pos, state)| {
-            ctx.command_buffer.swap_to_check(id, *g_pos, state.swap_partner);
-            *g_pos = state.target;
-            grid.set(*g_pos, id);
-        });
+pub fn transition_swap_pieces_to_check(ctx: &mut Context, grid: &mut Grid<Entity>) {        
+        ctx.world 
+            .query_mut::<(&SwapState, &mut GridPosition)>()
+            .without::<&Move>()
+            .into_iter()
+            .for_each(|(id, (&SwapState { target, swap_partner }, g_pos))| {
+                ctx.command_buffer.swap_to_check(id, *g_pos, swap_partner);
+                *g_pos = target;
+                grid.set(target, id);
+            });
         
     ctx.command_buffer.run_on(&mut ctx.world);
 }
@@ -169,25 +173,12 @@ pub fn check_swapped_pieces(
     })
 }
 
-pub fn update_swapback_piece_positions(ctx: &mut Context) {
-    let vel = PIECE_SWAP_SPEED * get_frame_time();
-    
-    ctx.world 
-        .query_mut::<(&SwapBackState, &mut Position)>()
-        .into_iter()
-        .map(|(_, (&SwapBackState { target }, Position(ref mut pos)))| (target, pos))
-        .for_each(|(target, pos)| *pos = pos.move_towards(target.into(), vel));
-}
-
 pub fn transition_swapback_pieces_to_idle(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.world 
-        .query_mut::<(&SwapBackState, &Position, &mut GridPosition)>()
+        .query_mut::<(&SwapBackState, &mut GridPosition)>()
+        .without::<&Move>()
         .into_iter()
-        .filter_map(|(id, (state, &Position(pos), g_pos))| match pos == state.target.into() {
-            true => Some((id, g_pos, state.target)),
-            false => None,
-        })
-        .for_each(|(id, g_pos, target)| {
+        .for_each(|(id, (&SwapBackState { target }, g_pos))| {
             ctx.command_buffer.swapback_to_idle(id);
             *g_pos = target;
             grid.set(target, id);
@@ -235,33 +226,22 @@ pub fn transition_idle_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-pub fn update_fall_piece_positions(ctx: &mut Context) {
-    let vel = PIECE_FALL_SPEED * get_frame_time();
-    
-    ctx.world 
-        .query_mut::<(&mut Position, &FallState)>()
-        .into_iter()
-        .map(|(_, (Position(ref mut pos), state))| (pos, state.target.into()))
-        .for_each(|(pos, target_pos)| *pos = pos.move_towards(target_pos, vel));
-}
-
 // This system might leave a fallen piece completely ignored, but this is necessary to work 
 // around the arbitrary iteration order of ECS.
 pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     
     world 
-        .query::<(&Position, &mut FallState)>()
+        .query::<&mut FallState>()
+        .without::<&Move>()
         .into_iter()
-        .filter_map(|(id, (&Position(pos), state))| match pos == state.target.into() {
-            true => Some((id, state.target.below(), state)),
-            false => None,
-        })
+        .map(|(id, state)| (id, state.target.below(), state))
         .for_each(|(id, below, state)| match grid.try_get(below) {
             Err(_) => cmd.fall_to_check(id, state.target),
             Ok(None) => {
                 grid.swap(state.target, below);
                 state.target = below;
+                cmd.start_movement(id, below.into(), PIECE_FALL_SPEED);
             },
             Ok(Some(other)) => if world.query_one::<&IdleState>(other).is_ok() {
                 cmd.fall_to_check(id, state.target);

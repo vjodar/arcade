@@ -38,7 +38,7 @@ mod consts {
     };
     pub const PIECE_SWAP_SPEED: f32 = 2.0 * 60.0;
     pub const PIECE_SHRINK_FACTOR: f32 = 0.1 * 60.0;
-    pub const PIECE_FALL_SPEED: f32 = 1.5 * 60.0;
+    pub const PIECE_FALL_SPEED: f32 = 2.0 * 60.0;
     
     // Offsets used to determine if a given GridPosition is part of a Match3
     pub const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
@@ -104,16 +104,14 @@ impl Bejeweled {
                 systems::select_new_piece(ctx, current_piece, new_piece);
                 systems::switch_to_new_selected_piece(ctx, current_piece, new_piece);
                 systems::swap_selected_pieces(ctx, current_piece, new_piece);
-                systems::update_swap_piece_positions(ctx);
+                systems::move_pieces(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
                 let swapped_pairs = systems::get_swapped_pairs(ctx);
                 systems::check_swapped_pieces(&swapped_pairs, ctx, grid);
-                systems::update_swapback_piece_positions(ctx);
                 systems::transition_swapback_pieces_to_idle(ctx, grid);
                 systems::shrink_pieces(ctx);
                 systems::despawn_shrunk_pieces(ctx, grid);
                 systems::transition_idle_pieces_to_fall(ctx, grid);
-                systems::update_fall_piece_positions(ctx);
                 systems::transition_fallen_pieces(ctx, grid);
                 systems::check_fallen_pieces(ctx, grid);
                 systems::spawn_new_top_row_pieces(ctx, grid);
@@ -133,17 +131,22 @@ impl Bejeweled {
 }
 
 mod components {
+    use macroquad::prelude::Vec2;
     use hecs::{ CommandBuffer, Entity };
     pub use crate::{
         draw::Sprite,
         common::Position,
     };
-    pub use super::grid::GridPosition;
+    pub use super::{
+        consts::*,
+        grid::GridPosition,
+    };
     
     pub struct PieceId(pub usize);
     
     pub struct IdleState;
     pub struct SelectedState;
+    pub struct ShrinkState;
     pub enum CheckState {
         Swap {
             prev_position: GridPosition,
@@ -158,9 +161,12 @@ mod components {
     pub struct SwapBackState {
         pub target: GridPosition,
     }    
-    pub struct ShrinkState;
     pub struct FallState {
         pub target: GridPosition,
+    }    
+    pub struct Move {
+        pub target: Vec2,
+        pub speed: f32,
     }
     
     pub trait PieceStateMachine {
@@ -175,6 +181,8 @@ mod components {
         fn check_to_idle(&mut self, id: Entity);
         fn check_to_shrink(&mut self, id: Entity);
         fn fall_to_check(&mut self, id: Entity, grid_pos: GridPosition);
+        fn stop_movement(&mut self, id: Entity);
+        fn start_movement(&mut self, id: Entity, target: Vec2, speed: f32);
     }
     
     impl PieceStateMachine for CommandBuffer {
@@ -185,12 +193,16 @@ mod components {
         
         fn idle_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity) {
             self.remove_one::<IdleState>(id);
-            self.insert_one(id, SwapState { target, swap_partner });
+            let swap = SwapState { target, swap_partner };
+            let movement = Move { target: target.into(), speed: PIECE_SWAP_SPEED };
+            self.insert(id, (swap, movement));
         }
         
         fn idle_to_fall(&mut self, id: Entity, target: GridPosition) {
             self.remove::<(IdleState, GridPosition)>(id);
-            self.insert_one(id, FallState { target });
+            let fall = FallState { target };
+            let movement = Move { target: target.into(), speed: PIECE_FALL_SPEED };
+            self.insert(id, (fall, movement));
         }
         
         fn selected_to_idle(&mut self, id: Entity) {
@@ -200,7 +212,9 @@ mod components {
         
         fn selected_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity) {
             self.remove_one::<SelectedState>(id);
-            self.insert_one(id, SwapState { target, swap_partner });
+            let swap = SwapState { target, swap_partner };
+            let movement = Move { target: target.into(), speed: PIECE_SWAP_SPEED };
+            self.insert(id, (swap, movement));
         }
         
         fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition, swap_partner: Entity) {
@@ -220,7 +234,9 @@ mod components {
         
         fn check_to_swapback(&mut self, id: Entity, target: GridPosition) {
             self.remove_one::<CheckState>(id);
-            self.insert_one(id, SwapBackState { target });
+            let swapback = SwapBackState { target };
+            let movement = Move { target: target.into(), speed: PIECE_SWAP_SPEED };
+            self.insert(id, (swapback, movement));
         }
         
         fn check_to_idle(&mut self, id: Entity) {
@@ -231,6 +247,14 @@ mod components {
         fn fall_to_check(&mut self, id: Entity, grid_pos: GridPosition) {
             self.remove_one::<FallState>(id);
             self.insert(id, (CheckState::Fall, grid_pos));
+        }
+        
+        fn stop_movement(&mut self, id: Entity) {
+            self.remove_one::<Move>(id);
+        }
+        
+        fn start_movement(&mut self, id: Entity, target: Vec2, speed: f32) {
+            self.insert_one(id, Move { target, speed });
         }
     }
 }
@@ -270,6 +294,7 @@ mod entities {
             sprite,
             Position(g_pos.offset((0, -1)).into()),
             FallState { target: g_pos },
+            Move { target: g_pos.into(), speed: PIECE_FALL_SPEED },
         );
         
         ctx.world.spawn(piece)
