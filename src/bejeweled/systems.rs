@@ -3,9 +3,8 @@ use macroquad::prelude::{
     is_mouse_button_pressed,
     MouseButton,
     get_frame_time,
-    Vec2,
 };
-use hecs::Entity;
+use hecs::{ Entity, CommandBuffer };
 use crate::{
     Context,
     get_virtual_mouse,
@@ -149,9 +148,9 @@ pub fn check_swapped_pieces(
     swapped_pairs.into_iter().for_each(|pair| {
         let mut found_match_3 = false;
         
-        pair.iter().for_each(|&id| if let Ok(match_3) = get_match_3(id, world, grid) {
+        pair.iter().for_each(|&id| if let Ok(match3) = get_match_3(id, world, grid) {
             found_match_3 = true;
-            match_3.for_each(|g_pos| cmd.check_to_shrink(grid.get(g_pos).unwrap()));
+            transition_match3_pieces(match3, cmd, grid);
             cmd.run_on(world);
         });
         
@@ -187,27 +186,37 @@ pub fn transition_swapback_pieces_to_idle(ctx: &mut Context, grid: &mut Grid<Ent
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-pub fn shrink_pieces(ctx: &mut Context) {
-    let shink_factor = PIECE_SHRINK_FACTOR * get_frame_time();
+pub fn resize_pieces(ctx: &mut Context) {
+    let dt = get_frame_time();
     
     ctx.world 
-        .query_mut::<&mut Sprite>()
-        .with::<&ShrinkState>()
+        .query_mut::<(&mut Sprite, &Resize)>()
         .into_iter()
-        .for_each(|(_, spr)| spr.set_scale(Vec2::ZERO.max(spr.get_scale() - shink_factor)));
+        .filter_map(|(id, (spr, &Resize { target, speed }))| {
+            spr.set_scale(spr.get_scale().move_towards(target, speed * dt));
+            match spr.get_scale() == target {
+                true => Some(id),
+                false => None,
+            }
+        })
+        .for_each(|id| ctx.command_buffer.stop_resize(id));
+}
+
+pub fn transition_grow_pieces(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&GrowState>()
+        .without::<&Resize>()
+        .into_iter()
+        .for_each(|(id, _)| ctx.command_buffer.grow_to_shrink(id));
 }
 
 pub fn despawn_shrunk_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.world 
-        .query_mut::<(&Sprite, &GridPosition)>()
+        .query_mut::<&GridPosition>()
         .with::<&ShrinkState>()
-        .into_iter()
-        .map(|(_, (spr, &g_pos))| (spr.get_scale(), g_pos))
-        .filter_map(|(Vec2 { x: w, y: h }, g_pos)| match w == 0.0 || h == 0.0  {
-            true => Some(g_pos),
-            false => None,
-        })
-        .for_each(|g_pos| ctx.command_buffer.despawn(grid.remove(g_pos)));
+        .without::<&Resize>()
+        .into_iter()        
+        .for_each(|(_, &g_pos)| ctx.command_buffer.despawn(grid.remove(g_pos)));
         
     ctx.command_buffer.run_on(&mut ctx.world);
 }
@@ -265,7 +274,7 @@ pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
         .iter()
         .for_each(|&id_a| {
             match get_match_3(id_a, world, grid) {
-                Ok(m) => m.for_each(|p| cmd.check_to_shrink(grid.get(p).unwrap())),
+                Ok(match3) => transition_match3_pieces(match3, cmd, grid),
                 Err(_) => cmd.check_to_idle(id_a),
             }
             
@@ -289,4 +298,10 @@ fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Resu
         let Ok((_, &PieceId(b))) = query else { return false };
         a == b
     }))
+}
+
+fn transition_match3_pieces(match3: Match3, cmd: &mut CommandBuffer, grid: &Grid<Entity>) {
+    match match3.shape() {
+        _ => match3.for_each(|g_pos| cmd.check_to_grow(grid.get(g_pos).unwrap())),
+    }
 }

@@ -37,7 +37,8 @@ mod consts {
         h: CELL_SIZE.y,
     };
     pub const PIECE_SWAP_SPEED: f32 = 2.0 * 60.0;
-    pub const PIECE_SHRINK_FACTOR: f32 = 0.1 * 60.0;
+    pub const PIECE_RESIZE_RATE: f32 = 0.12 * 60.0;
+    pub const PIECE_MAX_SCALE: Vec2 = Vec2::splat(1.4);
     pub const PIECE_FALL_SPEED: f32 = 2.0 * 60.0;
     
     // Offsets used to determine if a given GridPosition is part of a Match3
@@ -109,7 +110,8 @@ impl Bejeweled {
                 let swapped_pairs = systems::get_swapped_pairs(ctx);
                 systems::check_swapped_pieces(&swapped_pairs, ctx, grid);
                 systems::transition_swapback_pieces_to_idle(ctx, grid);
-                systems::shrink_pieces(ctx);
+                systems::resize_pieces(ctx);
+                systems::transition_grow_pieces(ctx);
                 systems::despawn_shrunk_pieces(ctx, grid);
                 systems::transition_idle_pieces_to_fall(ctx, grid);
                 systems::transition_fallen_pieces(ctx, grid);
@@ -147,6 +149,7 @@ mod components {
     pub struct IdleState;
     pub struct SelectedState;
     pub struct ShrinkState;
+    pub struct GrowState;
     pub enum CheckState {
         Swap {
             prev_position: GridPosition,
@@ -163,8 +166,13 @@ mod components {
     }    
     pub struct FallState {
         pub target: GridPosition,
-    }    
+    }
+    
     pub struct Move {
+        pub target: Vec2,
+        pub speed: f32,
+    }
+    pub struct Resize {
         pub target: Vec2,
         pub speed: f32,
     }
@@ -179,10 +187,12 @@ mod components {
         fn swapback_to_idle(&mut self, id: Entity);
         fn check_to_swapback(&mut self, id: Entity, target: GridPosition);
         fn check_to_idle(&mut self, id: Entity);
-        fn check_to_shrink(&mut self, id: Entity);
+        fn check_to_grow(&mut self, id: Entity);
         fn fall_to_check(&mut self, id: Entity, grid_pos: GridPosition);
+        fn grow_to_shrink(&mut self, id: Entity);
         fn stop_movement(&mut self, id: Entity);
         fn start_movement(&mut self, id: Entity, target: Vec2, speed: f32);
+        fn stop_resize(&mut self, id: Entity);
     }
     
     impl PieceStateMachine for CommandBuffer {
@@ -227,9 +237,10 @@ mod components {
             self.insert_one(id, IdleState);
         }
         
-        fn check_to_shrink(&mut self, id: Entity) {
+        fn check_to_grow(&mut self, id: Entity) {
             self.remove_one::<CheckState>(id);
-            self.insert_one(id, ShrinkState);
+            let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
+            self.insert(id, (GrowState, resize));
         }
         
         fn check_to_swapback(&mut self, id: Entity, target: GridPosition) {
@@ -249,12 +260,22 @@ mod components {
             self.insert(id, (CheckState::Fall, grid_pos));
         }
         
+        fn grow_to_shrink(&mut self, id: Entity, ) {
+            self.remove_one::<GrowState>(id);
+            let resize = Resize { target: Vec2::ZERO, speed: PIECE_RESIZE_RATE };
+            self.insert(id, (ShrinkState, resize));
+        }
+        
         fn stop_movement(&mut self, id: Entity) {
             self.remove_one::<Move>(id);
         }
         
         fn start_movement(&mut self, id: Entity, target: Vec2, speed: f32) {
             self.insert_one(id, Move { target, speed });
+        }
+        
+        fn stop_resize(&mut self, id: Entity) {
+            self.remove_one::<Resize>(id);
         }
     }
 }

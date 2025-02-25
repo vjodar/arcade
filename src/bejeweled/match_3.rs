@@ -43,6 +43,10 @@ impl Match3 {
         self.positions.iter().map(|&g_pos| g_pos).for_each(f);
     }
     
+    pub fn shape(&self) -> &MatchShape {
+        &self.shape
+    }
+    
     pub fn _origin(&self) -> GridPosition {
         self.positions[0]
     }
