@@ -36,17 +36,9 @@ impl Match3 {
         Self { positions, shape }
     }
     
-    pub fn for_each(&self, f: impl FnMut(GridPosition)) {
-        self.positions.iter().map(|&g_pos| g_pos).for_each(f);
-    }
-    
     pub fn shape(&self) -> &MatchShape {
         &self.shape
     }
-    
-    // pub fn origin(&self) -> GridPosition {
-        // self.positions[0]
-    // }
     
     pub fn split_at_origin(&self) -> (&GridPosition, &[GridPosition]) {
         self.positions.split_first().unwrap()

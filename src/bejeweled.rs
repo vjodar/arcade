@@ -37,13 +37,10 @@ mod consts {
         h: CELL_SIZE.y,
     };
     pub const PIECE_SWAP_SPEED: f32 = 2.0 * 60.0;
-    // pub const PIECE_RESIZE_RATE: f32 = 0.12 * 60.0;
-    pub const PIECE_RESIZE_RATE: f32 = 0.02 * 60.0;
+    pub const PIECE_RESIZE_RATE: f32 = 0.12 * 60.0;
     pub const PIECE_MAX_SCALE: Vec2 = Vec2::splat(1.4);
-    // pub const PIECE_FALL_SPEED: f32 = 2.0 * 60.0;
-    pub const PIECE_FALL_SPEED: f32 = 1.0 * 60.0;
-    // pub const PIECE_COMBINE_TIME: f32 = 0.25;
-    pub const PIECE_COMBINE_TIME: f32 = 1.;
+    pub const PIECE_FALL_SPEED: f32 = 2.0 * 60.0;
+    pub const PIECE_COMBINE_TIME: f32 = 0.25;
     
     // Offsets used to determine if a given GridPosition is part of a Match3
     pub const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
@@ -195,6 +192,8 @@ mod components {
         fn idle_to_selected(&mut self, id: Entity);
         fn idle_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity);
         fn idle_to_fall(&mut self, id: Entity, target: GridPosition);
+        fn idle_to_despawn(&mut self, id: Entity);
+        fn idle_to_combine(&mut self, id: Entity, g_pos: GridPosition, target: GridPosition);
         fn selected_to_idle(&mut self, id: Entity);
         fn selected_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity);
         fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition, swap_partner: Entity);
@@ -202,7 +201,6 @@ mod components {
         fn check_to_swapback(&mut self, id: Entity, target: GridPosition);
         fn check_to_idle(&mut self, id: Entity);
         fn check_to_despawn(&mut self, id: Entity);
-        fn check_to_combine(&mut self, id: Entity, g_pos: GridPosition, target: GridPosition);
         fn check_to_idle_special(&mut self, id: Entity, special_piece: SpecialPiece);
         fn fall_to_check(&mut self, id: Entity, grid_pos: GridPosition);
         fn stop_movement(&mut self, id: Entity);
@@ -229,6 +227,18 @@ mod components {
             let fall = FallState { target };
             let movement = Move { target: target.into(), speed: PIECE_FALL_SPEED };
             self.insert(id, (fall, movement));
+        }
+        
+        fn idle_to_despawn(&mut self, id: Entity) {
+            self.remove_one::<IdleState>(id);
+            let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
+            self.insert(id, (DespawnState::Grow, resize));
+        }
+        
+        fn idle_to_combine(&mut self, id: Entity, g_pos: GridPosition, target: GridPosition) {
+            self.remove_one::<IdleState>(id);
+            let speed = Vec2::distance(target.into(), g_pos.into()) / PIECE_COMBINE_TIME;
+            self.insert(id, (CombineState, Move { target: target.into(), speed }));
         }
         
         fn selected_to_idle(&mut self, id: Entity) {
@@ -269,12 +279,6 @@ mod components {
         fn check_to_idle(&mut self, id: Entity) {
             self.remove_one::<CheckState>(id);
             self.insert_one(id, IdleState);
-        }
-        
-        fn check_to_combine(&mut self, id: Entity, g_pos: GridPosition, target: GridPosition) {
-            self.remove_one::<CheckState>(id);
-            let speed = Vec2::distance(target.into(), g_pos.into()) / PIECE_COMBINE_TIME;
-            self.insert(id, (CombineState, Move { target: target.into(), speed }));
         }
         
         fn check_to_idle_special(&mut self, id: Entity, special_piece: SpecialPiece) {

@@ -327,7 +327,9 @@ fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Resu
 fn transition_match3_pieces(match3: Match3, cmd: &mut CommandBuffer, grid: &Grid<Entity>) {
     let special_piece = match match3.shape() {
         MatchShape::ThreeLine => {
-            match3.for_each(|g_pos| cmd.check_to_despawn(grid.get(g_pos).unwrap()));
+            let (&origin, rest) = match3.split_at_origin();
+            cmd.check_to_despawn(grid.get(origin).unwrap());
+            rest.iter().for_each(|&g_pos| cmd.idle_to_despawn(grid.get(g_pos).unwrap()));
             return;
         },
         MatchShape::FourLine => SpecialPiece::Bomb,
@@ -340,24 +342,5 @@ fn transition_match3_pieces(match3: Match3, cmd: &mut CommandBuffer, grid: &Grid
     
     let (&origin, rest) = match3.split_at_origin();
     cmd.check_to_idle_special(grid.get(origin).unwrap(), special_piece);
-    rest.iter().for_each(|&g_pos| cmd.check_to_combine(grid.get(g_pos).unwrap(), g_pos, origin));
-}
-
-fn _debug_slected_piece(ctx: &mut Context) {
-    if is_mouse_button_pressed(MouseButton::Right) == false { return }
-    let mouse = get_virtual_mouse();
-    
-    let selected = ctx.world
-        .query_mut::<&Position>()
-        .into_iter()
-        .filter_map(|(id, &Position(pos))| match PIECE_RECT.offset(pos).contains(mouse) {
-            true => Some(id),
-            false => None,
-        })
-        .next();
-        
-    if let Some(id) = selected {
-        println!("id: {id:?}");
-        ctx.world.entity(id).unwrap().component_types().for_each(|t_id| println!("{t_id:?}"));
-    }
+    rest.iter().for_each(|&g_pos| cmd.idle_to_combine(grid.get(g_pos).unwrap(), g_pos, origin));
 }
