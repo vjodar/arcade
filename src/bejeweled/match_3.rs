@@ -3,7 +3,6 @@ use super::{
     grid::GridPosition,
 };
 
-#[derive(Debug)]
 pub enum MatchShape {
     ThreeLine,
     FourLine,
@@ -34,8 +33,6 @@ impl Match3 {
             _ => MatchShape::SevenCross,
         };
         
-        println!("shape: {shape:?}");
-        
         Self { positions, shape }
     }
     
@@ -47,8 +44,12 @@ impl Match3 {
         &self.shape
     }
     
-    pub fn _origin(&self) -> GridPosition {
-        self.positions[0]
+    // pub fn origin(&self) -> GridPosition {
+        // self.positions[0]
+    // }
+    
+    pub fn split_at_origin(&self) -> (&GridPosition, &[GridPosition]) {
+        self.positions.split_first().unwrap()
     }
 }
 

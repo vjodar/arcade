@@ -3,6 +3,7 @@ use macroquad::prelude::{
     is_mouse_button_pressed,
     MouseButton,
     get_frame_time,
+    Vec2,
 };
 use hecs::{ Entity, CommandBuffer };
 use crate::{
@@ -14,7 +15,7 @@ use super::{
     components::*,
     entities::spawn_falling_piece,
     grid::Grid,
-    match_3::Match3,
+    match_3::{ Match3, MatchShape },
 };
 
 pub fn draw_sprites(ctx: &mut Context) {
@@ -22,6 +23,19 @@ pub fn draw_sprites(ctx: &mut Context) {
         .query_mut::<(&Position, &Sprite)>()
         .into_iter()
         .for_each(|(_, (&Position(pos), spr))| spr.draw(pos, None))
+}
+
+pub fn draw_special_piece_effect(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Position, &SpecialPiece)>()
+        .into_iter()
+        .for_each(|(_, (&Position(pos), special))| match special {
+            _ => {
+                use macroquad::prelude::{ draw_rectangle_lines, WHITE, Rect };
+                let Rect { x, y, w, h } = PIECE_RECT.offset(pos);
+                draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+            }
+        });
 }
 
 pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
@@ -202,21 +216,19 @@ pub fn resize_pieces(ctx: &mut Context) {
         .for_each(|id| ctx.command_buffer.stop_resize(id));
 }
 
-pub fn transition_grow_pieces(ctx: &mut Context) {
+// Transitions growing pieces to shrinking pieces. Removes shrunken pieces from game.
+pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.world 
-        .query_mut::<&GrowState>()
+        .query_mut::<(&mut DespawnState, &GridPosition)>()
         .without::<&Resize>()
         .into_iter()
-        .for_each(|(id, _)| ctx.command_buffer.grow_to_shrink(id));
-}
-
-pub fn despawn_shrunk_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    ctx.world 
-        .query_mut::<&GridPosition>()
-        .with::<&ShrinkState>()
-        .without::<&Resize>()
-        .into_iter()        
-        .for_each(|(_, &g_pos)| ctx.command_buffer.despawn(grid.remove(g_pos)));
+        .for_each(|(id, (state, &g_pos))| match state {
+            DespawnState::Grow => {
+                *state = DespawnState::Shrink;
+                ctx.command_buffer.start_resize(id, Vec2::ZERO, PIECE_RESIZE_RATE);
+            },
+            DespawnState::Shrink => ctx.command_buffer.despawn(grid.remove(g_pos)),
+        });
         
     ctx.command_buffer.run_on(&mut ctx.world);
 }
@@ -291,17 +303,61 @@ pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         });
 }
 
+pub fn remove_combined_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    ctx.world 
+        .query_mut::<&GridPosition>()
+        .with::<&CombineState>()
+        .without::<&Move>()
+        .into_iter()
+        .for_each(|(_, &g_pos)| ctx.command_buffer.despawn(grid.remove(g_pos)));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
 fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, ()> {
     let (&PieceId(a), &start) = world.query_one_mut::<(&PieceId, &GridPosition)>(id).unwrap();
     Match3::try_from(grid.traverse(start, |other| {
-        let query = world.query_one_mut::<(&IdleState, &PieceId)>(other);
-        let Ok((_, &PieceId(b))) = query else { return false };
-        a == b
+        match world.query_one_mut::<(&IdleState, &PieceId)>(other) {
+            Ok((_, &PieceId(b))) => a == b,
+            Err(_) => false,
+        }
     }))
 }
 
 fn transition_match3_pieces(match3: Match3, cmd: &mut CommandBuffer, grid: &Grid<Entity>) {
-    match match3.shape() {
-        _ => match3.for_each(|g_pos| cmd.check_to_grow(grid.get(g_pos).unwrap())),
+    let special_piece = match match3.shape() {
+        MatchShape::ThreeLine => {
+            match3.for_each(|g_pos| cmd.check_to_despawn(grid.get(g_pos).unwrap()));
+            return;
+        },
+        MatchShape::FourLine => SpecialPiece::Bomb,
+        MatchShape::FiveLine => SpecialPiece::Adapt,
+        MatchShape::FiveCross => SpecialPiece::Star,
+        MatchShape::FiveL => SpecialPiece::Adapt,
+        MatchShape::SixCross => SpecialPiece::Star,
+        MatchShape::SevenCross => SpecialPiece::Star,
+    };
+    
+    let (&origin, rest) = match3.split_at_origin();
+    cmd.check_to_idle_special(grid.get(origin).unwrap(), special_piece);
+    rest.iter().for_each(|&g_pos| cmd.check_to_combine(grid.get(g_pos).unwrap(), g_pos, origin));
+}
+
+fn _debug_slected_piece(ctx: &mut Context) {
+    if is_mouse_button_pressed(MouseButton::Right) == false { return }
+    let mouse = get_virtual_mouse();
+    
+    let selected = ctx.world
+        .query_mut::<&Position>()
+        .into_iter()
+        .filter_map(|(id, &Position(pos))| match PIECE_RECT.offset(pos).contains(mouse) {
+            true => Some(id),
+            false => None,
+        })
+        .next();
+        
+    if let Some(id) = selected {
+        println!("id: {id:?}");
+        ctx.world.entity(id).unwrap().component_types().for_each(|t_id| println!("{t_id:?}"));
     }
 }
