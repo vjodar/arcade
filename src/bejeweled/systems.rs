@@ -244,12 +244,12 @@ pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-pub fn transition_idle_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>) {
+pub fn transition_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.world
         .query_mut::<(&mut PieceState, &mut GridPosition)>()
         .into_iter()
         .filter_map(|(id, (state, g_pos))| match state {
-            PieceState::Idle => Some((id, state, g_pos.below(), g_pos)),
+            PieceState::Idle | PieceState::Selected => Some((id, state, g_pos.below(), g_pos)),
             _ => None,
         })
         .for_each(|(id, state, below, g_pos)| if let Ok(None) = grid.try_get(below) {
@@ -346,10 +346,24 @@ fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Resu
     let (&PieceId(a), &start) = world.query_one_mut::<(&PieceId, &GridPosition)>(id).unwrap();
     Match3::try_from(grid.traverse(start, |other| {
         match world.query_one_mut::<(&PieceState, &PieceId)>(other) {
-            Ok((PieceState::Idle, &PieceId(b))) => a == b,
+            Ok((PieceState::Idle | PieceState::Selected, &PieceId(b))) => a == b,
             Ok(_) | Err(_) => false,
         }
     }))
+}
+
+// The stored Selected piece may have been transitioned to another state such as by falling
+// or by being in a Match3. Update the reference if the piece is no longer in the Selected state 
+pub fn update_current_piece_ref(
+    ctx: &mut Context, 
+    current_piece: &mut Option<(Entity, GridPosition)>,
+) {
+    let &mut Some((id, _)) = current_piece else { return };
+    match ctx.world.get_state(id) {
+        PieceState::Selected => (),
+        PieceState::Fall | PieceState::DespawnGrow => *current_piece = None,
+        invalid_state => panic!("{invalid_state:?}"),
+    }
 }
 
 fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {

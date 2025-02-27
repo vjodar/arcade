@@ -102,6 +102,7 @@ impl Bejeweled {
         
         match self.state {
             State::Play { ref mut current_piece } => {
+                systems::update_current_piece_ref(ctx, current_piece);
                 let new_piece = systems::get_clicked_idle_piece(ctx);
                 systems::select_new_piece(ctx, current_piece, new_piece);
                 systems::switch_to_new_selected_piece(ctx, current_piece, new_piece);
@@ -113,7 +114,7 @@ impl Bejeweled {
                 systems::transition_swapback_pieces_to_idle(ctx, grid);
                 systems::resize_pieces(ctx);
                 systems::update_despawn_pieces(ctx, grid);
-                systems::transition_idle_pieces_to_fall(ctx, grid);
+                systems::transition_pieces_to_fall(ctx, grid);
                 systems::transition_fallen_pieces(ctx, grid);
                 systems::check_fallen_pieces(ctx, grid);
                 systems::remove_combined_pieces(ctx, grid);
@@ -231,6 +232,7 @@ mod components {
                 Self::Idle => Self::DespawnGrow,
                 Self::CheckSwap { .. } => Self::DespawnGrow,
                 Self::CheckFall { .. } => Self::DespawnGrow,
+                Self::Selected => Self::DespawnGrow,
                 _ => panic!("{self:?}"),
             };
         }
@@ -252,6 +254,7 @@ mod components {
         pub fn to_fall(&mut self) {
             *self = match self {
                 Self::Idle => Self::Fall,
+                Self::Selected => Self::Fall,
                 _ => panic!("{self:?}"),
             };
         }
