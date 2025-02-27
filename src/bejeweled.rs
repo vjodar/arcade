@@ -115,9 +115,9 @@ impl Bejeweled {
                 systems::update_despawn_pieces(ctx, grid);
                 systems::transition_idle_pieces_to_fall(ctx, grid);
                 systems::transition_fallen_pieces(ctx, grid);
-                // systems::check_fallen_pieces(ctx, grid);
-                // systems::remove_combined_pieces(ctx, grid);
-                // systems::spawn_new_top_row_pieces(ctx, grid);
+                systems::check_fallen_pieces(ctx, grid);
+                systems::remove_combined_pieces(ctx, grid);
+                systems::spawn_new_top_row_pieces(ctx, grid);
             }
         }
         
@@ -136,7 +136,7 @@ impl Bejeweled {
 
 mod components {
     use macroquad::prelude::Vec2;
-    use hecs::{ CommandBuffer, Entity };
+    use hecs::Entity;
     pub use crate::{
         draw::Sprite,
         common::Position,
@@ -148,6 +148,7 @@ mod components {
     
     pub struct PieceId(pub usize);
     
+    #[derive(Debug)]
     pub enum PieceState {
         Idle,
         Selected,
@@ -161,7 +162,7 @@ mod components {
         CheckFall,
         Swap(GridPosition, Entity),
         SwapBack(GridPosition),
-        Fall(GridPosition),
+        Fall,
     }
     
     pub enum SpecialPiece {
@@ -183,7 +184,7 @@ mod components {
         pub fn to_selected(&mut self) {
             *self = match self {
                 Self::Idle => Self::Selected,
-                _ => panic!(),
+                _ => panic!("{self:?}"),
             };
         }
         
@@ -193,35 +194,35 @@ mod components {
                 Self::CheckSwap { .. } => Self::Idle,
                 Self::CheckFall => Self::Idle,
                 Self::SwapBack(_) => Self::Idle,
-                _ => panic!(),
+                _ => panic!("{self:?}"),
             };
         }
         
         pub fn to_swap(&mut self, target: GridPosition, partner: Entity) {
             *self = match self {
                 Self::Selected | Self::Idle => Self::Swap(target, partner),
-                _ => panic!(),
+                _ => panic!("{self:?}"),
             }
         }
         
         pub fn to_swap_back(&mut self) {
             *self = match self {
                 &mut Self::CheckSwap { prev_position, .. } => Self::SwapBack(prev_position),
-                _ => panic!(),
+                _ => panic!("{self:?}"),
             };
         }
         
         pub fn to_check_swap(&mut self, prev_position: GridPosition) {
             *self = match self {
                 &mut Self::Swap(_, swap_partner) => Self::CheckSwap { prev_position, swap_partner },
-                _ => panic!(),
+                _ => panic!("{self:?}"),
             };
         }
         
         pub fn to_check_fall(&mut self) {
             *self = match self {
-                Self::Fall(_) => Self::CheckFall,
-                _ => panic!(),
+                Self::Fall => Self::CheckFall,
+                _ => panic!("{self:?}"),
             };
         }
         
@@ -229,176 +230,32 @@ mod components {
             *self = match self {
                 Self::Idle => Self::DespawnGrow,
                 Self::CheckSwap { .. } => Self::DespawnGrow,
-                _ => panic!(),
+                Self::CheckFall { .. } => Self::DespawnGrow,
+                _ => panic!("{self:?}"),
             };
         }
         
         pub fn to_despawn_shrink(&mut self) {
             *self = match self {
                 Self::DespawnGrow => Self::DespawnShrink,
-                _ => panic!(),
+                _ => panic!("{self:?}"),
             };
         }
         
         pub fn to_combine(&mut self) {
             *self = match self {
                 Self::Idle => Self::Combine,
-                _ => panic!(),
+                _ => panic!("{self:?}"),
             };
         }
         
-        pub fn to_fall(&mut self, target: GridPosition) {
+        pub fn to_fall(&mut self) {
             *self = match self {
-                Self::Idle => Self::Fall(target),
-                _ => panic!(),
+                Self::Idle => Self::Fall,
+                _ => panic!("{self:?}"),
             };
         }
     }
-    
-    // pub struct IdleState;
-    // pub struct SelectedState;
-    // pub struct CombineState;
-    // pub enum DespawnState {
-        // Grow,
-        // Shrink,
-    // }
-    // pub enum CheckState {
-        // Swap {
-            // prev_position: GridPosition,
-            // swap_partner: Entity,
-        // },
-        // Fall,
-    // }
-    // pub struct SwapState {
-        // pub target: GridPosition,
-        // pub swap_partner: Entity,
-    // }
-    // pub struct SwapBackState {
-        // pub target: GridPosition,
-    // }    
-    // pub struct FallState {
-        // pub target: GridPosition,
-    // }
-    
-    // pub trait PieceStateMachine {
-        // fn idle_to_selected(&mut self, id: Entity);
-        // fn idle_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity);
-        // fn idle_to_fall(&mut self, id: Entity, target: GridPosition);
-        // fn idle_to_despawn(&mut self, id: Entity);
-        // fn idle_to_combine(&mut self, id: Entity, g_pos: GridPosition, target: GridPosition);
-        // fn selected_to_idle(&mut self, id: Entity);
-        // fn selected_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity);
-        // fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition, swap_partner: Entity);
-        // fn swapback_to_idle(&mut self, id: Entity);
-        // fn check_to_swapback(&mut self, id: Entity, target: GridPosition);
-        // fn check_to_idle(&mut self, id: Entity);
-        // fn check_to_despawn(&mut self, id: Entity);
-        // fn check_to_idle_special(&mut self, id: Entity, special_piece: SpecialPiece);
-        // fn fall_to_check(&mut self, id: Entity, grid_pos: GridPosition);
-        // fn stop_movement(&mut self, id: Entity);
-        // fn start_movement(&mut self, id: Entity, target: Vec2, speed: f32);
-        // fn stop_resize(&mut self, id: Entity);
-        // fn start_resize(&mut self, id: Entity, target: Vec2, speed: f32);
-    // }
-    
-    // impl PieceStateMachine for CommandBuffer {
-        // fn idle_to_selected(&mut self, id: Entity) {
-            // self.remove_one::<IdleState>(id);
-            // self.insert_one(id, SelectedState);
-        // }
-        
-        // fn idle_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity) {
-            // self.remove_one::<IdleState>(id);
-            // let swap = SwapState { target, swap_partner };
-            // let movement = Move { target: target.into(), speed: PIECE_SWAP_SPEED };
-            // self.insert(id, (swap, movement));
-        // }
-        
-        // fn idle_to_fall(&mut self, id: Entity, target: GridPosition) {
-            // self.remove::<(IdleState, GridPosition)>(id);
-            // let fall = FallState { target };
-            // let movement = Move { target: target.into(), speed: PIECE_FALL_SPEED };
-            // self.insert(id, (fall, movement));
-        // }
-        
-        // fn idle_to_despawn(&mut self, id: Entity) {
-            // self.remove_one::<IdleState>(id);
-            // let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
-            // self.insert(id, (DespawnState::Grow, resize));
-        // }
-        
-        // fn idle_to_combine(&mut self, id: Entity, g_pos: GridPosition, target: GridPosition) {
-            // self.remove_one::<IdleState>(id);
-            // let speed = Vec2::distance(target.into(), g_pos.into()) / PIECE_COMBINE_TIME;
-            // self.insert(id, (CombineState, Move { target: target.into(), speed }));
-        // }
-        
-        // fn selected_to_idle(&mut self, id: Entity) {
-            // self.remove_one::<SelectedState>(id);
-            // self.insert_one(id, IdleState);
-        // }
-        
-        // fn selected_to_swap(&mut self, id: Entity, target: GridPosition, swap_partner: Entity) {
-            // self.remove_one::<SelectedState>(id);
-            // let swap = SwapState { target, swap_partner };
-            // let movement = Move { target: target.into(), speed: PIECE_SWAP_SPEED };
-            // self.insert(id, (swap, movement));
-        // }
-        
-        // fn swap_to_check(&mut self, id: Entity, prev_position: GridPosition, swap_partner: Entity) {
-            // self.remove_one::<SwapState>(id);
-            // self.insert_one(id, CheckState::Swap { prev_position, swap_partner });
-        // }
-        
-        // fn swapback_to_idle(&mut self, id: Entity) {
-            // self.remove_one::<SwapBackState>(id);
-            // self.insert_one(id, IdleState);
-        // }
-        
-        // fn check_to_despawn(&mut self, id: Entity) {
-            // self.remove_one::<CheckState>(id);
-            // let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
-            // self.insert(id, (DespawnState::Grow, resize));
-        // }
-        
-        // fn check_to_swapback(&mut self, id: Entity, target: GridPosition) {
-            // self.remove_one::<CheckState>(id);
-            // let swapback = SwapBackState { target };
-            // let movement = Move { target: target.into(), speed: PIECE_SWAP_SPEED };
-            // self.insert(id, (swapback, movement));
-        // }
-        
-        // fn check_to_idle(&mut self, id: Entity) {
-            // self.remove_one::<CheckState>(id);
-            // self.insert_one(id, IdleState);
-        // }
-        
-        // fn check_to_idle_special(&mut self, id: Entity, special_piece: SpecialPiece) {
-            // self.remove_one::<CheckState>(id);
-            // self.insert(id, (IdleState, special_piece));
-        // }
-        
-        // fn fall_to_check(&mut self, id: Entity, grid_pos: GridPosition) {
-            // self.remove_one::<FallState>(id);
-            // self.insert(id, (CheckState::Fall, grid_pos));
-        // }
-        
-        // fn stop_movement(&mut self, id: Entity) {
-            // self.remove_one::<Move>(id);
-        // }
-        
-        // fn start_movement(&mut self, id: Entity, target: Vec2, speed: f32) {
-            // self.insert_one(id, Move { target, speed });
-        // }
-        
-        // fn stop_resize(&mut self, id: Entity) {
-            // self.remove_one::<Resize>(id);
-        // }
-        
-        // fn start_resize(&mut self, id: Entity, target: Vec2, speed: f32) {
-            // self.insert_one(id, Resize { target, speed });
-        // }
-    // }
 }
 
 mod entities {
@@ -433,8 +290,9 @@ mod entities {
         
         let piece = (
             PieceId(id),
-            PieceState::Fall(g_pos),
+            PieceState::Fall,
             Position(g_pos.offset((0, -1)).into()),
+            g_pos,
             Move { target: g_pos.into(), speed: PIECE_FALL_SPEED },
             sprite,
         );
