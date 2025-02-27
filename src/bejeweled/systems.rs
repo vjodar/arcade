@@ -5,7 +5,7 @@ use macroquad::prelude::{
     get_frame_time,
     Vec2,
 };
-use hecs::{ Entity, CommandBuffer };
+use hecs::{ Entity, World };
 use crate::{
     Context,
     get_virtual_mouse,
@@ -40,24 +40,27 @@ pub fn draw_special_piece_effect(ctx: &mut Context) {
 
 pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
     ctx.world 
-        .query_mut::<&Position>()
-        .with::<&SelectedState>()
+        .query_mut::<(&Position, &PieceState)>()
         .into_iter()
-        .for_each(|(_, &Position(pos))| select_icon.draw(pos, None));
+        .filter_map(|(_, (&Position(pos), state))| match state {
+            PieceState::Selected => Some(pos),
+            _ => None,
+        })
+        .for_each(|pos| select_icon.draw(pos, None));
 }
 
 pub fn get_clicked_idle_piece(ctx: &mut Context) -> Option<(Entity, GridPosition)> {
     if !is_mouse_button_pressed(MouseButton::Left) { return None }
     
     let mouse = get_virtual_mouse();
+    let mouse_over_piece = |g_pos: GridPosition| PIECE_RECT.offset(g_pos.into()).contains(mouse);
     
     ctx.world 
-        .query_mut::<&GridPosition>()
-        .with::<&IdleState>()
+        .query_mut::<(&GridPosition, &PieceState)>()
         .into_iter()
-        .filter_map(|(id, &g_pos)| match PIECE_RECT.offset(g_pos.into()).contains(mouse) {
-           true => Some((id, g_pos)),
-           false => None,
+        .filter_map(|(id, (&g_pos, state))| match (state, mouse_over_piece(g_pos)) {
+            (PieceState::Idle, true) => Some((id, g_pos)),
+            _ => None,
         })
         .next()
 }
@@ -68,8 +71,7 @@ pub fn select_new_piece(
     new_piece: Option<(Entity, GridPosition)>,
 ) {
     let (None, Some((id, _))) = (*cur_piece, new_piece) else { return };
-    ctx.command_buffer.idle_to_selected(id);
-    ctx.command_buffer.run_on(&mut ctx.world);
+    ctx.world.query_one_mut::<&mut PieceState>(id).unwrap().to_selected();
     *cur_piece = new_piece;
 }
 
@@ -80,9 +82,8 @@ pub fn switch_to_new_selected_piece(
 ) {
     let (Some((id_a, pos_a)), Some((id_b, pos_b))) = (*cur_piece, new_piece) else { return };
     if pos_a.is_adjacent(pos_b) { return }
-    ctx.command_buffer.selected_to_idle(id_a);
-    ctx.command_buffer.idle_to_selected(id_b);
-    ctx.command_buffer.run_on(&mut ctx.world);
+    ctx.world.query_one_mut::<&mut PieceState>(id_a).unwrap().to_idle();
+    ctx.world.query_one_mut::<&mut PieceState>(id_b).unwrap().to_selected();
     *cur_piece = new_piece;
 }
 
@@ -93,9 +94,13 @@ pub fn swap_selected_pieces(
 ) {
     let (Some((id_a, pos_a)), Some((id_b, pos_b))) = (*cur_piece, new_piece) else { return };
     if pos_a.is_adjacent(pos_b) == false { return }
-    ctx.command_buffer.selected_to_swap(id_a, pos_b, id_b);
-    ctx.command_buffer.idle_to_swap(id_b, pos_a, id_a);
-    ctx.command_buffer.run_on(&mut ctx.world);
+    
+    ctx.world.query_one_mut::<&mut PieceState>(id_a).unwrap().to_swap(pos_b, id_b);
+    ctx.world.insert_one(id_a, Move { target: pos_b.into(), speed: PIECE_SWAP_SPEED }).unwrap();
+    
+    ctx.world.query_one_mut::<&mut PieceState>(id_b).unwrap().to_swap(pos_a, id_a);
+    ctx.world.insert_one(id_b, Move { target: pos_a.into(), speed: PIECE_SWAP_SPEED }).unwrap();
+    
     *cur_piece = None;
 }
 
@@ -113,19 +118,22 @@ pub fn move_pieces(ctx: &mut Context) {
                 false => None,
             }
         })
-        .for_each(|id| ctx.command_buffer.stop_movement(id));
+        .for_each(|id| ctx.command_buffer.remove_one::<Move>(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 pub fn transition_swap_pieces_to_check(ctx: &mut Context, grid: &mut Grid<Entity>) {        
-        ctx.world 
-            .query_mut::<(&SwapState, &mut GridPosition)>()
-            .without::<&Move>()
-            .into_iter()
-            .for_each(|(id, (&SwapState { target, swap_partner }, g_pos))| {
-                ctx.command_buffer.swap_to_check(id, *g_pos, swap_partner);
-                *g_pos = target;
-                grid.set(target, id);
-            });
+    ctx.world 
+        .query_mut::<(&mut PieceState, &mut GridPosition)>()
+        .without::<&Move>()
+        .into_iter()
+        .for_each(|(id, (state, g_pos))| {
+            let &mut PieceState::Swap(target, _) = state else { return };
+            state.to_check_swap(*g_pos);
+            *g_pos = target;
+            grid.set(target, id);
+        });
         
     ctx.command_buffer.run_on(&mut ctx.world);
 }
@@ -136,10 +144,10 @@ pub fn get_swapped_pairs(ctx: &mut Context) -> Vec<[Entity; 2]> {
     let mut ready = HashSet::new();
     
     ctx.world 
-        .query_mut::<&CheckState>()
+        .query_mut::<&PieceState>()
         .into_iter()
         .filter_map(|(id, state)| match state {
-            &CheckState::Swap { swap_partner, .. } => Some((id, swap_partner)),
+            &PieceState::CheckSwap { swap_partner, .. } => Some((id, swap_partner)),
             _ => None,
         })
         .filter_map(|(id_a, id_b)| match (ready.insert(id_a), ready.insert(id_b)) {
@@ -149,7 +157,7 @@ pub fn get_swapped_pairs(ctx: &mut Context) -> Vec<[Entity; 2]> {
         .collect()
 }
 
-// Check both pieces in each pair for match_3s, transition all match_3s pieces to SkrinkState.
+// Check both pieces in each pair for match_3s, transitioning piece states as needed.
 // Any piece that doesn't result in a match_3 will either swap back if their parter also didn't
 // result in a match_3, otherwise it will remain in place.
 pub fn check_swapped_pieces(
@@ -164,172 +172,207 @@ pub fn check_swapped_pieces(
         
         pair.iter().for_each(|&id| if let Ok(match3) = get_match_3(id, world, grid) {
             found_match_3 = true;
-            transition_match3_pieces(match3, cmd, grid);
-            cmd.run_on(world);
+            transition_match3_pieces(match3, world, grid);
         });
         
-        pair.iter()
-            .filter_map(|&id| match world.query_one_mut::<(&CheckState, &GridPosition)>(id) {
-                Ok((&CheckState::Swap { prev_position, .. }, &g_pos)) => {
-                    Some((id, prev_position, g_pos))
-                },
-                _ => None,
-            })
-            .for_each(|(id, prev_pos, curr_pos)| match found_match_3 {
+        pair.iter().for_each(|&id| {
+            let query = world.query_one_mut::<(&mut PieceState, &GridPosition)>(id);
+            let Ok((state, &g_pos)) = query else { return };
+            let &mut PieceState::CheckSwap { prev_position, .. } = state else { return };
+            match found_match_3 {
                 true => {
-                    cmd.check_to_idle(id);
-                    grid.set(curr_pos, id);
+                    state.to_idle();
+                    grid.set(g_pos, id);
                 },
-                false => cmd.check_to_swapback(id, prev_pos),
-            });
-        cmd.run_on(world);
+                false => {
+                    state.to_swap_back();
+                    let target = prev_position.into();
+                    world.insert_one(id, Move { target, speed: PIECE_SWAP_SPEED }).unwrap();
+                },
+            }
+        });
     })
 }
 
-pub fn transition_swapback_pieces_to_idle(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    ctx.world 
-        .query_mut::<(&SwapBackState, &mut GridPosition)>()
-        .without::<&Move>()
-        .into_iter()
-        .for_each(|(id, (&SwapBackState { target }, g_pos))| {
-            ctx.command_buffer.swapback_to_idle(id);
-            *g_pos = target;
-            grid.set(target, id);
-        });
+// pub fn transition_swapback_pieces_to_idle(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    // ctx.world 
+        // .query_mut::<(&SwapBackState, &mut GridPosition)>()
+        // .without::<&Move>()
+        // .into_iter()
+        // .for_each(|(id, (&SwapBackState { target }, g_pos))| {
+            // ctx.command_buffer.swapback_to_idle(id);
+            // *g_pos = target;
+            // grid.set(target, id);
+        // });
         
-    ctx.command_buffer.run_on(&mut ctx.world);
-}
+    // ctx.command_buffer.run_on(&mut ctx.world);
+// }
 
-pub fn resize_pieces(ctx: &mut Context) {
-    let dt = get_frame_time();
+// pub fn resize_pieces(ctx: &mut Context) {
+    // let dt = get_frame_time();
     
-    ctx.world 
-        .query_mut::<(&mut Sprite, &Resize)>()
-        .into_iter()
-        .filter_map(|(id, (spr, &Resize { target, speed }))| {
-            spr.set_scale(spr.get_scale().move_towards(target, speed * dt));
-            match spr.get_scale() == target {
-                true => Some(id),
-                false => None,
-            }
-        })
-        .for_each(|id| ctx.command_buffer.stop_resize(id));
-}
+    // ctx.world 
+        // .query_mut::<(&mut Sprite, &Resize)>()
+        // .into_iter()
+        // .filter_map(|(id, (spr, &Resize { target, speed }))| {
+            // spr.set_scale(spr.get_scale().move_towards(target, speed * dt));
+            // match spr.get_scale() == target {
+                // true => Some(id),
+                // false => None,
+            // }
+        // })
+        // .for_each(|id| ctx.command_buffer.stop_resize(id));
+// }
 
-// Transitions growing pieces to shrinking pieces. Removes shrunken pieces from game.
-pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    ctx.world 
-        .query_mut::<(&mut DespawnState, &GridPosition)>()
-        .without::<&Resize>()
-        .into_iter()
-        .for_each(|(id, (state, &g_pos))| match state {
-            DespawnState::Grow => {
-                *state = DespawnState::Shrink;
-                ctx.command_buffer.start_resize(id, Vec2::ZERO, PIECE_RESIZE_RATE);
-            },
-            DespawnState::Shrink => ctx.command_buffer.despawn(grid.remove(g_pos)),
-        });
+// // Transitions growing pieces to shrinking pieces. Removes shrunken pieces from game.
+// pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    // ctx.world 
+        // .query_mut::<(&mut DespawnState, &GridPosition)>()
+        // .without::<&Resize>()
+        // .into_iter()
+        // .for_each(|(id, (state, &g_pos))| match state {
+            // DespawnState::Grow => {
+                // *state = DespawnState::Shrink;
+                // ctx.command_buffer.start_resize(id, Vec2::ZERO, PIECE_RESIZE_RATE);
+            // },
+            // DespawnState::Shrink => ctx.command_buffer.despawn(grid.remove(g_pos)),
+        // });
         
-    ctx.command_buffer.run_on(&mut ctx.world);
-}
+    // ctx.command_buffer.run_on(&mut ctx.world);
+// }
 
-pub fn transition_idle_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    ctx.world
-        .query_mut::<&GridPosition>()
-        .with::<&IdleState>()
-        .into_iter()
-        .map(|(id, &g_pos)| (id, g_pos, g_pos.below()))
-        .for_each(|(id, pos, below)| if let Ok(None) = grid.try_get(below) {
-            ctx.command_buffer.idle_to_fall(id, below);
-            grid.swap(pos, below);
-        });
+// pub fn transition_idle_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    // ctx.world
+        // .query_mut::<&GridPosition>()
+        // .with::<&IdleState>()
+        // .into_iter()
+        // .map(|(id, &g_pos)| (id, g_pos, g_pos.below()))
+        // .for_each(|(id, pos, below)| if let Ok(None) = grid.try_get(below) {
+            // ctx.command_buffer.idle_to_fall(id, below);
+            // grid.swap(pos, below);
+        // });
         
-    ctx.command_buffer.run_on(&mut ctx.world);
-}
+    // ctx.command_buffer.run_on(&mut ctx.world);
+// }
 
-// This system might leave a fallen piece completely ignored, but this is necessary to work 
-// around the arbitrary iteration order of ECS.
-pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+// // This system might leave a fallen piece completely ignored, but this is necessary to work 
+// // around the arbitrary iteration order of ECS.
+// pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    // let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     
-    world 
-        .query::<&mut FallState>()
-        .without::<&Move>()
-        .into_iter()
-        .map(|(id, state)| (id, state.target.below(), state))
-        .for_each(|(id, below, state)| match grid.try_get(below) {
-            Err(_) => cmd.fall_to_check(id, state.target),
-            Ok(None) => {
-                grid.swap(state.target, below);
-                state.target = below;
-                cmd.start_movement(id, below.into(), PIECE_FALL_SPEED);
-            },
-            Ok(Some(other)) => if world.query_one::<&IdleState>(other).is_ok() {
-                cmd.fall_to_check(id, state.target);
-            },
-        });
+    // world 
+        // .query::<&mut FallState>()
+        // .without::<&Move>()
+        // .into_iter()
+        // .map(|(id, state)| (id, state.target.below(), state))
+        // .for_each(|(id, below, state)| match grid.try_get(below) {
+            // Err(_) => cmd.fall_to_check(id, state.target),
+            // Ok(None) => {
+                // grid.swap(state.target, below);
+                // state.target = below;
+                // cmd.start_movement(id, below.into(), PIECE_FALL_SPEED);
+            // },
+            // Ok(Some(other)) => if world.query_one::<&IdleState>(other).is_ok() {
+                // cmd.fall_to_check(id, state.target);
+            // },
+        // });
         
-    cmd.run_on(world);
-}
+    // cmd.run_on(world);
+// }
 
-pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
-    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+// pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+    // let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     
-    world
-        .query_mut::<&CheckState>()
-        .into_iter()
-        .filter_map(|(id, state)| match state {
-            CheckState::Fall => Some(id),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .iter()
-        .for_each(|&id_a| {
-            match get_match_3(id_a, world, grid) {
-                Ok(match3) => transition_match3_pieces(match3, cmd, grid),
-                Err(_) => cmd.check_to_idle(id_a),
-            }
+    // world
+        // .query_mut::<&CheckState>()
+        // .into_iter()
+        // .filter_map(|(id, state)| match state {
+            // CheckState::Fall => Some(id),
+            // _ => None,
+        // })
+        // .collect::<Vec<_>>()
+        // .iter()
+        // .for_each(|&id_a| {
+            // match get_match_3(id_a, world, grid) {
+                // Ok(match3) => transition_match3_pieces(match3, cmd, grid),
+                // Err(_) => cmd.check_to_idle(id_a),
+            // }
             
-            cmd.run_on(world);
-        });   
-}
+            // cmd.run_on(world);
+        // });   
+// }
 
-pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    (0..GRID_W as usize)
-        .map(|i| GridPosition::from(i))
-        .for_each(|g_pos| if let None = grid.get(g_pos) {
-            let piece = spawn_falling_piece(ctx, g_pos, None);
-            grid.set(g_pos, piece);
-        });
-}
+// pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    // (0..GRID_W as usize)
+        // .map(|i| GridPosition::from(i))
+        // .for_each(|g_pos| if let None = grid.get(g_pos) {
+            // let piece = spawn_falling_piece(ctx, g_pos, None);
+            // grid.set(g_pos, piece);
+        // });
+// }
 
-pub fn remove_combined_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    ctx.world 
-        .query_mut::<&GridPosition>()
-        .with::<&CombineState>()
-        .without::<&Move>()
-        .into_iter()
-        .for_each(|(_, &g_pos)| ctx.command_buffer.despawn(grid.remove(g_pos)));
+// pub fn remove_combined_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    // ctx.world 
+        // .query_mut::<&GridPosition>()
+        // .with::<&CombineState>()
+        // .without::<&Move>()
+        // .into_iter()
+        // .for_each(|(_, &g_pos)| ctx.command_buffer.despawn(grid.remove(g_pos)));
         
-    ctx.command_buffer.run_on(&mut ctx.world);
-}
+    // ctx.command_buffer.run_on(&mut ctx.world);
+// }
+
+// fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, ()> {
+    // let (&PieceId(a), &start) = world.query_one_mut::<(&PieceId, &GridPosition)>(id).unwrap();
+    // Match3::try_from(grid.traverse(start, |other| {
+        // match world.query_one_mut::<(&IdleState, &PieceId)>(other) {
+            // Ok((_, &PieceId(b))) => a == b,
+            // Err(_) => false,
+        // }
+    // }))
+// }
+
+// fn transition_match3_pieces(match3: Match3, cmd: &mut CommandBuffer, grid: &Grid<Entity>) {
+    // let special_piece = match match3.shape() {
+        // MatchShape::ThreeLine => {
+            // let (&origin, rest) = match3.split_at_origin();
+            // cmd.check_to_despawn(grid.get(origin).unwrap());
+            // rest.iter().for_each(|&g_pos| cmd.idle_to_despawn(grid.get(g_pos).unwrap()));
+            // return;
+        // },
+        // MatchShape::FourLine => SpecialPiece::Bomb,
+        // MatchShape::FiveLine => SpecialPiece::Adapt,
+        // MatchShape::FiveCross => SpecialPiece::Star,
+        // MatchShape::FiveL => SpecialPiece::Adapt,
+        // MatchShape::SixCross => SpecialPiece::Star,
+        // MatchShape::SevenCross => SpecialPiece::Star,
+    // };
+    
+    // let (&origin, rest) = match3.split_at_origin();
+    // cmd.check_to_idle_special(grid.get(origin).unwrap(), special_piece);
+    // rest.iter().for_each(|&g_pos| cmd.idle_to_combine(grid.get(g_pos).unwrap(), g_pos, origin));
+// }
 
 fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, ()> {
     let (&PieceId(a), &start) = world.query_one_mut::<(&PieceId, &GridPosition)>(id).unwrap();
     Match3::try_from(grid.traverse(start, |other| {
-        match world.query_one_mut::<(&IdleState, &PieceId)>(other) {
-            Ok((_, &PieceId(b))) => a == b,
-            Err(_) => false,
+        match world.query_one_mut::<(&PieceState, &PieceId)>(other) {
+            Ok((PieceState::Idle, &PieceId(b))) => a == b,
+            Ok(_) | Err(_) => false,
         }
     }))
 }
 
-fn transition_match3_pieces(match3: Match3, cmd: &mut CommandBuffer, grid: &Grid<Entity>) {
+fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {
     let special_piece = match match3.shape() {
         MatchShape::ThreeLine => {
-            let (&origin, rest) = match3.split_at_origin();
-            cmd.check_to_despawn(grid.get(origin).unwrap());
-            rest.iter().for_each(|&g_pos| cmd.idle_to_despawn(grid.get(g_pos).unwrap()));
+            match3.for_each(|&g_pos| {
+                let id = grid.get(g_pos).unwrap();
+                let state = world.query_one_mut::<&mut PieceState>(id).unwrap();
+                state.to_despawn_grow();
+                let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
+                world.insert_one(id, resize).unwrap();
+            });            
             return;
         },
         MatchShape::FourLine => SpecialPiece::Bomb,
@@ -340,7 +383,18 @@ fn transition_match3_pieces(match3: Match3, cmd: &mut CommandBuffer, grid: &Grid
         MatchShape::SevenCross => SpecialPiece::Star,
     };
     
-    let (&origin, rest) = match3.split_at_origin();
-    cmd.check_to_idle_special(grid.get(origin).unwrap(), special_piece);
-    rest.iter().for_each(|&g_pos| cmd.idle_to_combine(grid.get(g_pos).unwrap(), g_pos, origin));
+    let (&origin, rest) = match3.split_at_origin();    
+    let id = grid.get(origin).unwrap();
+    let state = world.query_one_mut::<&mut PieceState>(id).unwrap();
+    state.to_idle();
+    world.insert_one(id, special_piece).unwrap(); 
+    
+    rest.iter().for_each(|&g_pos| {
+        let id = grid.get(g_pos).unwrap();
+        let state = world.query_one_mut::<&mut PieceState>(id).unwrap();
+        state.to_combine();        
+        let target = origin.into();
+        let speed = Vec2::distance(target, g_pos.into()) / PIECE_COMBINE_TIME;
+        world.insert_one(id, Move { target, speed }).unwrap();
+    })
 }

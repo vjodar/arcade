@@ -43,6 +43,10 @@ impl Match3 {
     pub fn split_at_origin(&self) -> (&GridPosition, &[GridPosition]) {
         self.positions.split_first().unwrap()
     }
+    
+    pub fn for_each(&self, f: impl FnMut(&GridPosition)) {
+        self.positions.iter().for_each(f);
+    }
 }
 
 impl TryFrom<Vec<GridPosition>> for Match3 {
