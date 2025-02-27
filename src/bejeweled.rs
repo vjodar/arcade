@@ -110,11 +110,11 @@ impl Bejeweled {
                 systems::transition_swap_pieces_to_check(ctx, grid);
                 let swapped_pairs = systems::get_swapped_pairs(ctx);
                 systems::check_swapped_pieces(&swapped_pairs, ctx, grid);
-                // systems::transition_swapback_pieces_to_idle(ctx, grid);
-                // systems::resize_pieces(ctx);
-                // systems::update_despawn_pieces(ctx, grid);
-                // systems::transition_idle_pieces_to_fall(ctx, grid);
-                // systems::transition_fallen_pieces(ctx, grid);
+                systems::transition_swapback_pieces_to_idle(ctx, grid);
+                systems::resize_pieces(ctx);
+                systems::update_despawn_pieces(ctx, grid);
+                systems::transition_idle_pieces_to_fall(ctx, grid);
+                systems::transition_fallen_pieces(ctx, grid);
                 // systems::check_fallen_pieces(ctx, grid);
                 // systems::remove_combined_pieces(ctx, grid);
                 // systems::spawn_new_top_row_pieces(ctx, grid);
@@ -192,6 +192,7 @@ mod components {
                 Self::Selected => Self::Idle,
                 Self::CheckSwap { .. } => Self::Idle,
                 Self::CheckFall => Self::Idle,
+                Self::SwapBack(_) => Self::Idle,
                 _ => panic!(),
             };
         }
@@ -217,6 +218,13 @@ mod components {
             };
         }
         
+        pub fn to_check_fall(&mut self) {
+            *self = match self {
+                Self::Fall(_) => Self::CheckFall,
+                _ => panic!(),
+            };
+        }
+        
         pub fn to_despawn_grow(&mut self) {
             *self = match self {
                 Self::Idle => Self::DespawnGrow,
@@ -225,9 +233,23 @@ mod components {
             };
         }
         
+        pub fn to_despawn_shrink(&mut self) {
+            *self = match self {
+                Self::DespawnGrow => Self::DespawnShrink,
+                _ => panic!(),
+            };
+        }
+        
         pub fn to_combine(&mut self) {
             *self = match self {
                 Self::Idle => Self::Combine,
+                _ => panic!(),
+            };
+        }
+        
+        pub fn to_fall(&mut self, target: GridPosition) {
+            *self = match self {
+                Self::Idle => Self::Fall(target),
                 _ => panic!(),
             };
         }

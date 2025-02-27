@@ -165,7 +165,7 @@ pub fn check_swapped_pieces(
     ctx: &mut Context, 
     grid: &mut Grid<Entity>,
 ) {
-    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    let world = &mut ctx.world;
     
     swapped_pairs.into_iter().for_each(|pair| {
         let mut found_match_3 = false;
@@ -179,6 +179,7 @@ pub fn check_swapped_pieces(
             let query = world.query_one_mut::<(&mut PieceState, &GridPosition)>(id);
             let Ok((state, &g_pos)) = query else { return };
             let &mut PieceState::CheckSwap { prev_position, .. } = state else { return };
+            
             match found_match_3 {
                 true => {
                     state.to_idle();
@@ -194,72 +195,99 @@ pub fn check_swapped_pieces(
     })
 }
 
-// pub fn transition_swapback_pieces_to_idle(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    // ctx.world 
-        // .query_mut::<(&SwapBackState, &mut GridPosition)>()
-        // .without::<&Move>()
-        // .into_iter()
-        // .for_each(|(id, (&SwapBackState { target }, g_pos))| {
-            // ctx.command_buffer.swapback_to_idle(id);
-            // *g_pos = target;
-            // grid.set(target, id);
-        // });
-        
-    // ctx.command_buffer.run_on(&mut ctx.world);
-// }
+pub fn transition_swapback_pieces_to_idle(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    ctx.world 
+        .query_mut::<(&mut PieceState, &mut GridPosition)>()
+        .without::<&Move>()
+        .into_iter()
+        .for_each(|(id, (state, g_pos))| if let &mut PieceState::SwapBack(target) = state {
+            state.to_idle();
+            *g_pos = target;
+            grid.set(target, id);
+        });
+}
 
-// pub fn resize_pieces(ctx: &mut Context) {
-    // let dt = get_frame_time();
+pub fn resize_pieces(ctx: &mut Context) {
+    let dt = get_frame_time();
     
-    // ctx.world 
-        // .query_mut::<(&mut Sprite, &Resize)>()
-        // .into_iter()
-        // .filter_map(|(id, (spr, &Resize { target, speed }))| {
-            // spr.set_scale(spr.get_scale().move_towards(target, speed * dt));
-            // match spr.get_scale() == target {
-                // true => Some(id),
-                // false => None,
-            // }
-        // })
-        // .for_each(|id| ctx.command_buffer.stop_resize(id));
-// }
-
-// // Transitions growing pieces to shrinking pieces. Removes shrunken pieces from game.
-// pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    // ctx.world 
-        // .query_mut::<(&mut DespawnState, &GridPosition)>()
-        // .without::<&Resize>()
-        // .into_iter()
-        // .for_each(|(id, (state, &g_pos))| match state {
-            // DespawnState::Grow => {
-                // *state = DespawnState::Shrink;
-                // ctx.command_buffer.start_resize(id, Vec2::ZERO, PIECE_RESIZE_RATE);
-            // },
-            // DespawnState::Shrink => ctx.command_buffer.despawn(grid.remove(g_pos)),
-        // });
-        
-    // ctx.command_buffer.run_on(&mut ctx.world);
-// }
-
-// pub fn transition_idle_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    // ctx.world
-        // .query_mut::<&GridPosition>()
-        // .with::<&IdleState>()
-        // .into_iter()
-        // .map(|(id, &g_pos)| (id, g_pos, g_pos.below()))
-        // .for_each(|(id, pos, below)| if let Ok(None) = grid.try_get(below) {
-            // ctx.command_buffer.idle_to_fall(id, below);
-            // grid.swap(pos, below);
-        // });
-        
-    // ctx.command_buffer.run_on(&mut ctx.world);
-// }
-
-// // This system might leave a fallen piece completely ignored, but this is necessary to work 
-// // around the arbitrary iteration order of ECS.
-// pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    // let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    ctx.world 
+        .query_mut::<(&mut Sprite, &Resize)>()
+        .into_iter()
+        .filter_map(|(id, (spr, &Resize { target, speed }))| {
+            spr.set_scale(spr.get_scale().move_towards(target, speed * dt));
+            match spr.get_scale() == target {
+                true => Some(id),
+                false => None,
+            }
+        })
+        .for_each(|id| ctx.command_buffer.remove_one::<Resize>(id));
     
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+// Transitions growing pieces to shrinking pieces. Removes shrunken pieces from game.
+pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    ctx.world 
+        .query_mut::<(&mut PieceState, &GridPosition)>()
+        .without::<&Resize>()
+        .into_iter()
+        .for_each(|(id, (state, &g_pos))| match state {
+            PieceState::DespawnGrow => {
+                state.to_despawn_shrink();
+                let resize = Resize { target: Vec2::ZERO, speed: PIECE_RESIZE_RATE };
+                ctx.command_buffer.insert_one(id, resize);
+            },
+            PieceState::DespawnShrink => ctx.command_buffer.despawn(grid.remove(g_pos)),
+            _ => (),
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+pub fn transition_idle_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    ctx.world
+        .query_mut::<(&mut PieceState, &mut GridPosition)>()
+        .into_iter()
+        .filter_map(|(id, (state, g_pos))| match state {
+            PieceState::Idle => Some((id, state, g_pos.below(), g_pos)),
+            _ => None,
+        })
+        .for_each(|(id, state, below, g_pos)| if let Ok(None) = grid.try_get(below) {
+            state.to_fall(below);
+            ctx.command_buffer.insert_one(id, Move { target: below.into(), speed: PIECE_FALL_SPEED });
+            grid.swap(*g_pos, below);
+            *g_pos = below;
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+// This system might leave a fallen piece completely ignored, but this is necessary to work 
+// around the arbitrary iteration order of ECS.
+pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    
+    world 
+        .query::<&mut PieceState>()
+        .without::<&Move>()
+        .into_iter()
+        .for_each(|(id, state)| if let PieceState::Fall(ref mut target) = state {
+            let below = target.below();
+            match grid.try_get(below) {
+                Err(_) => state.to_check_fall(),
+                Ok(None) => {
+                    grid.swap(*target, below);
+                    *target = below;
+                    cmd.insert_one(dbg!(id), Move { target: below.into(), speed: PIECE_FALL_SPEED });
+                },
+                Ok(Some(other)) => if let Some(&PieceState::Idle) = world
+                    .query_one::<&PieceState>(dbg!(other))
+                    .unwrap()
+                    .get() {
+                    state.to_check_fall()
+                },
+            }
+        });
     // world 
         // .query::<&mut FallState>()
         // .without::<&Move>()
@@ -277,8 +305,8 @@ pub fn check_swapped_pieces(
             // },
         // });
         
-    // cmd.run_on(world);
-// }
+    cmd.run_on(world);
+}
 
 // pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
     // let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
