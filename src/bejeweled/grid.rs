@@ -123,7 +123,7 @@ impl GridPosition {
         x >= 0 && x < GRID_W && y >= 0 && y < GRID_H
     }    
 
-    pub fn get_adjacent_positions(self) -> impl Iterator<Item=GridPosition> {
+    pub fn get_adjacent_positions(self) -> impl Iterator<Item=Self> {
         ADJACENT_GRID_POSITIONS.iter().filter_map(move |&offset| {
             let new_pos = self.offset(offset);
             match new_pos.in_bounds() {
@@ -131,6 +131,37 @@ impl GridPosition {
                 false => None,
             }
         })
+    }
+    
+    pub fn around(self) -> impl Iterator<Item=Self> {
+        let diagonals = [(-1, -1), (1, -1), (-1, 1), (1, 1)].iter();
+        ADJACENT_GRID_POSITIONS.iter().chain(diagonals).filter_map(move |&offset| {
+            let new_pos = self.offset(offset);
+            match new_pos.in_bounds() {
+                true => Some(new_pos),
+                false => None,
+            }
+        })
+    }
+    
+    pub fn column(self) -> impl Iterator<Item=Self> {
+        let Self(x, _) = self;
+        (0..GRID_H)
+            .map(move |y| Self(x, y))
+            .filter_map(move |g_pos| match (g_pos == self, g_pos.in_bounds()) {
+                (false, true) => Some(g_pos),
+                _ => None,
+            })
+    }
+    
+    pub fn row(self) -> impl Iterator<Item=Self> {
+        let Self(_, y) = self;
+        (0..GRID_W)
+            .map(move |x| Self(x, y))
+            .filter_map(move |g_pos| match (g_pos == self, g_pos.in_bounds()) {
+                (false, true) => Some(g_pos),
+                _ => None,
+            })
     }
     
     pub fn distance(self, other: Self) -> i32 {

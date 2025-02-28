@@ -92,8 +92,9 @@ impl Bejeweled {
         
         if debug {
             use components::SpecialPiece;
-            let id = grid.get(GridPosition(1, 1)).unwrap();
-            ctx.world.insert_one(id, SpecialPiece::Bomb).unwrap();
+            (0..5)
+                .map(|i| grid.get(GridPosition(i, i)).unwrap())
+                .for_each(|id| ctx.world.insert_one(id, SpecialPiece::Star).unwrap());
         }
         
         Self {
@@ -240,6 +241,7 @@ mod components {
                 Self::CheckSwap { .. } => Self::DespawnGrow,
                 Self::CheckFall { .. } => Self::DespawnGrow,
                 Self::Selected => Self::DespawnGrow,
+                Self::Fall => Self::DespawnGrow,
                 Self::DespawnGrow => return,
                 _ => {
                     println!("unexpected transition from {self:?} to PieceState::DespawnGrow");
