@@ -90,6 +90,12 @@ impl Bejeweled {
             false => Grid::from((0..GRID_SIZE).map(|i| entities::spawn_piece(ctx, i.into(), None))),
         };
         
+        if debug {
+            use components::SpecialPiece;
+            let id = grid.get(GridPosition(1, 1)).unwrap();
+            ctx.world.insert_one(id, SpecialPiece::Bomb).unwrap();
+        }
+        
         Self {
             grid,
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
@@ -119,6 +125,7 @@ impl Bejeweled {
                 systems::check_fallen_pieces(ctx, grid);
                 systems::remove_combined_pieces(ctx, grid);
                 systems::spawn_new_top_row_pieces(ctx, grid);
+                systems::activate_special_pieces(ctx, grid);
             }
         }
         
@@ -149,6 +156,21 @@ mod components {
     
     pub struct PieceId(pub usize);
     
+    pub struct Move {
+        pub target: Vec2,
+        pub speed: f32,
+    }
+    pub struct Resize {
+        pub target: Vec2,
+        pub speed: f32,
+    }
+    
+    pub enum SpecialPiece {
+        Bomb,
+        Star,
+        Adapt,
+    }
+    
     #[derive(Debug)]
     pub enum PieceState {
         Idle,
@@ -164,21 +186,6 @@ mod components {
         Swap(GridPosition, Entity),
         SwapBack(GridPosition),
         Fall,
-    }
-    
-    pub enum SpecialPiece {
-        Bomb,
-        Star,
-        Adapt,
-    }
-    
-    pub struct Move {
-        pub target: Vec2,
-        pub speed: f32,
-    }
-    pub struct Resize {
-        pub target: Vec2,
-        pub speed: f32,
     }
     
     impl PieceState {
@@ -233,7 +240,11 @@ mod components {
                 Self::CheckSwap { .. } => Self::DespawnGrow,
                 Self::CheckFall { .. } => Self::DespawnGrow,
                 Self::Selected => Self::DespawnGrow,
-                _ => panic!("{self:?}"),
+                Self::DespawnGrow => return,
+                _ => {
+                    println!("unexpected transition from {self:?} to PieceState::DespawnGrow");
+                    return
+                },
             };
         }
         
