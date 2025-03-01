@@ -4,6 +4,7 @@ use macroquad::prelude::{
     MouseButton,
     get_frame_time,
     Vec2,
+    rand::gen_range,
 };
 use hecs::{ Entity, World };
 use crate::{
@@ -342,35 +343,113 @@ pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         });
 }
 
-pub fn activate_special_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
+pub fn activate_bomb_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
     let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
     
     world 
         .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter_map(|(id, (state, special, g_pos))| match state {
-            &PieceState::DespawnGrow => {
+        .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
+            (&PieceState::DespawnGrow, &SpecialPiece::Bomb) => { 
                 cmd.remove_one::<SpecialPiece>(id);
-                Some((special, g_pos))
+                Some(g_pos)
             },
             _ => None,
         })
-        .map(|(_, special, g_pos)| match special {
-            &SpecialPiece::Bomb => g_pos.around().collect(),
-            &SpecialPiece::Star => g_pos.column().chain(g_pos.row()).collect(),
-            &SpecialPiece::Adapt => Vec::new(),
+        .collect::<Vec<_>>()
+        .into_iter()
+        .flat_map(|g_pos| g_pos.around())
+        .filter_map(|g_pos| grid.get(g_pos))
+        .for_each(|id| to_despawn_grow(id, world));
+        
+    cmd.run_on(world);
+}
+
+pub fn activate_star_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+    let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
+    
+    world 
+        .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
+        .into_iter()
+        .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
+            (&PieceState::DespawnGrow, &SpecialPiece::Star) => { 
+                cmd.remove_one::<SpecialPiece>(id);
+                Some(g_pos)
+            },
+            _ => None,
         })
         .collect::<Vec<_>>()
         .into_iter()
-        .flatten()
+        .flat_map(|g_pos| g_pos.column().chain(g_pos.row()))
         .filter_map(|g_pos| grid.get(g_pos))
-        .for_each(|id| {
-            world.get_state_mut(id).to_despawn_grow();
-            let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
-            world.insert_one(id, resize).unwrap();
-        });
+        .for_each(|id| to_despawn_grow(id, world));
         
     cmd.run_on(world);
+}
+
+pub fn activate_adapt_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+    let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
+    
+    world 
+        .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
+        .into_iter()
+        .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
+            (&PieceState::DespawnGrow, &SpecialPiece::Adapt) => { 
+                cmd.remove_one::<SpecialPiece>(id);
+                Some(g_pos)
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .filter_map(|g_pos| random_adjacent_piece_id(g_pos, world, grid))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .for_each(|PieceId(a)| world
+            .query_mut::<(&PieceId, &mut PieceState)>()
+            .into_iter()
+            .filter_map(|(id, (&PieceId(b), state))| match a == b {
+                true => Some((id, state)),
+                false => None,
+            })
+            .for_each(|(id, state)| {
+                state.to_despawn_grow();
+                let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
+                cmd.insert_one(id, resize);
+            })
+        );
+        
+    cmd.run_on(world);
+}
+
+pub fn _set_active_adapt(ctx: &mut Context) {
+    if is_mouse_button_pressed(MouseButton::Right) == false { return }
+    
+    ctx.world 
+        .query_mut::<&Position>()
+        .into_iter()
+        .filter(|(_, &Position(pos))| PIECE_RECT.offset(pos).contains(get_virtual_mouse()))
+        .for_each(|(id, _)| {
+            ctx.command_buffer.insert(id, (SpecialPiece::Adapt, PieceState::DespawnGrow));
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn random_adjacent_piece_id(
+    g_pos: GridPosition, 
+    world: &mut World, 
+    grid: &Grid<Entity>,
+) -> Option<PieceId> {
+    let ents = g_pos
+        .get_adjacent_positions()
+        .filter_map(|g_pos| grid.get(g_pos))
+        .collect::<Vec<_>>();
+        
+    ents.get(gen_range(0, ents.len()))
+        .map(|&id| world.query_one_mut::<&PieceId>(id).ok())
+        .flatten()
+        .copied()
 }
 
 fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, ()> {
@@ -400,12 +479,7 @@ pub fn update_current_piece_ref(
 fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {    
     let special_piece = match match3.shape() {
         MatchShape::ThreeLine => {
-            match3.for_each(|&g_pos| {
-                let id = grid.get(g_pos).unwrap();
-                world.get_state_mut(id).to_despawn_grow();
-                let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
-                world.insert_one(id, resize).unwrap();
-            });
+            match3.for_each(|&g_pos| to_despawn_grow(grid.get(g_pos).unwrap(), world));
             return;
         },
         MatchShape::FourLine => SpecialPiece::Bomb,
@@ -428,6 +502,12 @@ fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entit
         let speed = Vec2::distance(target, g_pos.into()) / PIECE_COMBINE_TIME;
         world.insert_one(id, Move { target, speed }).unwrap();
     })
+}
+
+fn to_despawn_grow(id: Entity, world: &mut World) {
+    world.get_state_mut(id).to_despawn_grow();
+    let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
+    world.insert_one(id, resize).unwrap();
 }
 
 trait PieceStateGetter {

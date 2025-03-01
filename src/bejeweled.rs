@@ -68,7 +68,7 @@ pub struct Bejeweled {
 impl Bejeweled {
     pub fn new(ctx: &mut Context) -> Self {
         
-        let debug = true;
+        let debug = false;
         let debug_grid = [
             0, 1, 0, 1, 0, 1, 0, 1,
             1, 0, 2, 0, 1, 0, 1, 0,
@@ -94,7 +94,7 @@ impl Bejeweled {
             use components::SpecialPiece;
             (0..5)
                 .map(|i| grid.get(GridPosition(i, i)).unwrap())
-                .for_each(|id| ctx.world.insert_one(id, SpecialPiece::Star).unwrap());
+                .for_each(|id| ctx.world.insert_one(id, SpecialPiece::Adapt).unwrap());
         }
         
         Self {
@@ -126,7 +126,11 @@ impl Bejeweled {
                 systems::check_fallen_pieces(ctx, grid);
                 systems::remove_combined_pieces(ctx, grid);
                 systems::spawn_new_top_row_pieces(ctx, grid);
-                systems::activate_special_pieces(ctx, grid);
+                systems::activate_bomb_pieces(ctx, grid);
+                systems::activate_star_pieces(ctx, grid);
+                systems::activate_adapt_pieces(ctx, grid);
+                
+                systems::_set_active_adapt(ctx);
             }
         }
         
@@ -155,6 +159,7 @@ mod components {
         grid::GridPosition,
     };
     
+    #[derive(Clone, Copy)]
     pub struct PieceId(pub usize);
     
     pub struct Move {
@@ -243,6 +248,7 @@ mod components {
                 Self::Selected => Self::DespawnGrow,
                 Self::Fall => Self::DespawnGrow,
                 Self::DespawnGrow => return,
+                Self::DespawnShrink => return,
                 _ => {
                     println!("unexpected transition from {self:?} to PieceState::DespawnGrow");
                     return
