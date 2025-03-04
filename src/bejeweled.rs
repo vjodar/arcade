@@ -51,18 +51,28 @@ mod consts {
         [(-1, 0), (1, 0)], 	// middle of two pieces horizontally
         [(0, -1), (0, 1)], 	// middle of two pieces vertically
     ];
+    
+    pub const MAX_SCORE: f32 = 100.0;
+    pub const PROGRESS_BAR_H: f32 = 10.0;
+    pub const PROGRESS_BAR: Rect = Rect { 
+        x: 1.0,
+        y: SCREEN_RECT.h - PROGRESS_BAR_H - 1.0,
+        w: SCREEN_RECT.w - 2.0,
+        h: PROGRESS_BAR_H,
+    };
 }
 
 enum State {
     Play {
         current_piece: Option<(Entity, GridPosition)>,
-    }
+    },
 }
 
 pub struct Bejeweled {
     grid: Grid<Entity>,
     select_icon: Sprite,
     state: State,
+    current_score: f32,
 }
 
 impl Bejeweled {
@@ -101,6 +111,7 @@ impl Bejeweled {
             grid,
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
             state: State::Play { current_piece: None },
+            current_score: 0.0,
         }
     }
     
@@ -137,6 +148,7 @@ impl Bejeweled {
         systems::draw_sprites(ctx);
         systems::draw_special_piece_effect(ctx);
         systems::draw_select_icon(ctx, &self.select_icon);
+        systems::draw_progress_bar(self.current_score);
         
         // grid._debug_draw();
         

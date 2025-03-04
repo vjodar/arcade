@@ -5,6 +5,10 @@ use macroquad::prelude::{
     get_frame_time,
     Vec2,
     rand::gen_range,
+    WHITE,
+    Rect,
+    draw_rectangle_lines,
+    draw_rectangle,
 };
 use hecs::{ Entity, World };
 use crate::{
@@ -32,7 +36,6 @@ pub fn draw_special_piece_effect(ctx: &mut Context) {
         .into_iter()
         .for_each(|(_, (&Position(pos), special))| match special {
             _ => {
-                use macroquad::prelude::{ draw_rectangle_lines, WHITE, Rect };
                 let Rect { x, y, w, h } = PIECE_RECT.offset(pos);
                 draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
             }
@@ -48,6 +51,15 @@ pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
             _ => None,
         })
         .for_each(|pos| select_icon.draw(pos, None));
+}
+
+pub fn draw_progress_bar(current_score: f32) {
+    let Rect { x, y, w, h } = PROGRESS_BAR;
+    draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+    let Vec2 { x, y } = PROGRESS_BAR.point() + Vec2::new(2.0, 2.0);
+    let w = (w - 4.0) * (current_score / MAX_SCORE);
+    let h = h - 4.0;
+    draw_rectangle(x, y, w, h, WHITE, None);
 }
 
 pub fn get_clicked_idle_piece(ctx: &mut Context) -> Option<(Entity, GridPosition)> {
@@ -418,7 +430,7 @@ pub fn activate_adapt_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
                 cmd.insert_one(id, resize);
             })
         );
-        
+    
     cmd.run_on(world);
 }
 
