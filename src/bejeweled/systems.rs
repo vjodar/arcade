@@ -488,6 +488,55 @@ pub fn update_current_piece_ref(
     }
 }
 
+pub fn no_more_moves(ctx: &mut Context, grid: &mut Grid<Entity>) -> bool {
+    let pieces_are_idle_or_selected = ctx.world 
+        .query_mut::<&PieceState>()
+        .into_iter()
+        .all(|(_, state)| match state {
+            &PieceState::Idle | &PieceState::Selected => true,
+            _ => false,
+        });
+        
+    if pieces_are_idle_or_selected == false {
+        return false;
+    }
+    
+    let has_adapt_piece = ctx.world
+        .query_mut::<&SpecialPiece>()
+        .into_iter()
+        .filter(|(_, special)| match special {
+            &SpecialPiece::Adapt => true,
+            _ => false,
+        })
+        .next()
+        .is_some();
+        
+    if has_adapt_piece {
+        return false;
+    }
+    
+    (0..GRID_SIZE)
+        .map(|i| GridPosition::from(i))
+        .filter_map(|g_pos| match ctx.world.query_one_mut::<&PieceId>(grid.get(g_pos).unwrap()) {
+            Ok(&PieceId(a)) => Some((g_pos, a)),
+            _ => None,
+        })
+        .any(|(g_pos, a)| { false
+            // let 
+            // VALID_SWAP_CONFIGURATIONS
+            // .into_iter()
+            // .map(|[offset_a, offset_b]| )
+            // .any(|[offset_a, offset_b]| {
+                // let (x2, y2) = (x1 + off_x2, y1 + off_y2);
+                // let (x3, y3) = (x1 + off_x3, y1 + off_y3);
+                // if !within_bounds(x2, y2) || !within_bounds(x3, y3) { return false }
+                // let PT::Color(c2) = self.get_piece(x2, y2).piece_type else { return false };
+                // let PT::Color(c3) = self.get_piece(x3, y3).piece_type else { return false };
+                // c1 == c2 && c1 == c3
+            // })
+        })
+}
+
 fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {    
     let special_piece = match match3.shape() {
         MatchShape::ThreeLine => {

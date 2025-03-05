@@ -2,18 +2,6 @@ mod grid;
 mod systems;
 mod match_3;
 
-use macroquad::prelude::{
-    is_key_pressed,
-    KeyCode,
-};
-use hecs::Entity;
-use crate::{
-    Context,
-    draw::Sprite,
-};
-use grid::{ Grid, GridPosition };
-use consts::*;
-
 mod consts {
     use macroquad::prelude::{ Vec2, Rect };
     use crate::SCREEN_RECT;
@@ -51,6 +39,21 @@ mod consts {
         [(-1, 0), (1, 0)], 	// middle of two pieces horizontally
         [(0, -1), (0, 1)], 	// middle of two pieces vertically
     ];
+
+    // These offsets are used to determine if a piece can be swapped into a match3
+    // . . . o . . .
+    // . . o o o . .
+    // . o o 3 o o .
+    // o o 1 p 2 o o
+    // . o o 4 o o .
+    // . . o o o . .
+    // . . . o . . .
+    const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 16] = [
+        [(-3, 0), (-2, 0)], [(-1, -1), (-1, 1)], [(-1, -1), (-1, -2)], [(-1, 1), (-1, 2)],
+        [(3, 0), (2, 0)], [(1, -1), (1, 1)], [(1, -1), (1, -2)], [(1, 1), (1, 2)],
+        [(0, -3), (0, -2)], [(-1, -1), (1, -1)], [(-1, -1), (-2, -1)], [(1, -1), (2, -1)],
+        [(0, 3), (0, 2)], [(-1, 1), (1, 1)], [(-1, 1), (-2, 1)], [(1, 1), (2, 1)],
+    ];
     
     pub const MAX_SCORE: f32 = 100.0;
     pub const PROGRESS_BAR_H: f32 = 10.0;
@@ -62,10 +65,24 @@ mod consts {
     };
 }
 
+use macroquad::prelude::{
+    is_key_pressed,
+    KeyCode,
+};
+use hecs::Entity;
+use crate::{
+    Context,
+    SCREEN_RECT,
+    draw::{ Sprite, TextParams },
+};
+use grid::{ Grid, GridPosition };
+use consts::*;
+
 enum State {
     Play {
         current_piece: Option<(Entity, GridPosition)>,
     },
+    GameOver,
 }
 
 pub struct Bejeweled {
@@ -137,20 +154,31 @@ impl Bejeweled {
                 systems::check_fallen_pieces(ctx, grid);
                 systems::remove_combined_pieces(ctx, grid);
                 systems::spawn_new_top_row_pieces(ctx, grid);
+                // systems::_set_active_adapt(ctx);
                 systems::activate_bomb_pieces(ctx, grid);
                 systems::activate_star_pieces(ctx, grid);
                 systems::activate_adapt_pieces(ctx, grid);
-                
-                systems::_set_active_adapt(ctx);
-            }
+                if systems::no_more_moves(ctx, grid) {
+                    self.state = State::GameOver;
+                }
+            },
+            
+            State::GameOver => if is_key_pressed(KeyCode::Space) {
+                return Some("Bejeweled");
+            },
         }
         
-        systems::draw_sprites(ctx);
-        systems::draw_special_piece_effect(ctx);
-        systems::draw_select_icon(ctx, &self.select_icon);
-        systems::draw_progress_bar(self.current_score);
-        
-        // grid._debug_draw();
+        match self.state {
+            State::Play { .. } => {
+                systems::draw_sprites(ctx);
+                systems::draw_special_piece_effect(ctx);
+                systems::draw_select_icon(ctx, &self.select_icon);
+                systems::draw_progress_bar(self.current_score);
+                // grid._debug_draw();                
+            },
+            
+            State::GameOver => TextParams::new().draw("Game Over!", SCREEN_RECT.center(), None),
+        }
         
         match is_key_pressed(KeyCode::Backspace) {
             true => Some("MainMenu"),
