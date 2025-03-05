@@ -34,11 +34,14 @@ pub fn draw_special_piece_effect(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Position, &SpecialPiece)>()
         .into_iter()
-        .for_each(|(_, (&Position(pos), special))| match special {
-            _ => {
-                let Rect { x, y, w, h } = PIECE_RECT.offset(pos);
-                draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
-            }
+        .map(|(_, (&Position(pos), special))| match special {
+            &SpecialPiece::Bomb => (pos, macroquad::prelude::RED),
+            &SpecialPiece::Star => (pos, macroquad::prelude::BLUE),
+            &SpecialPiece::Adapt => (pos, macroquad::prelude::GREEN),
+        })
+        .for_each(|(pos, col)| {
+            let Rect { x, y, w, h } = PIECE_RECT.offset(pos);
+            draw_rectangle_lines(x, y, w, h, 1.0, col, None);
         });
 }
 
@@ -489,7 +492,7 @@ pub fn update_current_piece_ref(
 }
 
 pub fn no_more_moves(ctx: &mut Context, grid: &mut Grid<Entity>) -> bool {
-    let pieces_are_idle_or_selected = ctx.world 
+    let all_pieces_idle_or_selected = ctx.world 
         .query_mut::<&PieceState>()
         .into_iter()
         .all(|(_, state)| match state {
@@ -497,8 +500,8 @@ pub fn no_more_moves(ctx: &mut Context, grid: &mut Grid<Entity>) -> bool {
             _ => false,
         });
         
-    if pieces_are_idle_or_selected == false {
-        return false;
+    if all_pieces_idle_or_selected == false {
+        return false
     }
     
     let has_adapt_piece = ctx.world
@@ -512,29 +515,27 @@ pub fn no_more_moves(ctx: &mut Context, grid: &mut Grid<Entity>) -> bool {
         .is_some();
         
     if has_adapt_piece {
-        return false;
+        return false
     }
     
-    (0..GRID_SIZE)
+    let valid_swap_available = (0..GRID_SIZE)
         .map(|i| GridPosition::from(i))
-        .filter_map(|g_pos| match ctx.world.query_one_mut::<&PieceId>(grid.get(g_pos).unwrap()) {
-            Ok(&PieceId(a)) => Some((g_pos, a)),
+        .flat_map(|g_pos| VALID_SWAP_CONFIGURATIONS
+            .into_iter()
+            .map(move |[off_b, off_c]| (g_pos, g_pos.offset(off_b), g_pos.offset(off_c)))
+        )
+        .filter_map(|(a, b, c)| match (grid.get(a), grid.try_get(b), grid.try_get(c)) {
+            (Some(id_a), Ok(Some(id_b)), Ok(Some(id_c))) => Some((id_a, id_b, id_c)),
             _ => None,
         })
-        .any(|(g_pos, a)| { false
-            // let 
-            // VALID_SWAP_CONFIGURATIONS
-            // .into_iter()
-            // .map(|[offset_a, offset_b]| )
-            // .any(|[offset_a, offset_b]| {
-                // let (x2, y2) = (x1 + off_x2, y1 + off_y2);
-                // let (x3, y3) = (x1 + off_x3, y1 + off_y3);
-                // if !within_bounds(x2, y2) || !within_bounds(x3, y3) { return false }
-                // let PT::Color(c2) = self.get_piece(x2, y2).piece_type else { return false };
-                // let PT::Color(c3) = self.get_piece(x3, y3).piece_type else { return false };
-                // c1 == c2 && c1 == c3
-            // })
-        })
+        .any(|(id_a, id_b, id_c)| {
+            let &PieceId(a) = ctx.world.query_one_mut::<&PieceId>(id_a).unwrap();
+            let &PieceId(b) = ctx.world.query_one_mut::<&PieceId>(id_b).unwrap();
+            let &PieceId(c) = ctx.world.query_one_mut::<&PieceId>(id_c).unwrap();
+            a == b && b == c
+        });
+        
+    valid_swap_available == false
 }
 
 fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {    

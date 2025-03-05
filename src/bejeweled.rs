@@ -48,7 +48,7 @@ mod consts {
     // . o o 4 o o .
     // . . o o o . .
     // . . . o . . .
-    const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 16] = [
+    pub const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 16] = [
         [(-3, 0), (-2, 0)], [(-1, -1), (-1, 1)], [(-1, -1), (-1, -2)], [(-1, 1), (-1, 2)],
         [(3, 0), (2, 0)], [(1, -1), (1, 1)], [(1, -1), (1, -2)], [(1, 1), (1, 2)],
         [(0, -3), (0, -2)], [(-1, -1), (1, -1)], [(-1, -1), (-2, -1)], [(1, -1), (2, -1)],
@@ -95,7 +95,7 @@ pub struct Bejeweled {
 impl Bejeweled {
     pub fn new(ctx: &mut Context) -> Self {
         
-        let debug = false;
+        let debug = true;
         let debug_grid = [
             0, 1, 0, 1, 0, 1, 0, 1,
             1, 0, 2, 0, 1, 0, 1, 0,
@@ -117,12 +117,12 @@ impl Bejeweled {
             false => Grid::from((0..GRID_SIZE).map(|i| entities::spawn_piece(ctx, i.into(), None))),
         };
         
-        if debug {
-            use components::SpecialPiece;
-            (0..5)
-                .map(|i| grid.get(GridPosition(i, i)).unwrap())
-                .for_each(|id| ctx.world.insert_one(id, SpecialPiece::Adapt).unwrap());
-        }
+        // if debug {
+            // use components::SpecialPiece;
+            // (0..5)
+                // .map(|i| grid.get(GridPosition(i, i)).unwrap())
+                // .for_each(|id| ctx.world.insert_one(id, SpecialPiece::Adapt).unwrap());
+        // }
         
         Self {
             grid,
@@ -177,7 +177,10 @@ impl Bejeweled {
                 // grid._debug_draw();                
             },
             
-            State::GameOver => TextParams::new().draw("Game Over!", SCREEN_RECT.center(), None),
+            State::GameOver => {
+                systems::draw_sprites(ctx);
+                TextParams::new().draw("Game Over!", SCREEN_RECT.center(), None);
+            },
         }
         
         match is_key_pressed(KeyCode::Backspace) {
