@@ -107,9 +107,9 @@ pub fn swap_selected_pieces(
     ctx: &mut Context, 
     cur_piece: &mut Option<(Entity, GridPosition)>,
     new_piece: Option<(Entity, GridPosition)>,
-) {
-    let (Some((id_a, pos_a)), Some((id_b, pos_b))) = (*cur_piece, new_piece) else { return };
-    if pos_a.is_adjacent(pos_b) == false { return }
+) -> bool {
+    let (Some((id_a, pos_a)), Some((id_b, pos_b))) = (*cur_piece, new_piece) else { return false };
+    if pos_a.is_adjacent(pos_b) == false { return false }
     
     ctx.world.get_state_mut(id_a).to_swap(pos_b, id_b);
     ctx.world.insert_one(id_a, Move { target: pos_b.into(), speed: PIECE_SWAP_SPEED }).unwrap();
@@ -118,6 +118,8 @@ pub fn swap_selected_pieces(
     ctx.world.insert_one(id_b, Move { target: pos_a.into(), speed: PIECE_SWAP_SPEED }).unwrap();
     
     *cur_piece = None;
+    
+    true
 }
 
 // Updates Position based on Move component, removes Move once movement is complete.
@@ -491,7 +493,7 @@ pub fn update_current_piece_ref(
     }
 }
 
-pub fn no_more_moves(ctx: &mut Context, grid: &mut Grid<Entity>) -> bool {
+pub fn get_valid_move(ctx: &mut Context, grid: &Grid<Entity>) -> Result<Option<GridPosition>, ()> {
     let all_pieces_idle_or_selected = ctx.world 
         .query_mut::<&PieceState>()
         .into_iter()
@@ -501,41 +503,47 @@ pub fn no_more_moves(ctx: &mut Context, grid: &mut Grid<Entity>) -> bool {
         });
         
     if all_pieces_idle_or_selected == false {
-        return false
+        return Err(());
     }
     
-    let has_adapt_piece = ctx.world
-        .query_mut::<&SpecialPiece>()
+    let adapt_piece_pos = ctx.world
+        .query_mut::<(&SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter(|(_, special)| match special {
-            &SpecialPiece::Adapt => true,
-            _ => false,
+        .filter_map(|(_, (special, &g_pos))| match special {
+            &SpecialPiece::Adapt => Some(g_pos),
+            _ => None,
         })
-        .next()
-        .is_some();
+        .next();
         
-    if has_adapt_piece {
-        return false
-    }
-    
-    let valid_swap_available = (0..GRID_SIZE)
+    Ok(
+        match adapt_piece_pos.is_some() {
+            true => adapt_piece_pos,
+            false => get_valid_move_skip_checks(ctx, grid),
+        }
+    )
+}
+
+pub fn get_valid_move_skip_checks(ctx: &mut Context, grid: &Grid<Entity>) -> Option<GridPosition> {
+    (0..GRID_SIZE)
         .map(|i| GridPosition::from(i))
         .flat_map(|g_pos| VALID_SWAP_CONFIGURATIONS
             .into_iter()
             .map(move |[off_b, off_c]| (g_pos, g_pos.offset(off_b), g_pos.offset(off_c)))
         )
         .filter_map(|(a, b, c)| match (grid.get(a), grid.try_get(b), grid.try_get(c)) {
-            (Some(id_a), Ok(Some(id_b)), Ok(Some(id_c))) => Some((id_a, id_b, id_c)),
+            (Some(id_a), Ok(Some(id_b)), Ok(Some(id_c))) => Some((a, id_a, id_b, id_c)),
             _ => None,
         })
-        .any(|(id_a, id_b, id_c)| {
+        .filter_map(|(pos_a, id_a, id_b, id_c)| {
             let &PieceId(a) = ctx.world.query_one_mut::<&PieceId>(id_a).unwrap();
             let &PieceId(b) = ctx.world.query_one_mut::<&PieceId>(id_b).unwrap();
             let &PieceId(c) = ctx.world.query_one_mut::<&PieceId>(id_c).unwrap();
-            a == b && b == c
-        });
-        
-    valid_swap_available == false
+            match a == b && b == c {
+                true => Some(pos_a),
+                false => None,
+            }
+        }) 
+        .next()
 }
 
 fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {    

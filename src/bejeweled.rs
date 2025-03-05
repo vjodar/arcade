@@ -68,6 +68,7 @@ mod consts {
 use macroquad::prelude::{
     is_key_pressed,
     KeyCode,
+    rand::gen_range,
 };
 use hecs::Entity;
 use crate::{
@@ -75,12 +76,14 @@ use crate::{
     SCREEN_RECT,
     draw::{ Sprite, TextParams },
 };
-use grid::{ Grid, GridPosition };
 use consts::*;
+use grid::{ Grid, GridPosition };
+use components::SpecialPiece;
 
 enum State {
     Play {
         current_piece: Option<(Entity, GridPosition)>,
+        valid_move: Option<GridPosition>,
     },
     GameOver,
 }
@@ -95,7 +98,7 @@ pub struct Bejeweled {
 impl Bejeweled {
     pub fn new(ctx: &mut Context) -> Self {
         
-        let debug = true;
+        let debug = false;
         let debug_grid = [
             0, 1, 0, 1, 0, 1, 0, 1,
             1, 0, 2, 0, 1, 0, 1, 0,
@@ -124,10 +127,22 @@ impl Bejeweled {
                 // .for_each(|id| ctx.world.insert_one(id, SpecialPiece::Adapt).unwrap());
         // }
         
+        // Find an initial valid move. On rare occasion when none exist, turn a random piece 
+        // into an Adapt piece to create a valid move
+        let valid_move = match systems::get_valid_move_skip_checks(ctx, &grid) {
+            None => {
+                let rnd_pos = GridPosition::from(gen_range(0, GRID_SIZE));
+                let selected_id = grid.get(rnd_pos).unwrap();
+                ctx.world.insert_one(selected_id, SpecialPiece::Adapt).unwrap();
+                Some(rnd_pos)
+            },
+            valid => valid,
+        };
+        
         Self {
             grid,
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
-            state: State::Play { current_piece: None },
+            state: State::Play { current_piece: None, valid_move },
             current_score: 0.0,
         }
     }
@@ -136,12 +151,14 @@ impl Bejeweled {
         let grid = &mut self.grid;
         
         match self.state {
-            State::Play { ref mut current_piece } => {
+            State::Play { ref mut current_piece, ref mut valid_move } => {
                 systems::update_current_piece_ref(ctx, current_piece);
                 let new_piece = systems::get_clicked_idle_piece(ctx);
                 systems::select_new_piece(ctx, current_piece, new_piece);
                 systems::switch_to_new_selected_piece(ctx, current_piece, new_piece);
-                systems::swap_selected_pieces(ctx, current_piece, new_piece);
+                if systems::swap_selected_pieces(ctx, current_piece, new_piece) {
+                    *valid_move = None;
+                }
                 systems::move_pieces(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
                 let swapped_pairs = systems::get_swapped_pairs(ctx);
@@ -158,8 +175,13 @@ impl Bejeweled {
                 systems::activate_bomb_pieces(ctx, grid);
                 systems::activate_star_pieces(ctx, grid);
                 systems::activate_adapt_pieces(ctx, grid);
-                if systems::no_more_moves(ctx, grid) {
-                    self.state = State::GameOver;
+                
+                if valid_move.is_none() { 
+                    match systems::get_valid_move(ctx, grid) {
+                        Err(_) => (),
+                        Ok(None) => self.state = State::GameOver,
+                        Ok(valid) => *valid_move = valid,
+                    }
                 }
             },
             
