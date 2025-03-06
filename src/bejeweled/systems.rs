@@ -111,11 +111,32 @@ pub fn swap_selected_pieces(
     let (Some((id_a, pos_a)), Some((id_b, pos_b))) = (*cur_piece, new_piece) else { return false };
     if pos_a.is_adjacent(pos_b) == false { return false }
     
-    ctx.world.get_state_mut(id_a).to_swap(pos_b, id_b);
-    ctx.world.insert_one(id_a, Move { target: pos_b.into(), speed: PIECE_SWAP_SPEED }).unwrap();
+    let mut is_adapt = |id: Entity| match ctx.world.query_one_mut::<&SpecialPiece>(id) {
+        Ok(&SpecialPiece::Adapt) => true,
+        _ => false,
+    };
     
-    ctx.world.get_state_mut(id_b).to_swap(pos_a, id_a);
-    ctx.world.insert_one(id_b, Move { target: pos_a.into(), speed: PIECE_SWAP_SPEED }).unwrap();
+    match (is_adapt(id_a), is_adapt(id_b)) {
+        (true, true) => {
+            to_despawn_grow(id_a, &mut ctx.world);
+            to_despawn_grow(id_b, &mut ctx.world);         
+        },
+        (true, false) => {
+            to_despawn_grow(id_a, &mut ctx.world);
+            ctx.world.get_state_mut(id_b).to_idle();
+        },
+        (false, true) => {
+            ctx.world.get_state_mut(id_a).to_idle(); 
+            to_despawn_grow(id_b, &mut ctx.world);
+        },
+        (false, false) => {
+            ctx.world.get_state_mut(id_a).to_swap(pos_b, id_b);
+            ctx.world.insert_one(id_a, Move { target: pos_b.into(), speed: PIECE_SWAP_SPEED }).unwrap();
+            
+            ctx.world.get_state_mut(id_b).to_swap(pos_a, id_a);
+            ctx.world.insert_one(id_b, Move { target: pos_a.into(), speed: PIECE_SWAP_SPEED }).unwrap();          
+        },
+    }    
     
     *cur_piece = None;
     

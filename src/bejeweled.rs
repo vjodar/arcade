@@ -98,7 +98,7 @@ pub struct Bejeweled {
 impl Bejeweled {
     pub fn new(ctx: &mut Context) -> Self {
         
-        let debug = false;
+        let debug = true;
         let debug_grid = [
             0, 1, 0, 1, 0, 1, 0, 1,
             1, 0, 2, 0, 1, 0, 1, 0,
@@ -120,12 +120,12 @@ impl Bejeweled {
             false => starting_grid(ctx),
         };
         
-        // if debug {
-            // use components::SpecialPiece;
-            // (0..5)
-                // .map(|i| grid.get(GridPosition(i, i)).unwrap())
-                // .for_each(|id| ctx.world.insert_one(id, SpecialPiece::Adapt).unwrap());
-        // }
+        if debug {
+            use components::SpecialPiece;
+            (0..2)
+                .map(|i| grid.get(GridPosition(i, 0)).unwrap())
+                .for_each(|id| ctx.world.insert_one(id, SpecialPiece::Adapt).unwrap());
+        }
         
         // Find an initial valid move. On rare occasion when none exist, turn a random piece 
         // into an Adapt piece to create a valid move
@@ -318,6 +318,7 @@ mod components {
                 Self::CheckSwap { .. } => Self::Idle,
                 Self::CheckFall => Self::Idle,
                 Self::SwapBack(_) => Self::Idle,
+                Self::Idle => return,
                 _ => panic!("{self:?}"),
             };
         }
