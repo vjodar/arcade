@@ -185,4 +185,12 @@ impl GridPosition {
     pub fn below(&self) -> Self {
         self.offset((0, 1))
     }
+    
+    pub fn left(&self) -> Self {
+        self.offset((-1, 0))
+    }
+    
+    pub fn above(&self) -> Self {
+        self.offset((0, -1))
+    }
 }

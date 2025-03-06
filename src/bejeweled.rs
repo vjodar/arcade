@@ -117,7 +117,7 @@ impl Bejeweled {
                     .enumerate()
                     .map(|(i, &id)| entities::spawn_piece(ctx, i.into(), Some(id)))
             ),
-            false => Grid::from((0..GRID_SIZE).map(|i| entities::spawn_piece(ctx, i.into(), None))),
+            false => starting_grid(ctx),
         };
         
         // if debug {
@@ -150,8 +150,8 @@ impl Bejeweled {
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         let grid = &mut self.grid;
         
-        match self.state {
-            State::Play { ref mut current_piece, ref mut valid_move } => {
+        match &mut self.state {
+            State::Play { current_piece, valid_move } => {
                 systems::update_current_piece_ref(ctx, current_piece);
                 let new_piece = systems::get_clicked_idle_piece(ctx);
                 systems::select_new_piece(ctx, current_piece, new_piece);
@@ -180,7 +180,7 @@ impl Bejeweled {
                     match systems::get_valid_move(ctx, grid) {
                         Err(_) => (),
                         Ok(None) => self.state = State::GameOver,
-                        Ok(valid) => *valid_move = valid,
+                        Ok(valid) => *valid_move = dbg!(valid),
                     }
                 }
             },
@@ -210,6 +210,51 @@ impl Bejeweled {
             false => None,
         }
     }
+}
+
+// Create an initial grid layout with no immediate Match3's.
+// Start with a fully random board, then iterate through each piece on the grid.
+// For any two matching pieces in a row to the left or above, set the current piece 
+// to be any other piece_id so that a Match3 won't be formed
+fn starting_grid(ctx: &mut Context) -> Grid<Entity> {
+    let max_id = ctx.assets.get_sprite_names("bejeweled_pieces").len();
+    let rnd_id = || gen_range(0, max_id);
+    let rnd_except = |except: &[usize]| {
+        let valid = (0..max_id).filter(|i| !except.contains(i)).collect::<Vec<_>>();
+        (valid[gen_range(0, valid.len())]
+    };    
+    let mut id_grid = Grid::from((0..GRID_SIZE).map(|_| rnd_id()));
+    
+    (0..GRID_SIZE)
+        .map(|i| GridPosition::from(i))
+        .map(|p| (p, p.left(), p.left().left(), p.above(), p.above().above()))
+        .for_each(|(p, l_pos, ll_pos, u_pos, uu_pos)| {
+            let (l_res, ll_res) = (id_grid.try_get(l_pos), id_grid.try_get(ll_pos));
+            let (u_res, uu_res) = (id_grid.try_get(u_pos), id_grid.try_get(uu_pos));
+            
+            match (l_res, ll_res, u_res, uu_res) {
+                (Ok(Some(l)), Ok(Some(ll)), Ok(Some(u)), Ok(Some(uu))) => {
+                    match (l == ll, u == uu, l == u) {
+                        (true, true, true) => id_grid.set(p, rnd_except(&[l])),
+                        (true, true, false) => id_grid.set(p, rnd_except(&[l, u])),
+                        (true, false, _) => id_grid.set(p, rnd_except(&[l])),
+                        (false, true, _) => id_grid.set(p, rnd_except(&[u])),
+                        _ => (),
+                    }
+                }
+                (Ok(Some(l)), Ok(Some(ll)), ..) if l == ll => id_grid.set(p, rnd_except(&[l])),
+                (.., Ok(Some(u)), Ok(Some(uu))) if u == uu => id_grid.set(p, rnd_except(&[u])),
+                _ => (),
+            }
+        });
+    
+    let spawn_iter = (0..GRID_SIZE).map(|i| {
+       let pos = GridPosition::from(i);
+       let piece_id = id_grid.get(pos).unwrap();
+       entities::spawn_piece(ctx, pos, Some(piece_id))
+    });
+    
+    Grid::from(spawn_iter)
 }
 
 mod components {
@@ -378,7 +423,7 @@ mod entities {
         let piece = (
             PieceId(id),
             PieceState::Fall,
-            Position(g_pos.offset((0, -1)).into()),
+            Position(g_pos.above().into()),
             g_pos,
             Move { target: g_pos.into(), speed: PIECE_FALL_SPEED },
             sprite,
