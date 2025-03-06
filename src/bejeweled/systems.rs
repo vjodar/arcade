@@ -411,7 +411,7 @@ pub fn activate_adapt_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
         .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
         .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
-            (&PieceState::DespawnGrow, &SpecialPiece::Adapt) => { 
+            (&PieceState::DespawnGrow | &PieceState::Combine, &SpecialPiece::Adapt) => { 
                 cmd.remove_one::<SpecialPiece>(id);
                 Some(g_pos)
             },

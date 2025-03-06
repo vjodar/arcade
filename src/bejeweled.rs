@@ -221,7 +221,7 @@ fn starting_grid(ctx: &mut Context) -> Grid<Entity> {
     let rnd_id = || gen_range(0, max_id);
     let rnd_except = |except: &[usize]| {
         let valid = (0..max_id).filter(|i| !except.contains(i)).collect::<Vec<_>>();
-        (valid[gen_range(0, valid.len())]
+        valid[gen_range(0, valid.len())]
     };    
     let mut id_grid = Grid::from((0..GRID_SIZE).map(|_| rnd_id()));
     
@@ -359,8 +359,9 @@ mod components {
                 Self::Fall => Self::DespawnGrow,
                 Self::DespawnGrow => return,
                 Self::DespawnShrink => return,
+                Self::Combine => return,
                 _ => {
-                    println!("unexpected transition from {self:?} to PieceState::DespawnGrow");
+                    println!("unexpected transition from {self:?} to DespawnGrow");
                     return
                 },
             };
