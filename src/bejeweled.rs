@@ -323,11 +323,13 @@ mod components {
             };
         }
         
-        pub fn to_swap(&mut self, target: GridPosition, partner: Entity) {
-            *self = match self {
-                Self::Selected | Self::Idle => Self::Swap(target, partner),
+        pub fn to_swap(&mut self, target: GridPosition, partner: Entity) -> Move {
+            match self {
+                Self::Selected | Self::Idle => *self = Self::Swap(target, partner),
                 _ => panic!("{self:?}"),
-            }
+            };
+            
+            Move { target: target.into(), speed: PIECE_SWAP_SPEED }
         }
         
         pub fn to_swap_back(&mut self) {
@@ -351,28 +353,29 @@ mod components {
             };
         }
         
-        pub fn to_despawn_grow(&mut self) {
-            *self = match self {
-                Self::Idle => Self::DespawnGrow,
-                Self::CheckSwap { .. } => Self::DespawnGrow,
-                Self::CheckFall { .. } => Self::DespawnGrow,
-                Self::Selected => Self::DespawnGrow,
-                Self::Fall => Self::DespawnGrow,
-                Self::DespawnGrow => return,
-                Self::DespawnShrink => return,
-                Self::Combine => return,
-                _ => {
-                    println!("unexpected transition from {self:?} to DespawnGrow");
-                    return
+        pub fn to_despawn_grow(&mut self) -> Resize {            
+            match self {
+                Self::Idle
+                | Self::CheckSwap { .. }
+                | Self::CheckFall { .. } 
+                | Self::Selected
+                | Self::Fall => {
+                    *self = Self::DespawnGrow;
                 },
+                Self::DespawnGrow | Self::DespawnShrink | Self::Combine => (),
+                _ => println!("unexpected transition from {self:?} to DespawnGrow"),
             };
+            
+            Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE }
         }
         
-        pub fn to_despawn_shrink(&mut self) {
-            *self = match self {
-                Self::DespawnGrow => Self::DespawnShrink,
+        pub fn to_despawn_shrink(&mut self) -> Resize {
+            match self {
+                Self::DespawnGrow => *self = Self::DespawnShrink,
                 _ => panic!("{self:?}"),
             };
+            
+            Resize { target: Vec2::ZERO, speed: PIECE_RESIZE_RATE }
         }
         
         pub fn to_combine(&mut self) {

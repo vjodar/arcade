@@ -130,11 +130,10 @@ pub fn swap_selected_pieces(
             to_despawn_grow(id_b, &mut ctx.world);
         },
         (false, false) => {
-            ctx.world.get_state_mut(id_a).to_swap(pos_b, id_b);
-            ctx.world.insert_one(id_a, Move { target: pos_b.into(), speed: PIECE_SWAP_SPEED }).unwrap();
-            
-            ctx.world.get_state_mut(id_b).to_swap(pos_a, id_a);
-            ctx.world.insert_one(id_b, Move { target: pos_a.into(), speed: PIECE_SWAP_SPEED }).unwrap();          
+            let mov = ctx.world.get_state_mut(id_a).to_swap(pos_b, id_b);
+            ctx.world.insert_one(id_a, mov).unwrap();            
+            let mov = ctx.world.get_state_mut(id_b).to_swap(pos_a, id_a);
+            ctx.world.insert_one(id_b, mov).unwrap();          
         },
     }    
     
@@ -272,8 +271,7 @@ pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         .into_iter()
         .for_each(|(id, (state, &g_pos))| match state {
             &mut PieceState::DespawnGrow => {
-                state.to_despawn_shrink();
-                let resize = Resize { target: Vec2::ZERO, speed: PIECE_RESIZE_RATE };
+                let resize = state.to_despawn_shrink();
                 ctx.command_buffer.insert_one(id, resize);
             },
             &mut PieceState::DespawnShrink => ctx.command_buffer.despawn(grid.remove(g_pos)),
@@ -451,8 +449,7 @@ pub fn activate_adapt_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
                 false => None,
             })
             .for_each(|(id, state)| {
-                state.to_despawn_grow();
-                let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
+                let resize = state.to_despawn_grow();
                 cmd.insert_one(id, resize);
             })
         );
@@ -596,8 +593,7 @@ fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entit
 }
 
 fn to_despawn_grow(id: Entity, world: &mut World) {
-    world.get_state_mut(id).to_despawn_grow();
-    let resize = Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE };
+    let resize = world.get_state_mut(id).to_despawn_grow();
     world.insert_one(id, resize).unwrap();
 }
 
