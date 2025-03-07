@@ -98,7 +98,7 @@ pub struct Bejeweled {
 impl Bejeweled {
     pub fn new(ctx: &mut Context) -> Self {
         
-        let debug = true;
+        let debug = false;
         let debug_grid = [
             0, 1, 0, 1, 0, 1, 0, 1,
             1, 0, 2, 0, 1, 0, 1, 0,
@@ -124,7 +124,7 @@ impl Bejeweled {
             use components::SpecialPiece;
             (0..2)
                 .map(|i| grid.get(GridPosition(i, 0)).unwrap())
-                .for_each(|id| ctx.world.insert_one(id, SpecialPiece::Adapt).unwrap());
+                .for_each(|id| ctx.world.insert_one(id, SpecialPiece::Adapt(None)).unwrap());
         }
         
         // Find an initial valid move. On rare occasion when none exist, turn a random piece 
@@ -133,7 +133,7 @@ impl Bejeweled {
             None => {
                 let rnd_pos = GridPosition::from(gen_range(0, GRID_SIZE));
                 let selected_id = grid.get(rnd_pos).unwrap();
-                ctx.world.insert_one(selected_id, SpecialPiece::Adapt).unwrap();
+                ctx.world.insert_one(selected_id, SpecialPiece::Adapt(None)).unwrap();
                 Some(rnd_pos)
             },
             valid => valid,
@@ -171,7 +171,7 @@ impl Bejeweled {
                 systems::check_fallen_pieces(ctx, grid);
                 systems::remove_combined_pieces(ctx, grid);
                 systems::spawn_new_top_row_pieces(ctx, grid);
-                // systems::_set_active_adapt(ctx);
+                systems::_set_active_adapt(ctx);
                 systems::activate_bomb_pieces(ctx, grid);
                 systems::activate_star_pieces(ctx, grid);
                 systems::activate_adapt_pieces(ctx, grid);
@@ -284,7 +284,7 @@ mod components {
     pub enum SpecialPiece {
         Bomb,
         Star,
-        Adapt,
+        Adapt(Option<PieceId>),
     }
     
     #[derive(Debug)]
@@ -314,10 +314,10 @@ mod components {
         
         pub fn to_idle(&mut self) {
             *self = match self {
-                Self::Selected => Self::Idle,
-                Self::CheckSwap { .. } => Self::Idle,
-                Self::CheckFall => Self::Idle,
-                Self::SwapBack(_) => Self::Idle,
+                Self::Selected
+                | Self::CheckSwap { .. }
+                | Self::CheckFall
+                | Self::SwapBack(_) => Self::Idle,
                 Self::Idle => return,
                 _ => panic!("{self:?}"),
             };
@@ -327,16 +327,19 @@ mod components {
             match self {
                 Self::Selected | Self::Idle => *self = Self::Swap(target, partner),
                 _ => panic!("{self:?}"),
-            };
+            }
             
             Move { target: target.into(), speed: PIECE_SWAP_SPEED }
         }
         
-        pub fn to_swap_back(&mut self) {
-            *self = match self {
-                &mut Self::CheckSwap { prev_position, .. } => Self::SwapBack(prev_position),
+        pub fn to_swap_back(&mut self) -> Move {
+            match self {
+                &mut Self::CheckSwap { prev_position, .. } => {
+                    *self = Self::SwapBack(prev_position);
+                    Move { target: prev_position.into(), speed: PIECE_SWAP_SPEED }
+                },
                 _ => panic!("{self:?}"),
-            };
+            }
         }
         
         pub fn to_check_swap(&mut self, prev_position: GridPosition) {
@@ -364,7 +367,7 @@ mod components {
                 },
                 Self::DespawnGrow | Self::DespawnShrink | Self::Combine => (),
                 _ => println!("unexpected transition from {self:?} to DespawnGrow"),
-            };
+            }
             
             Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE }
         }
@@ -373,7 +376,7 @@ mod components {
             match self {
                 Self::DespawnGrow => *self = Self::DespawnShrink,
                 _ => panic!("{self:?}"),
-            };
+            }
             
             Resize { target: Vec2::ZERO, speed: PIECE_RESIZE_RATE }
         }
@@ -387,8 +390,7 @@ mod components {
         
         pub fn to_fall(&mut self) {
             *self = match self {
-                Self::Idle => Self::Fall,
-                Self::Selected => Self::Fall,
+                Self::Idle | Self::Selected => Self::Fall,
                 _ => panic!("{self:?}"),
             };
         }

@@ -37,7 +37,7 @@ pub fn draw_special_piece_effect(ctx: &mut Context) {
         .map(|(_, (&Position(pos), special))| match special {
             &SpecialPiece::Bomb => (pos, macroquad::prelude::RED),
             &SpecialPiece::Star => (pos, macroquad::prelude::BLUE),
-            &SpecialPiece::Adapt => (pos, macroquad::prelude::GREEN),
+            &SpecialPiece::Adapt(_) => (pos, macroquad::prelude::GREEN),
         })
         .for_each(|(pos, col)| {
             let Rect { x, y, w, h } = PIECE_RECT.offset(pos);
@@ -112,34 +112,35 @@ pub fn swap_selected_pieces(
     if pos_a.is_adjacent(pos_b) == false { return false }
     
     let mut is_adapt = |id: Entity| match ctx.world.query_one_mut::<&SpecialPiece>(id) {
-        Ok(&SpecialPiece::Adapt) => true,
+        Ok(&SpecialPiece::Adapt(_)) => true,
         _ => false,
     };
     
     match (is_adapt(id_a), is_adapt(id_b)) {
-        (true, true) => {
-            to_despawn_grow(id_a, &mut ctx.world);
-            to_despawn_grow(id_b, &mut ctx.world);         
-        },
-        (true, false) => {
-            to_despawn_grow(id_a, &mut ctx.world);
-            ctx.world.get_state_mut(id_b).to_idle();
-        },
-        (false, true) => {
-            ctx.world.get_state_mut(id_a).to_idle(); 
-            to_despawn_grow(id_b, &mut ctx.world);
-        },
-        (false, false) => {
-            let mov = ctx.world.get_state_mut(id_a).to_swap(pos_b, id_b);
-            ctx.world.insert_one(id_a, mov).unwrap();            
-            let mov = ctx.world.get_state_mut(id_b).to_swap(pos_a, id_a);
-            ctx.world.insert_one(id_b, mov).unwrap();          
-        },
+        (true, true) => [id_a, id_b].iter().for_each(|&id| to_despawn_grow(id, &mut ctx.world)),
+        (true, false) => set_adapt_piece_target(id_a, id_b, &mut ctx.world),
+        (false, true) => set_adapt_piece_target(id_b, id_a, &mut ctx.world),
+        (false, false) => swap_pieces((id_a, pos_a), (id_b, pos_b), &mut ctx.world),
     }    
     
     *cur_piece = None;
     
     true
+}
+
+fn set_adapt_piece_target(adapt: Entity, target: Entity, world: &mut World) {
+    let &target_id = world.query_one_mut::<&PieceId>(target).unwrap();
+    let resize = world.get_state_mut(adapt).to_despawn_grow();
+    world.insert(adapt, (resize, SpecialPiece::Adapt(Some(target_id)))).unwrap();
+    world.get_state_mut(target).to_idle();
+}
+
+fn swap_pieces(a: (Entity, GridPosition), b: (Entity, GridPosition), world: &mut World) {
+    let ((id_a, pos_a), (id_b, pos_b)) = (a, b);
+    let mov = world.get_state_mut(id_a).to_swap(pos_b, id_b);
+    world.insert_one(id_a, mov).unwrap();
+    let mov = world.get_state_mut(id_b).to_swap(pos_a, id_a);
+    world.insert_one(id_b, mov).unwrap();
 }
 
 // Updates Position based on Move component, removes Move once movement is complete.
@@ -216,7 +217,7 @@ pub fn check_swapped_pieces(
         pair.iter().for_each(|&id| {
             let query = world.query_one_mut::<(&mut PieceState, &GridPosition)>(id);
             let Ok((state, &g_pos)) = query else { return };
-            let &mut PieceState::CheckSwap { prev_position, .. } = state else { return };
+            let &mut PieceState::CheckSwap { .. } = state else { return };
             
             match found_match_3 {
                 true => {
@@ -224,9 +225,8 @@ pub fn check_swapped_pieces(
                     grid.set(g_pos, id);
                 },
                 false => {
-                    state.to_swap_back();
-                    let target = prev_position.into();
-                    world.insert_one(id, Move { target, speed: PIECE_SWAP_SPEED }).unwrap();
+                    let mov = state.to_swap_back();
+                    world.insert_one(id, mov).unwrap();
                 },
             }
         });
@@ -430,15 +430,18 @@ pub fn activate_adapt_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
         .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
         .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
-            (&PieceState::DespawnGrow | &PieceState::Combine, &SpecialPiece::Adapt) => { 
+            (&PieceState::DespawnGrow | &PieceState::Combine, &SpecialPiece::Adapt(piece_id)) => {
                 cmd.remove_one::<SpecialPiece>(id);
-                Some(g_pos)
+                Some((g_pos, piece_id))
             },
             _ => None,
         })
         .collect::<Vec<_>>()
         .into_iter()
-        .filter_map(|g_pos| random_adjacent_piece_id(g_pos, world, grid))
+        .filter_map(|(g_pos, piece_id_opt)| match piece_id_opt.is_some() {
+            true => piece_id_opt,
+            false => random_adjacent_piece_id(g_pos, world, grid),
+        })
         .collect::<Vec<_>>()
         .into_iter()
         .for_each(|PieceId(a)| world
@@ -465,7 +468,9 @@ pub fn _set_active_adapt(ctx: &mut Context) {
         .into_iter()
         .filter(|(_, &Position(pos))| PIECE_RECT.offset(pos).contains(get_virtual_mouse()))
         .for_each(|(id, _)| {
-            ctx.command_buffer.insert(id, (SpecialPiece::Adapt, PieceState::DespawnGrow));
+            // ctx.command_buffer.insert(id, (SpecialPiece::Adapt(None), PieceState::DespawnGrow));
+            ctx.command_buffer.insert_one(id, SpecialPiece::Adapt(None));
+            ctx.command_buffer.remove_one::<PieceId>(id);
         });
         
     ctx.command_buffer.run_on(&mut ctx.world);
@@ -488,13 +493,15 @@ fn random_adjacent_piece_id(
 }
 
 fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, ()> {
-    let (&PieceId(a), &start) = world.query_one_mut::<(&PieceId, &GridPosition)>(id).unwrap();
-    Match3::try_from(grid.traverse(start, |other| {
-        match world.query_one_mut::<(&PieceState, &PieceId)>(other) {
-            Ok((&PieceState::Idle | &PieceState::Selected, &PieceId(b))) => a == b,
-            Ok(_) | Err(_) => false,
-        }
-    }))
+    match world.query_one_mut::<(&PieceId, &GridPosition)>(id) {
+        Ok((&PieceId(a), &start)) => Match3::try_from(grid.traverse(start, |other| {
+            match world.query_one_mut::<(&PieceState, &PieceId)>(other) {
+                Ok((&PieceState::Idle | &PieceState::Selected, &PieceId(b))) => a == b,
+                Ok(_) | Err(_) => false,
+            }
+        })),
+        Err(_) => Err(()),
+    }
 }
 
 // The stored Selected piece may have been transitioned to another state such as by falling
@@ -528,7 +535,7 @@ pub fn get_valid_move(ctx: &mut Context, grid: &Grid<Entity>) -> Result<Option<G
         .query_mut::<(&SpecialPiece, &GridPosition)>()
         .into_iter()
         .filter_map(|(_, (special, &g_pos))| match special {
-            &SpecialPiece::Adapt => Some(g_pos),
+            &SpecialPiece::Adapt(_) => Some(g_pos),
             _ => None,
         })
         .next();
@@ -553,9 +560,9 @@ pub fn get_valid_move_skip_checks(ctx: &mut Context, grid: &Grid<Entity>) -> Opt
             _ => None,
         })
         .filter_map(|(pos_a, id_a, id_b, id_c)| {
-            let &PieceId(a) = ctx.world.query_one_mut::<&PieceId>(id_a).unwrap();
-            let &PieceId(b) = ctx.world.query_one_mut::<&PieceId>(id_b).unwrap();
-            let &PieceId(c) = ctx.world.query_one_mut::<&PieceId>(id_c).unwrap();
+            let Ok(&PieceId(a)) = ctx.world.query_one_mut::<&PieceId>(id_a) else { return None };
+            let Ok(&PieceId(b)) = ctx.world.query_one_mut::<&PieceId>(id_b) else { return None };
+            let Ok(&PieceId(c)) = ctx.world.query_one_mut::<&PieceId>(id_c) else { return None };
             match a == b && b == c {
                 true => Some(pos_a),
                 false => None,
@@ -571,9 +578,9 @@ fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entit
             return;
         },
         MatchShape::FourLine => SpecialPiece::Bomb,
-        MatchShape::FiveLine => SpecialPiece::Adapt,
+        MatchShape::FiveLine => SpecialPiece::Adapt(None),
         MatchShape::FiveCross => SpecialPiece::Star,
-        MatchShape::FiveL => SpecialPiece::Adapt,
+        MatchShape::FiveL => SpecialPiece::Adapt(None),
         MatchShape::SixCross => SpecialPiece::Star,
         MatchShape::SevenCross => SpecialPiece::Star,
     };
@@ -581,7 +588,13 @@ fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entit
     let (&origin, rest) = match3.split_at_origin();    
     let id = grid.get(origin).unwrap();
     world.get_state_mut(id).to_idle();
-    world.insert_one(id, special_piece).unwrap(); 
+    
+    match special_piece {
+        SpecialPiece::Adapt(_) => { // Adapt pieces will have no PieceId as they can't be matched
+            let _ = world.exchange_one::<PieceId, SpecialPiece>(id, special_piece).unwrap();
+        },
+        _ => world.insert_one(id, special_piece).unwrap(),
+    }
     
     rest.iter().for_each(|&g_pos| {
         let id = grid.get(g_pos).unwrap();
