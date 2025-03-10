@@ -171,16 +171,16 @@ impl Bejeweled {
                 systems::check_fallen_pieces(ctx, grid);
                 systems::remove_combined_pieces(ctx, grid);
                 systems::spawn_new_top_row_pieces(ctx, grid);
-                systems::_set_active_adapt(ctx);
-                systems::activate_bomb_pieces(ctx, grid);
-                systems::activate_star_pieces(ctx, grid);
-                systems::activate_adapt_pieces(ctx, grid);
+                systems::_debug_piece(ctx);
+                // systems::activate_bomb_pieces(ctx, grid);
+                // systems::activate_star_pieces(ctx, grid);
+                // systems::activate_adapt_pieces(ctx, grid);
                 
                 if valid_move.is_none() { 
                     match systems::get_valid_move(ctx, grid) {
                         Err(_) => (),
                         Ok(None) => self.state = State::GameOver,
-                        Ok(valid) => *valid_move = dbg!(valid),
+                        Ok(valid) => *valid_move = valid,
                     }
                 }
             },
@@ -269,9 +269,10 @@ mod components {
         grid::GridPosition,
     };
     
-    #[derive(Clone, Copy)]
+    #[derive(Debug, Clone, Copy)]
     pub struct PieceId(pub usize);
     
+    #[derive(Debug, Clone, Copy)]
     pub struct Move {
         pub target: Vec2,
         pub speed: f32,
@@ -281,10 +282,17 @@ mod components {
         pub speed: f32,
     }
     
+    #[derive(Debug)]
     pub enum SpecialPiece {
         Bomb,
         Star,
         Adapt(Option<PieceId>),
+    }
+    
+    #[derive(Debug)]
+    pub enum ActivationBehavior {
+        Convert(SpecialPiece),
+        Combine(Move),
     }
     
     #[derive(Debug)]
@@ -302,6 +310,7 @@ mod components {
         Swap(GridPosition, Entity),
         SwapBack(GridPosition),
         Fall,
+        Activated(Option<ActivationBehavior>),
     }
     
     impl PieceState {
@@ -358,15 +367,8 @@ mod components {
         
         pub fn to_despawn_grow(&mut self) -> Resize {            
             match self {
-                Self::Idle
-                | Self::CheckSwap { .. }
-                | Self::CheckFall { .. } 
-                | Self::Selected
-                | Self::Fall => {
-                    *self = Self::DespawnGrow;
-                },
-                Self::DespawnGrow | Self::DespawnShrink | Self::Combine => (),
-                _ => println!("unexpected transition from {self:?} to DespawnGrow"),
+                Self::Activated(_) => *self = Self::DespawnGrow,
+                _ => println!("{self:?}"),
             }
             
             Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE }
@@ -381,11 +383,14 @@ mod components {
             Resize { target: Vec2::ZERO, speed: PIECE_RESIZE_RATE }
         }
         
-        pub fn to_combine(&mut self) {
-            *self = match self {
-                Self::Idle => Self::Combine,
+        pub fn to_combine(&mut self) -> Move {
+            match self {
+                &mut Self::Activated(Some(ActivationBehavior::Combine(movement))) => {
+                    *self = Self::Combine;
+                    movement
+                },
                 _ => panic!("{self:?}"),
-            };
+            }
         }
         
         pub fn to_fall(&mut self) {
@@ -393,6 +398,21 @@ mod components {
                 Self::Idle | Self::Selected => Self::Fall,
                 _ => panic!("{self:?}"),
             };
+        }
+        
+        pub fn to_activated(&mut self, behavior: Option<ActivationBehavior>) {
+            match self {
+                Self::Idle
+                | Self::CheckSwap { .. }
+                | Self::CheckFall { .. } 
+                | Self::Selected => {
+                    *self = Self::Activated(behavior);
+                },
+                Self::DespawnGrow 
+                | Self::DespawnShrink 
+                | Self::Combine => (),
+                _ => println!("unexpected activation from {self:?}"),
+            }
         }
     }
 }

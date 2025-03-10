@@ -117,7 +117,8 @@ pub fn swap_selected_pieces(
     };
     
     match (is_adapt(id_a), is_adapt(id_b)) {
-        (true, true) => [id_a, id_b].iter().for_each(|&id| to_despawn_grow(id, &mut ctx.world)),
+        // (true, true) => [id_a, id_b].iter().for_each(|&id| to_despawn_grow(id, &mut ctx.world)),
+        (true, true) => [id_a, id_b].iter().for_each(|&id| ctx.world.get_state_mut(id).to_activated(None)),
         (true, false) => set_adapt_piece_target(id_a, id_b, &mut ctx.world),
         (false, true) => set_adapt_piece_target(id_b, id_a, &mut ctx.world),
         (false, false) => swap_pieces((id_a, pos_a), (id_b, pos_b), &mut ctx.world),
@@ -130,7 +131,8 @@ pub fn swap_selected_pieces(
 
 fn set_adapt_piece_target(adapt: Entity, target: Entity, world: &mut World) {
     let &target_id = world.query_one_mut::<&PieceId>(target).unwrap();
-    let resize = world.get_state_mut(adapt).to_despawn_grow();
+    // let resize = world.get_state_mut(adapt).to_despawn_grow();
+    let resize = world.get_state_mut(adapt).to_activated(None);
     world.insert(adapt, (resize, SpecialPiece::Adapt(Some(target_id)))).unwrap();
     world.get_state_mut(target).to_idle();
 }
@@ -379,98 +381,104 @@ pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         });
 }
 
-pub fn activate_bomb_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
-    let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
+// pub fn activate_bomb_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+    // let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
     
-    world 
-        .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
-        .into_iter()
-        .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
-            (&PieceState::DespawnGrow, &SpecialPiece::Bomb) => { 
-                cmd.remove_one::<SpecialPiece>(id);
-                Some(g_pos)
-            },
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .flat_map(|g_pos| g_pos.around())
-        .filter_map(|g_pos| grid.get(g_pos))
-        .for_each(|id| to_despawn_grow(id, world));
+    // world 
+        // .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
+        // .into_iter()
+        // .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
+            // (&PieceState::DespawnGrow, &SpecialPiece::Bomb) => { 
+                // cmd.remove_one::<SpecialPiece>(id);
+                // Some(g_pos)
+            // },
+            // _ => None,
+        // })
+        // .collect::<Vec<_>>()
+        // .into_iter()
+        // .flat_map(|g_pos| g_pos.around())
+        // .filter_map(|g_pos| grid.get(g_pos))
+        // // .for_each(|id| to_despawn_grow(id, world));
+        // .for_each(|id| world.get_state_mut(id).to_activated(None));
         
-    cmd.run_on(world);
-}
+    // cmd.run_on(world);
+// }
 
-pub fn activate_star_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
-    let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
+// pub fn activate_star_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+    // let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
     
-    world 
-        .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
-        .into_iter()
-        .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
-            (&PieceState::DespawnGrow, &SpecialPiece::Star) => { 
-                cmd.remove_one::<SpecialPiece>(id);
-                Some(g_pos)
-            },
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .flat_map(|g_pos| g_pos.column().chain(g_pos.row()))
-        .filter_map(|g_pos| grid.get(g_pos))
-        .for_each(|id| to_despawn_grow(id, world));
+    // world 
+        // .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
+        // .into_iter()
+        // .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
+            // (&PieceState::DespawnGrow, &SpecialPiece::Star) => { 
+                // cmd.remove_one::<SpecialPiece>(id);
+                // Some(g_pos)
+            // },
+            // _ => None,
+        // })
+        // .collect::<Vec<_>>()
+        // .into_iter()
+        // .flat_map(|g_pos| g_pos.column().chain(g_pos.row()))
+        // .filter_map(|g_pos| grid.get(g_pos))
+        // // .for_each(|id| to_despawn_grow(id, world));
+        // .for_each(|id| world.get_state_mut(id).to_activated(None));
         
-    cmd.run_on(world);
-}
+    // cmd.run_on(world);
+// }
 
-pub fn activate_adapt_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
-    let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
+// pub fn activate_adapt_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+    // let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
     
-    world 
-        .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
-        .into_iter()
-        .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
-            (&PieceState::DespawnGrow | &PieceState::Combine, &SpecialPiece::Adapt(piece_id)) => {
-                cmd.remove_one::<SpecialPiece>(id);
-                Some((g_pos, piece_id))
-            },
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .filter_map(|(g_pos, piece_id_opt)| match piece_id_opt.is_some() {
-            true => piece_id_opt,
-            false => random_adjacent_piece_id(g_pos, world, grid),
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .for_each(|PieceId(a)| world
-            .query_mut::<(&PieceId, &mut PieceState)>()
-            .into_iter()
-            .filter_map(|(id, (&PieceId(b), state))| match a == b {
-                true => Some((id, state)),
-                false => None,
-            })
-            .for_each(|(id, state)| {
-                let resize = state.to_despawn_grow();
-                cmd.insert_one(id, resize);
-            })
-        );
+    // world 
+        // .query_mut::<(&PieceState, &SpecialPiece, &GridPosition)>()
+        // .into_iter()
+        // .filter_map(|(id, (state, special, &g_pos))| match (state, special) {
+            // (&PieceState::DespawnGrow | &PieceState::Combine, &SpecialPiece::Adapt(piece_id)) => {
+                // cmd.remove_one::<SpecialPiece>(id);
+                // Some((g_pos, piece_id))
+            // },
+            // _ => None,
+        // })
+        // .collect::<Vec<_>>()
+        // .into_iter()
+        // .filter_map(|(g_pos, piece_id_opt)| match piece_id_opt.is_some() {
+            // true => piece_id_opt,
+            // false => random_adjacent_piece_id(g_pos, world, grid),
+        // })
+        // .collect::<Vec<_>>()
+        // .into_iter()
+        // .for_each(|PieceId(a)| world
+            // .query_mut::<(&PieceId, &mut PieceState)>()
+            // .into_iter()
+            // .filter_map(|(id, (&PieceId(b), state))| match a == b {
+                // true => Some((id, state)),
+                // false => None,
+            // })
+            // // .for_each(|(id, state)| {
+                // // let resize = state.to_despawn_grow();
+                // // cmd.insert_one(id, resize);
+            // // })
+            // for_each(|(id, state)| state.to_activated(None));
+        // );
     
-    cmd.run_on(world);
-}
+    // cmd.run_on(world);
+// }
 
-pub fn _set_active_adapt(ctx: &mut Context) {
-    if is_mouse_button_pressed(MouseButton::Right) == false { return }
+pub fn _debug_piece(ctx: &mut Context) {
+    use macroquad::prelude::{KeyCode, is_key_pressed};
     
     ctx.world 
         .query_mut::<&Position>()
         .into_iter()
         .filter(|(_, &Position(pos))| PIECE_RECT.offset(pos).contains(get_virtual_mouse()))
-        .for_each(|(id, _)| {
-            // ctx.command_buffer.insert(id, (SpecialPiece::Adapt(None), PieceState::DespawnGrow));
+        .for_each(|(id, _)| if is_key_pressed(KeyCode::Key1) {
+            ctx.command_buffer.insert_one(id, SpecialPiece::Bomb)
+        } else if is_key_pressed(KeyCode::Key2) {
+            ctx.command_buffer.insert_one(id, SpecialPiece::Star)
+        } else if is_key_pressed(KeyCode::Key3) {
             ctx.command_buffer.insert_one(id, SpecialPiece::Adapt(None));
-            ctx.command_buffer.remove_one::<PieceId>(id);
+            ctx.command_buffer.remove_one::<PieceId>(id); 
         });
         
     ctx.command_buffer.run_on(&mut ctx.world);
@@ -574,7 +582,11 @@ pub fn get_valid_move_skip_checks(ctx: &mut Context, grid: &Grid<Entity>) -> Opt
 fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {    
     let special_piece = match match3.shape() {
         MatchShape::ThreeLine => {
-            match3.for_each(|&g_pos| to_despawn_grow(grid.get(g_pos).unwrap(), world));
+            // match3.for_each(|&g_pos| to_despawn_grow(grid.get(g_pos).unwrap(), world));
+            match3.for_each(|&g_pos| {
+                let id = grid.get(g_pos).unwrap();
+                world.get_state_mut(id).to_activated(None);
+            });
             return;
         },
         MatchShape::FourLine => SpecialPiece::Bomb,
@@ -587,28 +599,29 @@ fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entit
     
     let (&origin, rest) = match3.split_at_origin();    
     let id = grid.get(origin).unwrap();
-    world.get_state_mut(id).to_idle();
+    world.get_state_mut(id).to_activated(Some(ActivationBehavior::Convert(special_piece)));
     
-    match special_piece {
-        SpecialPiece::Adapt(_) => { // Adapt pieces will have no PieceId as they can't be matched
-            let _ = world.exchange_one::<PieceId, SpecialPiece>(id, special_piece).unwrap();
-        },
-        _ => world.insert_one(id, special_piece).unwrap(),
-    }
+    // match special_piece {
+        // SpecialPiece::Adapt(_) => { // Adapt pieces will have no PieceId as they can't be matched
+            // let _ = world.exchange_one::<PieceId, SpecialPiece>(id, special_piece).unwrap();
+        // },
+        // _ => world.insert_one(id, special_piece).unwrap(),
+    // }
     
     rest.iter().for_each(|&g_pos| {
         let id = grid.get(g_pos).unwrap();
-        world.get_state_mut(id).to_combine();        
         let target = origin.into();
         let speed = Vec2::distance(target, g_pos.into()) / PIECE_COMBINE_TIME;
-        world.insert_one(id, Move { target, speed }).unwrap();
+        let mov = Move { target, speed };
+        world.get_state_mut(id).to_activated(Some(ActivationBehavior::Combine(mov)));
+        // world.insert_one(id, Move { target, speed }).unwrap();
     })
 }
 
-fn to_despawn_grow(id: Entity, world: &mut World) {
-    let resize = world.get_state_mut(id).to_despawn_grow();
-    world.insert_one(id, resize).unwrap();
-}
+// fn to_despawn_grow(id: Entity, world: &mut World) {
+    // let resize = world.get_state_mut(id).to_despawn_grow();
+    // world.insert_one(id, resize).unwrap();
+// }
 
 trait PieceStateGetter {
     fn get_state(&mut self, id: Entity) -> &PieceState;
