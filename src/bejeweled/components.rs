@@ -3,6 +3,7 @@ use hecs::Entity;
 pub use crate::{
     draw::Sprite,
     common::Position,
+    utils::Timer,
 };
 pub use super::{
     consts::*,
@@ -21,6 +22,7 @@ pub struct Resize {
     pub target: Vec2,
     pub speed: f32,
 }
+pub struct ConvertTimer(pub Timer);
 
 #[derive(Debug, Clone, Copy)]
 pub enum SpecialPiece {
@@ -51,6 +53,7 @@ pub enum PieceState {
     SwapBack(GridPosition),
     Fall,
     Activated(Option<ActivationBehavior>),
+    Convert(SpecialPiece),
 }
 
 impl PieceState {
@@ -67,7 +70,8 @@ impl PieceState {
             | Self::CheckSwap { .. }
             | Self::CheckFall
             | Self::SwapBack(_)
-            | Self::Activated(_) => Self::Idle,
+            | Self::Activated(_)
+            | Self::Convert(_) => Self::Idle,
             Self::Idle => return,
             _ => panic!("{self:?}"),
         };
@@ -152,8 +156,20 @@ impl PieceState {
             Self::DespawnGrow 
             | Self::DespawnShrink 
             | Self::Combine
-            | Self::Activated(_) => (),
+            | Self::Fall
+            | Self::Activated(_)
+            | Self::Convert(_) => (),
             _ => println!("unexpected activation from {self:?}"),
+        }
+    }
+    
+    pub fn to_convert(&mut self) -> ConvertTimer {
+        match self {
+            &mut Self::Activated(Some(ActivationBehavior::Convert(special_piece))) => {
+                *self = Self::Convert(special_piece);
+                ConvertTimer(Timer::new(PIECE_COMBINE_TIME, true))
+            },
+            _ => panic!("to_convert() from {self:?}"),
         }
     }
 }

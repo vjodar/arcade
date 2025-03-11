@@ -170,6 +170,8 @@ impl Bejeweled {
                 systems::activate_bomb_pieces(ctx, grid);
                 systems::activate_star_pieces(ctx, grid);
                 systems::activate_adapt_pieces(ctx, grid);
+                systems::run_convert_timers(ctx);
+                systems::convert_pieces(ctx);
                 
                 if valid_move.is_none() { 
                     match systems::get_valid_move(ctx, grid) {

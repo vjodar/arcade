@@ -11,6 +11,7 @@ pub fn rnd_sign() -> f32 {
 	return if rng_check(50) { 1.0 } else { -1.0 };
 }
 
+#[derive(Debug)]
 pub enum TimerResult {
 	Running,
 	Stopped,

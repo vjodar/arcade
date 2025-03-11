@@ -14,6 +14,7 @@ use hecs::{ Entity, World };
 use crate::{
     Context,
     get_virtual_mouse,
+    utils::TimerResult,
 };
 use super::{
     consts::*,
@@ -477,12 +478,9 @@ fn transition_from_activated(id: Entity, state: &mut PieceState, cmd: &mut hecs:
             let resize = state.to_despawn_grow();
             cmd.insert_one(id, resize);
         },
-        &mut PieceState::Activated(Some(ActivationBehavior::Convert(special_piece))) => {
-            state.to_idle();
-            if let SpecialPiece::Adapt(_) = special_piece {
-                cmd.remove_one::<PieceId>(id);                    
-            }
-            cmd.insert_one(id, special_piece);
+        &mut PieceState::Activated(Some(ActivationBehavior::Convert(_))) => {
+            let convert_timer = state.to_convert();
+            cmd.insert_one(id, convert_timer);
         },
         &mut PieceState::Activated(Some(ActivationBehavior::Combine(_))) => {
             let movement = state.to_combine();
@@ -490,6 +488,33 @@ fn transition_from_activated(id: Entity, state: &mut PieceState, cmd: &mut hecs:
         }
         _ => (),
     }
+}
+
+pub fn run_convert_timers(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut ConvertTimer>()
+        .into_iter()
+        .filter_map(|(id, ConvertTimer(timer))| match timer.update() {
+            TimerResult::Elapsed => Some(id),
+            _ => None,
+        })
+        .for_each(|id| ctx.command_buffer.remove_one::<ConvertTimer>(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+pub fn convert_pieces(ctx: &mut Context) {
+    ctx.world
+        .query_mut::<&mut PieceState>()
+        .without::<&ConvertTimer>()
+        .into_iter()
+        .for_each(|(id, state)| if let &mut PieceState::Convert(special_piece) = state {
+            state.to_idle();
+            if let SpecialPiece::Adapt(_) = special_piece {
+                ctx.command_buffer.remove_one::<PieceId>(id);                    
+            }
+            ctx.command_buffer.insert_one(id, special_piece);
+        })
 }
 
 pub fn _debug_piece(ctx: &mut Context) {
