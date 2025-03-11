@@ -1,0 +1,159 @@
+use macroquad::prelude::Vec2;
+use hecs::Entity;
+pub use crate::{
+    draw::Sprite,
+    common::Position,
+};
+pub use super::{
+    consts::*,
+    grid::GridPosition,
+};
+
+#[derive(Debug, Clone, Copy)]
+pub struct PieceId(pub usize);
+
+#[derive(Debug, Clone, Copy)]
+pub struct Move {
+    pub target: Vec2,
+    pub speed: f32,
+}
+pub struct Resize {
+    pub target: Vec2,
+    pub speed: f32,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum SpecialPiece {
+    Bomb,
+    Star,
+    Adapt(Option<PieceId>),
+}
+
+#[derive(Debug)]
+pub enum ActivationBehavior {
+    Convert(SpecialPiece),
+    Combine(Move),
+}
+
+#[derive(Debug)]
+pub enum PieceState {
+    Idle,
+    Selected,
+    Combine,
+    DespawnGrow,
+    DespawnShrink,
+    CheckSwap {
+        prev_position: GridPosition,
+        swap_partner: Entity,
+    },
+    CheckFall,
+    Swap(GridPosition, Entity),
+    SwapBack(GridPosition),
+    Fall,
+    Activated(Option<ActivationBehavior>),
+}
+
+impl PieceState {
+    pub fn to_selected(&mut self) {
+        *self = match self {
+            Self::Idle => Self::Selected,
+            _ => panic!("{self:?}"),
+        };
+    }
+    
+    pub fn to_idle(&mut self) {
+        *self = match self {
+            Self::Selected
+            | Self::CheckSwap { .. }
+            | Self::CheckFall
+            | Self::SwapBack(_)
+            | Self::Activated(_) => Self::Idle,
+            Self::Idle => return,
+            _ => panic!("{self:?}"),
+        };
+    }
+    
+    pub fn to_swap(&mut self, target: GridPosition, partner: Entity) -> Move {
+        match self {
+            Self::Selected | Self::Idle => *self = Self::Swap(target, partner),
+            _ => panic!("{self:?}"),
+        }
+        
+        Move { target: target.into(), speed: PIECE_SWAP_SPEED }
+    }
+    
+    pub fn to_swap_back(&mut self) -> Move {
+        match self {
+            &mut Self::CheckSwap { prev_position, .. } => {
+                *self = Self::SwapBack(prev_position);
+                Move { target: prev_position.into(), speed: PIECE_SWAP_SPEED }
+            },
+            _ => panic!("{self:?}"),
+        }
+    }
+    
+    pub fn to_check_swap(&mut self, prev_position: GridPosition) {
+        *self = match self {
+            &mut Self::Swap(_, swap_partner) => Self::CheckSwap { prev_position, swap_partner },
+            _ => panic!("{self:?}"),
+        };
+    }
+    
+    pub fn to_check_fall(&mut self) {
+        *self = match self {
+            Self::Fall => Self::CheckFall,
+            _ => panic!("{self:?}"),
+        };
+    }
+    
+    pub fn to_despawn_grow(&mut self) -> Resize {            
+        match self {
+            Self::Activated(_) => *self = Self::DespawnGrow,
+            _ => println!("{self:?}"),
+        }
+        
+        Resize { target: PIECE_MAX_SCALE, speed: PIECE_RESIZE_RATE }
+    }
+    
+    pub fn to_despawn_shrink(&mut self) -> Resize {
+        match self {
+            Self::DespawnGrow => *self = Self::DespawnShrink,
+            _ => panic!("{self:?}"),
+        }
+        
+        Resize { target: Vec2::ZERO, speed: PIECE_RESIZE_RATE }
+    }
+    
+    pub fn to_combine(&mut self) -> Move {
+        match self {
+            &mut Self::Activated(Some(ActivationBehavior::Combine(movement))) => {
+                *self = Self::Combine;
+                movement
+            },
+            _ => panic!("{self:?}"),
+        }
+    }
+    
+    pub fn to_fall(&mut self) {
+        *self = match self {
+            Self::Idle | Self::Selected => Self::Fall,
+            _ => panic!("{self:?}"),
+        };
+    }
+    
+    pub fn to_activated(&mut self, behavior: Option<ActivationBehavior>) {
+        match self {
+            Self::Idle
+            | Self::CheckSwap { .. }
+            | Self::CheckFall { .. } 
+            | Self::Selected => {
+                *self = Self::Activated(behavior);
+            },
+            Self::DespawnGrow 
+            | Self::DespawnShrink 
+            | Self::Combine
+            | Self::Activated(_) => (),
+            _ => println!("unexpected activation from {self:?}"),
+        }
+    }
+}
