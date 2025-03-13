@@ -86,6 +86,7 @@ enum State {
         current_piece: Option<(Entity, GridPosition)>,
         valid_move: Option<GridPosition>,
     },
+    SpecialPieceActivation(GridPosition),
     GameOver,
 }
 
@@ -169,12 +170,7 @@ impl Bejeweled {
                 systems::convert_pieces(ctx);
                 systems::_debug_piece(ctx);
                 systems::activate_regular_pieces(ctx);
-                if let Some(g_pos) = systems::activate_one_special_piece(ctx) {
-                    println!("{g_pos:?}");
-                }
-                // let special = systems::activate_bomb_pieces(ctx, grid);
-                // systems::activate_star_pieces(ctx, grid);
-                // systems::activate_adapt_pieces(ctx, grid);
+                let active_special_piece = systems::get_activate_special_piece(ctx);
                 
                 if valid_move.is_none() { 
                     match systems::get_valid_move(ctx, grid) {
@@ -182,6 +178,23 @@ impl Bejeweled {
                         Ok(None) => self.state = State::GameOver,
                         Ok(valid) => *valid_move = valid,
                     }
+                }
+                
+                if let Some(g_pos) = active_special_piece {
+                    systems::spawn_special_piece_entities(ctx, grid, g_pos);
+                    self.state = State::SpecialPieceActivation(g_pos);
+                }
+            },
+            
+            State::SpecialPieceActivation(special_piece_pos) => {
+                systems::resize_pieces(ctx);
+                systems::update_despawn_pieces(ctx, grid);
+                // update the special effects entities
+                // despawn special effects entities
+                
+                if true { // when no special effects entities remain, transition original special piece 
+                    systems::transition_special_piece(ctx, grid, *special_piece_pos);
+                    self.state = State::Play { current_piece: None, valid_move: None };
                 }
             },
             
@@ -197,6 +210,10 @@ impl Bejeweled {
                 systems::draw_select_icon(ctx, &self.select_icon);
                 systems::draw_progress_bar(self.current_score);
                 // grid._debug_draw();                
+            },
+            
+            State::SpecialPieceActivation(_) => {
+                systems::draw_sprites(ctx);
             },
             
             State::GameOver => {

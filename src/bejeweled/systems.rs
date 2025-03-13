@@ -10,7 +10,7 @@ use macroquad::prelude::{
     draw_rectangle_lines,
     draw_rectangle,
 };
-use hecs::{ Entity, World };
+use hecs::{ Entity, World, CommandBuffer };
 use crate::{
     Context,
     get_virtual_mouse,
@@ -384,23 +384,36 @@ pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
 
 // Only activate/transition the first SpecialPiece we find, as we'll transition 
 // Game states to animate the special piece effect.
-pub fn activate_one_special_piece(ctx: &mut Context) -> Option<GridPosition> {
-    let special_piece_pos = ctx.world 
+pub fn get_activate_special_piece(ctx: &mut Context) -> Option<GridPosition> {
+    ctx.world 
         .query_mut::<(&mut PieceState, &GridPosition)>()
         .with::<&SpecialPiece>()
         .into_iter()
         .filter_map(|(id, (state, &g_pos))| match &state {
-            &&mut PieceState::Activated(_) => {
-                transition_from_activated(id, state, &mut ctx.command_buffer);
-                Some(g_pos)
-            },
+            &&mut PieceState::Activated(_) => Some(g_pos),
             _ => None,
         })
-        .next();
-        
-    ctx.command_buffer.run_on(&mut ctx.world);
+        .next()
+}
+
+pub fn spawn_special_piece_entities(
+    ctx: &mut Context, 
+    grid: &Grid<Entity>, 
+    activated_piece_pos: GridPosition,
+) {
+    let id = grid.get(activated_piece_pos).unwrap();
     
-    special_piece_pos
+    match ctx.world.query_one_mut::<&SpecialPiece>(id).unwrap() {
+        &SpecialPiece::Bomb => {
+            
+        },
+        &SpecialPiece::Star => {
+            
+        },
+        &SpecialPiece::Adapt(target_piece_id) => {
+            
+        },
+    }
 }
 
 pub fn _activate_bomb_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
@@ -409,9 +422,9 @@ pub fn _activate_bomb_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
     world 
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter_map(|(id, (state, special, &g_pos))| match (&state, special) {
+        .filter_map(|(_id, (state, special, &g_pos))| match (&state, special) {
             (&&mut PieceState::Activated(_), &SpecialPiece::Bomb) => {
-                transition_from_activated(id, state, cmd);
+                // transition_from_activated(id, state, cmd);
                 Some(g_pos)
             },
             _ => None,
@@ -431,9 +444,9 @@ pub fn _activate_star_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
     world 
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter_map(|(id, (state, special, &g_pos))| match (&state, special) {
+        .filter_map(|(_id, (state, special, &g_pos))| match (&state, special) {
             (&&mut PieceState::Activated(_), &SpecialPiece::Star) => { 
-                transition_from_activated(id, state, cmd);
+                // transition_from_activated(id, state, cmd);
                 Some(g_pos)
             },
             _ => None,
@@ -453,9 +466,9 @@ pub fn _activate_adapt_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
     world 
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter_map(|(id, (state, special, &g_pos))| match (&state, special) {
+        .filter_map(|(_id, (state, special, &g_pos))| match (&state, special) {
             (&&mut PieceState::Activated(_), &SpecialPiece::Adapt(piece_id)) => {
-                transition_from_activated(id, state, cmd);
+                // transition_from_activated(id, state, cmd);
                 Some((g_pos, piece_id))
             },
             _ => None,
@@ -493,7 +506,19 @@ pub fn activate_regular_pieces(ctx: &mut Context) {
     cmd.run_on(world);
 }
 
-fn transition_from_activated(id: Entity, state: &mut PieceState, cmd: &mut hecs::CommandBuffer) {
+pub fn transition_special_piece(
+    ctx: &mut Context, 
+    grid: &Grid<Entity>, 
+    special_piece_pos: GridPosition,
+) {
+    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    let id = grid.get(special_piece_pos).unwrap();
+    let state = world.query_one_mut::<&mut PieceState>(id).unwrap();
+    transition_from_activated(id, state, cmd);
+    cmd.run_on(world);    
+}
+
+fn transition_from_activated(id: Entity, state: &mut PieceState, cmd: &mut CommandBuffer) {
     match state {
         &mut PieceState::Activated(None) => {
             let resize = state.to_despawn_grow();
@@ -503,7 +528,7 @@ fn transition_from_activated(id: Entity, state: &mut PieceState, cmd: &mut hecs:
             let convert_timer = state.to_convert();
             cmd.insert_one(id, convert_timer);
         },
-        &mut PieceState::Activated(Some(ActivationBehavior::Combine(_))) => {
+        &mut PieceState::Activated(Some(ActivationBehavior::Combine(_))) => { 
             let movement = state.to_combine();
             cmd.insert_one(id, movement);
         }
