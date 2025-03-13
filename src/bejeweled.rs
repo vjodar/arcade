@@ -165,13 +165,16 @@ impl Bejeweled {
                 systems::check_fallen_pieces(ctx, grid);
                 systems::remove_combined_pieces(ctx, grid);
                 systems::spawn_new_top_row_pieces(ctx, grid);
-                systems::_debug_piece(ctx);
-                systems::activate_regular_pieces(ctx);
-                systems::activate_bomb_pieces(ctx, grid);
-                systems::activate_star_pieces(ctx, grid);
-                systems::activate_adapt_pieces(ctx, grid);
                 systems::run_convert_timers(ctx);
                 systems::convert_pieces(ctx);
+                systems::_debug_piece(ctx);
+                systems::activate_regular_pieces(ctx);
+                if let Some(g_pos) = systems::activate_one_special_piece(ctx) {
+                    println!("{g_pos:?}");
+                }
+                // let special = systems::activate_bomb_pieces(ctx, grid);
+                // systems::activate_star_pieces(ctx, grid);
+                // systems::activate_adapt_pieces(ctx, grid);
                 
                 if valid_move.is_none() { 
                     match systems::get_valid_move(ctx, grid) {

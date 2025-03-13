@@ -382,7 +382,28 @@ pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         });
 }
 
-pub fn activate_bomb_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+// Only activate/transition the first SpecialPiece we find, as we'll transition 
+// Game states to animate the special piece effect.
+pub fn activate_one_special_piece(ctx: &mut Context) -> Option<GridPosition> {
+    let special_piece_pos = ctx.world 
+        .query_mut::<(&mut PieceState, &GridPosition)>()
+        .with::<&SpecialPiece>()
+        .into_iter()
+        .filter_map(|(id, (state, &g_pos))| match &state {
+            &&mut PieceState::Activated(_) => {
+                transition_from_activated(id, state, &mut ctx.command_buffer);
+                Some(g_pos)
+            },
+            _ => None,
+        })
+        .next();
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+    
+    special_piece_pos
+}
+
+pub fn _activate_bomb_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
     let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
     
     world 
@@ -404,7 +425,7 @@ pub fn activate_bomb_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
     cmd.run_on(world);
 }
 
-pub fn activate_star_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+pub fn _activate_star_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
     let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
     
     world 
@@ -426,7 +447,7 @@ pub fn activate_star_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
     cmd.run_on(world);
 }
 
-pub fn activate_adapt_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+pub fn _activate_adapt_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
     let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
     
     world 
