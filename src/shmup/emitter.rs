@@ -118,7 +118,7 @@ impl EmitterData {
 				for (timer, pos, b_angle) in data.iter() {
 					for i in 0..count {
 						let new_angle = *b_angle + initial_angle + angle_increment * i as f32; 
-						new_data.push((*timer,	*pos, new_angle));
+						new_data.push((*timer, *pos, new_angle));
 					}
 				}				
 				new_data 

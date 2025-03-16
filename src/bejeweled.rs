@@ -11,6 +11,7 @@ mod consts {
     pub const GRID_H: i32 = 8;
     pub const GRID_SIZE: usize = (GRID_W * GRID_H) as usize;
     pub const ADJACENT_GRID_POSITIONS: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+    
     pub const CELL_SIZE: Vec2 = Vec2::splat(22.0);
     pub const CELL_OFFSET: Vec2 = {
         let bounds_w = GRID_W as f32 * CELL_SIZE.x;
@@ -19,6 +20,7 @@ mod consts {
         let (diff_w, diff_h) = (w - bounds_w, h - bounds_h);
         Vec2::new((diff_w + CELL_SIZE.x) * 0.5, (diff_h + CELL_SIZE.y) * 0.5)
     };
+    
     pub const PIECE_RECT: Rect = Rect {
         x: CELL_SIZE.x * -0.5,
         y: CELL_SIZE.y * -0.5,
@@ -30,6 +32,14 @@ mod consts {
     pub const PIECE_MAX_SCALE: Vec2 = Vec2::splat(1.4);
     pub const PIECE_FALL_SPEED: f32 = 2.0 * 60.0;
     pub const PIECE_COMBINE_TIME: f32 = 0.25;
+    
+    pub const RAY_SIGNUMS: [[f32; 2]; 4] = [[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0]];  
+    pub const RAY_MOVESPEED: f32 = 7.0 * 60.0;
+    pub const RAY_THIN_RATE: f32 = RAY_MOVESPEED * 0.2;
+    pub const RAY_SHOOT_DURATION: Vec2 = Vec2 {
+        x: CELL_SIZE.x * GRID_W as f32 / RAY_MOVESPEED,
+        y: CELL_SIZE.y * GRID_H as f32 / RAY_MOVESPEED,
+    };
     
     // Offsets used to determine if a given GridPosition is part of a Match3
     pub const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
@@ -189,10 +199,15 @@ impl Bejeweled {
             State::SpecialPieceActivation(special_piece_pos) => {
                 systems::resize_pieces(ctx);
                 systems::update_despawn_pieces(ctx, grid);
-                // update the special effects entities
-                // despawn special effects entities
+                systems::shoot_rays(ctx);
+                systems::run_ray_shoot_timers(ctx);
+                systems::thin_rays(ctx);
+                systems::transition_rays_thin_to_exit(ctx);
+                systems::exit_rays(ctx);
+                // systems::activate_pieces_hit_by_rays(ctx);
+                systems::remove_rays(ctx);
                 
-                if true { // when no special effects entities remain, transition original special piece 
+                if systems::no_more_special_effect_entities(ctx) { 
                     systems::transition_special_piece(ctx, grid, *special_piece_pos);
                     self.state = State::Play { current_piece: None, valid_move: None };
                 }
@@ -214,6 +229,7 @@ impl Bejeweled {
             
             State::SpecialPieceActivation(_) => {
                 systems::draw_sprites(ctx);
+                systems::draw_rays(ctx);
             },
             
             State::GameOver => {
@@ -275,7 +291,7 @@ fn starting_grid(ctx: &mut Context) -> Grid<Entity> {
 }
 
 mod entities {
-    use macroquad::prelude::rand::gen_range;
+    use macroquad::prelude::{ Vec2, rand::gen_range };
     use hecs::Entity;
     use crate::Context;
     use super::{
@@ -314,5 +330,26 @@ mod entities {
         );
         
         ctx.world.spawn(piece)
+    }
+    
+    pub fn spawn_bomb_explosion(ctx: &mut Context, g_pos: GridPosition) {
+        todo!();
+    }
+    
+    pub fn spawn_star_rays(ctx: &mut Context, g_pos: GridPosition) {
+        let rays_spawn_iter = RAY_SIGNUMS
+            .iter()
+            .map(|&signum| match signum {
+                [0.0, _] => (signum, CELL_SIZE.y, RAY_SHOOT_DURATION.y),
+                [_, 0.0] => (signum, CELL_SIZE.x, RAY_SHOOT_DURATION.x),
+                _ => unreachable!(),
+            })
+            .map(|(signum, ray_thickness, shoot_duration)| (
+                Ray(g_pos.into(), g_pos.into(), ray_thickness),
+                RayState::Shoot(Timer::new(shoot_duration, true)),
+                Velocity(Vec2::from_array(signum) * RAY_MOVESPEED),
+            ));
+        
+        ctx.world.spawn_batch(rays_spawn_iter);
     }
 }

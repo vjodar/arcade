@@ -2,7 +2,7 @@ use macroquad::prelude::Vec2;
 use hecs::Entity;
 pub use crate::{
     draw::Sprite,
-    common::Position,
+    common::{ Position, Velocity },
     utils::Timer,
 };
 pub use super::{
@@ -12,6 +12,8 @@ pub use super::{
 
 #[derive(Debug, Clone, Copy)]
 pub struct PieceId(pub usize);
+pub struct ConvertTimer(pub Timer);
+pub struct Ray(pub Vec2, pub Vec2, pub f32);
 
 #[derive(Debug, Clone, Copy)]
 pub struct Move {
@@ -22,7 +24,6 @@ pub struct Resize {
     pub target: Vec2,
     pub speed: f32,
 }
-pub struct ConvertTimer(pub Timer);
 
 #[derive(Debug, Clone, Copy)]
 pub enum SpecialPiece {
@@ -35,6 +36,12 @@ pub enum SpecialPiece {
 pub enum ActivationBehavior {
     Convert(SpecialPiece),
     Combine(Move),
+}
+
+pub enum RayState {
+    Shoot(Timer),
+    Thin,
+    Exit,
 }
 
 #[derive(Debug)]

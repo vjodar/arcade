@@ -144,26 +144,6 @@ impl GridPosition {
         })
     }
     
-    pub fn column(self) -> impl Iterator<Item=Self> {
-        let Self(x, _) = self;
-        (0..GRID_H)
-            .map(move |y| Self(x, y))
-            .filter_map(move |g_pos| match (g_pos == self, g_pos.in_bounds()) {
-                (false, true) => Some(g_pos),
-                _ => None,
-            })
-    }
-    
-    pub fn row(self) -> impl Iterator<Item=Self> {
-        let Self(_, y) = self;
-        (0..GRID_W)
-            .map(move |x| Self(x, y))
-            .filter_map(move |g_pos| match (g_pos == self, g_pos.in_bounds()) {
-                (false, true) => Some(g_pos),
-                _ => None,
-            })
-    }
-    
     pub fn distance(self, other: Self) -> i32 {
         let Self(x0, y0) = self;
         let Self(x1, y1) = other;
@@ -192,5 +172,9 @@ impl GridPosition {
     
     pub fn above(&self) -> Self {
         self.offset((0, -1))
+    }
+    
+    pub fn iter() -> impl Iterator<Item=Self> {
+        (0..GRID_H).flat_map(|y| (0..GRID_W).map(move |x| Self(x, y)))
     }
 }

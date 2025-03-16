@@ -6,12 +6,15 @@ use macroquad::prelude::{
     Vec2,
     rand::gen_range,
     WHITE,
+    BLACK,
     Rect,
     draw_rectangle_lines,
     draw_rectangle,
+    draw_line,
 };
 use hecs::{ Entity, World, CommandBuffer };
 use crate::{
+    SCREEN_RECT,
     Context,
     get_virtual_mouse,
     utils::TimerResult,
@@ -19,7 +22,7 @@ use crate::{
 use super::{
     consts::*,
     components::*,
-    entities::spawn_falling_piece,
+    entities,
     grid::Grid,
     match_3::{ Match3, MatchShape },
 };
@@ -377,7 +380,7 @@ pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     (0..GRID_W as usize)
         .map(|i| GridPosition::from(i))
         .for_each(|g_pos| if let None = grid.get(g_pos) {
-            let piece = spawn_falling_piece(ctx, g_pos, None);
+            let piece = entities::spawn_falling_piece(ctx, g_pos, None);
             grid.set(g_pos, piece);
         });
 }
@@ -404,15 +407,9 @@ pub fn spawn_special_piece_entities(
     let id = grid.get(activated_piece_pos).unwrap();
     
     match ctx.world.query_one_mut::<&SpecialPiece>(id).unwrap() {
-        &SpecialPiece::Bomb => {
-            
-        },
-        &SpecialPiece::Star => {
-            
-        },
-        &SpecialPiece::Adapt(target_piece_id) => {
-            
-        },
+        &SpecialPiece::Bomb => entities::spawn_bomb_explosion(ctx, activated_piece_pos),
+        &SpecialPiece::Star => entities::spawn_star_rays(ctx, activated_piece_pos),
+        &SpecialPiece::Adapt(target_piece_id) => (),
     }
 }
 
@@ -453,7 +450,7 @@ pub fn _activate_star_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
         })
         .collect::<Vec<_>>()
         .into_iter()
-        .flat_map(|g_pos| g_pos.column().chain(g_pos.row()))
+        // .flat_map(|g_pos| g_pos.column().chain(g_pos.row()))
         .filter_map(|g_pos| grid.get(g_pos))
         .for_each(|id| world.get_state_mut(id).to_activated(None));
         
@@ -563,37 +560,6 @@ pub fn convert_pieces(ctx: &mut Context) {
         })
 }
 
-pub fn _debug_piece(ctx: &mut Context) {
-    use macroquad::prelude::{KeyCode, is_key_pressed};
-    let mouse = get_virtual_mouse();
-    
-    ctx.world 
-        .query_mut::<(&Position, &mut PieceState)>()
-        .into_iter()
-        .filter_map(|(_, (&Position(pos), state))| match PIECE_RECT.offset(pos).contains(mouse) {
-            true => match state {
-                &mut PieceState::Idle => Some(state),
-                _ => None,
-            },
-            false => None,
-        })
-        .next()
-        .map(|state| if is_key_pressed(KeyCode::Key1) {
-            state.to_activated(None);
-        } else if is_key_pressed(KeyCode::Key2) {
-            let movement = Move { target: Vec2::ZERO, speed: PIECE_SWAP_SPEED * 2.0 };
-            state.to_activated(Some(ActivationBehavior::Combine(movement)));
-        } else if is_key_pressed(KeyCode::Key3) {
-            state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Bomb)));
-        } else if is_key_pressed(KeyCode::Key4) {
-            state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Star)));
-        } else if is_key_pressed(KeyCode::Key5) {
-            state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Adapt(None))));
-        });
-        
-    ctx.command_buffer.run_on(&mut ctx.world);
-}
-
 fn random_adjacent_piece_id(
     g_pos: GridPosition, 
     world: &mut World, 
@@ -689,6 +655,101 @@ pub fn get_valid_move_skip_checks(ctx: &mut Context, grid: &Grid<Entity>) -> Opt
         .next()
 }
 
+pub fn draw_rays(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&Ray>()
+        .into_iter()
+        .for_each(|(_, &Ray(p1, p2, th))| {
+            draw_line(p1.x, p1.y, p2.x, p2.y, th + 2.0, BLACK, None);
+            draw_line(p1.x, p1.y, p2.x, p2.y, th, WHITE, None);
+        })
+}
+
+pub fn shoot_rays(ctx: &mut Context) {
+    ctx.world
+        .query_mut::<(&RayState, &mut Ray, &Velocity)>()
+        .into_iter()
+        .filter_map(|(_, (state, Ray(p1, ..), &Velocity(vel)))| match state {
+            &RayState::Shoot(_) => Some((p1, vel)),
+            _ => None,
+        })
+        .for_each(|(pos, vel)| *pos += vel * get_frame_time());
+}
+
+pub fn run_ray_shoot_timers(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut RayState>()
+        .into_iter()
+        .for_each(|(_, state)| if let RayState::Shoot(timer) = state {
+            if let TimerResult::Elapsed = timer.update() {
+                *state = RayState::Thin;
+            }
+        });
+}
+
+pub fn thin_rays(ctx: &mut Context) {
+    let dth = RAY_THIN_RATE * get_frame_time();
+    
+    ctx.world
+        .query_mut::<(&RayState, &mut Ray)>()
+        .into_iter()
+        .filter_map(|(_, (state, Ray(.., th)))| match state {
+            &RayState::Thin => Some(th),
+            _ => None,
+        })
+        .for_each(|th| *th = (*th - dth).max(1.0));
+}
+
+pub fn transition_rays_thin_to_exit(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&mut RayState, &Ray)>()
+        .into_iter()
+        .filter_map(|(_, (state, &Ray(.., th)))| match (&state, th) {
+            (&&mut RayState::Thin, 1.0) => Some(state),
+            _ => None,
+        })
+        .for_each(|state| *state = RayState::Exit);
+}
+
+pub fn exit_rays(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&RayState, &mut Ray, &Velocity)>()
+        .into_iter()
+        .filter_map(|(_, (state, Ray(_, p2, _), &Velocity(vel)))| match state {
+            &RayState::Exit => Some((p2, vel)),
+            _ => None,
+        })
+        .for_each(|(pos, vel)| *pos += vel * get_frame_time());
+}
+
+pub fn activate_pieces_hit_by_rays(ctx: &mut Context) {
+    todo!()
+    // ctx.world
+        // .query_mut::<(&RayState, &Ray)>()
+        // .filter_map(|(_, (state, &Ray(_, pos, _))| match state {
+            // &RayState::Exit => Some(pos),
+            // _ => None,
+        // })
+        // .filter_map(|pos| GridPosition::iter().find(|g_pos| PIECE_RECT.offset(g_pos).contain(pos)))
+}
+
+pub fn remove_rays(ctx: &mut Context) {    
+    ctx.world 
+        .query_mut::<(&RayState, &Ray)>()
+        .into_iter()
+        .filter_map(|(id, (state, &Ray(_, pos, _)))| match (state, SCREEN_RECT.contains(pos)) {
+            (&RayState::Exit, false) => Some(id),
+            _ => None,
+        })
+        .for_each(|id| ctx.command_buffer.despawn(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+pub fn no_more_special_effect_entities(ctx: &mut Context) -> bool {
+    ctx.world.query_mut::<&Ray>().into_iter().next().is_none()
+}
+
 fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {    
     let special_piece = match match3.shape() {
         MatchShape::ThreeLine => {
@@ -729,4 +790,35 @@ impl PieceStateGetter for World {
     fn get_state_mut(&mut self, id: Entity) -> &mut PieceState {
         self.query_one_mut::<&mut PieceState>(id).unwrap()
     }
+}
+
+pub fn _debug_piece(ctx: &mut Context) {
+    use macroquad::prelude::{KeyCode, is_key_pressed};
+    let mouse = get_virtual_mouse();
+    
+    ctx.world 
+        .query_mut::<(&Position, &mut PieceState)>()
+        .into_iter()
+        .filter_map(|(_, (&Position(pos), state))| match PIECE_RECT.offset(pos).contains(mouse) {
+            true => match state {
+                &mut PieceState::Idle => Some(state),
+                _ => None,
+            },
+            false => None,
+        })
+        .next()
+        .map(|state| if is_key_pressed(KeyCode::Key1) {
+            state.to_activated(None);
+        } else if is_key_pressed(KeyCode::Key2) {
+            let movement = Move { target: Vec2::ZERO, speed: PIECE_SWAP_SPEED * 2.0 };
+            state.to_activated(Some(ActivationBehavior::Combine(movement)));
+        } else if is_key_pressed(KeyCode::Key3) {
+            state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Bomb)));
+        } else if is_key_pressed(KeyCode::Key4) {
+            state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Star)));
+        } else if is_key_pressed(KeyCode::Key5) {
+            state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Adapt(None))));
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
