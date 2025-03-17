@@ -13,7 +13,8 @@ pub use super::{
 #[derive(Debug, Clone, Copy)]
 pub struct PieceId(pub usize);
 pub struct ConvertTimer(pub Timer);
-pub struct Ray(pub Vec2, pub Vec2, pub f32);
+pub struct Ray(pub Vec2, pub f32);
+pub struct Activator(pub Timer);
 
 #[derive(Debug, Clone, Copy)]
 pub struct Move {
@@ -41,7 +42,6 @@ pub enum ActivationBehavior {
 pub enum RayState {
     Shoot(Timer),
     Thin,
-    Exit,
 }
 
 #[derive(Debug)]

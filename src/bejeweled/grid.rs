@@ -173,8 +173,4 @@ impl GridPosition {
     pub fn above(&self) -> Self {
         self.offset((0, -1))
     }
-    
-    pub fn iter() -> impl Iterator<Item=Self> {
-        (0..GRID_H).flat_map(|y| (0..GRID_W).map(move |x| Self(x, y)))
-    }
 }

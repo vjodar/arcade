@@ -34,12 +34,19 @@ mod consts {
     pub const PIECE_COMBINE_TIME: f32 = 0.25;
     
     pub const RAY_SIGNUMS: [[f32; 2]; 4] = [[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0]];  
-    pub const RAY_MOVESPEED: f32 = 7.0 * 60.0;
-    pub const RAY_THIN_RATE: f32 = RAY_MOVESPEED * 0.2;
-    pub const RAY_SHOOT_DURATION: Vec2 = Vec2 {
-        x: CELL_SIZE.x * GRID_W as f32 / RAY_MOVESPEED,
-        y: CELL_SIZE.y * GRID_H as f32 / RAY_MOVESPEED,
+    pub const RAY_MOVESPEED: f32 = 8.0 * 60.0;
+    pub const RAY_THIN_RATE: f32 = RAY_MOVESPEED * 0.15;
+    pub const RAY_THICKNESS: Vec2 = {
+        let size_fraction = 0.5;
+        Vec2::new(CELL_SIZE.x * size_fraction, CELL_SIZE.y * size_fraction)
     };
+    pub const RAY_SHOOT_DURATION: Vec2 = {
+        let dist_fraction = 1.2;
+        let dist_x = CELL_SIZE.x * GRID_W as f32 * dist_fraction;
+        let dist_y = CELL_SIZE.y * GRID_H as f32 * dist_fraction;
+        Vec2::new(dist_x / RAY_MOVESPEED, dist_y / RAY_MOVESPEED)
+    };
+    pub const ACTIVATOR_DELAY: f32 = 0.08;
     
     // Offsets used to determine if a given GridPosition is part of a Match3
     pub const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
@@ -202,10 +209,9 @@ impl Bejeweled {
                 systems::shoot_rays(ctx);
                 systems::run_ray_shoot_timers(ctx);
                 systems::thin_rays(ctx);
-                systems::transition_rays_thin_to_exit(ctx);
-                systems::exit_rays(ctx);
-                // systems::activate_pieces_hit_by_rays(ctx);
-                systems::remove_rays(ctx);
+                systems::remove_rays_spawn_activators(ctx);
+                systems::run_activators(ctx, grid);
+                systems::activate_regular_pieces(ctx);
                 
                 if systems::no_more_special_effect_entities(ctx) { 
                     systems::transition_special_piece(ctx, grid, *special_piece_pos);
@@ -292,7 +298,7 @@ fn starting_grid(ctx: &mut Context) -> Grid<Entity> {
 
 mod entities {
     use macroquad::prelude::{ Vec2, rand::gen_range };
-    use hecs::Entity;
+    use hecs::{ Entity, CommandBuffer };
     use crate::Context;
     use super::{
         components::*,
@@ -340,16 +346,26 @@ mod entities {
         let rays_spawn_iter = RAY_SIGNUMS
             .iter()
             .map(|&signum| match signum {
-                [0.0, _] => (signum, CELL_SIZE.y, RAY_SHOOT_DURATION.y),
-                [_, 0.0] => (signum, CELL_SIZE.x, RAY_SHOOT_DURATION.x),
+                [0.0, _] => (signum, RAY_THICKNESS.y, RAY_SHOOT_DURATION.y),
+                [_, 0.0] => (signum, RAY_THICKNESS.x, RAY_SHOOT_DURATION.x),
                 _ => unreachable!(),
             })
             .map(|(signum, ray_thickness, shoot_duration)| (
-                Ray(g_pos.into(), g_pos.into(), ray_thickness),
+                Ray(g_pos.into(), ray_thickness),
                 RayState::Shoot(Timer::new(shoot_duration, true)),
                 Velocity(Vec2::from_array(signum) * RAY_MOVESPEED),
+                g_pos,
             ));
         
         ctx.world.spawn_batch(rays_spawn_iter);
+    }
+    
+    pub fn spawn_activator(cmd: &mut CommandBuffer, g_pos: GridPosition, delay: f32) {
+        let activator = (
+            Activator(Timer::new(delay, true)),
+            g_pos,
+        );
+        
+        cmd.spawn(activator);
     }
 }

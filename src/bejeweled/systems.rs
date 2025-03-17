@@ -14,7 +14,6 @@ use macroquad::prelude::{
 };
 use hecs::{ Entity, World, CommandBuffer };
 use crate::{
-    SCREEN_RECT,
     Context,
     get_virtual_mouse,
     utils::TimerResult,
@@ -421,7 +420,6 @@ pub fn _activate_bomb_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
         .into_iter()
         .filter_map(|(_id, (state, special, &g_pos))| match (&state, special) {
             (&&mut PieceState::Activated(_), &SpecialPiece::Bomb) => {
-                // transition_from_activated(id, state, cmd);
                 Some(g_pos)
             },
             _ => None,
@@ -443,14 +441,12 @@ pub fn _activate_star_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
         .into_iter()
         .filter_map(|(_id, (state, special, &g_pos))| match (&state, special) {
             (&&mut PieceState::Activated(_), &SpecialPiece::Star) => { 
-                // transition_from_activated(id, state, cmd);
                 Some(g_pos)
             },
             _ => None,
         })
         .collect::<Vec<_>>()
         .into_iter()
-        // .flat_map(|g_pos| g_pos.column().chain(g_pos.row()))
         .filter_map(|g_pos| grid.get(g_pos))
         .for_each(|id| world.get_state_mut(id).to_activated(None));
         
@@ -465,7 +461,6 @@ pub fn _activate_adapt_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
         .into_iter()
         .filter_map(|(_id, (state, special, &g_pos))| match (&state, special) {
             (&&mut PieceState::Activated(_), &SpecialPiece::Adapt(piece_id)) => {
-                // transition_from_activated(id, state, cmd);
                 Some((g_pos, piece_id))
             },
             _ => None,
@@ -498,6 +493,10 @@ pub fn activate_regular_pieces(ctx: &mut Context) {
         .query_mut::<&mut PieceState>()
         .without::<&SpecialPiece>()
         .into_iter()
+        .filter_map(|(id, state)| match &state {
+            &&mut PieceState::Activated(_) => Some((id, state)),
+            _ => None,
+        })
         .for_each(|(id, state)| transition_from_activated(id, state, cmd));
         
     cmd.run_on(world);
@@ -529,7 +528,7 @@ fn transition_from_activated(id: Entity, state: &mut PieceState, cmd: &mut Comma
             let movement = state.to_combine();
             cmd.insert_one(id, movement);
         }
-        _ => (),
+        _ => panic!("{state:?}"),
     }
 }
 
@@ -657,9 +656,10 @@ pub fn get_valid_move_skip_checks(ctx: &mut Context, grid: &Grid<Entity>) -> Opt
 
 pub fn draw_rays(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<&Ray>()
+        .query_mut::<(&GridPosition, &Ray)>()
         .into_iter()
-        .for_each(|(_, &Ray(p1, p2, th))| {
+        .map(|(_, (&g_pos, &Ray(p2, th)))| (Vec2::from(g_pos), p2, th))
+        .for_each(|(p1, p2, th)| {
             draw_line(p1.x, p1.y, p2.x, p2.y, th + 2.0, BLACK, None);
             draw_line(p1.x, p1.y, p2.x, p2.y, th, WHITE, None);
         })
@@ -669,8 +669,8 @@ pub fn shoot_rays(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&RayState, &mut Ray, &Velocity)>()
         .into_iter()
-        .filter_map(|(_, (state, Ray(p1, ..), &Velocity(vel)))| match state {
-            &RayState::Shoot(_) => Some((p1, vel)),
+        .filter_map(|(_, (state, Ray(pos, ..), &Velocity(vel)))| match state {
+            &RayState::Shoot(_) => Some((pos, vel)),
             _ => None,
         })
         .for_each(|(pos, vel)| *pos += vel * get_frame_time());
@@ -693,61 +693,66 @@ pub fn thin_rays(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&RayState, &mut Ray)>()
         .into_iter()
-        .filter_map(|(_, (state, Ray(.., th)))| match state {
+        .filter_map(|(_, (state, Ray(_, th)))| match state {
             &RayState::Thin => Some(th),
             _ => None,
         })
-        .for_each(|th| *th = (*th - dth).max(1.0));
+        .for_each(|th| *th = (*th - dth).max(0.0));
 }
 
-pub fn transition_rays_thin_to_exit(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<(&mut RayState, &Ray)>()
+pub fn remove_rays_spawn_activators(ctx: &mut Context) { 
+    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+
+    world 
+        .query_mut::<(&RayState, &Ray, &GridPosition, &Velocity)>()
         .into_iter()
-        .filter_map(|(_, (state, &Ray(.., th)))| match (&state, th) {
-            (&&mut RayState::Thin, 1.0) => Some(state),
+        .filter_map(|(id, (state, &Ray(_, th), &g_pos, &Velocity(vel)))| match (state, th == 0.0) {
+            (&RayState::Thin, true) => Some((id, g_pos, vel)),
             _ => None,
         })
-        .for_each(|state| *state = RayState::Exit);
+        .for_each(|(id, g_pos, vel)| {
+            cmd.despawn(id);
+            
+            let GridPosition(gx, gy) = g_pos;
+            let m = move |(i, pos_var, gy_const): (usize, i32, bool)| (
+                if gy_const { GridPosition(pos_var, gy) } else { GridPosition(gx, pos_var) },
+                ACTIVATOR_DELAY * i as f32
+            );
+            let f = |(pos, delay): (GridPosition, f32)| entities::spawn_activator(cmd, pos, delay);
+            
+            match vel.to_array() {
+                [(..0.0), 0.0] => (0..gx).rev().enumerate().map(|(i, x)| (i, x, true)).map(m).for_each(f),
+                [(0.0..), 0.0] => (gx + 1..GRID_W).enumerate().map(|(i, x)| (i, x, true)).map(m).for_each(f),
+                [0.0, (..0.0)] => (0..gy).rev().enumerate().map(|(i, y)| (i, y, false)).map(m).for_each(f),
+                [0.0, (0.0..)] => (gy + 1..GRID_H).enumerate().map(|(i,y)| (i, y, false)).map(m).for_each(f),
+                _ => unreachable!(),
+            }
+        });
+        
+    cmd.run_on(world);
 }
 
-pub fn exit_rays(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<(&RayState, &mut Ray, &Velocity)>()
+pub fn run_activators(ctx: &mut Context, grid: &Grid<Entity>) {
+    ctx.world
+        .query_mut::<(&mut Activator, &GridPosition)>()
         .into_iter()
-        .filter_map(|(_, (state, Ray(_, p2, _), &Velocity(vel)))| match state {
-            &RayState::Exit => Some((p2, vel)),
+        .filter_map(|(id, (Activator(timer), &g_pos))| match timer.update() {
+            TimerResult::Elapsed => {
+                ctx.command_buffer.despawn(id);
+                grid.get(g_pos)
+            },
             _ => None,
         })
-        .for_each(|(pos, vel)| *pos += vel * get_frame_time());
-}
-
-pub fn activate_pieces_hit_by_rays(ctx: &mut Context) {
-    todo!()
-    // ctx.world
-        // .query_mut::<(&RayState, &Ray)>()
-        // .filter_map(|(_, (state, &Ray(_, pos, _))| match state {
-            // &RayState::Exit => Some(pos),
-            // _ => None,
-        // })
-        // .filter_map(|pos| GridPosition::iter().find(|g_pos| PIECE_RECT.offset(g_pos).contain(pos)))
-}
-
-pub fn remove_rays(ctx: &mut Context) {    
-    ctx.world 
-        .query_mut::<(&RayState, &Ray)>()
+        .collect::<Vec<_>>()
         .into_iter()
-        .filter_map(|(id, (state, &Ray(_, pos, _)))| match (state, SCREEN_RECT.contains(pos)) {
-            (&RayState::Exit, false) => Some(id),
-            _ => None,
-        })
-        .for_each(|id| ctx.command_buffer.despawn(id));
+        .for_each(|piece_id| ctx.world.get_state_mut(piece_id).to_activated(None));
         
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 pub fn no_more_special_effect_entities(ctx: &mut Context) -> bool {
-    ctx.world.query_mut::<&Ray>().into_iter().next().is_none()
+    ctx.world.query_mut::<&Ray>().into_iter().next().is_none() &&
+    ctx.world.query_mut::<&Activator>().into_iter().next().is_none()
 }
 
 fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {    
