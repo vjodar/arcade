@@ -384,47 +384,6 @@ pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         });
 }
 
-pub fn _activate_bomb_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
-    let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
-    
-    world 
-        .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
-        .into_iter()
-        .filter_map(|(_id, (state, special, &g_pos))| match (&state, special) {
-            (&&mut PieceState::Activated(_), &SpecialPiece::Bomb) => {
-                Some(g_pos)
-            },
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .flat_map(|g_pos| g_pos.around())
-        .filter_map(|g_pos| grid.get(g_pos))
-        .for_each(|id| world.get_state_mut(id).to_activated(None));
-        
-    cmd.run_on(world);
-}
-
-pub fn _activate_star_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
-    let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
-    
-    world 
-        .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
-        .into_iter()
-        .filter_map(|(_id, (state, special, &g_pos))| match (&state, special) {
-            (&&mut PieceState::Activated(_), &SpecialPiece::Star) => { 
-                Some(g_pos)
-            },
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .filter_map(|g_pos| grid.get(g_pos))
-        .for_each(|id| world.get_state_mut(id).to_activated(None));
-        
-    cmd.run_on(world);
-}
-
 pub fn _activate_adapt_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
     let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
     
@@ -714,22 +673,20 @@ pub fn remove_rays_spawn_activators(ctx: &mut Context) {
 }
 
 pub fn run_activators(ctx: &mut Context) {
-    ctx.world 
+    let activators = ctx.world 
         .query_mut::<&Position>()
         .with::<&Activator>()
         .into_iter()
         .map(|(_, &Position(pos))| pos)
-        .collect::<Vec<_>>()
+        .collect::<Vec<_>>();
+        
+    ctx.world
+        .query_mut::<(&Position, &mut PieceState)>()
         .into_iter()
-        .for_each(|a| ctx.world
-            .query_mut::<(&Position, &mut PieceState)>()
-            .into_iter()
-            .filter_map(|(_, (&Position(pos), state))| match PIECE_RECT.offset(pos).contains(a) {
-                true => Some(state),
-                false => None,
-            })
-            .for_each(|state| state.to_activated(None))
-        );
+        .map(|(_, (&Position(pos), state))| (PIECE_RECT.offset(pos), state))
+        .for_each(|(piece, state)| if activators.iter().any(|&a| piece.contains(a)) {
+            state.to_activated(None);
+        });
 }
 
 pub fn despawn_activators(ctx: &mut Context) {
