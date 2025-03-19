@@ -10,11 +10,12 @@ pub use super::{
     grid::GridPosition,
 };
 
+pub struct Activator;
+
 #[derive(Debug, Clone, Copy)]
 pub struct PieceId(pub usize);
 pub struct ConvertTimer(pub Timer);
-pub struct Ray(pub Vec2, pub f32);
-pub struct Activator(pub Timer);
+pub struct Ray(pub Vec2, pub Vec2, pub f32);
 
 #[derive(Debug, Clone, Copy)]
 pub struct Move {
@@ -165,8 +166,9 @@ impl PieceState {
             Self::DespawnGrow 
             | Self::DespawnShrink 
             | Self::Combine
-            | Self::Activated(_)
-            | Self::Convert(_) => (),
+            | Self::Activated(..)
+            | Self::Convert(..) 
+            | Self::Transition(..) => (),
             _ => println!("unexpected activation from {self:?}"),
         }
     }

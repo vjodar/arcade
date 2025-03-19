@@ -149,7 +149,7 @@ fn swap_pieces(a: (Entity, GridPosition), b: (Entity, GridPosition), world: &mut
 }
 
 // Updates Position based on Move component, removes Move once movement is complete.
-pub fn move_pieces(ctx: &mut Context) {
+pub fn move_entities(ctx: &mut Context) {
     let dt = get_frame_time();
     
     ctx.world
@@ -652,10 +652,9 @@ pub fn get_valid_move_skip_checks(ctx: &mut Context, grid: &Grid<Entity>) -> Opt
 
 pub fn draw_rays(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<(&GridPosition, &Ray)>()
+        .query_mut::<&Ray>()
         .into_iter()
-        .map(|(_, (&g_pos, &Ray(p2, th)))| (Vec2::from(g_pos), p2, th))
-        .for_each(|(p1, p2, th)| {
+        .for_each(|(_, &Ray(p1, p2, th))| {
             draw_line(p1.x, p1.y, p2.x, p2.y, th + 2.0, BLACK, None);
             draw_line(p1.x, p1.y, p2.x, p2.y, th, WHITE, None);
         })
@@ -665,7 +664,7 @@ pub fn update_shoot_ray_positions(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&RayState, &mut Ray, &Velocity)>()
         .into_iter()
-        .filter_map(|(_, (state, Ray(pos, ..), &Velocity(vel)))| match state {
+        .filter_map(|(_, (state, Ray(_, pos, _), &Velocity(vel)))| match state {
             &RayState::Shoot(_) => Some((pos, vel)),
             _ => None,
         })
@@ -689,7 +688,7 @@ pub fn thin_rays(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&RayState, &mut Ray)>()
         .into_iter()
-        .filter_map(|(_, (state, Ray(_, th)))| match state {
+        .filter_map(|(_, (state, Ray(.., th)))| match state {
             &RayState::Thin => Some(th),
             _ => None,
         })
@@ -700,48 +699,45 @@ pub fn remove_rays_spawn_activators(ctx: &mut Context) {
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
 
     world 
-        .query_mut::<(&RayState, &Ray, &GridPosition, &Velocity)>()
+        .query_mut::<(&RayState, &Ray, &Velocity)>()
         .into_iter()
-        .filter_map(|(id, (state, &Ray(_, th), &g_pos, &Velocity(vel)))| match (state, th == 0.0) {
-            (&RayState::Thin, true) => Some((id, g_pos, vel)),
+        .filter_map(|(id, (state, &Ray(p1, _, th), &Velocity(vel)))| match (state, th == 0.0) {
+            (&RayState::Thin, true) => Some((id, p1, vel)),
             _ => None,
         })
-        .for_each(|(id, g_pos, vel)| {
+        .for_each(|(id, p1, vel)| {
             cmd.despawn(id);
-            
-            let GridPosition(gx, gy) = g_pos;
-            let m = move |(i, pos_var, gy_const): (usize, i32, bool)| (
-                if gy_const { GridPosition(pos_var, gy) } else { GridPosition(gx, pos_var) },
-                ACTIVATOR_DELAY * i as f32
-            );
-            let f = |(pos, delay): (GridPosition, f32)| entities::spawn_activator(cmd, pos, delay);
-            
-            match vel.to_array() {
-                [(..0.0), 0.0] => (0..gx).rev().enumerate().map(|(i, x)| (i, x, true)).map(m).for_each(f),
-                [(0.0..), 0.0] => (gx + 1..GRID_W).enumerate().map(|(i, x)| (i, x, true)).map(m).for_each(f),
-                [0.0, (..0.0)] => (0..gy).rev().enumerate().map(|(i, y)| (i, y, false)).map(m).for_each(f),
-                [0.0, (0.0..)] => (gy + 1..GRID_H).enumerate().map(|(i,y)| (i, y, false)).map(m).for_each(f),
-                _ => unreachable!(),
-            }
+            entities::spawn_activator(cmd, p1, vel);
         });
         
     cmd.run_on(world);
 }
 
-pub fn run_activators(ctx: &mut Context, grid: &Grid<Entity>) {
-    ctx.world
-        .query_mut::<(&mut Activator, &GridPosition)>()
+pub fn run_activators(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&Position>()
+        .with::<&Activator>()
         .into_iter()
-        .filter_map(|(id, (Activator(timer), &g_pos))| match timer.update() {
-            TimerResult::Elapsed => {
-                ctx.command_buffer.despawn(id);
-                grid.get(g_pos)
-            },
-            _ => None,
-        })
+        .map(|(_, &Position(pos))| pos)
         .collect::<Vec<_>>()
         .into_iter()
-        .for_each(|piece_id| ctx.world.get_state_mut(piece_id).to_activated(None));
+        .for_each(|a| ctx.world
+            .query_mut::<(&Position, &mut PieceState)>()
+            .into_iter()
+            .filter_map(|(_, (&Position(pos), state))| match PIECE_RECT.offset(pos).contains(a) {
+                true => Some(state),
+                false => None,
+            })
+            .for_each(|state| state.to_activated(None))
+        );
+}
+
+pub fn despawn_activators(ctx: &mut Context) {
+    ctx.world
+        .query_mut::<&Activator>()
+        .without::<&Move>()
+        .into_iter()
+        .for_each(|(id, _)| ctx.command_buffer.despawn(id));
         
     ctx.command_buffer.run_on(&mut ctx.world);
 }

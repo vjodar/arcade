@@ -35,7 +35,7 @@ mod consts {
     
     pub const RAY_SIGNUMS: [[f32; 2]; 4] = [[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0]];  
     pub const RAY_MOVESPEED: f32 = 8.0 * 60.0;
-    pub const RAY_THIN_RATE: f32 = RAY_MOVESPEED * 0.15;
+    pub const RAY_THIN_RATE: f32 = RAY_MOVESPEED * 0.1;
     pub const RAY_THICKNESS: Vec2 = {
         let size_fraction = 0.5;
         Vec2::new(CELL_SIZE.x * size_fraction, CELL_SIZE.y * size_fraction)
@@ -46,7 +46,7 @@ mod consts {
         let dist_y = CELL_SIZE.y * GRID_H as f32 * dist_fraction;
         Vec2::new(dist_x / RAY_MOVESPEED, dist_y / RAY_MOVESPEED)
     };
-    pub const ACTIVATOR_DELAY: f32 = 0.08;
+    pub const ACTIVATOR_SPEED: f32 = 4.0 * 60.0;
     
     // Offsets used to determine if a given GridPosition is part of a Match3
     pub const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
@@ -170,7 +170,7 @@ impl Bejeweled {
                 if systems::swap_selected_pieces(ctx, current_piece, new_piece) {
                     *valid_move = None;
                 }
-                systems::move_pieces(ctx);
+                systems::move_entities(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
                 let swapped_pairs = systems::get_swapped_pairs(ctx);
                 systems::check_swapped_pieces(&swapped_pairs, ctx, grid);
@@ -192,7 +192,8 @@ impl Bejeweled {
                 systems::run_shoot_ray_timers(ctx);
                 systems::thin_rays(ctx);
                 systems::remove_rays_spawn_activators(ctx);
-                systems::run_activators(ctx, grid);
+                systems::run_activators(ctx);
+                systems::despawn_activators(ctx);
                 
                 if valid_move.is_none() { 
                     match systems::get_valid_move(ctx, grid) {
@@ -279,7 +280,7 @@ fn starting_grid(ctx: &mut Context) -> Grid<Entity> {
 mod entities {
     use macroquad::prelude::{ Vec2, rand::gen_range };
     use hecs::{ Entity, CommandBuffer };
-    use crate::Context;
+    use crate::{ SCREEN_RECT, Context };
     use super::{
         components::*,
         grid::GridPosition,
@@ -327,18 +328,26 @@ mod entities {
                 _ => unreachable!(),
             })
             .map(|(signum, ray_thickness, shoot_duration)| (
-                Ray(g_pos.into(), ray_thickness),
+                Ray(g_pos.into(), g_pos.into(), ray_thickness),
                 RayState::Shoot(Timer::new(shoot_duration, true)),
                 Velocity(Vec2::from_array(signum) * RAY_MOVESPEED),
-                g_pos,
             ))
             .for_each(|ray| cmd.spawn(ray));
     }
     
-    pub fn spawn_activator(cmd: &mut CommandBuffer, g_pos: GridPosition, delay: f32) {
+    pub fn spawn_activator(cmd: &mut CommandBuffer, pos: Vec2, ray_vel: Vec2) {
+        let target = match ray_vel.to_array() {
+            [0.0, (..0.0)] => Vec2::new(pos.x, SCREEN_RECT.top()),
+            [0.0, (0.0..)] => Vec2::new(pos.x, SCREEN_RECT.bottom()),
+            [(..0.0), 0.0] => Vec2::new(SCREEN_RECT.left(), pos.y),
+            [(0.0..), 0.0] => Vec2::new(SCREEN_RECT.right(), pos.y),
+            _ => unreachable!(),
+        };
+        
         let activator = (
-            Activator(Timer::new(delay, true)),
-            g_pos,
+            Activator,
+            Position(pos),
+            Move { target, speed: ACTIVATOR_SPEED },
         );
         
         cmd.spawn(activator);
