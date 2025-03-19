@@ -33,7 +33,7 @@ pub enum SpecialPiece {
     Adapt(Option<PieceId>),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub enum ActivationBehavior {
     Convert(SpecialPiece),
     Combine(Move),
@@ -61,6 +61,7 @@ pub enum PieceState {
     Fall,
     Activated(Option<ActivationBehavior>),
     Convert(SpecialPiece),
+    Transition(Timer, Option<ActivationBehavior>),
 }
 
 impl PieceState {
@@ -119,7 +120,7 @@ impl PieceState {
     
     pub fn to_despawn_grow(&mut self) -> Resize {            
         match self {
-            Self::Activated(_) => *self = Self::DespawnGrow,
+            Self::Transition(..) => *self = Self::DespawnGrow,
             _ => println!("{self:?}"),
         }
         
@@ -137,7 +138,7 @@ impl PieceState {
     
     pub fn to_combine(&mut self) -> Move {
         match self {
-            &mut Self::Activated(Some(ActivationBehavior::Combine(movement))) => {
+            &mut Self::Transition(_, Some(ActivationBehavior::Combine(movement))) => {
                 *self = Self::Combine;
                 movement
             },
@@ -157,13 +158,13 @@ impl PieceState {
             Self::Idle
             | Self::CheckSwap { .. }
             | Self::CheckFall { .. } 
+            | Self::Fall
             | Self::Selected => {
                 *self = Self::Activated(behavior);
             },
             Self::DespawnGrow 
             | Self::DespawnShrink 
             | Self::Combine
-            | Self::Fall
             | Self::Activated(_)
             | Self::Convert(_) => (),
             _ => println!("unexpected activation from {self:?}"),
@@ -172,11 +173,20 @@ impl PieceState {
     
     pub fn to_convert(&mut self) -> ConvertTimer {
         match self {
-            &mut Self::Activated(Some(ActivationBehavior::Convert(special_piece))) => {
+            &mut Self::Transition(_, Some(ActivationBehavior::Convert(special_piece))) => {
                 *self = Self::Convert(special_piece);
                 ConvertTimer(Timer::new(PIECE_COMBINE_TIME, true))
             },
             _ => panic!("to_convert() from {self:?}"),
         }
+    }
+    
+    pub fn to_transition(&mut self, transition_delay: f32) {
+        *self = match self {
+            &mut Self::Activated(special_piece_opt) => {
+                Self::Transition(Timer::new(transition_delay, true), special_piece_opt)
+            }
+            _ => panic!("to_transition() from {self:?}"),
+        };
     }
 }

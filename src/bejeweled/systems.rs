@@ -12,7 +12,7 @@ use macroquad::prelude::{
     draw_rectangle,
     draw_line,
 };
-use hecs::{ Entity, World, CommandBuffer };
+use hecs::{ Entity, World };
 use crate::{
     Context,
     get_virtual_mouse,
@@ -331,8 +331,8 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
             Ok(Some(other)) => Some((id, other)),
         })
         .collect::<Vec<_>>()
-        .iter()
-        .for_each(|&(landed_id, below_id)| if let &PieceState::Idle = world.get_state(below_id) {
+        .into_iter()
+        .for_each(|(landed_id, below_id)| if let &PieceState::Idle = world.get_state(below_id) {
             world.get_state_mut(landed_id).to_check_fall();
         });
         
@@ -382,34 +382,6 @@ pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
             let piece = entities::spawn_falling_piece(ctx, g_pos, None);
             grid.set(g_pos, piece);
         });
-}
-
-// Only activate/transition the first SpecialPiece we find, as we'll transition 
-// Game states to animate the special piece effect.
-pub fn get_activate_special_piece(ctx: &mut Context) -> Option<GridPosition> {
-    ctx.world 
-        .query_mut::<(&mut PieceState, &GridPosition)>()
-        .with::<&SpecialPiece>()
-        .into_iter()
-        .filter_map(|(id, (state, &g_pos))| match &state {
-            &&mut PieceState::Activated(_) => Some(g_pos),
-            _ => None,
-        })
-        .next()
-}
-
-pub fn spawn_special_piece_entities(
-    ctx: &mut Context, 
-    grid: &Grid<Entity>, 
-    activated_piece_pos: GridPosition,
-) {
-    let id = grid.get(activated_piece_pos).unwrap();
-    
-    match ctx.world.query_one_mut::<&SpecialPiece>(id).unwrap() {
-        &SpecialPiece::Bomb => entities::spawn_bomb_explosion(ctx, activated_piece_pos),
-        &SpecialPiece::Star => entities::spawn_star_rays(ctx, activated_piece_pos),
-        &SpecialPiece::Adapt(target_piece_id) => (),
-    }
 }
 
 pub fn _activate_bomb_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
@@ -487,49 +459,73 @@ pub fn _activate_adapt_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
 }
 
 pub fn activate_regular_pieces(ctx: &mut Context) {
-    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
-    
-    world 
+    ctx.world 
         .query_mut::<&mut PieceState>()
         .without::<&SpecialPiece>()
         .into_iter()
-        .filter_map(|(id, state)| match &state {
-            &&mut PieceState::Activated(_) => Some((id, state)),
+        .filter_map(|(_, state)| match &state {
+            &&mut PieceState::Activated(_) => Some(state),
             _ => None,
         })
-        .for_each(|(id, state)| transition_from_activated(id, state, cmd));
+        .for_each(|state| state.to_transition(0.0));
+}
+
+pub fn activate_special_pieces(ctx: &mut Context) {
+    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    
+    world 
+        .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
+        .into_iter()
+        .filter_map(|(_, (state, special, g_pos))| match &state {
+            &&mut PieceState::Activated(_) => Some((state, special, *g_pos)),
+            _ => None,
+        })
+        .for_each(|(state, special, g_pos)| {
+            let delay = match special {
+                &SpecialPiece::Bomb => todo!(),
+                &SpecialPiece::Star => {
+                    entities::spawn_star_rays(cmd, g_pos);
+                    RAY_SHOOT_DURATION.max_element()
+                },
+                &SpecialPiece::Adapt(_) => todo!(),
+            };
+            
+            state.to_transition(delay)
+        });
         
     cmd.run_on(world);
 }
 
-pub fn transition_special_piece(
-    ctx: &mut Context, 
-    grid: &Grid<Entity>, 
-    special_piece_pos: GridPosition,
-) {
+pub fn transition_pieces(ctx: &mut Context) {
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
-    let id = grid.get(special_piece_pos).unwrap();
-    let state = world.query_one_mut::<&mut PieceState>(id).unwrap();
-    transition_from_activated(id, state, cmd);
-    cmd.run_on(world);    
-}
-
-fn transition_from_activated(id: Entity, state: &mut PieceState, cmd: &mut CommandBuffer) {
-    match state {
-        &mut PieceState::Activated(None) => {
-            let resize = state.to_despawn_grow();
-            cmd.insert_one(id, resize);
-        },
-        &mut PieceState::Activated(Some(ActivationBehavior::Convert(_))) => {
-            let convert_timer = state.to_convert();
-            cmd.insert_one(id, convert_timer);
-        },
-        &mut PieceState::Activated(Some(ActivationBehavior::Combine(_))) => { 
-            let movement = state.to_combine();
-            cmd.insert_one(id, movement);
-        }
-        _ => panic!("{state:?}"),
-    }
+    
+    world
+        .query_mut::<&mut PieceState>()
+        .into_iter()
+        .filter_map(|(id, state)| match state {
+            PieceState::Transition(timer, _) => match timer.update() {
+                TimerResult::Elapsed => Some((id, state)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .for_each(|(id, state)| match state {
+            &mut PieceState::Transition(_, None) => {
+                let resize = state.to_despawn_grow();
+                cmd.insert_one(id, resize);
+            },
+            &mut PieceState::Transition(_, Some(ActivationBehavior::Convert(_))) => {
+                let convert_timer = state.to_convert();
+                cmd.insert_one(id, convert_timer);
+            },
+            &mut PieceState::Transition(_, Some(ActivationBehavior::Combine(_))) => { 
+                let movement = state.to_combine();
+                cmd.insert_one(id, movement);
+            }
+            _ => unreachable!(),
+        });
+        
+    cmd.run_on(world);
 }
 
 pub fn run_convert_timers(ctx: &mut Context) {
@@ -665,7 +661,7 @@ pub fn draw_rays(ctx: &mut Context) {
         })
 }
 
-pub fn shoot_rays(ctx: &mut Context) {
+pub fn update_shoot_ray_positions(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&RayState, &mut Ray, &Velocity)>()
         .into_iter()
@@ -676,7 +672,7 @@ pub fn shoot_rays(ctx: &mut Context) {
         .for_each(|(pos, vel)| *pos += vel * get_frame_time());
 }
 
-pub fn run_ray_shoot_timers(ctx: &mut Context) {
+pub fn run_shoot_ray_timers(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&mut RayState>()
         .into_iter()
@@ -748,11 +744,6 @@ pub fn run_activators(ctx: &mut Context, grid: &Grid<Entity>) {
         .for_each(|piece_id| ctx.world.get_state_mut(piece_id).to_activated(None));
         
     ctx.command_buffer.run_on(&mut ctx.world);
-}
-
-pub fn no_more_special_effect_entities(ctx: &mut Context) -> bool {
-    ctx.world.query_mut::<&Ray>().into_iter().next().is_none() &&
-    ctx.world.query_mut::<&Activator>().into_iter().next().is_none()
 }
 
 fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {    

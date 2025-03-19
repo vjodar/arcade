@@ -103,7 +103,6 @@ enum State {
         current_piece: Option<(Entity, GridPosition)>,
         valid_move: Option<GridPosition>,
     },
-    SpecialPieceActivation(GridPosition),
     GameOver,
 }
 
@@ -187,7 +186,13 @@ impl Bejeweled {
                 systems::convert_pieces(ctx);
                 systems::_debug_piece(ctx);
                 systems::activate_regular_pieces(ctx);
-                let active_special_piece = systems::get_activate_special_piece(ctx);
+                systems::activate_special_pieces(ctx);
+                systems::transition_pieces(ctx);
+                systems::update_shoot_ray_positions(ctx);
+                systems::run_shoot_ray_timers(ctx);
+                systems::thin_rays(ctx);
+                systems::remove_rays_spawn_activators(ctx);
+                systems::run_activators(ctx, grid);
                 
                 if valid_move.is_none() { 
                     match systems::get_valid_move(ctx, grid) {
@@ -195,27 +200,6 @@ impl Bejeweled {
                         Ok(None) => self.state = State::GameOver,
                         Ok(valid) => *valid_move = valid,
                     }
-                }
-                
-                if let Some(g_pos) = active_special_piece {
-                    systems::spawn_special_piece_entities(ctx, grid, g_pos);
-                    self.state = State::SpecialPieceActivation(g_pos);
-                }
-            },
-            
-            State::SpecialPieceActivation(special_piece_pos) => {
-                systems::resize_pieces(ctx);
-                systems::update_despawn_pieces(ctx, grid);
-                systems::shoot_rays(ctx);
-                systems::run_ray_shoot_timers(ctx);
-                systems::thin_rays(ctx);
-                systems::remove_rays_spawn_activators(ctx);
-                systems::run_activators(ctx, grid);
-                systems::activate_regular_pieces(ctx);
-                
-                if systems::no_more_special_effect_entities(ctx) { 
-                    systems::transition_special_piece(ctx, grid, *special_piece_pos);
-                    self.state = State::Play { current_piece: None, valid_move: None };
                 }
             },
             
@@ -229,13 +213,9 @@ impl Bejeweled {
                 systems::draw_sprites(ctx);
                 systems::draw_special_piece_effect(ctx);
                 systems::draw_select_icon(ctx, &self.select_icon);
+                systems::draw_rays(ctx);
                 systems::draw_progress_bar(self.current_score);
                 // grid._debug_draw();                
-            },
-            
-            State::SpecialPieceActivation(_) => {
-                systems::draw_sprites(ctx);
-                systems::draw_rays(ctx);
             },
             
             State::GameOver => {
@@ -338,12 +318,8 @@ mod entities {
         ctx.world.spawn(piece)
     }
     
-    pub fn spawn_bomb_explosion(ctx: &mut Context, g_pos: GridPosition) {
-        todo!();
-    }
-    
-    pub fn spawn_star_rays(ctx: &mut Context, g_pos: GridPosition) {
-        let rays_spawn_iter = RAY_SIGNUMS
+    pub fn spawn_star_rays(cmd: &mut CommandBuffer, g_pos: GridPosition) {
+        RAY_SIGNUMS
             .iter()
             .map(|&signum| match signum {
                 [0.0, _] => (signum, RAY_THICKNESS.y, RAY_SHOOT_DURATION.y),
@@ -355,9 +331,8 @@ mod entities {
                 RayState::Shoot(Timer::new(shoot_duration, true)),
                 Velocity(Vec2::from_array(signum) * RAY_MOVESPEED),
                 g_pos,
-            ));
-        
-        ctx.world.spawn_batch(rays_spawn_iter);
+            ))
+            .for_each(|ray| cmd.spawn(ray));
     }
     
     pub fn spawn_activator(cmd: &mut CommandBuffer, g_pos: GridPosition, delay: f32) {
