@@ -1,0 +1,81 @@
+use macroquad::prelude::{ Vec2, Rect };
+use crate::SCREEN_RECT;
+
+pub const GRID_W: i32 = 8;
+pub const GRID_H: i32 = 8;
+pub const GRID_SIZE: usize = (GRID_W * GRID_H) as usize;
+pub const ADJACENT_GRID_POSITIONS: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+
+pub const CELL_SIZE: Vec2 = Vec2::splat(22.0);
+pub const CELL_OFFSET: Vec2 = {
+    let bounds_w = GRID_W as f32 * CELL_SIZE.x;
+    let bounds_h = GRID_H as f32 * CELL_SIZE.y;
+    let Rect { w, h, .. } = SCREEN_RECT;
+    let (diff_w, diff_h) = (w - bounds_w, h - bounds_h);
+    Vec2::new((diff_w + CELL_SIZE.x) * 0.5, (diff_h + CELL_SIZE.y) * 0.5)
+};
+
+pub const PIECE_RECT: Rect = Rect {
+    x: CELL_SIZE.x * -0.5,
+    y: CELL_SIZE.y * -0.5,
+    w: CELL_SIZE.x,
+    h: CELL_SIZE.y,
+};
+pub const PIECE_SWAP_SPEED: f32 = 2.0 * 60.0;
+pub const PIECE_RESIZE_RATE: f32 = 0.12 * 60.0;
+pub const PIECE_MAX_SCALE: Vec2 = Vec2::splat(1.4);
+pub const PIECE_FALL_SPEED: f32 = 2.0 * 60.0;
+pub const PIECE_COMBINE_TIME: f32 = 0.25;
+
+pub const RAY_SIGNUMS: [[f32; 2]; 4] = [[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0]];  
+pub const RAY_MOVESPEED: f32 = 8.0 * 60.0;
+pub const RAY_THIN_RATE: f32 = RAY_MOVESPEED * 0.1;
+pub const RAY_THICKNESS: Vec2 = {
+    let size_fraction = 0.5;
+    Vec2::new(CELL_SIZE.x * size_fraction, CELL_SIZE.y * size_fraction)
+};
+pub const RAY_SHOOT_DURATION: Vec2 = {
+    let dist_fraction = 1.2;
+    let dist_x = CELL_SIZE.x * GRID_W as f32 * dist_fraction;
+    let dist_y = CELL_SIZE.y * GRID_H as f32 * dist_fraction;
+    Vec2::new(dist_x / RAY_MOVESPEED, dist_y / RAY_MOVESPEED)
+};
+pub const ACTIVATOR_MOVESPEED: f32 = 4.0 * 60.0;
+
+pub const BOMB_EXPLOSION_DURATION: f32 = 0.4;
+pub const BOMB_EXPLOSION_SIZE_MAX: Vec2 = Vec2::new(CELL_SIZE.x * 2.8, CELL_SIZE.y * 2.8);
+pub const BOMB_GROW_RATE: f32 = 1.0 / BOMB_EXPLOSION_DURATION;
+
+// Offsets used to determine if a given GridPosition is part of a Match3
+pub const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
+    [(-1, 0), (-2, 0)], // two pieces to the left
+    [(1, 0), (2, 0)], 	// two pieces to the right
+    [(0, -1), (0, -2)], // two pieces above 
+    [(0, 1), (0, 2)], 	// two pieces below
+    [(-1, 0), (1, 0)], 	// middle of two pieces horizontally
+    [(0, -1), (0, 1)], 	// middle of two pieces vertically
+];
+
+// These offsets are used to determine if a piece can be swapped into a match3
+// . . . o . . .
+// . . o o o . .
+// . o o 3 o o .
+// o o 1 p 2 o o
+// . o o 4 o o .
+// . . o o o . .
+// . . . o . . .
+pub const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 16] = [
+    [(-3, 0), (-2, 0)], [(-1, -1), (-1, 1)], [(-1, -1), (-1, -2)], [(-1, 1), (-1, 2)],
+    [(3, 0), (2, 0)], [(1, -1), (1, 1)], [(1, -1), (1, -2)], [(1, 1), (1, 2)],
+    [(0, -3), (0, -2)], [(-1, -1), (1, -1)], [(-1, -1), (-2, -1)], [(1, -1), (2, -1)],
+    [(0, 3), (0, 2)], [(-1, 1), (1, 1)], [(-1, 1), (-2, 1)], [(1, 1), (2, 1)],
+];
+
+pub const MAX_SCORE: f32 = 100.0;
+pub const PROGRESS_BAR_H: f32 = 10.0;
+pub const PROGRESS_BAR: Rect = Rect { 
+    x: 1.0,
+    y: SCREEN_RECT.h - PROGRESS_BAR_H - 1.0,
+    w: SCREEN_RECT.w - 2.0,
+    h: PROGRESS_BAR_H,
+};

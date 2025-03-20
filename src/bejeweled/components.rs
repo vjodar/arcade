@@ -1,4 +1,4 @@
-use macroquad::prelude::Vec2;
+use macroquad::prelude::{ Vec2, Rect };
 use hecs::Entity;
 pub use crate::{
     draw::Sprite,
@@ -16,6 +16,7 @@ pub struct Activator;
 pub struct PieceId(pub usize);
 pub struct ConvertTimer(pub Timer);
 pub struct Ray(pub Vec2, pub Vec2, pub f32);
+pub struct BombExplosion(pub Rect);
 
 #[derive(Debug, Clone, Copy)]
 pub struct Move {
@@ -25,6 +26,14 @@ pub struct Move {
 pub struct Resize {
     pub target: Vec2,
     pub speed: f32,
+}
+
+pub enum BombExplosionState {
+    Grow {
+        interp_weight: f32, 
+    },
+    ActivatePieces,
+    Despawn,
 }
 
 #[derive(Debug, Clone, Copy)]

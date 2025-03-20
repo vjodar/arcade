@@ -441,7 +441,10 @@ pub fn activate_special_pieces(ctx: &mut Context) {
         })
         .for_each(|(state, special, g_pos)| {
             let delay = match special {
-                &SpecialPiece::Bomb => todo!(),
+                &SpecialPiece::Bomb => {
+                    entities::spawn_bomb_explosion(cmd, g_pos);
+                    BOMB_EXPLOSION_DURATION
+                },
                 &SpecialPiece::Star => {
                     entities::spawn_star_rays(cmd, g_pos);
                     RAY_SHOOT_DURATION.max_element()
@@ -617,6 +620,83 @@ pub fn draw_rays(ctx: &mut Context) {
             draw_line(p1.x, p1.y, p2.x, p2.y, th + 2.0, BLACK, None);
             draw_line(p1.x, p1.y, p2.x, p2.y, th, WHITE, None);
         })
+}
+
+pub fn draw_bomb_explosions(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&BombExplosion>()
+        .into_iter()
+        .for_each(|(_, &BombExplosion(r))| {
+            draw_rectangle_lines(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, 3.0, BLACK, None);
+            draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None);
+        })
+}
+
+pub fn grow_bomb_explosions(ctx: &mut Context) {
+    let interp_increase = BOMB_GROW_RATE * get_frame_time();
+    
+    ctx.world 
+        .query_mut::<(&mut BombExplosionState, &mut BombExplosion)>()
+        .into_iter()
+        .filter_map(|(_, (state, BombExplosion(rect)))| match state {
+            BombExplosionState::Grow { interp_weight } => Some((interp_weight, rect)),
+            _ => None,
+        })
+        .for_each(|(interp_weight, rect)| {
+            *interp_weight += interp_increase;
+            let size = Vec2::ZERO.lerp(BOMB_EXPLOSION_SIZE_MAX, *interp_weight);
+            let pos = rect.center() - size * 0.5;
+            *rect = Rect::new(pos.x, pos.y, size.x, size.y);
+        })
+}
+
+pub fn transition_completed_bomb_explosions(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut BombExplosionState>()
+        .into_iter()
+        .filter_map(|(_, state)| match &state {
+            &&mut BombExplosionState::Grow { interp_weight } => match interp_weight >= 1.0 {
+                true => Some(state),
+                false => None,
+            },
+            _ => None,
+        })
+        .for_each(|state| *state = BombExplosionState::ActivatePieces);
+}
+
+pub fn activate_exploded_pieces(ctx: &mut Context) {
+    let bombs = ctx.world 
+        .query_mut::<(&BombExplosion, &mut BombExplosionState)>()
+        .into_iter()
+        .filter_map(|(_, (&BombExplosion(r), state))| match &state {
+            &&mut BombExplosionState::ActivatePieces => {
+                *state = BombExplosionState::Despawn;
+                Some(r)
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+        
+    ctx.world
+        .query_mut::<(&Position, &mut PieceState)>()
+        .into_iter()
+        .map(|(_, (&Position(pos), state))| (PIECE_RECT.offset(pos), state))
+        .for_each(|(piece, state)| if bombs.iter().any(|b| piece.overlaps(b)) {
+            state.to_activated(None);
+        });
+}
+
+pub fn despawn_bomb_explosions(ctx: &mut Context) {
+    ctx.world
+        .query_mut::<&BombExplosionState>()
+        .into_iter()
+        .filter_map(|(id, state)| match state {
+            &BombExplosionState::Despawn => Some(id),
+            _ => None,
+        })
+        .for_each(|id| ctx.command_buffer.despawn(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 pub fn update_shoot_ray_positions(ctx: &mut Context) {
