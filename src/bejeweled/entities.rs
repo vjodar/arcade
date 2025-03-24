@@ -1,0 +1,110 @@
+use macroquad::prelude::{ Vec2, rand::gen_range, Rect };
+use hecs::{ Entity, World, CommandBuffer };
+use crate::{ SCREEN_RECT, Context };
+use super::{
+    components::*,
+    grid::GridPosition,
+};
+
+pub fn spawn_piece(ctx: &mut Context, g_pos: GridPosition, piece_id: Option<usize>) -> Entity {
+    let sprite_names = ctx.assets.get_sprite_names("bejeweled_pieces");        
+    let id = piece_id.unwrap_or_else(|| gen_range(0, sprite_names.len()));
+    let sprite = ctx.assets.get_sprite(sprite_names[id]);
+    
+    let piece = (
+        PieceId(id),
+        PieceState::Idle,
+        Position(g_pos.into()),
+        g_pos,
+        sprite,
+    );
+    
+    ctx.world.spawn(piece)
+}
+
+pub fn spawn_falling_piece(ctx: &mut Context, g_pos: GridPosition, piece_id: Option<usize>) -> Entity {
+    let sprite_names = ctx.assets.get_sprite_names("bejeweled_pieces");        
+    let id = piece_id.unwrap_or_else(|| gen_range(0, sprite_names.len()));
+    let sprite = ctx.assets.get_sprite(sprite_names[id]);
+    
+    let piece = (
+        PieceId(id),
+        PieceState::Fall,
+        Position(g_pos.above().into()),
+        g_pos,
+        Move { target: g_pos.into(), speed: PIECE_FALL_SPEED },
+        sprite,
+    );
+    
+    ctx.world.spawn(piece)
+}
+
+pub fn spawn_star_rays(cmd: &mut CommandBuffer, g_pos: GridPosition) {
+    RAY_SIGNUMS
+        .iter()
+        .map(|&signum| match signum {
+            [0.0, _] => (signum, RAY_THICKNESS.y, RAY_SHOOT_DURATION.y),
+            [_, 0.0] => (signum, RAY_THICKNESS.x, RAY_SHOOT_DURATION.x),
+            _ => unreachable!(),
+        })
+        .map(|(signum, ray_thickness, shoot_duration)| (
+            Ray(g_pos.into(), g_pos.into(), ray_thickness),
+            RayState::Shoot(Timer::new(shoot_duration, true)),
+            Velocity(Vec2::from_array(signum) * RAY_MOVESPEED),
+        ))
+        .for_each(|ray| cmd.spawn(ray));
+}
+
+pub fn spawn_activator(cmd: &mut CommandBuffer, pos: Vec2, ray_vel: Vec2) {
+    let target = match ray_vel.to_array() {
+        [0.0, (..0.0)] => Vec2::new(pos.x, SCREEN_RECT.top()),
+        [0.0, (0.0..)] => Vec2::new(pos.x, SCREEN_RECT.bottom()),
+        [(..0.0), 0.0] => Vec2::new(SCREEN_RECT.left(), pos.y),
+        [(0.0..), 0.0] => Vec2::new(SCREEN_RECT.right(), pos.y),
+        _ => unreachable!(),
+    };
+    
+    let activator = (
+        Activator,
+        Position(pos),
+        Move { target, speed: ACTIVATOR_MOVESPEED },
+    );
+    
+    cmd.spawn(activator);
+}
+
+pub fn spawn_bomb_explosion(cmd: &mut CommandBuffer, g_pos: GridPosition) {
+    let pos = Vec2::from(g_pos);
+    
+    let explosion = (
+        BombExplosion(Rect::new(pos.x, pos.y, 0.0, 0.0)),
+        BombExplosionState::Grow { interp_weight: 0.0 },
+    );
+    
+    cmd.spawn(explosion);
+}
+
+pub const ADAPT_MISSILE_SPEED: f32 = 3.0 * 60.0;
+pub fn spawn_adapt_missile(world: &mut World, g_pos: GridPosition, target_id: Entity) {
+    let query = world.query_one_mut::<(&PieceId, &GridPosition)>(target_id);
+    let (&PieceId(target_pid), &target_pos) = query.unwrap();
+    let targets = world
+        .query_mut::<&PieceId>()
+        .into_iter()
+        .filter_map(|(id, &PieceId(pid))| match (target_id == id, target_pid == pid) {
+            (false, true) => Some(id),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    
+    let missile = (
+        Position(g_pos.into()),
+        MissileTargets {
+            current: Some(target_id),
+            rest: targets,
+        },
+        Move { target: target_pos.into(), speed: ADAPT_MISSILE_SPEED },
+    );
+    
+    world.spawn(missile);
+}

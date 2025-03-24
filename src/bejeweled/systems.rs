@@ -120,7 +120,6 @@ pub fn swap_selected_pieces(
     };
     
     match (is_adapt(id_a), is_adapt(id_b)) {
-        // (true, true) => [id_a, id_b].iter().for_each(|&id| to_despawn_grow(id, &mut ctx.world)),
         (true, true) => [id_a, id_b].iter().for_each(|&id| ctx.world.get_state_mut(id).to_activated(None)),
         (true, false) => set_adapt_piece_target(id_a, id_b, &mut ctx.world),
         (false, true) => set_adapt_piece_target(id_b, id_a, &mut ctx.world),
@@ -133,10 +132,8 @@ pub fn swap_selected_pieces(
 }
 
 fn set_adapt_piece_target(adapt: Entity, target: Entity, world: &mut World) {
-    let &target_id = world.query_one_mut::<&PieceId>(target).unwrap();
-    // let resize = world.get_state_mut(adapt).to_despawn_grow();
     let resize = world.get_state_mut(adapt).to_activated(None);
-    world.insert(adapt, (resize, SpecialPiece::Adapt(Some(target_id)))).unwrap();
+    world.insert(adapt, (resize, SpecialPiece::Adapt(Some(target)))).unwrap();
     world.get_state_mut(target).to_idle();
 }
 
@@ -384,39 +381,6 @@ pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         });
 }
 
-pub fn _activate_adapt_pieces_old(ctx: &mut Context, grid: &Grid<Entity>) {
-    let (cmd, world) = (&mut ctx.command_buffer, &mut ctx.world);
-    
-    world 
-        .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
-        .into_iter()
-        .filter_map(|(_id, (state, special, &g_pos))| match (&state, special) {
-            (&&mut PieceState::Activated(_), &SpecialPiece::Adapt(piece_id)) => {
-                Some((g_pos, piece_id))
-            },
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .filter_map(|(g_pos, piece_id_opt)| match piece_id_opt.is_some() {
-            true => piece_id_opt,
-            false => random_adjacent_piece_id(g_pos, world, grid),
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .for_each(|PieceId(a)| world
-            .query_mut::<(&PieceId, &mut PieceState)>()
-            .into_iter()
-            .filter_map(|(_, (&PieceId(b), state))| match a == b {
-                true => Some(state),
-                false => None,
-            })
-            .for_each(|state| state.to_activated(None))
-        );
-    
-    cmd.run_on(world);
-}
-
 pub fn activate_regular_pieces(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&mut PieceState>()
@@ -429,33 +393,55 @@ pub fn activate_regular_pieces(ctx: &mut Context) {
         .for_each(|state| state.to_transition(0.0));
 }
 
-pub fn activate_special_pieces(ctx: &mut Context) {
-    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
-    
-    world 
+pub fn activate_bomb_pieces(ctx: &mut Context) {
+    ctx.world
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter_map(|(_, (state, special, g_pos))| match &state {
-            &&mut PieceState::Activated(_) => Some((state, special, *g_pos)),
+        .filter_map(|(_, (state, special, g_pos))| match (&state, special) {
+            (&&mut PieceState::Activated(_), &SpecialPiece::Bomb) => Some((state, *g_pos)),
             _ => None,
         })
-        .for_each(|(state, special, g_pos)| {
-            let delay = match special {
-                &SpecialPiece::Bomb => {
-                    entities::spawn_bomb_explosion(cmd, g_pos);
-                    BOMB_EXPLOSION_DURATION
-                },
-                &SpecialPiece::Star => {
-                    entities::spawn_star_rays(cmd, g_pos);
-                    RAY_SHOOT_DURATION.max_element()
-                },
-                &SpecialPiece::Adapt(_) => todo!(),
-            };
-            
-            state.to_transition(delay)
+        .for_each(|(state, g_pos)| {
+            entities::spawn_bomb_explosion(&mut ctx.command_buffer, g_pos);
+            state.to_transition(BOMB_EXPLOSION_DURATION)
         });
         
-    cmd.run_on(world);
+    ctx.command_buffer.run_on(&mut ctx.world)
+}
+
+pub fn activate_star_pieces(ctx: &mut Context) {
+    ctx.world
+        .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
+        .into_iter()
+        .filter_map(|(_, (state, special, g_pos))| match (&state, special) {
+            (&&mut PieceState::Activated(_), &SpecialPiece::Star) => Some((state, *g_pos)),
+            _ => None,
+        })
+        .for_each(|(state, g_pos)| {
+            entities::spawn_star_rays(&mut ctx.command_buffer, g_pos);
+            state.to_transition(RAY_SHOOT_DURATION.max_element())
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world)
+}
+
+pub fn activate_adapt_piece(ctx: &mut Context, grid: &Grid<Entity>) {    
+    let adapt_piece = ctx.world 
+        .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
+        .into_iter()
+        .find_map(|(_, (state, special, g_pos))| match (&state, special) {
+            (&&mut PieceState::Activated(_), &SpecialPiece::Adapt(t)) => Some((*g_pos, t)),
+            _ => None,
+        })
+        .map(|(g_pos, target)| match target.is_some() {
+            true => (g_pos, target),
+            false => (g_pos, random_adjacent_piece(g_pos, &mut ctx.world, grid)),
+        });
+        
+    if let Some((g_pos, Some(target_id))) = adapt_piece {        
+        ctx.world.get_state_mut(grid.get(g_pos).unwrap()).to_transition(0.0);
+        entities::spawn_adapt_missile(&mut ctx.world, g_pos, target_id);
+    }
 }
 
 pub fn transition_pieces(ctx: &mut Context) {
@@ -517,19 +503,18 @@ pub fn convert_pieces(ctx: &mut Context) {
         })
 }
 
-fn random_adjacent_piece_id(
+fn random_adjacent_piece(
     g_pos: GridPosition, 
     world: &mut World, 
     grid: &Grid<Entity>,
-) -> Option<PieceId> {
+) -> Option<Entity> {
     let ents = g_pos
         .get_adjacent_positions()
         .filter_map(|g_pos| grid.get(g_pos))
         .collect::<Vec<_>>();
-        
+    
     ents.get(gen_range(0, ents.len()))
-        .map(|&id| world.query_one_mut::<&PieceId>(id).ok())
-        .flatten()
+        .filter(|&&id| world.query_one_mut::<&PieceId>(id).is_ok())
         .copied()
 }
 
@@ -759,6 +744,8 @@ pub fn run_activators(ctx: &mut Context) {
         .into_iter()
         .map(|(_, &Position(pos))| pos)
         .collect::<Vec<_>>();
+        
+    if activators.is_empty() { return }
         
     ctx.world
         .query_mut::<(&Position, &mut PieceState)>()

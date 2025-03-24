@@ -28,6 +28,11 @@ pub struct Resize {
     pub speed: f32,
 }
 
+pub struct MissileTargets {
+    pub current: Option<Entity>,
+    pub rest: Vec<Entity>,
+}
+
 pub enum BombExplosionState {
     Grow {
         interp_weight: f32, 
@@ -40,7 +45,7 @@ pub enum BombExplosionState {
 pub enum SpecialPiece {
     Bomb,
     Star,
-    Adapt(Option<PieceId>),
+    Adapt(Option<Entity>),
 }
 
 #[derive(Debug, Clone, Copy)]
