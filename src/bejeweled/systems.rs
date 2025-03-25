@@ -329,8 +329,9 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         })
         .collect::<Vec<_>>()
         .into_iter()
-        .for_each(|(landed_id, below_id)| if let &PieceState::Idle = world.get_state(below_id) {
-            world.get_state_mut(landed_id).to_check_fall();
+        .for_each(|(id, below_id)| match world.get_state(below_id) {
+            &PieceState::Idle | &PieceState::Selected => world.get_state_mut(id).to_check_fall(),
+            _ => (),
         });
         
     cmd.run_on(world);
@@ -883,14 +884,10 @@ pub fn _debug_piece(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Position, &mut PieceState)>()
         .into_iter()
-        .filter_map(|(_, (&Position(pos), state))| match PIECE_RECT.offset(pos).contains(mouse) {
-            true => match state {
-                &mut PieceState::Idle => Some(state),
-                _ => None,
-            },
+        .find_map(|(_, (&Position(pos), state))| match PIECE_RECT.offset(pos).contains(mouse) {
+            true => Some(state),
             false => None,
         })
-        .next()
         .map(|state| if is_key_pressed(KeyCode::Key1) {
             state.to_activated(None);
         } else if is_key_pressed(KeyCode::Key2) {
@@ -902,6 +899,8 @@ pub fn _debug_piece(ctx: &mut Context) {
             state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Star)));
         } else if is_key_pressed(KeyCode::Key5) {
             state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Adapt(None))));
+        } else if is_mouse_button_pressed(MouseButton::Right) {
+            dbg!(state);
         });
         
     ctx.command_buffer.run_on(&mut ctx.world);
