@@ -84,10 +84,9 @@ pub fn spawn_bomb_explosion(cmd: &mut CommandBuffer, g_pos: GridPosition) {
     cmd.spawn(explosion);
 }
 
-pub const ADAPT_MISSILE_SPEED: f32 = 3.0 * 60.0;
 pub fn spawn_adapt_missile(world: &mut World, g_pos: GridPosition, target_id: Entity) {
-    let query = world.query_one_mut::<(&PieceId, &GridPosition)>(target_id);
-    let (&PieceId(target_pid), &target_pos) = query.unwrap();
+    let query = world.query_one_mut::<(&PieceId, &Position)>(target_id);
+    let (&PieceId(target_pid), &Position(target_pos)) = query.unwrap();
     let targets = world
         .query_mut::<&PieceId>()
         .into_iter()
@@ -98,12 +97,12 @@ pub fn spawn_adapt_missile(world: &mut World, g_pos: GridPosition, target_id: En
         .collect::<Vec<_>>();
     
     let missile = (
-        Position(g_pos.into()),
         MissileTargets {
             current: Some(target_id),
             rest: targets,
         },
-        Move { target: target_pos.into(), speed: ADAPT_MISSILE_SPEED },
+        Position(g_pos.into()),
+        Move { target: target_pos, speed: ADAPT_MISSILE_SPEED },
     );
     
     world.spawn(missile);

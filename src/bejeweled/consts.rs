@@ -41,6 +41,7 @@ pub const RAY_SHOOT_DURATION: Vec2 = {
     Vec2::new(dist_x / RAY_MOVESPEED, dist_y / RAY_MOVESPEED)
 };
 pub const ACTIVATOR_MOVESPEED: f32 = 4.0 * 60.0;
+pub const ADAPT_MISSILE_SPEED: f32 = 5.0 * 60.0;
 
 pub const BOMB_EXPLOSION_DURATION: f32 = 0.4;
 pub const BOMB_EXPLOSION_SIZE_MAX: Vec2 = Vec2::new(CELL_SIZE.x * 2.8, CELL_SIZE.y * 2.8);

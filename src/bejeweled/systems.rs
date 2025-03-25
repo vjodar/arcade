@@ -426,22 +426,90 @@ pub fn activate_star_pieces(ctx: &mut Context) {
 }
 
 pub fn activate_adapt_piece(ctx: &mut Context, grid: &Grid<Entity>) {    
-    let adapt_piece = ctx.world 
+    let world = &mut ctx.world;
+    
+    world 
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
-        .find_map(|(_, (state, special, g_pos))| match (&state, special) {
+        .filter_map(|(_, (state, special, g_pos))| match (&state, special) {
             (&&mut PieceState::Activated(_), &SpecialPiece::Adapt(t)) => Some((*g_pos, t)),
             _ => None,
         })
-        .map(|(g_pos, target)| match target.is_some() {
-            true => (g_pos, target),
-            false => (g_pos, random_adjacent_piece(g_pos, &mut ctx.world, grid)),
+        .collect::<Vec<_>>()
+        .into_iter()
+        .for_each(|(g_pos, target)| {
+            if let Some(target_id) = target.or_else(|| random_adjacent_piece(g_pos, world, grid)) {
+                world.get_state_mut(grid.get(g_pos).unwrap()).to_transition(0.0);
+                entities::spawn_adapt_missile(world, g_pos, target_id);                
+            }
+        })
+}
+
+pub fn draw_adapt_missiles(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&Position>()
+        .with::<&MissileTargets>()
+        .into_iter()
+        .for_each(|(_, &Position(pos))| macroquad::prelude::draw_circle(pos.x, pos.y, 5.0, WHITE, None));
+}
+
+pub fn update_missile_current_targets(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut MissileTargets>()
+        .into_iter()
+        .filter_map(|(id, m_targets)| match m_targets.current.is_none() {
+            true => {
+                m_targets.current = m_targets.rest.pop();
+                m_targets.current.map(|t_id| (id, t_id))
+            },
+            false => None,
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .for_each(|(id, t_id)| if let Ok(&Position(target)) = ctx.world.query_one_mut::<&Position>(t_id) {
+            ctx.world.insert_one(id, Move { target, speed: ADAPT_MISSILE_SPEED }).unwrap();
         });
+}
+
+pub fn despawn_adapt_missiles(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&MissileTargets>()
+        .without::<&Move>()
+        .into_iter()
+        .filter_map(|(id, m)| match m.current.is_none() && m.rest.is_empty() {
+            true => Some(id),
+            false => None,
+        })
+        .for_each(|id| ctx.command_buffer.despawn(id));
         
-    if let Some((g_pos, Some(target_id))) = adapt_piece {        
-        ctx.world.get_state_mut(grid.get(g_pos).unwrap()).to_transition(0.0);
-        entities::spawn_adapt_missile(&mut ctx.world, g_pos, target_id);
-    }
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+pub fn update_missile_move_targets(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&MissileTargets>()
+        .with::<&Move>()
+        .into_iter()
+        .filter_map(|(id, m_targets)| m_targets.current.map(|t_id| (id, t_id)))
+        .collect::<Vec<_>>()
+        .into_iter()
+        .for_each(|(id, t)| if let Ok(&Position(pos)) = ctx.world.query_one_mut::<&Position>(t) {
+            let mov = ctx.world.query_one_mut::<&mut Move>(id).unwrap();
+            mov.target = pos;
+        });
+}
+
+pub fn activate_missile_impacted_pieces(ctx: &mut Context) {
+    ctx.world
+        .query_mut::<&mut MissileTargets>()
+        .without::<&Move>()
+        .into_iter()
+        .filter_map(|(_, m_targets)| m_targets.current.take())
+        .collect::<Vec<_>>()
+        .into_iter()
+        .for_each(|t_id| if let Ok(state) = ctx.world.query_one_mut::<&mut PieceState>(t_id) {
+            state.to_activated(None);
+        });
 }
 
 pub fn transition_pieces(ctx: &mut Context) {
@@ -597,7 +665,7 @@ pub fn get_valid_move_skip_checks(ctx: &mut Context, grid: &Grid<Entity>) -> Opt
         .next()
 }
 
-pub fn draw_rays(ctx: &mut Context) {
+pub fn draw_star_rays(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&Ray>()
         .into_iter()
