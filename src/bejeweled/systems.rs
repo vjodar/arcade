@@ -68,7 +68,7 @@ pub fn draw_progress_bar(current_score: f32) {
     draw_rectangle(x, y, w, h, WHITE, None);
 }
 
-pub fn get_clicked_idle_piece(ctx: &mut Context) -> Option<(Entity, GridPosition)> {
+pub fn get_clicked_piece(ctx: &mut Context) -> Option<(PieceState, (Entity, GridPosition))> {
     if !is_mouse_button_pressed(MouseButton::Left) { return None }
     
     let mouse = get_virtual_mouse();
@@ -77,41 +77,53 @@ pub fn get_clicked_idle_piece(ctx: &mut Context) -> Option<(Entity, GridPosition
     ctx.world 
         .query_mut::<(&GridPosition, &PieceState)>()
         .into_iter()
-        .filter_map(|(id, (&g_pos, state))| match (state, mouse_over_piece(g_pos)) {
-            (PieceState::Idle, true) => Some((id, g_pos)),
+        .find_map(|(id, (&g_pos, state))| match (state, mouse_over_piece(g_pos)) {
+            (&PieceState::Idle, true) => Some((PieceState::Idle, (id, g_pos))),
+            (&PieceState::Selected, true) => Some((PieceState::Selected, (id, g_pos))),
             _ => None,
         })
-        .next()
 }
 
 pub fn select_new_piece(
     ctx: &mut Context, 
     cur_piece: &mut Option<(Entity, GridPosition)>,
-    new_piece: Option<(Entity, GridPosition)>,
+    new_piece: (Entity, GridPosition),
 ) {
-    let (None, Some((id, _))) = (*cur_piece, new_piece) else { return };
+    if cur_piece.is_some() { return }
+    let (id, _) = new_piece;
     ctx.world.get_state_mut(id).to_selected();
-    *cur_piece = new_piece;
+    *cur_piece = Some(new_piece);
+}
+
+pub fn deselect_piece(
+    ctx: &mut Context, 
+    cur_piece: &mut Option<(Entity, GridPosition)>,
+    new_piece: (Entity, GridPosition),
+) {    
+    let (Some((id_a, _)), (id_b, _)) = (*cur_piece, new_piece) else { return };
+    if id_a != id_b { return }
+    ctx.world.get_state_mut(id_a).to_idle();
+    *cur_piece = None;
 }
 
 pub fn switch_to_new_selected_piece(
     ctx: &mut Context, 
     cur_piece: &mut Option<(Entity, GridPosition)>,
-    new_piece: Option<(Entity, GridPosition)>,
+    new_piece: (Entity, GridPosition),
 ) {
-    let (Some((id_a, pos_a)), Some((id_b, pos_b))) = (*cur_piece, new_piece) else { return };
+    let (Some((id_a, pos_a)), (id_b, pos_b)) = (*cur_piece, new_piece) else { return };
     if pos_a.is_adjacent(pos_b) { return }
     ctx.world.get_state_mut(id_a).to_idle();
     ctx.world.get_state_mut(id_b).to_selected();
-    *cur_piece = new_piece;
+    *cur_piece = Some(new_piece);
 }
 
 pub fn swap_selected_pieces(
     ctx: &mut Context, 
     cur_piece: &mut Option<(Entity, GridPosition)>,
-    new_piece: Option<(Entity, GridPosition)>,
+    new_piece: (Entity, GridPosition),
 ) -> bool {
-    let (Some((id_a, pos_a)), Some((id_b, pos_b))) = (*cur_piece, new_piece) else { return false };
+    let (Some((id_a, pos_a)), (id_b, pos_b)) = (*cur_piece, new_piece) else { return false };
     if pos_a.is_adjacent(pos_b) == false { return false }
     
     let mut is_adapt = |id: Entity| match ctx.world.query_one_mut::<&SpecialPiece>(id) {
@@ -181,10 +193,10 @@ pub fn transition_swap_pieces_to_check(ctx: &mut Context, grid: &mut Grid<Entity
 
 // Find all pairs of CheckState::Swap pieces, 
 // using a HashSet to ensure swap_partners are also in CheckState::Swap.
-pub fn get_swapped_pairs(ctx: &mut Context) -> Vec<[Entity; 2]> {
+pub fn get_swapped_pairs(ctx: &mut Context) -> Option<Vec<[Entity; 2]>> {
     let mut ready = HashSet::new();
     
-    ctx.world 
+    let swapped_pairs = ctx.world 
         .query_mut::<&PieceState>()
         .into_iter()
         .filter_map(|(id, state)| match state {
@@ -195,7 +207,12 @@ pub fn get_swapped_pairs(ctx: &mut Context) -> Vec<[Entity; 2]> {
             (_, true) => None,
             (_, false) => Some([id_a, id_b]),
         })
-        .collect()
+        .collect::<Vec<_>>();
+        
+    match swapped_pairs.is_empty() {
+        true => None,
+        false => Some(swapped_pairs),
+    }
 }
 
 // Check both pieces in each pair for match_3s, transitioning piece states as needed.
@@ -451,7 +468,10 @@ pub fn draw_adapt_missiles(ctx: &mut Context) {
         .query_mut::<&Position>()
         .with::<&MissileTargets>()
         .into_iter()
-        .for_each(|(_, &Position(pos))| macroquad::prelude::draw_circle(pos.x, pos.y, 5.0, WHITE, None));
+        .for_each(|(_, &Position(pos))| {
+            macroquad::prelude::draw_circle(pos.x, pos.y, 6.0, BLACK, None);
+            macroquad::prelude::draw_circle(pos.x, pos.y, 5.0, WHITE, None);
+        });
 }
 
 pub fn update_missile_current_targets(ctx: &mut Context) {

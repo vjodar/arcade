@@ -18,7 +18,7 @@ use crate::{
 };
 use consts::*;
 use grid::{ Grid, GridPosition };
-use components::SpecialPiece;
+use components::{ PieceState, SpecialPiece };
 
 enum State {
     Play {
@@ -86,16 +86,24 @@ impl Bejeweled {
         match &mut self.state {
             State::Play { current_piece, valid_move } => {
                 systems::update_current_piece_ref(ctx, current_piece);
-                let new_piece = systems::get_clicked_idle_piece(ctx);
-                systems::select_new_piece(ctx, current_piece, new_piece);
-                systems::switch_to_new_selected_piece(ctx, current_piece, new_piece);
-                if systems::swap_selected_pieces(ctx, current_piece, new_piece) {
-                    *valid_move = None;
+                match systems::get_clicked_piece(ctx) {
+                    Some((PieceState::Idle, piece)) => { 
+                        systems::select_new_piece(ctx, current_piece, piece);
+                        systems::switch_to_new_selected_piece(ctx, current_piece, piece);
+                        if systems::swap_selected_pieces(ctx, current_piece, piece) {
+                            *valid_move = None;
+                        }                            
+                    },
+                    Some((PieceState::Selected, piece)) => { 
+                        systems::deselect_piece(ctx, current_piece, piece);
+                    },
+                    _ => (),
                 }
                 systems::move_entities(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
-                let swapped_pairs = systems::get_swapped_pairs(ctx);
-                systems::check_swapped_pieces(&swapped_pairs, ctx, grid);
+                if let Some(swapped_pairs) = systems::get_swapped_pairs(ctx) {
+                    systems::check_swapped_pieces(&swapped_pairs, ctx, grid);                    
+                }
                 systems::transition_swapback_pieces_to_idle(ctx, grid);
                 systems::resize_pieces(ctx);
                 systems::update_despawn_pieces(ctx, grid);
