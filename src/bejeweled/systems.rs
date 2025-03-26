@@ -68,93 +68,68 @@ pub fn draw_progress_bar(current_score: f32) {
     draw_rectangle(x, y, w, h, WHITE, None);
 }
 
-pub fn get_clicked_piece(ctx: &mut Context) -> Option<(PieceState, (Entity, GridPosition))> {
-    if !is_mouse_button_pressed(MouseButton::Left) { return None }
+pub fn handle_player_input(ctx: &mut Context, cur_piece: &mut Option<(Entity, GridPosition)>) {
+    if !is_mouse_button_pressed(MouseButton::Left) { return }
     
+    let world = &mut ctx.world;
     let mouse = get_virtual_mouse();
-    let mouse_over_piece = |g_pos: GridPosition| PIECE_RECT.offset(g_pos.into()).contains(mouse);
-    
-    ctx.world 
+    let mouse_over_piece = |g_pos: GridPosition| PIECE_RECT.offset(g_pos.into()).contains(mouse);    
+    let new_piece = world 
         .query_mut::<(&GridPosition, &PieceState)>()
         .into_iter()
         .find_map(|(id, (&g_pos, state))| match (state, mouse_over_piece(g_pos)) {
-            (&PieceState::Idle, true) => Some((PieceState::Idle, (id, g_pos))),
-            (&PieceState::Selected, true) => Some((PieceState::Selected, (id, g_pos))),
+            (&PieceState::Idle | &PieceState::Selected, true) => Some((id, g_pos)),
             _ => None,
-        })
-}
-
-pub fn select_new_piece(
-    ctx: &mut Context, 
-    cur_piece: &mut Option<(Entity, GridPosition)>,
-    new_piece: (Entity, GridPosition),
-) {
-    if cur_piece.is_some() { return }
-    let (id, _) = new_piece;
-    ctx.world.get_state_mut(id).to_selected();
-    *cur_piece = Some(new_piece);
-}
-
-pub fn deselect_piece(
-    ctx: &mut Context, 
-    cur_piece: &mut Option<(Entity, GridPosition)>,
-    new_piece: (Entity, GridPosition),
-) {    
-    let (Some((id_a, _)), (id_b, _)) = (*cur_piece, new_piece) else { return };
-    if id_a != id_b { return }
-    ctx.world.get_state_mut(id_a).to_idle();
-    *cur_piece = None;
-}
-
-pub fn switch_to_new_selected_piece(
-    ctx: &mut Context, 
-    cur_piece: &mut Option<(Entity, GridPosition)>,
-    new_piece: (Entity, GridPosition),
-) {
-    let (Some((id_a, pos_a)), (id_b, pos_b)) = (*cur_piece, new_piece) else { return };
-    if pos_a.is_adjacent(pos_b) { return }
-    ctx.world.get_state_mut(id_a).to_idle();
-    ctx.world.get_state_mut(id_b).to_selected();
-    *cur_piece = Some(new_piece);
-}
-
-pub fn swap_selected_pieces(
-    ctx: &mut Context, 
-    cur_piece: &mut Option<(Entity, GridPosition)>,
-    new_piece: (Entity, GridPosition),
-) -> bool {
-    let (Some((id_a, pos_a)), (id_b, pos_b)) = (*cur_piece, new_piece) else { return false };
-    if pos_a.is_adjacent(pos_b) == false { return false }
-    
-    let mut is_adapt = |id: Entity| match ctx.world.query_one_mut::<&SpecialPiece>(id) {
-        Ok(&SpecialPiece::Adapt(_)) => true,
-        _ => false,
-    };
-    
-    match (is_adapt(id_a), is_adapt(id_b)) {
-        (true, true) => [id_a, id_b].iter().for_each(|&id| ctx.world.get_state_mut(id).to_activated(None)),
-        (true, false) => set_adapt_piece_target(id_a, id_b, &mut ctx.world),
-        (false, true) => set_adapt_piece_target(id_b, id_a, &mut ctx.world),
-        (false, false) => swap_pieces((id_a, pos_a), (id_b, pos_b), &mut ctx.world),
-    }    
-    
-    *cur_piece = None;
-    
-    true
-}
-
-fn set_adapt_piece_target(adapt: Entity, target: Entity, world: &mut World) {
-    let resize = world.get_state_mut(adapt).to_activated(None);
-    world.insert(adapt, (resize, SpecialPiece::Adapt(Some(target)))).unwrap();
-    world.get_state_mut(target).to_idle();
-}
-
-fn swap_pieces(a: (Entity, GridPosition), b: (Entity, GridPosition), world: &mut World) {
-    let ((id_a, pos_a), (id_b, pos_b)) = (a, b);
-    let mov = world.get_state_mut(id_a).to_swap(pos_b, id_b);
-    world.insert_one(id_a, mov).unwrap();
-    let mov = world.get_state_mut(id_b).to_swap(pos_a, id_a);
-    world.insert_one(id_b, mov).unwrap();
+        });
+        
+    match (*cur_piece, new_piece) {
+        // Select new piece
+        (None, Some((id, _))) => {
+            world.get_state_mut(id).to_selected();
+            *cur_piece = new_piece;
+        },
+        // Deselect current piece
+        (Some((id_a, _)), Some((id_b, _))) if id_a == id_b => {
+            world.get_state_mut(id_a).to_idle();
+            *cur_piece = None;
+        },
+        // Deselect current piece, select new piece
+        (Some((id_a, pos_a)), Some((id_b, pos_b))) if pos_a.is_adjacent(pos_b) == false => {
+            world.get_state_mut(id_a).to_idle();
+            world.get_state_mut(id_b).to_selected();
+            *cur_piece = new_piece;
+        },
+        // Swap adjacent pieces or handle Adapt special piece(s)
+        (Some((id_a, pos_a)), Some((id_b, pos_b))) if pos_a.is_adjacent(pos_b) == true => {            
+            let mut is_adapt = |id: Entity| match world.query_one_mut::<&SpecialPiece>(id) {
+                Ok(&SpecialPiece::Adapt(_)) => true,
+                _ => false,
+            };
+            
+            match (is_adapt(id_a), is_adapt(id_b)) {
+                // Activate both Adapt pieces
+                (true, true) => [id_a, id_b].iter().for_each(|&id| {
+                    world.get_state_mut(id).to_activated(None);
+                }),
+                // Set Adapt piece's target to new piece
+                (true, false) => {
+                    let resize = world.get_state_mut(id_a).to_activated(None);
+                    world.insert(id_a, (resize, SpecialPiece::Adapt(Some(id_b)))).unwrap();
+                    world.get_state_mut(id_b).to_idle();
+                },
+                // Swap adjacent pieces
+                (false, _) => {
+                    let mov = world.get_state_mut(id_a).to_swap(pos_b, id_b);
+                    world.insert_one(id_a, mov).unwrap();
+                    let mov = world.get_state_mut(id_b).to_swap(pos_a, id_a);
+                    world.insert_one(id_b, mov).unwrap();
+                },
+            }        
+            
+            *cur_piece = None;
+        },
+        _ => (),
+    }
 }
 
 // Updates Position based on Move component, removes Move once movement is complete.

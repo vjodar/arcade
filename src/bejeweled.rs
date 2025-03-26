@@ -18,7 +18,7 @@ use crate::{
 };
 use consts::*;
 use grid::{ Grid, GridPosition };
-use components::{ PieceState, SpecialPiece };
+use components::SpecialPiece;
 
 enum State {
     Play {
@@ -86,19 +86,7 @@ impl Bejeweled {
         match &mut self.state {
             State::Play { current_piece, valid_move } => {
                 systems::update_current_piece_ref(ctx, current_piece);
-                match systems::get_clicked_piece(ctx) {
-                    Some((PieceState::Idle, piece)) => { 
-                        systems::select_new_piece(ctx, current_piece, piece);
-                        systems::switch_to_new_selected_piece(ctx, current_piece, piece);
-                        if systems::swap_selected_pieces(ctx, current_piece, piece) {
-                            *valid_move = None;
-                        }                            
-                    },
-                    Some((PieceState::Selected, piece)) => { 
-                        systems::deselect_piece(ctx, current_piece, piece);
-                    },
-                    _ => (),
-                }
+                systems::handle_player_input(ctx, current_piece);
                 systems::move_entities(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
                 if let Some(swapped_pairs) = systems::get_swapped_pairs(ctx) {
