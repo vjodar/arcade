@@ -85,6 +85,7 @@ impl Bejeweled {
         
         match &mut self.state {
             State::Play { current_piece, valid_move } => {
+                systems::update_sprites(ctx);
                 systems::update_current_piece_ref(ctx, current_piece);
                 systems::handle_player_input(ctx, current_piece);
                 systems::move_entities(ctx);

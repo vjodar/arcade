@@ -16,36 +16,52 @@ type SpriteMap = HashMap<&'static str, Sprite>;
 async fn create_sprites() -> (SpriteMap, SpriteNames) { 
     let mut defs = HashMap::new();
     
-    defs.insert("flappy_bird", vec![
-        ("flappy_bird", None),
-        ("flappy_pipe_end", None),
-        ("flappy_pipe_base", None),
-    ]); 
+    {
+        defs.insert("flappy_bird", vec![
+            ("flappy_bird", None),
+            ("flappy_pipe_end", None),
+            ("flappy_pipe_base", None),
+        ]);         
+    }
     
-    defs.insert("match3", vec![
-        ("match3_bubble_1", None),
-        ("match3_bubble_2", None),
-        ("match3_bubble_3", None),
-        ("match3_bubble_4", None),
-        ("match3_bubble_5", None),
-        ("match3_bubble_6", None),
-    ]);
+    {
+        defs.insert("match3", vec![
+            ("match3_bubble_1", None),
+            ("match3_bubble_2", None),
+            ("match3_bubble_3", None),
+            ("match3_bubble_4", None),
+            ("match3_bubble_5", None),
+            ("match3_bubble_6", None),
+        ]);
+    }
     
-    defs.insert("bejeweled_pieces", vec![
-        ("bejeweled_piece_1", None),
-        ("bejeweled_piece_2", None),
-        ("bejeweled_piece_3", None),
-        ("bejeweled_piece_4", None),
-        ("bejeweled_piece_5", None),
-        ("bejeweled_piece_6", None),
-    ]);
-    
-    defs.insert("bejeweled_icons", vec![
-        ("bejeweled_select", None),
-    ]);
-    
-    let shmup_bullet_animation_def = |w, h| { 
-        AnimatedSprite::new(
+    {
+        defs.insert("bejeweled_pieces", vec![
+            ("bejeweled_piece_1", None),
+            ("bejeweled_piece_2", None),
+            ("bejeweled_piece_3", None),
+            ("bejeweled_piece_4", None),
+            ("bejeweled_piece_5", None),
+            ("bejeweled_piece_6", None),
+        ]);
+        
+        defs.insert("bejeweled_special_pieces", vec![
+            ("bejeweled_adapt", Some(
+                AnimatedSprite::new(
+                    22, 22, 
+                    &[Animation { name: String::new(), row: 0, frames: 18, fps: 12 }],
+                    true
+                )
+            )),
+        ]);
+        
+        defs.insert("bejeweled_icons", vec![
+            ("bejeweled_select", None),
+        ]);
+    }
+
+    {
+        let shmup_bullet_animation_def = |w, h| AnimatedSprite::new(
             w, h, &[
                 Animation {
                     name: String::new(),
@@ -54,34 +70,34 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
                     fps: 12,
                 }
             ], true
-        )
-    };
-    
-    defs.insert("shmup_bullet", vec![
-        ("shmup_bullet_small", Some(shmup_bullet_animation_def(5, 5))),
-        ("shmup_bullet_medium", Some(shmup_bullet_animation_def(7, 7))),
-        ("shmup_bullet_large", Some(shmup_bullet_animation_def(8, 8))),
-        ("shmup_bullet_player", Some(shmup_bullet_animation_def(9, 17))),
-    ]);
-    
-    defs.insert("shmup_enemy", vec![
-        ("shmup_enemy_00", None),
-        ("shmup_enemy_01", None),
-        ("shmup_enemy_02", None),
-        ("shmup_enemy_03", None),
-        ("shmup_enemy_04", None),
-        ("shmup_enemy_05", None),
-        ("shmup_enemy_06", None),
-        ("shmup_enemy_07", None),
-        ("shmup_enemy_08", None),
-        ("shmup_enemy_09", None),
-        ("shmup_enemy_10", None),
-        ("shmup_boss", None),
-    ]);
-    
-    defs.insert("shmup_player", vec![
-        ("shmup_player", None),
-    ]); 
+        );
+        
+        defs.insert("shmup_bullet", vec![
+            ("shmup_bullet_small", Some(shmup_bullet_animation_def(5, 5))),
+            ("shmup_bullet_medium", Some(shmup_bullet_animation_def(7, 7))),
+            ("shmup_bullet_large", Some(shmup_bullet_animation_def(8, 8))),
+            ("shmup_bullet_player", Some(shmup_bullet_animation_def(9, 17))),
+        ]);
+        
+        defs.insert("shmup_enemy", vec![
+            ("shmup_enemy_00", None),
+            ("shmup_enemy_01", None),
+            ("shmup_enemy_02", None),
+            ("shmup_enemy_03", None),
+            ("shmup_enemy_04", None),
+            ("shmup_enemy_05", None),
+            ("shmup_enemy_06", None),
+            ("shmup_enemy_07", None),
+            ("shmup_enemy_08", None),
+            ("shmup_enemy_09", None),
+            ("shmup_enemy_10", None),
+            ("shmup_boss", None),
+        ]);
+        
+        defs.insert("shmup_player", vec![
+            ("shmup_player", None),
+        ]); 
+    }    
     
     let mut sprites: SpriteMap = HashMap::new();
     let mut names: SpriteNames = HashMap::new();

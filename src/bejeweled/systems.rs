@@ -26,6 +26,13 @@ use super::{
     match_3::{ Match3, MatchShape },
 };
 
+pub fn update_sprites(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut Sprite>()
+        .into_iter()
+        .for_each(|(_, spr)| spr.update());
+}
+
 pub fn draw_sprites(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&Position, &Sprite)>()
@@ -37,10 +44,10 @@ pub fn draw_special_piece_effect(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Position, &SpecialPiece)>()
         .into_iter()
-        .map(|(_, (&Position(pos), special))| match special {
-            &SpecialPiece::Bomb => (pos, macroquad::prelude::RED),
-            &SpecialPiece::Star => (pos, macroquad::prelude::BLUE),
-            &SpecialPiece::Adapt(_) => (pos, macroquad::prelude::GREEN),
+        .filter_map(|(_, (&Position(pos), special))| match special {
+            &SpecialPiece::Bomb => Some((pos, macroquad::prelude::RED)),
+            &SpecialPiece::Star => Some((pos, macroquad::prelude::BLUE)),
+            &SpecialPiece::Adapt(_) => None,
         })
         .for_each(|(pos, col)| {
             let Rect { x, y, w, h } = PIECE_RECT.offset(pos);
@@ -561,10 +568,13 @@ pub fn convert_pieces(ctx: &mut Context) {
         .for_each(|(id, state)| if let &mut PieceState::Convert(special_piece) = state {
             state.to_idle();
             if let SpecialPiece::Adapt(_) = special_piece {
-                ctx.command_buffer.remove_one::<PieceId>(id);                    
+                ctx.command_buffer.insert_one(id, ctx.assets.get_sprite("bejeweled_adapt"));
+                ctx.command_buffer.remove_one::<PieceId>(id);
             }
             ctx.command_buffer.insert_one(id, special_piece);
-        })
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 fn random_adjacent_piece(
@@ -624,11 +634,10 @@ pub fn get_valid_move(ctx: &mut Context, grid: &Grid<Entity>) -> Result<Option<G
     let adapt_piece_pos = ctx.world
         .query_mut::<(&SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter_map(|(_, (special, &g_pos))| match special {
+        .find_map(|(_, (special, &g_pos))| match special {
             &SpecialPiece::Adapt(_) => Some(g_pos),
             _ => None,
-        })
-        .next();
+        });
         
     Ok(
         match adapt_piece_pos.is_some() {
@@ -649,7 +658,7 @@ pub fn get_valid_move_skip_checks(ctx: &mut Context, grid: &Grid<Entity>) -> Opt
             (Some(id_a), Ok(Some(id_b)), Ok(Some(id_c))) => Some((a, id_a, id_b, id_c)),
             _ => None,
         })
-        .filter_map(|(pos_a, id_a, id_b, id_c)| {
+        .find_map(|(pos_a, id_a, id_b, id_c)| {
             let Ok(&PieceId(a)) = ctx.world.query_one_mut::<&PieceId>(id_a) else { return None };
             let Ok(&PieceId(b)) = ctx.world.query_one_mut::<&PieceId>(id_b) else { return None };
             let Ok(&PieceId(c)) = ctx.world.query_one_mut::<&PieceId>(id_c) else { return None };
@@ -657,8 +666,7 @@ pub fn get_valid_move_skip_checks(ctx: &mut Context, grid: &Grid<Entity>) -> Opt
                 true => Some(pos_a),
                 false => None,
             }
-        }) 
-        .next()
+        })
 }
 
 pub fn draw_star_rays(ctx: &mut Context) {
@@ -848,13 +856,18 @@ fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entit
     let id = grid.get(origin).unwrap();
     world.get_state_mut(id).to_activated(Some(ActivationBehavior::Convert(special_piece)));
     
-    rest.iter().for_each(|&g_pos| {
-        let id = grid.get(g_pos).unwrap();
-        let target = origin.into();
-        let speed = Vec2::distance(target, g_pos.into()) / PIECE_COMBINE_TIME;
-        let movement = Move { target, speed };
-        world.get_state_mut(id).to_activated(Some(ActivationBehavior::Combine(movement)));
-    })
+    rest.iter().filter_map(|&p| grid.get(p).map(|id| (id, p))).for_each(|(id, g_pos)| {
+        let activation_behavior = match world.query_one_mut::<&SpecialPiece>(id) {
+            Ok(_) => None,
+            Err(_) => {
+                let target = Vec2::from(origin);
+                let speed = target.distance(g_pos.into()) / PIECE_COMBINE_TIME;
+                let movement = Move { target, speed };
+                Some(ActivationBehavior::Combine(movement))
+            },
+        };
+        world.get_state_mut(id).to_activated(activation_behavior);
+    });
 }
 
 trait PieceStateGetter {
