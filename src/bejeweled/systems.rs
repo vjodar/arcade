@@ -42,10 +42,12 @@ pub fn draw_sprites(ctx: &mut Context) {
 }
 
 pub fn draw_score_text(ctx: &mut Context) {
+    let font = Some(ctx.assets.get_font("small"));
+    
     ctx.world 
         .query_mut::<(&Score, &TextParams, &Position)>()
         .into_iter()
-        .for_each(|(_, (score , params, &Position(pos)))| params.draw(&score.text, pos, None));
+        .for_each(|(_, (score , params, &Position(pos)))| params.draw(&score.text, pos, font));
 }
 
 pub fn draw_special_piece_effect(ctx: &mut Context) {
@@ -617,7 +619,9 @@ pub fn update_current_piece_ref(
     let &mut Some((id, _)) = current_piece else { return };
     match ctx.world.get_state(id) {
         PieceState::Selected => (),
-        PieceState::Fall | PieceState::DespawnGrow => *current_piece = None,
+        PieceState::Fall 
+        | PieceState::Combine 
+        | PieceState::DespawnGrow => *current_piece = None,
         invalid_state => panic!("{invalid_state:?}"),
     }
 }

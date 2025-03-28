@@ -137,13 +137,13 @@ impl Sprite {
     }
 }
 
-/// Custom TextParams with Alignment and Background
+/// Custom TextParams with Alignment, background, and border
 #[derive(Copy, Clone)]
 pub struct TextParams {
 	pub font_size: u16,
 	pub align: TextAlign,
 	pub color: Color,
-    pub bg_color: Option<Color>,
+    pub background: Option<(Color, Vec2)>,
     pub draw_order: Option<DrawOrder>,
 }
 
@@ -162,7 +162,7 @@ impl TextParams {
             font_size: 16, 
             align: TextAlign::Center, 
             color: WHITE, 
-            bg_color: BLACK, 
+            background: None,
             draw_order: None, 
         }
     }
@@ -179,8 +179,8 @@ impl TextParams {
         Self { color, ..self }
     }
     
-    pub fn bg_color(self, bg_color: Option<Color>) -> Self {
-        Self { bg_color, ..self }
+    pub fn background(self, background: Option<(Color, Vec2)>) -> Self {
+        Self { background, ..self }
     }
     
     pub fn draw_order(self, draw_order: Option<DrawOrder>) -> Self {
@@ -189,7 +189,7 @@ impl TextParams {
     
     pub fn draw(&self, text: &str, position: Vec2, font: Option<&Font>) {
         let Vec2 { x, y } = position;
-        let TextParams { font_size, ref align, color, draw_order } = *self;
+        let &TextParams { font_size, align, color, draw_order, .. } = self;
         let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, 1.0);
         let (x, y) = match align {
             TextAlign::Center => (x - width * 0.5, y + offset_y - height * 0.5),
@@ -198,10 +198,23 @@ impl TextParams {
             TextAlign::_BottomLeft => (x, y + offset_y - height),
             TextAlign::_BottomRight => (x - width, y + offset_y - height),
         };
-        let params = macroquad::text::TextParams { font, font_size, color, ..Default::default() };
-        if let &Some(color) = self.bg_color {
-            
+        let y = y.floor();
+        
+        if let Some((color, margin)) = self.background {
+            let size = vec2(width, height) + margin;
+            let pos = match align {
+                TextAlign::Center => position - size * 0.5,
+                TextAlign::TopLeft => position,
+                TextAlign::_TopRight => position + vec2(-size.x, 0.0),
+                TextAlign::_BottomLeft => position + vec2(0.0, -size.y),
+                TextAlign::_BottomRight => position - size,
+            };
+            draw_rectangle(pos.x, pos.y, size.x, size.y, color, draw_order);
         }
-        draw_text_ex(text, x, y.floor(), params, draw_order);
+        
+        let params = macroquad::text::TextParams { font, font_size, color, ..Default::default() };
+        draw_text_ex(text, x, y, params, draw_order);
+        
+        draw_rectangle(position.x, position.y, 1.0, 1.0, RED, None);
     }
 }
