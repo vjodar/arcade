@@ -17,6 +17,7 @@ use crate::{
     Context,
     get_virtual_mouse,
     utils::TimerResult,
+    draw::TextParams,
 };
 use super::{
     consts::*,
@@ -38,6 +39,13 @@ pub fn draw_sprites(ctx: &mut Context) {
         .query_mut::<(&Position, &Sprite)>()
         .into_iter()
         .for_each(|(_, (&Position(pos), spr))| spr.draw(pos, None))
+}
+
+pub fn draw_score_text(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Score, &TextParams, &Position)>()
+        .into_iter()
+        .for_each(|(_, (score , params, &Position(pos)))| params.draw(&score.text, pos, None));
 }
 
 pub fn draw_special_piece_effect(ctx: &mut Context) {
@@ -107,13 +115,8 @@ pub fn handle_player_input(ctx: &mut Context, cur_piece: &mut Option<(Entity, Gr
             *cur_piece = new_piece;
         },
         // Swap adjacent pieces or handle Adapt special piece(s)
-        (Some((id_a, pos_a)), Some((id_b, pos_b))) if pos_a.is_adjacent(pos_b) == true => {            
-            let mut is_adapt = |id: Entity| match world.query_one_mut::<&SpecialPiece>(id) {
-                Ok(&SpecialPiece::Adapt(_)) => true,
-                _ => false,
-            };
-            
-            match (is_adapt(id_a), is_adapt(id_b)) {
+        (Some((id_a, pos_a)), Some((id_b, pos_b))) if pos_a.is_adjacent(pos_b) == true => {
+            match (world.is_adapt_piece(id_a), world.is_adapt_piece(id_b)) {
                 // Activate both Adapt pieces
                 (true, true) => [id_a, id_b].iter().for_each(|&id| {
                     world.get_state_mut(id).to_activated(None);
@@ -442,7 +445,7 @@ pub fn activate_adapt_piece(ctx: &mut Context, grid: &Grid<Entity>) {
                 world.get_state_mut(grid.get(g_pos).unwrap()).to_transition(0.0);
                 entities::spawn_adapt_missile(world, g_pos, target_id);                
             }
-        })
+        });
 }
 
 pub fn draw_adapt_missiles(ctx: &mut Context) {
@@ -519,19 +522,20 @@ pub fn transition_pieces(ctx: &mut Context) {
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     
     world
-        .query_mut::<&mut PieceState>()
+        .query_mut::<(&mut PieceState, &GridPosition)>()
         .into_iter()
-        .filter_map(|(id, state)| match state {
+        .filter_map(|(id, (state, g_pos))| match state {
             PieceState::Transition(timer, _) => match timer.update() {
-                TimerResult::Elapsed => Some((id, state)),
+                TimerResult::Elapsed => Some((id, state, *g_pos)),
                 _ => None,
             },
             _ => None,
         })
-        .for_each(|(id, state)| match state {
+        .for_each(|(id, state, g_pos)| match state {
             &mut PieceState::Transition(_, None) => {
                 let resize = state.to_despawn_grow();
                 cmd.insert_one(id, resize);
+                entities::spawn_score_text(cmd, 100, g_pos);
             },
             &mut PieceState::Transition(_, Some(ActivationBehavior::Convert(_))) => {
                 let convert_timer = state.to_convert();
@@ -838,6 +842,20 @@ pub fn despawn_activators(ctx: &mut Context) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
+pub fn despawn_score_text(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut Score>()
+        .without::<&Move>()
+        .into_iter()
+        .filter_map(|(id, Score { hang_timer, .. })| match hang_timer.update() {
+            TimerResult::Elapsed => Some(id),
+            _ => None,
+        })
+        .for_each(|id| ctx.command_buffer.despawn(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
 fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {    
     let special_piece = match match3.shape() {
         MatchShape::ThreeLine => {
@@ -870,18 +888,26 @@ fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entit
     });
 }
 
-trait PieceStateGetter {
+trait PieceContainer {
     fn get_state(&mut self, id: Entity) -> &PieceState;
     fn get_state_mut(&mut self, id: Entity) -> &mut PieceState;
+    fn is_adapt_piece(&mut self, id: Entity) -> bool;
 }
 
-impl PieceStateGetter for World {
+impl PieceContainer for World {
     fn get_state(&mut self, id: Entity) -> &PieceState {
         self.query_one_mut::<&PieceState>(id).unwrap()
     }
     
     fn get_state_mut(&mut self, id: Entity) -> &mut PieceState {
         self.query_one_mut::<&mut PieceState>(id).unwrap()
+    }
+    
+    fn is_adapt_piece(&mut self, id: Entity) -> bool {
+        match self.query_one_mut::<&SpecialPiece>(id) {
+            Ok(&SpecialPiece::Adapt(_)) => true, 
+            _ => false,
+        }
     }
 }
 

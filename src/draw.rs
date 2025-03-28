@@ -143,6 +143,7 @@ pub struct TextParams {
 	pub font_size: u16,
 	pub align: TextAlign,
 	pub color: Color,
+    pub bg_color: Option<Color>,
     pub draw_order: Option<DrawOrder>,
 }
 
@@ -150,15 +151,20 @@ pub struct TextParams {
 pub enum TextAlign {
 	Center,
 	TopLeft,
-    #[allow(dead_code)]
-	TopRight,
-	// BottomLeft,
-	// BottomRight,
+	_TopRight,
+	_BottomLeft,
+	_BottomRight,
 }
 
 impl TextParams {
     pub fn new() -> Self {
-        Self { font_size: 16, align: TextAlign::Center, color: WHITE, draw_order: None }
+        Self { 
+            font_size: 16, 
+            align: TextAlign::Center, 
+            color: WHITE, 
+            bg_color: BLACK, 
+            draw_order: None, 
+        }
     }
     
     pub fn font_size(self, font_size: u16) -> Self {
@@ -173,6 +179,10 @@ impl TextParams {
         Self { color, ..self }
     }
     
+    pub fn bg_color(self, bg_color: Option<Color>) -> Self {
+        Self { bg_color, ..self }
+    }
+    
     pub fn draw_order(self, draw_order: Option<DrawOrder>) -> Self {
         Self { draw_order, ..self }
     }
@@ -184,11 +194,14 @@ impl TextParams {
         let (x, y) = match align {
             TextAlign::Center => (x - width * 0.5, y + offset_y - height * 0.5),
             TextAlign::TopLeft => (x, y + offset_y),
-            TextAlign::TopRight => (x - width, y + offset_y),
-            // TextAlign::BottomLeft => (x, y + offset_y - height),
-            // TextAlign::BottomRight => (x - width, y + offset_y - height),
+            TextAlign::_TopRight => (x - width, y + offset_y),
+            TextAlign::_BottomLeft => (x, y + offset_y - height),
+            TextAlign::_BottomRight => (x - width, y + offset_y - height),
         };
         let params = macroquad::text::TextParams { font, font_size, color, ..Default::default() };
+        if let &Some(color) = self.bg_color {
+            
+        }
         draw_text_ex(text, x, y.floor(), params, draw_order);
     }
 }

@@ -123,6 +123,7 @@ impl Bejeweled {
                 systems::despawn_adapt_missiles(ctx);
                 systems::update_missile_move_targets(ctx);
                 systems::activate_missile_impacted_pieces(ctx);
+                systems::despawn_score_text(ctx);
                 
                 if valid_move.is_none() { 
                     match systems::get_valid_move(ctx, grid) {
@@ -147,6 +148,7 @@ impl Bejeweled {
                 systems::draw_bomb_explosions(ctx);
                 systems::draw_adapt_missiles(ctx);
                 systems::draw_progress_bar(self.current_score);
+                systems::draw_score_text(ctx);
                 // grid._debug_draw();                
             },
             

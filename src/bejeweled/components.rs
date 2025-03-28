@@ -17,6 +17,10 @@ pub struct PieceId(pub usize);
 pub struct ConvertTimer(pub Timer);
 pub struct Ray(pub Vec2, pub Vec2, pub f32);
 pub struct BombExplosion(pub Rect);
+pub struct Score {
+    pub text: String,
+    pub hang_timer: Timer,
+}
 
 #[derive(Debug, Clone, Copy)]
 pub struct Move {

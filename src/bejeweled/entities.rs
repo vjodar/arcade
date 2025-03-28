@@ -1,6 +1,10 @@
 use macroquad::prelude::{ Vec2, rand::gen_range, Rect };
 use hecs::{ Entity, World, CommandBuffer };
-use crate::{ SCREEN_RECT, Context };
+use crate::{ 
+    SCREEN_RECT, 
+    Context,
+    draw::TextParams,
+};
 use super::{
     components::*,
     grid::GridPosition,
@@ -106,4 +110,24 @@ pub fn spawn_adapt_missile(world: &mut World, g_pos: GridPosition, target_id: En
     );
     
     world.spawn(missile);
+}
+
+pub const SCORE_TEXT_MOVE_TARGET_OFFSET: Vec2 = Vec2::new(0.0, -PIECE_RECT.h * 0.8);
+pub const SCORE_TEXT_MOVESPEED: f32 = 1.0 * 60.0;
+pub const SCORE_TEXT_HANG_TIME: f32 = 1.0;
+pub fn spawn_score_text(cmd: &mut CommandBuffer, score: u32, g_pos: GridPosition) {
+    let pos = Vec2::from(g_pos);
+    let target = pos + SCORE_TEXT_MOVE_TARGET_OFFSET;
+    
+    let score_text = (
+        Score {
+            text: score.to_string(),
+            hang_timer: Timer::new(SCORE_TEXT_HANG_TIME, true),
+        },
+        TextParams::new(),
+        Position(pos),
+        Move { target, speed: SCORE_TEXT_MOVESPEED },
+    );
+    
+    cmd.spawn(score_text);
 }
