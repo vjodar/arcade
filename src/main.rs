@@ -75,7 +75,7 @@ mod ui;
 use macroquad::prelude::*;
 use crate::{
 	context::Context,
-	draw::TextParams,
+	draw::TextBox,
 	shmup_construction_kit::ShmupConstructionKit,
     particle_editor::ParticleEditor,
 	
@@ -138,7 +138,7 @@ impl MainMenu {
             return Some("Bejeweled");
         }
 		
-        TextParams::new().font_size(32).draw("MainMenu", SCREEN_RECT.center(), None);
+        TextBox::new().font_size(32).draw("MainMenu", SCREEN_RECT.center(), None);
 		
 		None
 	}
@@ -161,7 +161,7 @@ enum App {
 impl App {
 	fn new(name: &str, ctx: &mut Context) -> Self {		
 		use App::*;
-		
+        
 		match name {
 			"MainMenu" => MainMenuApp(MainMenu),
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
@@ -181,7 +181,7 @@ impl App {
 	
 	fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {		
 		use App::*;
-		
+        
 		match self {
 			MainMenuApp(app) => app.update(),
 			FlappyBirdApp(app) => app.update(ctx),

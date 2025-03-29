@@ -14,7 +14,7 @@ use hecs::Entity;
 use crate::{
     Context,
     SCREEN_RECT,
-    draw::{ Sprite, TextParams },
+    draw::{ Sprite, TextBox },
 };
 use consts::*;
 use grid::{ Grid, GridPosition };
@@ -154,7 +154,7 @@ impl Bejeweled {
             
             State::GameOver => {
                 systems::draw_sprites(ctx);
-                TextParams::new().draw("Game Over!", SCREEN_RECT.center(), None);
+                TextBox::new().draw("Game Over!", SCREEN_RECT.center(), None);
             },
         }
         

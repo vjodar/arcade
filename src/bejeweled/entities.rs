@@ -7,7 +7,7 @@ use hecs::{ Entity, World, CommandBuffer };
 use crate::{ 
     SCREEN_RECT, 
     Context,
-    draw::TextParams,
+    draw::TextBox,
 };
 use super::{
     components::*,
@@ -115,10 +115,7 @@ pub fn spawn_adapt_missile(world: &mut World, g_pos: GridPosition, target_id: En
     
     world.spawn(missile);
 }
-
-pub const SCORE_TEXT_MOVE_TARGET_OFFSET: Vec2 = Vec2::new(0.0, -PIECE_RECT.h * 0.8);
-pub const SCORE_TEXT_MOVESPEED: f32 = 1.0 * 60.0;
-pub const SCORE_TEXT_HANG_TIME: f32 = 0.5;
+    
 pub fn spawn_score_text(cmd: &mut CommandBuffer, score: u32, g_pos: GridPosition) {
     let pos = Vec2::from(g_pos);
     let target = pos + SCORE_TEXT_MOVE_TARGET_OFFSET;
@@ -128,7 +125,7 @@ pub fn spawn_score_text(cmd: &mut CommandBuffer, score: u32, g_pos: GridPosition
             text: score.to_string(),
             hang_timer: Timer::new(SCORE_TEXT_HANG_TIME, true),
         },
-        TextParams::new().background(Some((macroquad::prelude::GREEN, Vec2::ZERO))).font_size(4).align(crate::draw::TextAlign::Center),
+        SCORE_TEXT_BOX,
         Position(pos),
         Move { target, speed: SCORE_TEXT_MOVESPEED },
     );

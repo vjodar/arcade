@@ -224,7 +224,7 @@ impl<T: Copy> HexGrid<T> {
             let pos = g_pos.to_screen_position();
             draw_poly_lines(pos.x, pos.y, 6, HEXAGON_SIZE, 90.0_f32.to_radians(), 1.0, c, None);
             let GridPosition(gx, gy) = g_pos;
-            crate::draw::TextParams::new().font_size(8).draw(&format!("{gx},{gy}"), pos, None);
+            crate::draw::TextBox::new().font_size(8).draw(&format!("{gx},{gy}"), pos, None);
         }
     }
 }

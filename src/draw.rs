@@ -10,7 +10,7 @@ use crate::{
 // ECS Components
 pub struct Text {
     pub text: String,
-    pub params: TextParams,
+    pub params: TextBox,
 }
 
 pub struct Shape {
@@ -137,84 +137,74 @@ impl Sprite {
     }
 }
 
-/// Custom TextParams with Alignment, background, and border
 #[derive(Copy, Clone)]
-pub struct TextParams {
-	pub font_size: u16,
-	pub align: TextAlign,
-	pub color: Color,
-    pub background: Option<(Color, Vec2)>,
+pub struct TextBox {
+    pub font_size: u16,
+	pub align: Vec2,
+	pub text_color: Color,
+    pub padding: Vec2,
+    pub background: Option<Color>,
+    pub border: Option<Color>,
     pub draw_order: Option<DrawOrder>,
 }
 
-#[derive(Copy, Clone)]
-pub enum TextAlign {
-	Center,
-	TopLeft,
-	_TopRight,
-	_BottomLeft,
-	_BottomRight,
-}
-
-impl TextParams {
-    pub fn new() -> Self {
-        Self { 
-            font_size: 16, 
-            align: TextAlign::Center, 
-            color: WHITE, 
+impl TextBox {
+    pub const fn new() -> Self {
+        Self {
+            font_size: 16,
+            align: Vec2::new(0.5, 0.5),
+            text_color: WHITE,
+            padding: Vec2::ZERO,
             background: None,
-            draw_order: None, 
+            border: None,
+            draw_order: None,
         }
     }
     
-    pub fn font_size(self, font_size: u16) -> Self {
+    pub const fn font_size(self, font_size: u16) -> Self {
         Self { font_size, ..self }
     }
     
-    pub fn align(self, align: TextAlign) -> Self {
+    pub const fn align(self, align: Vec2) -> Self {
         Self { align, ..self }
     }
     
-    pub fn color(self, color: Color) -> Self {
-        Self { color, ..self }
+    pub const fn text_color(self, text_color: Color) -> Self {
+        Self { text_color, ..self }
     }
     
-    pub fn background(self, background: Option<(Color, Vec2)>) -> Self {
+    pub const fn padding(self, padding: Vec2) -> Self {
+        Self { padding, ..self }
+    }
+    
+    pub const fn background(self, background: Option<Color>) -> Self {
         Self { background, ..self }
     }
     
-    pub fn draw_order(self, draw_order: Option<DrawOrder>) -> Self {
+    pub const fn border(self, border: Option<Color>) -> Self {
+        Self { border, ..self }
+    }
+    
+    pub const fn draw_order(self, draw_order: Option<DrawOrder>) -> Self {
         Self { draw_order, ..self }
     }
     
     pub fn draw(&self, text: &str, position: Vec2, font: Option<&Font>) {
-        let Vec2 { x, y } = position;
-        let &TextParams { font_size, align, color, draw_order, .. } = self;
+        let &Self { font_size, align, text_color, draw_order, padding, background, border } = self;
         let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, 1.0);
-        let (x, y) = match align {
-            TextAlign::Center => (x - width * 0.5, y + offset_y - height * 0.5),
-            TextAlign::TopLeft => (x, y + offset_y),
-            TextAlign::_TopRight => (x - width, y + offset_y),
-            TextAlign::_BottomLeft => (x, y + offset_y - height),
-            TextAlign::_BottomRight => (x - width, y + offset_y - height),
-        };
-        let y = y.floor();
-        
-        if let Some((color, margin)) = self.background {
-            let size = vec2(width, height) + margin;
-            let pos = match align {
-                TextAlign::Center => position - size * 0.5,
-                TextAlign::TopLeft => position,
-                TextAlign::_TopRight => position + vec2(-size.x, 0.0),
-                TextAlign::_BottomLeft => position + vec2(0.0, -size.y),
-                TextAlign::_BottomRight => position - size,
-            };
-            draw_rectangle(pos.x, pos.y, size.x, size.y, color, draw_order);
+        let text_rect = Rect::new(0.0, -offset_y, width, height);
+        let text_size = vec2(width, height);
+        let box_size = text_size + padding * 2.0;
+        let text_box = Rect::new(0.0, 0.0, box_size.x, box_size.y).offset(box_size * -align);
+        let text_pos = position + (text_box.center() - text_rect.center());
+        let bg = text_box.offset(position);        
+        let params = TextParams { font, font_size, color: text_color, ..Default::default() };        
+        if let Some(color) = background {
+            draw_rectangle(bg.x, bg.y, bg.w, bg.h, color, draw_order);
         }
-        
-        let params = macroquad::text::TextParams { font, font_size, color, ..Default::default() };
-        draw_text_ex(text, x, y, params, draw_order);
-        
-        draw_rectangle(position.x, position.y, 1.0, 1.0, RED, None);
+        if let Some(color) = border {
+            draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 1.0, color, draw_order);
+        }        
+        draw_text_ex(text, text_pos.x, text_pos.y.ceil(), params, draw_order);
     }
 }

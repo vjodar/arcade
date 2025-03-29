@@ -6,7 +6,7 @@ use crate::{
 	collision,
     draw::{
         Text,
-        TextParams,
+        TextBox,
         Shape,
         ShapeType,
         draw_text,
@@ -182,7 +182,7 @@ impl Pong {
     
     fn transition_to_gameover(&mut self, ctx: &mut Context, winner_string: &str) {
         let Vec2 { x, y } = SCREEN_RECT.center();
-        let params = TextParams::new().draw_order(TEXT_DRAW_ORDER);
+        let params = TextBox::new().draw_order(TEXT_DRAW_ORDER);
         
         let winner_text = (
             Position(vec2(x, y)),
@@ -442,7 +442,7 @@ fn spawn_ai_paddle(ctx: &mut Context, side: Side) {
 fn spawn_scoreboards(ctx: &mut Context) {
     let start_score = 0;
     let y = SCREEN_RECT.h * 0.25;
-    let params = TextParams::new().font_size(32).draw_order(SCOREBOARD_DRAW_ORDER);
+    let params = TextBox::new().font_size(32).draw_order(SCOREBOARD_DRAW_ORDER);
     let text = || Text { text: start_score.to_string(), params };
     
     let left_scoreboard = (
@@ -496,7 +496,7 @@ fn spawn_floor_and_ceiling(ctx: &mut Context) {
 
 fn spawn_title_screen_entities(ctx: &mut Context) {
     let Vec2 { x, y } = SCREEN_RECT.center();
-    let params = TextParams::new().draw_order(TEXT_DRAW_ORDER);
+    let params = TextBox::new().draw_order(TEXT_DRAW_ORDER);
     
     let title_text = (
         Position(vec2(x, y * 0.5)),

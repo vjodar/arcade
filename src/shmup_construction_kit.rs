@@ -6,7 +6,7 @@ use hecs::{ World, Entity, CommandBuffer };
 use data_define::*;
 use crate::{
     context::Context,
-	draw::{ TextParams, Sprite },
+	draw::{ TextBox, Sprite },
     ui::Ui,
     SCREEN_RECT,
     common::{
@@ -102,7 +102,7 @@ impl ShmupConstructionKit {
 		match self.state {	
             State::SelectEditor => {
                 let ui = &mut self.ui;
-                TextParams::new().draw("Select Editor", SCREEN_RECT.center(), None);
+                TextBox::new().draw("Select Editor", SCREEN_RECT.center(), None);
                 
                 if ui.btn_press(K::Q, "Edit Emitters") {
                     let i = self.cache.emitter;

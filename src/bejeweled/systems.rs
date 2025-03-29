@@ -17,7 +17,7 @@ use crate::{
     Context,
     get_virtual_mouse,
     utils::TimerResult,
-    draw::TextParams,
+    draw::TextBox,
 };
 use super::{
     consts::*,
@@ -45,7 +45,7 @@ pub fn draw_score_text(ctx: &mut Context) {
     let font = Some(ctx.assets.get_font("small"));
     
     ctx.world 
-        .query_mut::<(&Score, &TextParams, &Position)>()
+        .query_mut::<(&Score, &TextBox, &Position)>()
         .into_iter()
         .for_each(|(_, (score , params, &Position(pos)))| params.draw(&score.text, pos, font));
 }

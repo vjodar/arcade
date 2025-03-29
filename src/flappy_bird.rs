@@ -7,7 +7,7 @@ use crate::{
     draw::{
         Sprite,
         Text,
-        TextParams,
+        TextBox,
         draw_text,
     },
     common::{ 
@@ -127,8 +127,8 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
 	ctx.world.spawn(checkpoint);
 }
 
-fn text_params() -> TextParams {
-    TextParams::new().draw_order(TEXT_DRAW_ORDER)
+fn text_params() -> TextBox {
+    TextBox::new().draw_order(TEXT_DRAW_ORDER)
 }
 
 fn spawn_gameover_text(ctx: &mut Context) {

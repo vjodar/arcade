@@ -6,7 +6,7 @@ mod powerup;
 use macroquad::prelude::*;
 use crate::{
     SCREEN_RECT,
-	draw::TextParams,
+	draw::TextBox,
 	breakout::{
 		paddle::Paddle,
 		balls::Balls,
@@ -60,9 +60,9 @@ impl Breakout {
 		}
 		
         let Vec2 { x, y } = SCREEN_RECT.center();
-        TextParams::new().font_size(32).draw("Breakout", vec2(x, y * 0.8), None);
-        TextParams::new().draw("Move paddle with ARROW KEYS", vec2(x, y), None);
-        TextParams::new().draw("Start: SPACEBAR", vec2(x, y * 1.2), None);
+        TextBox::new().font_size(32).draw("Breakout", vec2(x, y * 0.8), None);
+        TextBox::new().draw("Move paddle with ARROW KEYS", vec2(x, y), None);
+        TextBox::new().draw("Start: SPACEBAR", vec2(x, y * 1.2), None);
 	}
 	
 	fn update_play(&mut self) {		
@@ -101,9 +101,9 @@ impl Breakout {
 		}
 		
         let Vec2 { x, y } = SCREEN_RECT.center();
-        TextParams::new().font_size(32).draw(&self.gameover_text, vec2(x, y * 0.8), None);
-        TextParams::new().draw("Play Again: SPACEBAR", vec2(x, y), None);
-        TextParams::new().draw("Main Menu: BACKSPACE", vec2(x, y * 1.2), None);
+        TextBox::new().font_size(32).draw(&self.gameover_text, vec2(x, y * 0.8), None);
+        TextBox::new().draw("Play Again: SPACEBAR", vec2(x, y), None);
+        TextBox::new().draw("Main Menu: BACKSPACE", vec2(x, y * 1.2), None);
 	}
 	
 	fn update_powerups(&mut self) {

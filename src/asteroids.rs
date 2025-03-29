@@ -5,7 +5,7 @@ use macroquad::input::{
 use crate::{
     Context,
     SCREEN_RECT,
-    draw::TextParams,
+    draw::TextBox,
 };
 
 enum State {
@@ -33,7 +33,7 @@ impl Asteroids {
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
         match self.state {
             State::Title => {
-                TextParams::new().font_size(32).draw("Asteroids", SCREEN_RECT.center(), None);
+                TextBox::new().font_size(32).draw("Asteroids", SCREEN_RECT.center(), None);
                 
                 if is_key_pressed(KeyCode::Space) {
                     self.state = State::Play;
@@ -64,7 +64,7 @@ impl Asteroids {
             },
             
             State::Gameover => {
-                TextParams::new().font_size(32).draw("Game Over!", SCREEN_RECT.center(), None);
+                TextBox::new().font_size(32).draw("Game Over!", SCREEN_RECT.center(), None);
                 
                 if is_key_pressed(KeyCode::Space) {
                     return Some("Asteroids");

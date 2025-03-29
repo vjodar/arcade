@@ -1,7 +1,7 @@
 //! Mininal, stateless, text-only Immediate Mode UI module because macroquad::ui is buggy
 
 use macroquad::prelude::*;
-use crate::draw::{ TextParams, TextAlign::TopLeft };
+use crate::draw::TextBox;
 
 enum ButtonAction {
     Down,
@@ -12,7 +12,7 @@ pub struct Ui {
     cursor: Vec2,
     counter: i32,
     font: Option<Font>,
-    text_params: TextParams,
+    text_params: TextBox,
     height_increment: f32,
     tab_width: f32,
 }
@@ -23,7 +23,7 @@ impl Ui {
             Some((f, s)) => (Some(f.clone()), s),
             None => (None, 16),
         };
-        let text_params = TextParams::new().font_size(size).align(TopLeft);
+        let text_params = TextBox::new().font_size(size).align(Vec2::ZERO);
         let TextDimensions { height, .. } = measure_text("H", font.as_ref(), size, 1.0);
         let height_increment = height + 1.0;
         let tab_width = height_increment;
@@ -45,7 +45,7 @@ impl Ui {
     /// Does the actual draw call, Macroquad will internally sort these at the end of frame.
     pub fn colored_label(&mut self, text: &str, color: Color) {
         self.text_params
-            .color(color)
+            .text_color(color)
             .draw_order(Some(DrawOrder(i32::MAX, self.counter)))
             .draw(&text, self.cursor, self.font.as_ref());
         self.counter += 1;

@@ -6,7 +6,7 @@ use hecs::Entity;
 use crate::{
     Context,
     SCREEN_RECT,
-    draw::TextParams,
+    draw::TextBox,
     match3_ecs::{
         hex_grid::*,
         consts::*,
@@ -120,7 +120,7 @@ impl Match3 {
                 systems::move_falling_bubbles(ctx);
                 systems::remove_fallen_bubbles(ctx);
                 
-                TextParams::new().draw("Game Over!", SCREEN_RECT.center(), None);
+                TextBox::new().draw("Game Over!", SCREEN_RECT.center(), None);
                 if is_key_pressed(KeyCode::Space) {
                     return Some("Match3");
                 }
