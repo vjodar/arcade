@@ -24,7 +24,7 @@ use super::{
     components::*,
     entities,
     grid::Grid,
-    match_3::{ Match3, MatchShape },
+    match_3::{ Match3, Match3Error, MatchShape },
 };
 
 pub fn update_sprites(ctx: &mut Context) {
@@ -334,7 +334,9 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         .collect::<Vec<_>>()
         .into_iter()
         .for_each(|(id, below_id)| match world.get_state(below_id) {
-            &PieceState::Idle | &PieceState::Selected => world.get_state_mut(id).to_check_fall(),
+            &PieceState::Idle 
+            | &PieceState::CheckFall 
+            | &PieceState::Selected => world.get_state_mut(id).to_check_fall(),
             _ => (),
         });
         
@@ -442,11 +444,11 @@ pub fn activate_adapt_piece(ctx: &mut Context, grid: &Grid<Entity>) {
         })
         .collect::<Vec<_>>()
         .into_iter()
-        .for_each(|(g_pos, target)| {
-            if let Some(target_id) = target.or_else(|| random_adjacent_piece(g_pos, world, grid)) {
-                world.get_state_mut(grid.get(g_pos).unwrap()).to_transition(0.0);
-                entities::spawn_adapt_missile(world, g_pos, target_id);                
-            }
+        .for_each(|(g_pos, t_id)| {
+            t_id.or_else(|| random_adjacent_piece(g_pos, world, grid))
+                .or_else(|| world.get_rnd_piece())
+                .map(|id| entities::spawn_adapt_missile(world, g_pos, id));
+            world.get_state_mut(grid.get(g_pos).unwrap()).to_transition(0.0);
         });
 }
 
@@ -598,15 +600,27 @@ fn random_adjacent_piece(
         .copied()
 }
 
-fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, ()> {
+fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, Match3Error> {
     match world.query_one_mut::<(&PieceId, &GridPosition)>(id) {
-        Ok((&PieceId(a), &start)) => Match3::try_from(grid.traverse(start, |other| {
-            match world.query_one_mut::<(&PieceState, &PieceId)>(other) {
-                Ok((&PieceState::Idle | &PieceState::Selected, &PieceId(b))) => a == b,
-                Ok(_) | Err(_) => false,
+        Ok((&PieceId(a), &start)) => {
+            let mut has_falling_piece = false;
+            let subgraph = grid.traverse(start, |other|
+                match world.query_one_mut::<(&PieceState, &PieceId)>(other) {
+                    Ok((&PieceState::Idle | &PieceState::Selected, &PieceId(b))) => a == b,
+                    Ok((&PieceState::Fall, &PieceId(b))) => {
+                        has_falling_piece |= a == b;
+                        a == b
+                    },
+                    Ok(_) | Err(_) => false,
+                }
+            );
+            
+            match has_falling_piece {
+                true => Err(Match3Error::PiecesFalling),
+                false => Match3::try_from(subgraph),
             }
-        })),
-        Err(_) => Err(()),
+        },
+        Err(_) => Err(Match3Error::InvalidStartPiece),
     }
 }
 
@@ -871,7 +885,7 @@ fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entit
         MatchShape::FiveCross => SpecialPiece::Star,
         MatchShape::FiveL => SpecialPiece::Adapt(None),
         MatchShape::SixCross => SpecialPiece::Star,
-        MatchShape::SevenCross => SpecialPiece::Star,
+        MatchShape::SevenCross => SpecialPiece::Adapt(None),
     };
     
     let (&origin, rest) = match3.split_at_origin();
@@ -896,6 +910,7 @@ trait PieceContainer {
     fn get_state(&mut self, id: Entity) -> &PieceState;
     fn get_state_mut(&mut self, id: Entity) -> &mut PieceState;
     fn is_adapt_piece(&mut self, id: Entity) -> bool;
+    fn get_rnd_piece(&mut self) -> Option<Entity>;
 }
 
 impl PieceContainer for World {
@@ -912,6 +927,11 @@ impl PieceContainer for World {
             Ok(&SpecialPiece::Adapt(_)) => true, 
             _ => false,
         }
+    }
+    
+    fn get_rnd_piece(&mut self) -> Option<Entity> {
+        let ids = self.query_mut::<&PieceId>().into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        ids.get(gen_range(0, ids.len())).copied()
     }
 }
 

@@ -1,5 +1,8 @@
-use macroquad::prelude::{ Vec2, Rect };
-use crate::SCREEN_RECT;
+use macroquad::prelude::{ Vec2, Rect, BLACK, WHITE };
+use crate::{
+    SCREEN_RECT,
+    draw::TextBox,
+};
 
 pub const GRID_W: i32 = 8;
 pub const GRID_H: i32 = 8;
@@ -23,7 +26,7 @@ pub const PIECE_RECT: Rect = Rect {
 };
 pub const PIECE_SWAP_SPEED: f32 = 2.0 * 60.0;
 pub const PIECE_RESIZE_RATE: f32 = 0.12 * 60.0;
-pub const PIECE_MAX_SCALE: Vec2 = Vec2::splat(1.4);
+pub const PIECE_MAX_SCALE: Vec2 = Vec2::splat(1.5);
 pub const PIECE_FALL_SPEED: f32 = 2.0 * 60.0;
 pub const PIECE_COMBINE_TIME: f32 = 0.25;
 

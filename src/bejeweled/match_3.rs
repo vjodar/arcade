@@ -13,6 +13,12 @@ pub enum MatchShape {
     SevenCross,
 }
 
+pub enum Match3Error {
+    PiecesFalling,
+    InvalidStartPiece,
+    InvalidLength,
+}
+
 pub struct Match3 {
     positions: Vec<GridPosition>,
     shape: MatchShape,
@@ -50,10 +56,10 @@ impl Match3 {
 }
 
 impl TryFrom<Vec<GridPosition>> for Match3 {
-    type Error = ();
+    type Error = Match3Error;
     
     fn try_from(subgraph: Vec<GridPosition>) -> Result<Self, Self::Error> {
-        if subgraph.len() < 3 { return Err(()) }
+        if subgraph.len() < 3 { return Err(Match3Error::InvalidLength) }
         
         let valid: Vec<_> = subgraph
             .iter()
@@ -68,7 +74,7 @@ impl TryFrom<Vec<GridPosition>> for Match3 {
         
         match valid.len() > 2 {
             true => Ok(Self::new(valid)),
-            false => Err(()),
+            false => Err(Match3Error::InvalidLength),
         }
     }
 }

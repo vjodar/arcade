@@ -1,13 +1,11 @@
 use macroquad::prelude::{ 
     rand::gen_range, 
     Vec2, Rect,
-    BLACK, WHITE,
 };
 use hecs::{ Entity, World, CommandBuffer };
 use crate::{ 
     SCREEN_RECT, 
     Context,
-    draw::TextBox,
 };
 use super::{
     components::*,
