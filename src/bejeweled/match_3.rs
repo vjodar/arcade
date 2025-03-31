@@ -14,7 +14,7 @@ pub enum MatchShape {
 }
 
 pub enum Match3Error {
-    PiecesFalling,
+    InvalidMatchingPiece,
     InvalidStartPiece,
     InvalidLength,
 }

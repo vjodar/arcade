@@ -535,7 +535,7 @@ pub fn transition_pieces(ctx: &mut Context) {
             },
             _ => None,
         })
-        .for_each(|(id, state, g_pos)| match state {
+        .for_each(|(id, (state, g_pos))| match state {
             &mut PieceState::Transition(_, None) => {
                 let resize = state.to_despawn_grow();
                 cmd.insert_one(id, resize);
@@ -603,20 +603,25 @@ fn random_adjacent_piece(
 fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, Match3Error> {
     match world.query_one_mut::<(&PieceId, &GridPosition)>(id) {
         Ok((&PieceId(a), &start)) => {
-            let mut has_falling_piece = false;
+            let mut invalid_matching_piece = false;
             let subgraph = grid.traverse(start, |other|
                 match world.query_one_mut::<(&PieceState, &PieceId)>(other) {
-                    Ok((&PieceState::Idle | &PieceState::Selected, &PieceId(b))) => a == b,
-                    Ok((&PieceState::Fall, &PieceId(b))) => {
-                        has_falling_piece |= a == b;
-                        a == b
+                    Ok((state, &PieceId(b))) => match state {
+                        &PieceState::Idle | &PieceState::Selected => a == b,
+                        &PieceState::Fall
+                        | &PieceState::CheckFall 
+                        | &PieceState::CheckSwap { .. } => {
+                            invalid_matching_piece |= a == b;
+                            a == b
+                        },
+                        _ => false,
                     },
-                    Ok(_) | Err(_) => false,
+                    _ => false,
                 }
             );
             
-            match has_falling_piece {
-                true => Err(Match3Error::PiecesFalling),
+            match invalid_matching_piece {
+                true => Err(Match3Error::InvalidMatchingPiece),
                 false => Match3::try_from(subgraph),
             }
         },
