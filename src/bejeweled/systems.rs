@@ -12,7 +12,7 @@ use macroquad::prelude::{
     draw_rectangle,
     draw_line,
 };
-use hecs::{ Entity, World };
+use hecs::{ Entity, World, CommandBuffer };
 use crate::{
     Context,
     get_virtual_mouse,
@@ -88,7 +88,7 @@ pub fn draw_progress_bar(current_score: f32) {
 pub fn handle_player_input(ctx: &mut Context, cur_piece: &mut Option<(Entity, GridPosition)>) {
     if !is_mouse_button_pressed(MouseButton::Left) { return }
     
-    let world = &mut ctx.world;
+    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     let mouse = get_virtual_mouse();
     let mouse_over_piece = |g_pos: GridPosition| PIECE_RECT.offset(g_pos.into()).contains(mouse);    
     let new_piece = world 
@@ -120,13 +120,13 @@ pub fn handle_player_input(ctx: &mut Context, cur_piece: &mut Option<(Entity, Gr
         (Some((id_a, pos_a)), Some((id_b, pos_b))) if pos_a.is_adjacent(pos_b) == true => {
             match (world.is_adapt_piece(id_a), world.is_adapt_piece(id_b)) {
                 // Activate both Adapt pieces
-                (true, true) => [id_a, id_b].iter().for_each(|&id| {
-                    world.get_state_mut(id).to_activated(None);
+                (true, true) => [(id_a, pos_a), (id_b, pos_b)].iter().for_each(|&(id, g_pos)| {
+                    activate(world.get_state_mut(id), None, cmd, g_pos.into());
                 }),
                 // Set Adapt piece's target to new piece
                 (true, false) => {
-                    let resize = world.get_state_mut(id_a).to_activated(None);
-                    world.insert(id_a, (resize, SpecialPiece::Adapt(Some(id_b)))).unwrap();
+                    activate(world.get_state_mut(id_a), None, cmd, pos_a.into());
+                    world.insert_one(id_a, SpecialPiece::Adapt(Some(id_b))).unwrap();
                     world.get_state_mut(id_b).to_idle();
                 },
                 // Swap adjacent pieces
@@ -209,19 +209,17 @@ pub fn check_swapped_pieces(
     swapped_pairs: &[[Entity; 2]],
     ctx: &mut Context, 
     grid: &mut Grid<Entity>,
-) {
-    let world = &mut ctx.world;
-    
+) {    
     swapped_pairs.into_iter().for_each(|pair| {
         let mut found_match_3 = false;
         
-        pair.iter().for_each(|&id| if let Ok(match3) = get_match_3(id, world, grid) {
+        pair.iter().for_each(|&id| if let Ok(match3) = get_match_3(id, &mut ctx.world, grid) {
             found_match_3 = true;
-            transition_match3_pieces(match3, world, grid);
+            transition_match3_pieces(match3, ctx, grid);
         });
         
         pair.iter().for_each(|&id| {
-            let query = world.query_one_mut::<(&mut PieceState, &GridPosition)>(id);
+            let query = ctx.world.query_one_mut::<(&mut PieceState, &GridPosition)>(id);
             let Ok((state, &g_pos)) = query else { return };
             let &mut PieceState::CheckSwap { .. } = state else { return };
             
@@ -232,7 +230,7 @@ pub fn check_swapped_pieces(
                 },
                 false => {
                     let mov = state.to_swap_back();
-                    world.insert_one(id, mov).unwrap();
+                    ctx.world.insert_one(id, mov).unwrap();
                 },
             }
         });
@@ -344,9 +342,9 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
 }
 
 pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
-    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    // let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     
-    world
+    ctx.world
         .query_mut::<&PieceState>()
         .into_iter()
         .filter_map(|(id, state)| match state {
@@ -356,12 +354,13 @@ pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
         .collect::<Vec<_>>()
         .iter()
         .for_each(|&id_a| {
-            match get_match_3(id_a, world, grid) {
-                Ok(match3) => transition_match3_pieces(match3, world, grid),
-                Err(_) => world.get_state_mut(id_a).to_idle(),
+            match get_match_3(id_a, &mut ctx.world, grid) {
+                Ok(match3) => transition_match3_pieces(match3, ctx, grid),
+                Err(_) => ctx.world.get_state_mut(id_a).to_idle(),
             }
             
-            cmd.run_on(world);
+            // cmd.run_on(world);
+            ctx.command_buffer.run_on(&mut ctx.world);
         });
 }
 
@@ -517,29 +516,31 @@ pub fn activate_missile_impacted_pieces(ctx: &mut Context) {
         .filter_map(|(_, m_targets)| m_targets.current.take())
         .collect::<Vec<_>>()
         .into_iter()
-        .for_each(|t_id| if let Ok(state) = ctx.world.query_one_mut::<&mut PieceState>(t_id) {
-            state.to_activated(None);
+        .for_each(|t_id| match ctx.world.query_one_mut::<(&mut PieceState, &GridPosition)>(t_id) {
+            Ok((state, &g_pos)) => activate(state, None, &mut ctx.command_buffer, g_pos.into()),
+            _ => (),
         });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 pub fn transition_pieces(ctx: &mut Context) {
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     
     world
-        .query_mut::<(&mut PieceState, &GridPosition)>()
+        .query_mut::<&mut PieceState>()
         .into_iter()
-        .filter_map(|(id, (state, g_pos))| match state {
+        .filter_map(|(id, state)| match state {
             PieceState::Transition(timer, _) => match timer.update() {
-                TimerResult::Elapsed => Some((id, state, *g_pos)),
+                TimerResult::Elapsed => Some((id, state)),
                 _ => None,
             },
             _ => None,
         })
-        .for_each(|(id, (state, g_pos))| match state {
+        .for_each(|(id, state)| match state {
             &mut PieceState::Transition(_, None) => {
                 let resize = state.to_despawn_grow();
                 cmd.insert_one(id, resize);
-                entities::spawn_score_text(cmd, 100, g_pos);
             },
             &mut PieceState::Transition(_, Some(ActivationBehavior::Convert(_))) => {
                 let convert_timer = state.to_convert();
@@ -638,10 +639,7 @@ pub fn update_current_piece_ref(
     let &mut Some((id, _)) = current_piece else { return };
     match ctx.world.get_state(id) {
         PieceState::Selected => (),
-        PieceState::Fall 
-        | PieceState::Combine 
-        | PieceState::DespawnGrow => *current_piece = None,
-        invalid_state => panic!("{invalid_state:?}"),
+        _ => *current_piece = None,
     }
 }
 
@@ -766,8 +764,10 @@ pub fn activate_exploded_pieces(ctx: &mut Context) {
         .into_iter()
         .map(|(_, (&Position(pos), state))| (PIECE_RECT.offset(pos), state))
         .for_each(|(piece, state)| if bombs.iter().any(|b| piece.overlaps(b)) {
-            state.to_activated(None);
+            activate(state, None, &mut ctx.command_buffer, piece.center());
         });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 pub fn despawn_bomb_explosions(ctx: &mut Context) {
@@ -851,8 +851,10 @@ pub fn run_activators(ctx: &mut Context) {
         .into_iter()
         .map(|(_, (&Position(pos), state))| (PIECE_RECT.offset(pos), state))
         .for_each(|(piece, state)| if activators.iter().any(|&a| piece.contains(a)) {
-            state.to_activated(None);
+            activate(state, None, &mut ctx.command_buffer, piece.center());
         });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 pub fn despawn_activators(ctx: &mut Context) {
@@ -879,10 +881,14 @@ pub fn despawn_score_text(ctx: &mut Context) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entity>) {    
+fn transition_match3_pieces(match3: Match3, ctx: &mut Context, grid: &Grid<Entity>) {    
+    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+
     let special_piece = match match3.shape() {
         MatchShape::ThreeLine => {
-            match3.for_each(|&p|world.get_state_mut(grid.get(p).unwrap()).to_activated(None));
+            match3.iter()
+                .filter_map(|&g_pos| grid.get(g_pos).map(|id| (id, g_pos)))
+                .for_each(|(id, p)| activate(world.get_state_mut(id), None, cmd, p.into()));
             return;
         },
         MatchShape::FourLine => SpecialPiece::Bomb,
@@ -895,7 +901,8 @@ fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entit
     
     let (&origin, rest) = match3.split_at_origin();
     let id = grid.get(origin).unwrap();
-    world.get_state_mut(id).to_activated(Some(ActivationBehavior::Convert(special_piece)));
+    let activation_behavior = Some(ActivationBehavior::Convert(special_piece));
+    activate(world.get_state_mut(id), activation_behavior, cmd, origin.into());
     
     rest.iter().filter_map(|&p| grid.get(p).map(|id| (id, p))).for_each(|(id, g_pos)| {
         let activation_behavior = match world.query_one_mut::<&SpecialPiece>(id) {
@@ -907,8 +914,22 @@ fn transition_match3_pieces(match3: Match3, world: &mut World, grid: &Grid<Entit
                 Some(ActivationBehavior::Combine(movement))
             },
         };
-        world.get_state_mut(id).to_activated(activation_behavior);
+        activate(world.get_state_mut(id), activation_behavior, cmd, g_pos.into());
     });
+    
+    cmd.run_on(world);
+}
+
+// Transition piece to Activated with given ActivationBehavior, spawn score text
+fn activate(
+    state: &mut PieceState, 
+    behavior: Option<ActivationBehavior>, 
+    cmd: &mut CommandBuffer,
+    // score: u32,
+    pos: Vec2,
+) {
+    state.to_activated(behavior);
+    entities::spawn_score_text(cmd, 100, pos);
 }
 
 trait PieceContainer {
@@ -942,29 +963,30 @@ impl PieceContainer for World {
 
 pub fn _debug_piece(ctx: &mut Context) {
     use macroquad::prelude::{KeyCode, is_key_pressed};
+    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     let mouse = get_virtual_mouse();
     
-    ctx.world 
+    world 
         .query_mut::<(&Position, &mut PieceState)>()
         .into_iter()
         .find_map(|(_, (&Position(pos), state))| match PIECE_RECT.offset(pos).contains(mouse) {
-            true => Some(state),
+            true => Some((state, pos)),
             false => None,
         })
-        .map(|state| if is_key_pressed(KeyCode::Key1) {
-            state.to_activated(None);
+        .map(|(state, pos)| if is_key_pressed(KeyCode::Key1) {
+            activate(state, None, cmd, pos);
         } else if is_key_pressed(KeyCode::Key2) {
             let movement = Move { target: Vec2::ZERO, speed: PIECE_SWAP_SPEED * 2.0 };
-            state.to_activated(Some(ActivationBehavior::Combine(movement)));
+            activate(state, Some(ActivationBehavior::Combine(movement)), cmd, pos);
         } else if is_key_pressed(KeyCode::Key3) {
-            state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Bomb)));
+            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Bomb)), cmd, pos);
         } else if is_key_pressed(KeyCode::Key4) {
-            state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Star)));
+            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Star)), cmd, pos);
         } else if is_key_pressed(KeyCode::Key5) {
-            state.to_activated(Some(ActivationBehavior::Convert(SpecialPiece::Adapt(None))));
+            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Adapt(None))), cmd, pos);
         } else if is_mouse_button_pressed(MouseButton::Right) {
             dbg!(state);
         });
         
-    ctx.command_buffer.run_on(&mut ctx.world);
+    cmd.run_on(world);
 }

@@ -50,8 +50,8 @@ impl Match3 {
         self.positions.split_first().unwrap()
     }
     
-    pub fn for_each(&self, f: impl FnMut(&GridPosition)) {
-        self.positions.iter().for_each(f);
+    pub fn iter<'a>(&'a self) -> impl Iterator<Item=&'a GridPosition> {
+        self.positions.iter()
     }
 }
 
