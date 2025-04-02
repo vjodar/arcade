@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use macroquad::prelude::{
     is_mouse_button_pressed,
+    is_mouse_button_down,
     MouseButton,
     get_frame_time,
     Vec2,
@@ -85,13 +86,65 @@ pub fn draw_progress_bar(current_score: f32) {
     draw_rectangle(x, y, w, h, WHITE, None);
 }
 
-pub fn handle_player_input(ctx: &mut Context, cur_piece: &mut Option<(Entity, GridPosition)>) {
-    if !is_mouse_button_pressed(MouseButton::Left) { return }
-    
+pub fn handle_player_input(
+    ctx: &mut Context, 
+    grid: &Grid<Entity>, 
+    cur_piece: &mut Option<(Entity, GridPosition)>,
+) {
+    let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
+    let mouse_down = is_mouse_button_down(MouseButton::Left);
+    let pieces_to_swap = match (mouse_pressed, mouse_down) {
+        (true, _) => handle_mouse_pressed(ctx, cur_piece),
+        (false, true) => handle_mouse_down(grid, cur_piece),
+        _ => None,
+    };    
+    let Some(((id_a, pos_a), (id_b, pos_b))) = pieces_to_swap else { return };
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    
+    match (world.is_adapt_piece(id_a), world.is_adapt_piece(id_b)) {
+        // Activate both Adapt pieces
+        (true, true) => [(id_a, pos_a), (id_b, pos_b)].iter().for_each(|&(id, g_pos)| {
+            activate(world.get_state_mut(id), None, cmd, g_pos.into());
+        }),
+        // Set Adapt piece's target to new piece
+        (true, false) => {
+            activate(world.get_state_mut(id_a), None, cmd, pos_a.into());
+            world.insert_one(id_a, SpecialPiece::Adapt(Some(id_b))).unwrap();
+            world.get_state_mut(id_b).to_idle();
+        },
+        // Swap adjacent pieces
+        (false, _) => {
+            let mov = world.get_state_mut(id_a).to_swap(pos_b, id_b);
+            world.insert_one(id_a, mov).unwrap();
+            let mov = world.get_state_mut(id_b).to_swap(pos_a, id_a);
+            world.insert_one(id_b, mov).unwrap();
+        },
+    } 
+    
+    *cur_piece = None;    
+    cmd.run_on(world);
+}
+
+fn handle_mouse_down(
+    grid: &Grid<Entity>, 
+    cur_piece: &mut Option<(Entity, GridPosition)>,
+) -> Option<((Entity, GridPosition), (Entity, GridPosition))> {
+    let &mut Some((id_a, pos_a)) = cur_piece else { return None };
+    pos_a
+        .get_adjacent_positions()
+        .find_map(|pos_b| match PIECE_RECT.offset(pos_b.into()).contains(get_virtual_mouse()) {
+            true => grid.get(pos_b).map(|id_b| ((id_a, pos_a), (id_b, pos_b))),
+            false => None,
+        })
+}
+
+fn handle_mouse_pressed(
+    ctx: &mut Context, 
+    cur_piece: &mut Option<(Entity, GridPosition)>,
+) -> Option<((Entity, GridPosition), (Entity, GridPosition))> {    
     let mouse = get_virtual_mouse();
-    let mouse_over_piece = |g_pos: GridPosition| PIECE_RECT.offset(g_pos.into()).contains(mouse);    
-    let new_piece = world 
+    let mouse_over_piece = |g_pos: GridPosition| PIECE_RECT.offset(g_pos.into()).contains(mouse);
+    let new_piece = ctx.world 
         .query_mut::<(&GridPosition, &PieceState)>()
         .into_iter()
         .find_map(|(id, (&g_pos, state))| match (state, mouse_over_piece(g_pos)) {
@@ -102,45 +155,28 @@ pub fn handle_player_input(ctx: &mut Context, cur_piece: &mut Option<(Entity, Gr
     match (*cur_piece, new_piece) {
         // Select new piece
         (None, Some((id, _))) => {
-            world.get_state_mut(id).to_selected();
+            ctx.world.get_state_mut(id).to_selected();
             *cur_piece = new_piece;
+            None
         },
         // Deselect current piece
         (Some((id_a, _)), Some((id_b, _))) if id_a == id_b => {
-            world.get_state_mut(id_a).to_idle();
+            ctx.world.get_state_mut(id_a).to_idle();
             *cur_piece = None;
+            None
         },
-        // Deselect current piece, select new piece
-        (Some((id_a, pos_a)), Some((id_b, pos_b))) if pos_a.is_adjacent(pos_b) == false => {
-            world.get_state_mut(id_a).to_idle();
-            world.get_state_mut(id_b).to_selected();
-            *cur_piece = new_piece;
+        (Some((id_a, pos_a)), Some((id_b, pos_b))) => match pos_a.is_adjacent(pos_b) {
+            // Swap adjacent pieces
+            true => Some(((id_a, pos_a), (id_b, pos_b))),
+            // Deselect current piece, select new piece
+            false => {
+                ctx.world.get_state_mut(id_a).to_idle();
+                ctx.world.get_state_mut(id_b).to_selected();
+                *cur_piece = new_piece;
+                None
+            }
         },
-        // Swap adjacent pieces or handle Adapt special piece(s)
-        (Some((id_a, pos_a)), Some((id_b, pos_b))) if pos_a.is_adjacent(pos_b) == true => {
-            match (world.is_adapt_piece(id_a), world.is_adapt_piece(id_b)) {
-                // Activate both Adapt pieces
-                (true, true) => [(id_a, pos_a), (id_b, pos_b)].iter().for_each(|&(id, g_pos)| {
-                    activate(world.get_state_mut(id), None, cmd, g_pos.into());
-                }),
-                // Set Adapt piece's target to new piece
-                (true, false) => {
-                    activate(world.get_state_mut(id_a), None, cmd, pos_a.into());
-                    world.insert_one(id_a, SpecialPiece::Adapt(Some(id_b))).unwrap();
-                    world.get_state_mut(id_b).to_idle();
-                },
-                // Swap adjacent pieces
-                (false, _) => {
-                    let mov = world.get_state_mut(id_a).to_swap(pos_b, id_b);
-                    world.insert_one(id_a, mov).unwrap();
-                    let mov = world.get_state_mut(id_b).to_swap(pos_a, id_a);
-                    world.insert_one(id_b, mov).unwrap();
-                },
-            }        
-            
-            *cur_piece = None;
-        },
-        _ => (),
+        _ => None,
     }
 }
 

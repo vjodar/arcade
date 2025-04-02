@@ -87,7 +87,7 @@ impl Bejeweled {
             State::Play { current_piece, valid_move } => {
                 systems::update_sprites(ctx);
                 systems::update_current_piece_ref(ctx, current_piece);
-                systems::handle_player_input(ctx, current_piece);
+                systems::handle_player_input(ctx, grid, current_piece);
                 systems::move_entities(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
                 if let Some(swapped_pairs) = systems::get_swapped_pairs(ctx) {
