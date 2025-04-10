@@ -13,7 +13,7 @@ use macroquad::prelude::{
     draw_rectangle,
     draw_line,
 };
-use hecs::{ Entity, World, CommandBuffer };
+use hecs::{ Entity, World, CommandBuffer, QueryOneError };
 use crate::{
     Context,
     get_virtual_mouse,
@@ -378,8 +378,6 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
 }
 
 pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
-    // let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
-    
     ctx.world
         .query_mut::<&PieceState>()
         .into_iter()
@@ -392,7 +390,15 @@ pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
         .for_each(|&id_a| {
             match get_match_3(id_a, &mut ctx.world, grid) {
                 Ok(match3) => transition_match3_pieces(match3, ctx, grid),
-                Err(_) => ctx.world.get_state_mut(id_a).to_idle(),
+                Err(
+                    Match3Error::InvalidLength 
+                    | Match3Error::AdaptStartPiece
+                ) => ctx.world.get_state_mut(id_a).to_idle(),
+                Err(
+                    Match3Error::ContainsFallingPiece 
+                    | Match3Error::InvalidStartState 
+                    | Match3Error::NoSuchStartPiece
+                ) => (),
             }
             
             // cmd.run_on(world);
@@ -638,17 +644,18 @@ fn random_adjacent_piece(
 }
 
 fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, Match3Error> {
-    match world.query_one_mut::<(&PieceId, &GridPosition)>(id) {
-        Ok((&PieceId(a), &start)) => {
-            let mut invalid_matching_piece = false;
+    match world.query_one_mut::<(&PieceState, &PieceId, &GridPosition)>(id) {
+        Ok((&PieceState::CheckFall | &PieceState::CheckSwap { .. }, &PieceId(a), &start)) => {
+            let mut contains_falling_piece = false;
             let subgraph = grid.traverse(start, |other|
                 match world.query_one_mut::<(&PieceState, &PieceId)>(other) {
                     Ok((state, &PieceId(b))) => match state {
-                        &PieceState::Idle | &PieceState::Selected => a == b,
-                        &PieceState::Fall
+                        &PieceState::Idle 
+                        | &PieceState::Selected
                         | &PieceState::CheckFall 
-                        | &PieceState::CheckSwap { .. } => {
-                            invalid_matching_piece |= a == b;
+                        | &PieceState::CheckSwap { .. } => a == b,
+                        &PieceState::Fall => {
+                            contains_falling_piece |= a == b;
                             a == b
                         },
                         _ => false,
@@ -657,12 +664,14 @@ fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Resu
                 }
             );
             
-            match invalid_matching_piece {
-                true => Err(Match3Error::InvalidMatchingPiece),
+            match contains_falling_piece {
+                true => Err(Match3Error::ContainsFallingPiece),
                 false => Match3::try_from(subgraph),
             }
         },
-        Err(_) => Err(Match3Error::InvalidStartPiece),
+        Ok(..) => Err(Match3Error::InvalidStartState),
+        Err(QueryOneError::Unsatisfied) => Err(Match3Error::AdaptStartPiece),
+        Err(QueryOneError::NoSuchEntity) => Err(Match3Error::NoSuchStartPiece),
     }
 }
 

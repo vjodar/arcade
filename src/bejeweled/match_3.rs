@@ -14,9 +14,11 @@ pub enum MatchShape {
 }
 
 pub enum Match3Error {
-    InvalidMatchingPiece,
-    InvalidStartPiece,
-    InvalidLength,
+    InvalidStartState, // Starting piece was not in CheckFall or CheckSwap state
+    AdaptStartPiece, // Starting piece had no PieceId with which to compare (Adapt Special Piece)
+    InvalidLength, // Less than 3 matching pieces in subgraph
+    ContainsFallingPiece, // One of the pieces in Match3 is still falling
+    NoSuchStartPiece, // Starting piece was already despawned
 }
 
 pub struct Match3 {
