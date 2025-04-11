@@ -646,27 +646,23 @@ fn random_adjacent_piece(
 fn get_match_3(id: Entity, world: &mut hecs::World, grid: &Grid<Entity>) -> Result<Match3, Match3Error> {
     match world.query_one_mut::<(&PieceState, &PieceId, &GridPosition)>(id) {
         Ok((&PieceState::CheckFall | &PieceState::CheckSwap { .. }, &PieceId(a), &start)) => {
-            let mut contains_falling_piece = false;
             let subgraph = grid.traverse(start, |other|
                 match world.query_one_mut::<(&PieceState, &PieceId)>(other) {
                     Ok((state, &PieceId(b))) => match state {
                         &PieceState::Idle 
                         | &PieceState::Selected
                         | &PieceState::CheckFall 
-                        | &PieceState::CheckSwap { .. } => a == b,
-                        &PieceState::Fall => {
-                            contains_falling_piece |= a == b;
-                            a == b
-                        },
-                        _ => false,
+                        | &PieceState::CheckSwap { .. } => Some(a == b),
+                        &PieceState::Fall if a == b => None,
+                        _ => Some(false),
                     },
-                    _ => false,
+                    _ => Some(false),
                 }
             );
             
-            match contains_falling_piece {
-                true => Err(Match3Error::ContainsFallingPiece),
-                false => Match3::try_from(subgraph),
+            match subgraph {
+                Some(s) => Match3::try_from(s),
+                None => Err(Match3Error::ContainsFallingPiece),
             }
         },
         Ok(..) => Err(Match3Error::InvalidStartState),

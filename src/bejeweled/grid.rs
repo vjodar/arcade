@@ -58,11 +58,12 @@ impl<T: Copy> Grid<T> {
     
     /// Traverse Grid starting at start_pos, returns an Vec of all GridPositions whose item
     /// passes given 'accept' function.
+    /// Accept function returns an Option<bool> where None will short-circuit the traversal.
     pub fn traverse(
         &self, 
         start_pos: GridPosition, 
-        mut accept: impl FnMut(T) -> bool
-    ) -> Vec<GridPosition> {
+        mut accept: impl FnMut(T) -> Option<bool>
+    ) -> Option<Vec<GridPosition>> {
         let mut subgraph = Vec::from([start_pos]);
         let mut visited = HashSet::from([start_pos]);
         let mut next: Vec<_> = start_pos.get_adjacent_positions().collect();
@@ -71,14 +72,14 @@ impl<T: Copy> Grid<T> {
             if !visited.insert(current_pos) { continue }
             
             if let Some(item) = self.get(current_pos) {
-                if accept(item) {
+                if accept(item)? {
                     subgraph.push(current_pos);
                     next.extend(current_pos.get_adjacent_positions());
                 }
             }
         }
         
-        subgraph
+        Some(subgraph)
     }
     
     pub fn _debug_draw(&self) {
