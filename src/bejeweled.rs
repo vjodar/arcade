@@ -124,6 +124,7 @@ impl Bejeweled {
                 systems::update_missile_move_targets(ctx);
                 systems::activate_missile_impacted_pieces(ctx);
                 systems::despawn_score_text(ctx);
+                self.current_score += systems::count_score_text(ctx);
                 
                 if valid_move.is_none() { 
                     match systems::get_valid_move(ctx, grid) {

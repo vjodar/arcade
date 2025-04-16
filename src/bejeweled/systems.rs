@@ -400,9 +400,6 @@ pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
                     | Match3Error::NoSuchStartPiece
                 ) => (),
             }
-            
-            // cmd.run_on(world);
-            ctx.command_buffer.run_on(&mut ctx.world);
         });
 }
 
@@ -920,6 +917,20 @@ pub fn despawn_score_text(ctx: &mut Context) {
         .for_each(|id| ctx.command_buffer.despawn(id));
         
     ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+pub fn count_score_text(ctx: &mut Context) -> f32 {
+    ctx.world 
+        .query_mut::<&mut Score>()
+        .into_iter()
+        .filter_map(|(_, score)| match score.is_counted {
+            true => None,
+            false => {
+                score.is_counted = true;
+                Some(score.num)
+            },
+        })
+        .sum::<u32>() as f32
 }
 
 fn transition_match3_pieces(match3: Match3, ctx: &mut Context, grid: &Grid<Entity>) {    

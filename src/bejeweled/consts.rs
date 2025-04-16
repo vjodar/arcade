@@ -75,7 +75,7 @@ pub const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 16] = [
     [(0, 3), (0, 2)], [(-1, 1), (1, 1)], [(-1, 1), (-2, 1)], [(1, 1), (2, 1)],
 ];
 
-pub const MAX_SCORE: f32 = 100.0;
+pub const MAX_SCORE: f32 = 10_000.0;
 pub const PROGRESS_BAR_H: f32 = 10.0;
 pub const PROGRESS_BAR: Rect = Rect { 
     x: 1.0,

@@ -119,8 +119,10 @@ pub fn spawn_score_text(cmd: &mut CommandBuffer, score: u32, pos: Vec2) {
     
     let score_text = (
         Score {
+            num: score,
             text: score.to_string(),
             hang_timer: Timer::new(SCORE_TEXT_HANG_TIME, true),
+            is_counted: false,
         },
         SCORE_TEXT_BOX,
         Position(pos),
