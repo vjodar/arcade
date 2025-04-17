@@ -33,6 +33,7 @@ pub struct Bejeweled {
     select_icon: Sprite,
     state: State,
     current_score: f32,
+    accept_input: bool,
 }
 
 impl Bejeweled {
@@ -77,6 +78,7 @@ impl Bejeweled {
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
             state: State::Play { current_piece: None, valid_move },
             current_score: 0.0,
+            accept_input: true,
         }
     }
     
@@ -87,7 +89,9 @@ impl Bejeweled {
             State::Play { current_piece, valid_move } => {
                 systems::update_sprites(ctx);
                 systems::update_current_piece_ref(ctx, current_piece);
-                systems::handle_player_input(ctx, grid, current_piece);
+                if self.accept_input {
+                    systems::handle_player_input(ctx, grid, current_piece);                    
+                } 
                 systems::move_entities(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
                 if let Some(swapped_pairs) = systems::get_swapped_pairs(ctx) {
@@ -125,13 +129,22 @@ impl Bejeweled {
                 systems::activate_missile_impacted_pieces(ctx);
                 systems::despawn_score_text(ctx);
                 self.current_score += systems::count_score_text(ctx);
+                self.current_score = self.current_score.min(MAX_SCORE);
                 
-                if valid_move.is_none() { 
-                    match systems::get_valid_move(ctx, grid) {
-                        Err(_) => (),
-                        Ok(None) => self.state = State::GameOver,
-                        Ok(valid) => *valid_move = valid,
-                    }
+                match self.current_score == MAX_SCORE {
+                    true => {
+                        self.accept_input = false;
+                        if systems::all_pieces_settled(ctx) {
+                            self.state = State::GameOver; // TODO: go to next level
+                        }
+                    },
+                    false => if self.accept_input && valid_move.is_none() { 
+                        match systems::get_valid_move(ctx, grid) {
+                            Err(_) => (),
+                            Ok(None) => self.state = State::GameOver,
+                            Ok(valid) => *valid_move = valid,
+                        }
+                    },
                 }
             },
             

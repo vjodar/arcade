@@ -933,6 +933,13 @@ pub fn count_score_text(ctx: &mut Context) -> f32 {
         .sum::<u32>() as f32
 }
 
+pub fn all_pieces_settled(ctx: &mut Context) -> bool {
+    ctx.world
+        .query_mut::<&PieceState>()
+        .into_iter()
+        .all(|(_, state)| matches!(state, &PieceState::Idle | &PieceState::Selected))
+}
+
 fn transition_match3_pieces(match3: Match3, ctx: &mut Context, grid: &Grid<Entity>) {    
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
 
