@@ -91,3 +91,10 @@ pub const SCORE_TEXT_BOX: TextBox = TextBox::new()
     .padding(Vec2::splat(2.0))
     .background(Some(BLACK))
     .border(Some(WHITE));
+
+pub const TEXT_BAR_TEXT: TextBox = TextBox::new();
+pub const TEXT_BAR_GROW_RATE_SPAWN: f32 = 60.0;
+pub const TEXT_BAR_GROW_RATE_COVER: f32 = TEXT_BAR_GROW_RATE_SPAWN * 6.0;
+pub const TEXT_BAR_MAX_HEIGHT: f32 = 20.0;
+pub const TEXT_BAR_TEXT_MOVESPEED: f32 = 60.0 * 4.0;
+pub const TEXT_BAR_TEXT_PAUSE_DURATION: f32 = 0.5;

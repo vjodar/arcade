@@ -25,6 +25,8 @@ enum State {
         current_piece: Option<(Entity, GridPosition)>,
         valid_move: Option<GridPosition>,
     },
+    LevelTransition,
+    GameOverTransition,
     GameOver,
 }
 
@@ -95,7 +97,8 @@ impl Bejeweled {
                 systems::move_entities(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
                 if let Some(swapped_pairs) = systems::get_swapped_pairs(ctx) {
-                    systems::check_swapped_pieces(&swapped_pairs, ctx, grid);                    
+                    systems::check_swapped_pieces(&swapped_pairs, ctx, grid);
+                    *valid_move = None;
                 }
                 systems::transition_swapback_pieces_to_idle(ctx, grid);
                 systems::resize_pieces(ctx);
@@ -134,19 +137,46 @@ impl Bejeweled {
                 match self.current_score == MAX_SCORE {
                     true => {
                         self.accept_input = false;
-                        if systems::all_pieces_settled(ctx) {
-                            self.state = State::GameOver; // TODO: go to next level
+                        systems::deselect_current_piece(ctx, current_piece);
+                        if systems::all_pieces_settled(ctx, grid) {
+                            entities::spawn_text_bar(ctx, "Level Complete!");
+                            self.state = State::LevelTransition;
                         }
                     },
-                    false => if self.accept_input && valid_move.is_none() { 
+                    false => if self.accept_input && valid_move.is_none() {
                         match systems::get_valid_move(ctx, grid) {
                             Err(_) => (),
-                            Ok(None) => self.state = State::GameOver,
+                            Ok(None) => {
+                                entities::spawn_text_bar(ctx, "No More Moves!");
+                                self.state = State::GameOverTransition;
+                            },
                             Ok(valid) => *valid_move = valid,
                         }
                     },
                 }
             },
+            
+            State::LevelTransition => {
+                systems::grow_text_bar(ctx);
+                systems::move_text_bar_text_to_center(ctx);
+                systems::hold_text_bar_text(ctx);
+                systems::move_text_bar_text_offscreen(ctx);
+                systems::cover_screen_with_text_bar(ctx);
+                if systems::text_bar_cleared(ctx) {
+                    self.state = State::GameOver;
+                }
+            },
+            
+            State::GameOverTransition => {
+                systems::grow_text_bar(ctx);
+                systems::move_text_bar_text_to_center(ctx);
+                systems::hold_text_bar_text(ctx);
+                systems::move_text_bar_text_offscreen(ctx);
+                systems::cover_screen_with_text_bar(ctx);
+                if systems::text_bar_cleared(ctx) {
+                    self.state = State::GameOver;
+                }
+            }
             
             State::GameOver => if is_key_pressed(KeyCode::Space) {
                 return Some("Bejeweled");
@@ -166,8 +196,17 @@ impl Bejeweled {
                 // grid._debug_draw();                
             },
             
+            State::LevelTransition => {
+                systems::draw_sprites(ctx);  
+                systems::draw_text_bar(ctx);
+            },
+            
+            State::GameOverTransition => {
+                systems::draw_sprites(ctx);  
+                systems::draw_text_bar(ctx);
+            },
+            
             State::GameOver => {
-                systems::draw_sprites(ctx);
                 TextBox::new().draw("Game Over!", SCREEN_RECT.center(), None);
             },
         }

@@ -17,6 +17,14 @@ pub struct PieceId(pub usize);
 pub struct ConvertTimer(pub Timer);
 pub struct Ray(pub Vec2, pub Vec2, pub f32);
 pub struct BombExplosion(pub Rect);
+pub struct TextBar(pub Rect);
+
+pub struct Text {
+    pub text: &'static str,
+    pub pos: Vec2,
+    pub width: f32,
+}
+
 pub struct Score {
     pub num: u32,
     pub text: String,
@@ -37,6 +45,14 @@ pub struct Resize {
 pub struct MissileTargets {
     pub current: Option<Entity>,
     pub rest: Vec<Entity>,
+}
+
+pub enum TextBarState {
+    Spawn,
+    MoveTextToCenter,
+    HoldText(Timer),
+    MoveTextOffscreen,
+    CoverScreen,
 }
 
 pub enum BombExplosionState {
@@ -174,7 +190,7 @@ impl PieceState {
         };
     }
     
-    pub fn to_activated(&mut self, behavior: Option<ActivationBehavior>) {
+    pub fn to_activated(&mut self, behavior: Option<ActivationBehavior>) -> bool {
         match self {
             Self::Idle
             | Self::CheckSwap { .. }
@@ -182,14 +198,18 @@ impl PieceState {
             | Self::Fall
             | Self::Selected => {
                 *self = Self::Activated(behavior);
+                true
             },
             Self::DespawnGrow 
             | Self::DespawnShrink 
             | Self::Combine
             | Self::Activated(..)
             | Self::Convert(..) 
-            | Self::Transition(..) => (),
-            _ => println!("unexpected activation from {self:?}"),
+            | Self::Transition(..) => false,
+            _ => {
+                println!("unexpected activation from {self:?}");
+                false
+            },
         }
     }
     

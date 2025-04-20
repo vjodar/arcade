@@ -82,6 +82,10 @@ impl<T: Copy> Grid<T> {
         Some(subgraph)
     }
     
+    pub fn all_filled(&self) -> bool {
+        self.array.iter().all(|pos| pos.is_some())
+    }
+    
     pub fn _debug_draw(&self) {
         let Color { r, b, g, .. } = macroquad::prelude::GREEN;
         let c = Color::new(r, g, b, 0.5);

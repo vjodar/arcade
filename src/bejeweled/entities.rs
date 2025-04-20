@@ -1,6 +1,7 @@
 use macroquad::prelude::{ 
     rand::gen_range, 
     Vec2, Rect,
+    measure_text, TextDimensions,
 };
 use hecs::{ Entity, World, CommandBuffer };
 use crate::{ 
@@ -130,4 +131,20 @@ pub fn spawn_score_text(cmd: &mut CommandBuffer, score: u32, pos: Vec2) {
     );
     
     cmd.spawn(score_text);
+}
+
+pub fn spawn_text_bar(ctx: &mut Context, text: &'static str) {
+    let w = SCREEN_RECT.w;
+    let center = SCREEN_RECT.center();
+    let rect = Rect::new(-1.0, center.y, w + 2.0, 0.0);
+    let TextDimensions { width, .. } = measure_text(text, None, 16, 1.0);
+    let text_pos = Vec2::new(w + width * 0.5, center.y);
+    
+    let text_bar = (
+        TextBarState::Spawn,
+        TextBar(rect),
+        Text { text, pos: text_pos, width },
+    );
+    
+    ctx.world.spawn(text_bar);
 }

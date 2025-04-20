@@ -15,6 +15,7 @@ use macroquad::prelude::{
 };
 use hecs::{ Entity, World, CommandBuffer, QueryOneError };
 use crate::{
+    SCREEN_RECT,
     Context,
     get_virtual_mouse,
     utils::TimerResult,
@@ -95,7 +96,7 @@ pub fn handle_player_input(
     let mouse_down = is_mouse_button_down(MouseButton::Left);
     let pieces_to_swap = match (mouse_pressed, mouse_down) {
         (true, _) => handle_mouse_pressed(ctx, cur_piece),
-        (false, true) => handle_mouse_down(grid, cur_piece),
+        (false, true) => handle_mouse_down(ctx, grid, cur_piece),
         _ => None,
     };    
     let Some(((id_a, pos_a), (id_b, pos_b))) = pieces_to_swap else { return };
@@ -126,6 +127,7 @@ pub fn handle_player_input(
 }
 
 fn handle_mouse_down(
+    ctx: &mut Context,
     grid: &Grid<Entity>, 
     cur_piece: &mut Option<(Entity, GridPosition)>,
 ) -> Option<((Entity, GridPosition), (Entity, GridPosition))> {
@@ -133,8 +135,12 @@ fn handle_mouse_down(
     pos_a
         .get_adjacent_positions()
         .find_map(|pos_b| match PIECE_RECT.offset(pos_b.into()).contains(get_virtual_mouse()) {
-            true => grid.get(pos_b).map(|id_b| ((id_a, pos_a), (id_b, pos_b))),
+            true => grid.get(pos_b).map(|id_b| (id_b, pos_b)),
             false => None,
+        })
+        .and_then(|(id_b, pos_b)| match ctx.world.get_state(id_b) {
+            &PieceState::Idle => Some(((id_a, pos_a), (id_b, pos_b))),
+            _ => None,
         })
 }
 
@@ -933,11 +939,115 @@ pub fn count_score_text(ctx: &mut Context) -> f32 {
         .sum::<u32>() as f32
 }
 
-pub fn all_pieces_settled(ctx: &mut Context) -> bool {
-    ctx.world
+pub fn all_pieces_settled(ctx: &mut Context, grid: &Grid<Entity>) -> bool {    
+    grid.all_filled() && ctx.world
         .query_mut::<&PieceState>()
         .into_iter()
-        .all(|(_, state)| matches!(state, &PieceState::Idle | &PieceState::Selected))
+        .all(|(_, state)| matches!(state, &PieceState::Idle))
+}
+
+pub fn deselect_current_piece(
+    ctx: &mut Context, 
+    current_piece: &mut Option<(Entity, GridPosition)>,
+) {
+    if let &mut Some((id, _)) = current_piece {
+        ctx.world.get_state_mut(id).to_idle();
+        *current_piece = None;
+    }
+}
+
+pub fn draw_text_bar(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&TextBar, &Text)>()
+        .into_iter()
+        .for_each(|(_, (&TextBar(Rect { x, y, w, h }), Text { text, pos, .. }))| {
+            draw_rectangle(x, y, w, h, BLACK, None);
+            draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+            TEXT_BAR_TEXT.draw(text, *pos, None)
+        });
+}
+
+pub fn grow_text_bar(ctx: &mut Context) {
+    let dh = TEXT_BAR_GROW_RATE_SPAWN * get_frame_time();
+    
+    ctx.world 
+        .query_mut::<(&mut TextBarState, &mut TextBar)>()
+        .into_iter()
+        .for_each(|(_, (state, TextBar(rect)))| if let &mut TextBarState::Spawn = state {
+            let dh_clamped = dh.min(TEXT_BAR_MAX_HEIGHT - rect.h);
+            rect.h += dh_clamped;
+            rect.y -= dh_clamped * 0.5;
+            if rect.h == TEXT_BAR_MAX_HEIGHT {
+                *state = TextBarState::MoveTextToCenter;
+            }
+        });
+}
+
+pub fn move_text_bar_text_to_center(ctx: &mut Context) {
+    let vel = TEXT_BAR_TEXT_MOVESPEED * get_frame_time();
+    
+    ctx.world 
+        .query_mut::<(&mut TextBarState, &mut Text)>()
+        .into_iter()
+        .for_each(|(_, (state, Text { pos, .. }))| {
+            if let &mut TextBarState::MoveTextToCenter = state {
+                *pos = pos.move_towards(SCREEN_RECT.center(), vel);
+                if *pos == SCREEN_RECT.center() {
+                    *state = TextBarState::HoldText(
+                        Timer::new(TEXT_BAR_TEXT_PAUSE_DURATION, true)
+                    );
+                }
+            }
+        });
+}
+
+pub fn hold_text_bar_text(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut TextBarState>()
+        .into_iter()
+        .for_each(|(_, state)| if let TextBarState::HoldText(timer) = state {
+            if let TimerResult::Elapsed = timer.update() {
+                *state = TextBarState::MoveTextOffscreen;
+            }
+        });
+}
+
+pub fn move_text_bar_text_offscreen(ctx: &mut Context) {
+    let vel = TEXT_BAR_TEXT_MOVESPEED * get_frame_time();
+    
+    ctx.world 
+        .query_mut::<(&mut TextBarState, &mut Text)>()
+        .into_iter()
+        .for_each(|(_, (state, Text { pos, width, .. }))| {
+            if let &mut TextBarState::MoveTextOffscreen = state {
+                let target = Vec2::new(*width * -0.5, SCREEN_RECT.center().y);
+                *pos = pos.move_towards(target, vel);
+                if *pos == target {
+                    *state = TextBarState::CoverScreen;
+                }
+            }
+        });
+}
+
+pub fn cover_screen_with_text_bar(ctx: &mut Context) {
+    let dh = TEXT_BAR_GROW_RATE_COVER * get_frame_time();
+    
+    ctx.world 
+        .query_mut::<(&mut TextBarState, &mut TextBar)>()
+        .into_iter()
+        .for_each(|(id, (state, TextBar(rect)))| if let &mut TextBarState::CoverScreen = state {
+            rect.h += dh;
+            rect.y -= dh * 0.5;
+            if rect.h >= SCREEN_RECT.h + 2.0 {
+                ctx.command_buffer.despawn(id);
+            }
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+pub fn text_bar_cleared(ctx: &mut Context) -> bool {
+    ctx.world.query_mut::<&TextBar>().into_iter().next().is_none()
 }
 
 fn transition_match3_pieces(match3: Match3, ctx: &mut Context, grid: &Grid<Entity>) {    
@@ -987,8 +1097,9 @@ fn activate(
     // score: u32,
     pos: Vec2,
 ) {
-    state.to_activated(behavior);
-    entities::spawn_score_text(cmd, 100, pos);
+    if state.to_activated(behavior) {            
+        entities::spawn_score_text(cmd, 100, pos);
+    }
 }
 
 trait PieceContainer {
