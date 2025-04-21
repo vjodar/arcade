@@ -75,7 +75,7 @@ pub const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 16] = [
     [(0, 3), (0, 2)], [(-1, 1), (1, 1)], [(-1, 1), (-2, 1)], [(1, 1), (2, 1)],
 ];
 
-pub const MAX_SCORE: f32 = 10_000.0;
+pub const START_MAX_SCORE: f32 = 10_000.0;
 pub const PROGRESS_BAR_H: f32 = 10.0;
 pub const PROGRESS_BAR: Rect = Rect { 
     x: 1.0,
@@ -83,6 +83,7 @@ pub const PROGRESS_BAR: Rect = Rect {
     w: SCREEN_RECT.w - 2.0,
     h: PROGRESS_BAR_H,
 };
+
 pub const SCORE_TEXT_MOVE_TARGET_OFFSET: Vec2 = Vec2::new(0.0, -PIECE_RECT.h * 0.8);
 pub const SCORE_TEXT_MOVESPEED: f32 = 1.0 * 60.0;
 pub const SCORE_TEXT_HANG_TIME: f32 = 0.5;

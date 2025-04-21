@@ -4,6 +4,7 @@ mod components;
 mod entities;
 mod systems;
 mod match_3;
+mod score_board;
 
 use macroquad::prelude::{
     is_key_pressed,
@@ -19,11 +20,14 @@ use crate::{
 use consts::*;
 use grid::{ Grid, GridPosition };
 use components::SpecialPiece;
+use score_board::ScoreBoard;
 
 enum State {
     Play {
         current_piece: Option<(Entity, GridPosition)>,
         valid_move: Option<GridPosition>,
+        score_board: ScoreBoard,
+        accept_input: bool,
     },
     LevelTransition,
     GameOverTransition,
@@ -34,8 +38,6 @@ pub struct Bejeweled {
     grid: Grid<Entity>,
     select_icon: Sprite,
     state: State,
-    current_score: f32,
-    accept_input: bool,
 }
 
 impl Bejeweled {
@@ -78,9 +80,12 @@ impl Bejeweled {
         Self {
             grid,
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
-            state: State::Play { current_piece: None, valid_move },
-            current_score: 0.0,
-            accept_input: true,
+            state: State::Play { 
+                current_piece: None, 
+                valid_move, 
+                score_board: ScoreBoard::new(START_MAX_SCORE),
+                accept_input: true,
+            },
         }
     }
     
@@ -88,10 +93,10 @@ impl Bejeweled {
         let grid = &mut self.grid;
         
         match &mut self.state {
-            State::Play { current_piece, valid_move } => {
+            State::Play { current_piece, valid_move, score_board, accept_input } => {
                 systems::update_sprites(ctx);
                 systems::update_current_piece_ref(ctx, current_piece);
-                if self.accept_input {
+                if *accept_input {
                     systems::handle_player_input(ctx, grid, current_piece);                    
                 } 
                 systems::move_entities(ctx);
@@ -131,19 +136,18 @@ impl Bejeweled {
                 systems::update_missile_move_targets(ctx);
                 systems::activate_missile_impacted_pieces(ctx);
                 systems::despawn_score_text(ctx);
-                self.current_score += systems::count_score_text(ctx);
-                self.current_score = self.current_score.min(MAX_SCORE);
+                score_board.increase(systems::count_score_text(ctx));
                 
-                match self.current_score == MAX_SCORE {
+                match score_board.filled() {
                     true => {
-                        self.accept_input = false;
+                        *accept_input = false;
                         systems::deselect_current_piece(ctx, current_piece);
                         if systems::all_pieces_settled(ctx, grid) {
                             entities::spawn_text_bar(ctx, "Level Complete!");
                             self.state = State::LevelTransition;
                         }
                     },
-                    false => if self.accept_input && valid_move.is_none() {
+                    false => if *accept_input && valid_move.is_none() {
                         match systems::get_valid_move(ctx, grid) {
                             Err(_) => (),
                             Ok(None) => {
@@ -163,7 +167,32 @@ impl Bejeweled {
                 systems::move_text_bar_text_offscreen(ctx);
                 systems::cover_screen_with_text_bar(ctx);
                 if systems::text_bar_cleared(ctx) {
-                    self.state = State::GameOver;
+                    // Get list of all special pieces currently on board
+                    let (adapt_pieces, bomb_and_star_pieces) = systems::get_special_pieces(ctx);
+                    // Clear all pieces from World, Create new randomized board
+                    systems::despawn_all_pieces(ctx);
+                    *grid = starting_grid(ctx);
+                    // Convert pieces into the special pieces from previous level
+                    // bomb_and_star_pieces.drain(..).for_each(|(special, piece_id| {
+                        
+                    // })
+                    // special_pieces
+                        // .drain(..)
+                        // .for_each(|special_piece| {
+                            
+                            // if let SpecialPiece::Adapt(_) = special_piece {
+                                // ctx.command_buffer.insert_one(id, ctx.assets.get_sprite("bejeweled_adapt"));
+                                // ctx.command_buffer.remove_one::<PieceId>(id);
+                            // }
+                            // ctx.command_buffer.insert_one(id, special_piece);
+                        // })
+                    // Transition back to Play State with new max score
+                    self.state = State::Play { 
+                        current_piece: None, 
+                        valid_move: None, 
+                        score_board: ScoreBoard::new(START_MAX_SCORE),
+                        accept_input: true,
+                    };
                 }
             },
             
@@ -183,15 +212,15 @@ impl Bejeweled {
             },
         }
         
-        match self.state {
-            State::Play { .. } => {
+        match &self.state {
+            State::Play { score_board, .. } => {
+                score_board.draw();
                 systems::draw_sprites(ctx);
                 systems::draw_special_piece_effect(ctx);
                 systems::draw_select_icon(ctx, &self.select_icon);
                 systems::draw_star_rays(ctx);
                 systems::draw_bomb_explosions(ctx);
                 systems::draw_adapt_missiles(ctx);
-                systems::draw_progress_bar(self.current_score);
                 systems::draw_score_text(ctx);
                 // grid._debug_draw();                
             },

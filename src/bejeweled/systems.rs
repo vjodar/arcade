@@ -78,15 +78,6 @@ pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
         .for_each(|pos| select_icon.draw(pos, None));
 }
 
-pub fn draw_progress_bar(current_score: f32) {
-    let Rect { x, y, w, h } = PROGRESS_BAR;
-    draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
-    let Vec2 { x, y } = PROGRESS_BAR.point() + Vec2::new(2.0, 2.0);
-    let w = (w - 4.0) * (current_score / MAX_SCORE);
-    let h = h - 4.0;
-    draw_rectangle(x, y, w, h, WHITE, None);
-}
-
 pub fn handle_player_input(
     ctx: &mut Context, 
     grid: &Grid<Entity>, 
@@ -220,7 +211,7 @@ pub fn transition_swap_pieces_to_check(ctx: &mut Context, grid: &mut Grid<Entity
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-// Find all pairs of CheckState::Swap pieces, 
+// Find all pairs of CheckSwap pieces, 
 // using a HashSet to ensure swap_partners are also in CheckState::Swap.
 pub fn get_swapped_pairs(ctx: &mut Context) -> Option<Vec<[Entity; 2]>> {
     let mut ready = HashSet::new();
@@ -309,7 +300,6 @@ pub fn resize_pieces(ctx: &mut Context) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-// Transitions growing pieces to shrinking pieces. Removes shrunken pieces from game.
 pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.world 
         .query_mut::<(&mut PieceState, &GridPosition)>()
@@ -1048,6 +1038,38 @@ pub fn cover_screen_with_text_bar(ctx: &mut Context) {
 
 pub fn text_bar_cleared(ctx: &mut Context) -> bool {
     ctx.world.query_mut::<&TextBar>().into_iter().next().is_none()
+}
+
+pub fn get_special_pieces(ctx: &mut Context) -> (Vec<SpecialPiece>, Vec<(SpecialPiece, PieceId)>) {
+    let adapt_pieces = ctx.world
+        .query_mut::<&SpecialPiece>()
+        .without::<&PieceId>()
+        .into_iter()
+        .filter_map(|(_, &special)| match special {
+            SpecialPiece::Adapt(_) => Some(special),
+            SpecialPiece::Bomb | SpecialPiece::Star => None,
+        })
+        .collect::<Vec<_>>();
+        
+    let bomb_and_star_pieces = ctx.world 
+        .query_mut::<(&SpecialPiece, &PieceId)>()
+        .into_iter()
+        .filter_map(|(_, (&special, &piece_id))| match special {
+            SpecialPiece::Bomb | SpecialPiece::Star => Some((special, piece_id)),
+            SpecialPiece::Adapt(_) => None,
+        })
+        .collect::<Vec<_>>();
+        
+    (adapt_pieces, bomb_and_star_pieces)
+}
+
+pub fn despawn_all_pieces(ctx: &mut Context) {
+    ctx.world
+        .query_mut::<&PieceState>()
+        .into_iter()
+        .for_each(|(id, _)| ctx.command_buffer.despawn(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 fn transition_match3_pieces(match3: Match3, ctx: &mut Context, grid: &Grid<Entity>) {    
