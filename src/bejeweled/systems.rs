@@ -1040,27 +1040,37 @@ pub fn text_bar_cleared(ctx: &mut Context) -> bool {
     ctx.world.query_mut::<&TextBar>().into_iter().next().is_none()
 }
 
-pub fn get_special_pieces(ctx: &mut Context) -> (Vec<SpecialPiece>, Vec<(SpecialPiece, PieceId)>) {
-    let adapt_pieces = ctx.world
+pub fn get_special_pieces(ctx: &mut Context) -> Vec<SpecialPiece> {
+    ctx.world
         .query_mut::<&SpecialPiece>()
-        .without::<&PieceId>()
         .into_iter()
-        .filter_map(|(_, &special)| match special {
-            SpecialPiece::Adapt(_) => Some(special),
-            SpecialPiece::Bomb | SpecialPiece::Star => None,
-        })
-        .collect::<Vec<_>>();
-        
-    let bomb_and_star_pieces = ctx.world 
-        .query_mut::<(&SpecialPiece, &PieceId)>()
+        .map(|(_, &special)| special)
+        .collect()
+}
+
+// Used to transfer remaining special pieces from one level to the next, randomly across the grid.
+pub fn convert_random_pieces_to_specials(ctx: &mut Context, mut specials: Vec<SpecialPiece>) {
+    let mut normal_pieces = ctx.world 
+        .query_mut::<&PieceId>()
+        .without::<&SpecialPiece>()
         .into_iter()
-        .filter_map(|(_, (&special, &piece_id))| match special {
-            SpecialPiece::Bomb | SpecialPiece::Star => Some((special, piece_id)),
-            SpecialPiece::Adapt(_) => None,
-        })
+        .map(|(id, _)| id)
         .collect::<Vec<_>>();
-        
-    (adapt_pieces, bomb_and_star_pieces)
+    
+    let n_len = normal_pieces.len();
+    let swap_range = specials.len().min(n_len);
+    (0..swap_range).for_each(|i| normal_pieces.swap(i, gen_range(0, n_len)));
+    
+    specials
+        .drain(..)
+        .zip(normal_pieces.into_iter())
+        .for_each(|(special_piece, id)| {
+            if let SpecialPiece::Adapt(_) = special_piece {
+                ctx.world.insert_one(id, ctx.assets.get_sprite("bejeweled_adapt")).unwrap();
+                ctx.world.remove_one::<PieceId>(id).unwrap();
+            }
+            ctx.world.insert_one(id, special_piece).unwrap();
+        });
 }
 
 pub fn despawn_all_pieces(ctx: &mut Context) {

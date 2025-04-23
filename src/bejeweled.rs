@@ -167,26 +167,10 @@ impl Bejeweled {
                 systems::move_text_bar_text_offscreen(ctx);
                 systems::cover_screen_with_text_bar(ctx);
                 if systems::text_bar_cleared(ctx) {
-                    // Get list of all special pieces currently on board
-                    let (adapt_pieces, bomb_and_star_pieces) = systems::get_special_pieces(ctx);
-                    // Clear all pieces from World, Create new randomized board
+                    let special_pieces = systems::get_special_pieces(ctx);
                     systems::despawn_all_pieces(ctx);
                     *grid = starting_grid(ctx);
-                    // Convert pieces into the special pieces from previous level
-                    // bomb_and_star_pieces.drain(..).for_each(|(special, piece_id| {
-                        
-                    // })
-                    // special_pieces
-                        // .drain(..)
-                        // .for_each(|special_piece| {
-                            
-                            // if let SpecialPiece::Adapt(_) = special_piece {
-                                // ctx.command_buffer.insert_one(id, ctx.assets.get_sprite("bejeweled_adapt"));
-                                // ctx.command_buffer.remove_one::<PieceId>(id);
-                            // }
-                            // ctx.command_buffer.insert_one(id, special_piece);
-                        // })
-                    // Transition back to Play State with new max score
+                    systems::convert_random_pieces_to_specials(ctx, special_pieces);
                     self.state = State::Play { 
                         current_piece: None, 
                         valid_move: None, 
