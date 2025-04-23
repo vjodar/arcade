@@ -1050,6 +1050,11 @@ pub fn get_special_pieces(ctx: &mut Context) -> Vec<SpecialPiece> {
 
 // Used to transfer remaining special pieces from one level to the next, randomly across the grid.
 pub fn convert_random_pieces_to_specials(ctx: &mut Context, mut specials: Vec<SpecialPiece>) {
+    let s_len = match specials.len() {
+        0 => return,
+        l => l,
+    };
+    
     let mut normal_pieces = ctx.world 
         .query_mut::<&PieceId>()
         .without::<&SpecialPiece>()
@@ -1058,8 +1063,8 @@ pub fn convert_random_pieces_to_specials(ctx: &mut Context, mut specials: Vec<Sp
         .collect::<Vec<_>>();
     
     let n_len = normal_pieces.len();
-    let swap_range = specials.len().min(n_len);
-    (0..swap_range).for_each(|i| normal_pieces.swap(i, gen_range(0, n_len)));
+    // Shuffle normal_pieces to distribute specials randomly across grid
+    (0..s_len.min(n_len)).for_each(|i| normal_pieces.swap(i, gen_range(0, n_len)));
     
     specials
         .drain(..)

@@ -43,8 +43,7 @@ pub struct Bejeweled {
 impl Bejeweled {
     pub fn new(ctx: &mut Context) -> Self {
         
-        let debug = true;
-        let debug_grid = [
+        let debug_grid: &[usize] = &[
             0, 1, 0, 1, 0, 1, 0, 1,
             1, 0, 2, 0, 1, 0, 1, 0,
             0, 1, 0, 1, 0, 1, 0, 1,
@@ -54,28 +53,8 @@ impl Bejeweled {
             0, 1, 3, 1, 0, 1, 0, 1,
             1, 0, 3, 0, 1, 0, 1, 0,
         ];
-        
-        let grid = match debug {
-            true => Grid::from(
-                debug_grid
-                    .iter()
-                    .enumerate()
-                    .map(|(i, &id)| entities::spawn_piece(ctx, i.into(), Some(id)))
-            ),
-            false => starting_grid(ctx),
-        };
-        
-        // Find an initial valid move. On rare occasion when none exist, turn a random piece 
-        // into an Adapt piece to create a valid move
-        let valid_move = match systems::get_valid_move_skip_checks(ctx, &grid) {
-            None => {
-                let rnd_pos = GridPosition::from(gen_range(0, GRID_SIZE));
-                let selected_id = grid.get(rnd_pos).unwrap();
-                ctx.world.insert_one(selected_id, SpecialPiece::Adapt(None)).unwrap();
-                Some(rnd_pos)
-            },
-            valid => valid,
-        };
+        let debug = Some(debug_grid);        
+        let (grid, valid_move) = new_level(ctx, debug, None);
         
         Self {
             grid,
@@ -168,12 +147,11 @@ impl Bejeweled {
                 systems::cover_screen_with_text_bar(ctx);
                 if systems::text_bar_cleared(ctx) {
                     let special_pieces = systems::get_special_pieces(ctx);
-                    systems::despawn_all_pieces(ctx);
-                    *grid = starting_grid(ctx);
-                    systems::convert_random_pieces_to_specials(ctx, special_pieces);
+                    let (new_grid, valid_move) = new_level(ctx, None, Some(special_pieces));
+                    *grid = new_grid;
                     self.state = State::Play { 
                         current_piece: None, 
-                        valid_move: None, 
+                        valid_move, 
                         score_board: ScoreBoard::new(START_MAX_SCORE),
                         accept_input: true,
                     };
@@ -274,4 +252,41 @@ fn starting_grid(ctx: &mut Context) -> Grid<Entity> {
     });
     
     Grid::from(spawn_iter)
+}
+
+fn new_level(
+    ctx: &mut Context, 
+    debug: Option<&[usize]>, 
+    special_pieces: Option<Vec<SpecialPiece>>,
+) -> (Grid<Entity>, Option<GridPosition>) {
+    
+    systems::despawn_all_pieces(ctx);
+    
+    let grid = match debug {
+        Some(debug_grid) => Grid::from(
+            debug_grid
+                .iter()
+                .enumerate()
+                .map(|(i, &id)| entities::spawn_piece(ctx, i.into(), Some(id)))
+        ),
+        None => starting_grid(ctx),
+    };
+    
+    if let Some(specials) = special_pieces {
+        systems::convert_random_pieces_to_specials(ctx, specials);
+    }
+    
+    // Find an initial valid move. On rare occasion when none exist, turn a random piece 
+    // into an Adapt piece to create a valid move
+    let valid_move = match systems::get_valid_move_skip_checks(ctx, &grid) {
+        None => {
+            let rnd_pos = GridPosition::from(gen_range(0, GRID_SIZE));
+            let selected_id = grid.get(rnd_pos).unwrap();
+            ctx.world.insert_one(selected_id, SpecialPiece::Adapt(None)).unwrap();
+            Some(rnd_pos)
+        },
+        valid => valid,
+    };
+    
+    (grid, valid_move)
 }
