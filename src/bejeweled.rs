@@ -76,12 +76,12 @@ impl Bejeweled {
                 systems::update_sprites(ctx);
                 systems::update_current_piece_ref(ctx, current_piece);
                 if *accept_input {
-                    systems::handle_player_input(ctx, grid, current_piece);                    
+                    systems::handle_player_input(ctx, grid, current_piece, score_board);                 
                 } 
                 systems::move_entities(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
                 if let Some(swapped_pairs) = systems::get_swapped_pairs(ctx) {
-                    systems::check_swapped_pieces(&swapped_pairs, ctx, grid);
+                    systems::check_swapped_pieces(&swapped_pairs, ctx, grid, score_board);
                     *valid_move = None;
                 }
                 systems::transition_swapback_pieces_to_idle(ctx, grid);
@@ -89,12 +89,12 @@ impl Bejeweled {
                 systems::update_despawn_pieces(ctx, grid);
                 systems::transition_pieces_to_fall(ctx, grid);
                 systems::transition_fallen_pieces(ctx, grid);
-                systems::check_fallen_pieces(ctx, grid);
+                systems::check_fallen_pieces(ctx, grid, score_board);
                 systems::remove_combined_pieces(ctx, grid);
                 systems::spawn_new_top_row_pieces(ctx, grid);
                 systems::run_convert_timers(ctx);
                 systems::convert_pieces(ctx);
-                systems::_debug_piece(ctx);
+                systems::_debug_piece(ctx, score_board);
                 systems::activate_regular_pieces(ctx);
                 systems::activate_bomb_pieces(ctx);
                 systems::activate_star_pieces(ctx);
@@ -104,20 +104,19 @@ impl Bejeweled {
                 systems::run_shoot_ray_timers(ctx);
                 systems::thin_rays(ctx);
                 systems::remove_rays_spawn_activators(ctx);
-                systems::run_activators(ctx);
+                systems::run_activators(ctx, score_board);
                 systems::despawn_activators(ctx);
                 systems::grow_bomb_explosions(ctx);
                 systems::transition_completed_bomb_explosions(ctx);
-                systems::activate_exploded_pieces(ctx);
+                systems::activate_exploded_pieces(ctx, score_board);
                 systems::despawn_bomb_explosions(ctx);
                 systems::update_missile_current_targets(ctx);
                 systems::despawn_adapt_missiles(ctx);
                 systems::update_missile_move_targets(ctx);
-                systems::activate_missile_impacted_pieces(ctx);
+                systems::activate_missile_impacted_pieces(ctx, score_board);
                 systems::despawn_score_text(ctx);
-                score_board.increase(systems::count_score_text(ctx));
-                
-                match score_board.filled() {
+                score_board.decay_multiplier();
+                match score_board.score_reached() {
                     true => {
                         *accept_input = false;
                         systems::deselect_current_piece(ctx, current_piece);

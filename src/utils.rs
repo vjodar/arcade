@@ -20,17 +20,17 @@ pub enum TimerResult {
 
 #[derive(Copy, Clone, Debug)]
 pub struct Timer {
-	is_running: bool,
 	current: f32,
 	limit: f32,
+	is_running: bool,
 }
 
 impl Timer {
 	pub fn new(time_limit: f32, start_immediately: bool) -> Self {
-		return Self {
-			is_running: start_immediately,
+		Self {
 			current: 0.0,
 			limit: time_limit,
+			is_running: start_immediately,
 		}
 	}
 	
@@ -39,12 +39,13 @@ impl Timer {
 		if !self.is_running { return TimerResult::Stopped }
 		
 		self.current += get_frame_time();
-		if self.current > self.limit {
-			self.current = 0.0;
-			return TimerResult::Elapsed;
+		match self.current > self.limit {
+			true => {
+                self.current = 0.0;
+                TimerResult::Elapsed
+            },
+            false => TimerResult::Running,
 		}
-		
-		return TimerResult::Running;
 	} 
 	
 	pub fn start(&mut self) {
@@ -56,12 +57,16 @@ impl Timer {
 	}
 	
 	pub fn is_running(&self) -> bool {
-		return self.is_running;
+		self.is_running
 	}
 	
 	// pub fn current(&self) -> f32 {
-		// return self.current;
+		// self.current
 	// }
+    
+    pub fn limit(&self) -> f32 {
+        self.limit
+    }
 	
 	pub fn elapse(&mut self) {
 		self.current = self.limit;

@@ -26,10 +26,8 @@ pub struct Text {
 }
 
 pub struct Score {
-    pub num: u32,
     pub text: String,
     pub hang_timer: Timer,
-    pub is_counted: bool,
 }
 
 #[derive(Debug, Clone, Copy)]

@@ -27,6 +27,7 @@ use super::{
     entities,
     grid::Grid,
     match_3::{ Match3, Match3Error, MatchShape },
+    score_board::ScoreBoard,
 };
 
 pub fn update_sprites(ctx: &mut Context) {
@@ -49,7 +50,7 @@ pub fn draw_score_text(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Score, &TextBox, &Position)>()
         .into_iter()
-        .for_each(|(_, (score , params, &Position(pos)))| params.draw(&score.text, pos, font));
+        .for_each(|(_, (score , text, &Position(pos)))| text.draw(&score.text, pos, font));
 }
 
 pub fn draw_special_piece_effect(ctx: &mut Context) {
@@ -82,6 +83,7 @@ pub fn handle_player_input(
     ctx: &mut Context, 
     grid: &Grid<Entity>, 
     cur_piece: &mut Option<(Entity, GridPosition)>,
+    score_board: &mut ScoreBoard,
 ) {
     let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
     let mouse_down = is_mouse_button_down(MouseButton::Left);
@@ -96,11 +98,11 @@ pub fn handle_player_input(
     match (world.is_adapt_piece(id_a), world.is_adapt_piece(id_b)) {
         // Activate both Adapt pieces
         (true, true) => [(id_a, pos_a), (id_b, pos_b)].iter().for_each(|&(id, g_pos)| {
-            activate(world.get_state_mut(id), None, cmd, g_pos.into());
+            activate(world.get_state_mut(id), None, cmd, g_pos.into(), score_board);
         }),
         // Set Adapt piece's target to new piece
         (true, false) => {
-            activate(world.get_state_mut(id_a), None, cmd, pos_a.into());
+            activate(world.get_state_mut(id_a), None, cmd, pos_a.into(), score_board);
             world.insert_one(id_a, SpecialPiece::Adapt(Some(id_b))).unwrap();
             world.get_state_mut(id_b).to_idle();
         },
@@ -242,13 +244,15 @@ pub fn check_swapped_pieces(
     swapped_pairs: &[[Entity; 2]],
     ctx: &mut Context, 
     grid: &mut Grid<Entity>,
+    score_board: &mut ScoreBoard,
 ) {    
     swapped_pairs.into_iter().for_each(|pair| {
         let mut found_match_3 = false;
         
         pair.iter().for_each(|&id| if let Ok(match3) = get_match_3(id, &mut ctx.world, grid) {
             found_match_3 = true;
-            transition_match3_pieces(match3, ctx, grid);
+            transition_match3_pieces(match3, ctx, grid, score_board);
+            score_board.increase_multiplier();
         });
         
         pair.iter().for_each(|&id| {
@@ -373,7 +377,7 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     cmd.run_on(world);
 }
 
-pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
+pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>, score_board: &mut ScoreBoard) {
     ctx.world
         .query_mut::<&PieceState>()
         .into_iter()
@@ -385,7 +389,10 @@ pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>) {
         .iter()
         .for_each(|&id_a| {
             match get_match_3(id_a, &mut ctx.world, grid) {
-                Ok(match3) => transition_match3_pieces(match3, ctx, grid),
+                Ok(match3) => {
+                    transition_match3_pieces(match3, ctx, grid, score_board);
+                    score_board.increase_multiplier();
+                },
                 Err(
                     Match3Error::InvalidLength 
                     | Match3Error::AdaptStartPiece
@@ -543,20 +550,22 @@ pub fn update_missile_move_targets(ctx: &mut Context) {
         });
 }
 
-pub fn activate_missile_impacted_pieces(ctx: &mut Context) {
-    ctx.world
+pub fn activate_missile_impacted_pieces(ctx: &mut Context, score_board: &mut ScoreBoard) {
+    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    
+    world
         .query_mut::<&mut MissileTargets>()
         .without::<&Move>()
         .into_iter()
         .filter_map(|(_, m_targets)| m_targets.current.take())
         .collect::<Vec<_>>()
         .into_iter()
-        .for_each(|t_id| match ctx.world.query_one_mut::<(&mut PieceState, &GridPosition)>(t_id) {
-            Ok((state, &g_pos)) => activate(state, None, &mut ctx.command_buffer, g_pos.into()),
+        .for_each(|t_id| match world.query_one_mut::<(&mut PieceState, &GridPosition)>(t_id) {
+            Ok((state, &g_pos)) => activate(state, None, cmd, g_pos.into(), score_board),
             _ => (),
         });
         
-    ctx.command_buffer.run_on(&mut ctx.world);
+    cmd.run_on(world);
 }
 
 pub fn transition_pieces(ctx: &mut Context) {
@@ -780,7 +789,7 @@ pub fn transition_completed_bomb_explosions(ctx: &mut Context) {
         .for_each(|state| *state = BombExplosionState::ActivatePieces);
 }
 
-pub fn activate_exploded_pieces(ctx: &mut Context) {
+pub fn activate_exploded_pieces(ctx: &mut Context, score_board: &mut ScoreBoard) {
     let bombs = ctx.world 
         .query_mut::<(&BombExplosion, &mut BombExplosionState)>()
         .into_iter()
@@ -798,7 +807,7 @@ pub fn activate_exploded_pieces(ctx: &mut Context) {
         .into_iter()
         .map(|(_, (&Position(pos), state))| (PIECE_RECT.offset(pos), state))
         .for_each(|(piece, state)| if bombs.iter().any(|b| piece.overlaps(b)) {
-            activate(state, None, &mut ctx.command_buffer, piece.center());
+            activate(state, None, &mut ctx.command_buffer, piece.center(), score_board);
         });
         
     ctx.command_buffer.run_on(&mut ctx.world);
@@ -870,7 +879,7 @@ pub fn remove_rays_spawn_activators(ctx: &mut Context) {
     cmd.run_on(world);
 }
 
-pub fn run_activators(ctx: &mut Context) {
+pub fn run_activators(ctx: &mut Context, score_board: &mut ScoreBoard) {
     let activators = ctx.world 
         .query_mut::<&Position>()
         .with::<&Activator>()
@@ -885,7 +894,7 @@ pub fn run_activators(ctx: &mut Context) {
         .into_iter()
         .map(|(_, (&Position(pos), state))| (PIECE_RECT.offset(pos), state))
         .for_each(|(piece, state)| if activators.iter().any(|&a| piece.contains(a)) {
-            activate(state, None, &mut ctx.command_buffer, piece.center());
+            activate(state, None, &mut ctx.command_buffer, piece.center(), score_board);
         });
         
     ctx.command_buffer.run_on(&mut ctx.world);
@@ -913,20 +922,6 @@ pub fn despawn_score_text(ctx: &mut Context) {
         .for_each(|id| ctx.command_buffer.despawn(id));
         
     ctx.command_buffer.run_on(&mut ctx.world);
-}
-
-pub fn count_score_text(ctx: &mut Context) -> f32 {
-    ctx.world 
-        .query_mut::<&mut Score>()
-        .into_iter()
-        .filter_map(|(_, score)| match score.is_counted {
-            true => None,
-            false => {
-                score.is_counted = true;
-                Some(score.num)
-            },
-        })
-        .sum::<u32>() as f32
 }
 
 pub fn all_pieces_settled(ctx: &mut Context, grid: &Grid<Entity>) -> bool {    
@@ -1087,14 +1082,21 @@ pub fn despawn_all_pieces(ctx: &mut Context) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-fn transition_match3_pieces(match3: Match3, ctx: &mut Context, grid: &Grid<Entity>) {    
+fn transition_match3_pieces(
+    match3: Match3, 
+    ctx: &mut Context, 
+    grid: &Grid<Entity>,
+    score_board: &mut ScoreBoard,
+) {
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
 
     let special_piece = match match3.shape() {
         MatchShape::ThreeLine => {
             match3.iter()
                 .filter_map(|&g_pos| grid.get(g_pos).map(|id| (id, g_pos)))
-                .for_each(|(id, p)| activate(world.get_state_mut(id), None, cmd, p.into()));
+                .for_each(|(id, p)| {
+                    activate(world.get_state_mut(id), None, cmd, p.into(), score_board);
+                });
             return;
         },
         MatchShape::FourLine => SpecialPiece::Bomb,
@@ -1108,7 +1110,7 @@ fn transition_match3_pieces(match3: Match3, ctx: &mut Context, grid: &Grid<Entit
     let (&origin, rest) = match3.split_at_origin();
     let id = grid.get(origin).unwrap();
     let activation_behavior = Some(ActivationBehavior::Convert(special_piece));
-    activate(world.get_state_mut(id), activation_behavior, cmd, origin.into());
+    activate(world.get_state_mut(id), activation_behavior, cmd, origin.into(), score_board);
     
     rest.iter().filter_map(|&p| grid.get(p).map(|id| (id, p))).for_each(|(id, g_pos)| {
         let activation_behavior = match world.query_one_mut::<&SpecialPiece>(id) {
@@ -1120,7 +1122,7 @@ fn transition_match3_pieces(match3: Match3, ctx: &mut Context, grid: &Grid<Entit
                 Some(ActivationBehavior::Combine(movement))
             },
         };
-        activate(world.get_state_mut(id), activation_behavior, cmd, g_pos.into());
+        activate(world.get_state_mut(id), activation_behavior, cmd, g_pos.into(), score_board);
     });
     
     cmd.run_on(world);
@@ -1131,11 +1133,12 @@ fn activate(
     state: &mut PieceState, 
     behavior: Option<ActivationBehavior>, 
     cmd: &mut CommandBuffer,
-    // score: u32,
     pos: Vec2,
+    score_board: &mut ScoreBoard,
 ) {
-    if state.to_activated(behavior) {            
-        entities::spawn_score_text(cmd, 100, pos);
+    if state.to_activated(behavior) {
+        let score = score_board.increase_score();
+        entities::spawn_score_text(cmd, score, pos);
     }
 }
 
@@ -1168,7 +1171,7 @@ impl PieceContainer for World {
     }
 }
 
-pub fn _debug_piece(ctx: &mut Context) {
+pub fn _debug_piece(ctx: &mut Context, score_board: &mut ScoreBoard) {
     use macroquad::prelude::{KeyCode, is_key_pressed};
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     let mouse = get_virtual_mouse();
@@ -1181,16 +1184,16 @@ pub fn _debug_piece(ctx: &mut Context) {
             false => None,
         })
         .map(|(state, pos)| if is_key_pressed(KeyCode::Key1) {
-            activate(state, None, cmd, pos);
+            activate(state, None, cmd, pos, score_board);
         } else if is_key_pressed(KeyCode::Key2) {
             let movement = Move { target: Vec2::ZERO, speed: PIECE_SWAP_SPEED * 2.0 };
-            activate(state, Some(ActivationBehavior::Combine(movement)), cmd, pos);
+            activate(state, Some(ActivationBehavior::Combine(movement)), cmd, pos, score_board);
         } else if is_key_pressed(KeyCode::Key3) {
-            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Bomb)), cmd, pos);
+            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Bomb)), cmd, pos, score_board);
         } else if is_key_pressed(KeyCode::Key4) {
-            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Star)), cmd, pos);
+            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Star)), cmd, pos, score_board);
         } else if is_key_pressed(KeyCode::Key5) {
-            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Adapt(None))), cmd, pos);
+            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Adapt(None))), cmd, pos, score_board);
         } else if is_mouse_button_pressed(MouseButton::Right) {
             dbg!(state);
         });
