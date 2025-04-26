@@ -252,7 +252,6 @@ pub fn check_swapped_pieces(
         pair.iter().for_each(|&id| if let Ok(match3) = get_match_3(id, &mut ctx.world, grid) {
             found_match_3 = true;
             transition_match3_pieces(match3, ctx, grid, score_board);
-            score_board.increase_multiplier();
         });
         
         pair.iter().for_each(|&id| {
@@ -389,10 +388,7 @@ pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>, score_board: 
         .iter()
         .for_each(|&id_a| {
             match get_match_3(id_a, &mut ctx.world, grid) {
-                Ok(match3) => {
-                    transition_match3_pieces(match3, ctx, grid, score_board);
-                    score_board.increase_multiplier();
-                },
+                Ok(match3) => transition_match3_pieces(match3, ctx, grid, score_board),
                 Err(
                     Match3Error::InvalidLength 
                     | Match3Error::AdaptStartPiece

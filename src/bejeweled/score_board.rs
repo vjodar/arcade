@@ -23,6 +23,7 @@ pub struct ScoreBoard {
 pub const SCOREBOARD_SCORE_BASE: f32 = 50.0;
 pub const SCOREBOARD_SCORE_MULTIPLIER_MIN: f32 = 1.0;
 pub const SCOREBOARD_SCORE_MULTIPLIER_INCREMENT: f32 = 0.1;
+pub const SCOREBOARD_SCORE_MULTIPLIER_DECAY_BASE_DURATION: f32 = 2.0;
 pub const SCOREBOARD_TEXT_BOX: TextBox = TextBox::new().align(Vec2::ZERO);
 
 impl ScoreBoard {
@@ -39,31 +40,32 @@ impl ScoreBoard {
     
     pub fn increase_score(&mut self) -> u32 {
         let score = self.score_base * self.score_multiplier;
-        self.current = self.max.min(self.current + score);
+        self.current = self.max.min(self.current + score);        
+        self.increase_multiplier();        
         score as u32
     }
     
-    pub fn increase_multiplier(&mut self) {
-        self.score_multiplier += SCOREBOARD_SCORE_MULTIPLIER_INCREMENT * 2.0;
+    fn increase_multiplier(&mut self) {
+        let inc = SCOREBOARD_SCORE_MULTIPLIER_INCREMENT;
+        self.score_multiplier += inc;
         self.score_multiplier_text = format_multiplier(self.score_multiplier);
         self.multiplier_decay_timer = match self.multiplier_decay_timer {
-            Some(timer) => Some(Timer::new(timer.limit() - 0.1, true)),
-            None => Some(Timer::new(2.0, true)),
+            Some(timer) => Some(Timer::new(timer.limit() - inc, true)),
+            None => Some(Timer::new(SCOREBOARD_SCORE_MULTIPLIER_DECAY_BASE_DURATION, true)),
         };
     }
     
     pub fn decay_multiplier(&mut self) {
         let Some(timer) = self.multiplier_decay_timer.as_mut() else { return };
+        let inc = SCOREBOARD_SCORE_MULTIPLIER_INCREMENT;
+        let min = SCOREBOARD_SCORE_MULTIPLIER_MIN;
         
         if let TimerResult::Elapsed = timer.update() {
-            self.score_multiplier -= SCOREBOARD_SCORE_MULTIPLIER_INCREMENT;
-            self.score_multiplier = self.score_multiplier.max(SCOREBOARD_SCORE_MULTIPLIER_MIN);
-            self.score_multiplier_text = format_multiplier(self.score_multiplier);
-            
-            let multiplier_is_min = self.score_multiplier == SCOREBOARD_SCORE_MULTIPLIER_MIN;
-            self.multiplier_decay_timer = match multiplier_is_min {
+            self.score_multiplier = min.max(self.score_multiplier - inc);
+            self.score_multiplier_text = format_multiplier(self.score_multiplier);            
+            self.multiplier_decay_timer = match self.score_multiplier == min {
                 true => None,
-                false => Some(Timer::new(timer.limit() + 0.1, true)),
+                false => Some(Timer::new(timer.limit() + inc, true)),
             };
         }
     }
