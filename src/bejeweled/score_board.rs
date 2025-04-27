@@ -1,30 +1,24 @@
 use macroquad::prelude::{ 
     WHITE,
-    Vec2,
     Rect,
     draw_rectangle, 
     draw_rectangle_lines,
 };
-use crate::{
-    draw::TextBox, 
-    utils::{ Timer, TimerResult },
-};
+use crate::utils::{ Timer, TimerResult };
 use super::consts::*;
+
+struct DecayTimer {
+    pub delay: Timer,
+    pub interval: Timer,
+}
 
 pub struct ScoreBoard {
     current: f32,
     max: f32,
     score_base: f32,
     score_multiplier: f32,
-    score_multiplier_text: String,
-    multiplier_decay_timer: Option<Timer>,
+    multiplier_decay_timer: DecayTimer,    
 }
-
-pub const SCOREBOARD_SCORE_BASE: f32 = 50.0;
-pub const SCOREBOARD_SCORE_MULTIPLIER_MIN: f32 = 1.0;
-pub const SCOREBOARD_SCORE_MULTIPLIER_INCREMENT: f32 = 0.1;
-pub const SCOREBOARD_SCORE_MULTIPLIER_DECAY_BASE_DURATION: f32 = 2.0;
-pub const SCOREBOARD_TEXT_BOX: TextBox = TextBox::new().align(Vec2::ZERO);
 
 impl ScoreBoard {
     pub fn new(max: f32) -> Self {
@@ -33,40 +27,38 @@ impl ScoreBoard {
             max, 
             score_base: SCOREBOARD_SCORE_BASE,
             score_multiplier: SCOREBOARD_SCORE_MULTIPLIER_MIN,
-            score_multiplier_text: format_multiplier(SCOREBOARD_SCORE_MULTIPLIER_MIN),
-            multiplier_decay_timer: None,
+            multiplier_decay_timer: DecayTimer { 
+                delay: Timer::new(SCOREBOARD_MULTIPLIER_DECAY_DELAY, true),
+                interval: Timer::new(SCOREBOARD_MULTIPLIER_DECAY_INTERVAL, true),
+            },
         }
     } 
     
-    pub fn increase_score(&mut self) -> u32 {
+    pub fn increase_score(&mut self) -> &'static str {
         let score = self.score_base * self.score_multiplier;
         self.current = self.max.min(self.current + score);        
         self.increase_multiplier();        
-        score as u32
+        to_static_str(score)
     }
     
     fn increase_multiplier(&mut self) {
-        let inc = SCOREBOARD_SCORE_MULTIPLIER_INCREMENT;
-        self.score_multiplier += inc;
-        self.score_multiplier_text = format_multiplier(self.score_multiplier);
-        self.multiplier_decay_timer = match self.multiplier_decay_timer {
-            Some(timer) => Some(Timer::new(timer.limit() - inc, true)),
-            None => Some(Timer::new(SCOREBOARD_SCORE_MULTIPLIER_DECAY_BASE_DURATION, true)),
-        };
+        let multiplier = self.score_multiplier + SCOREBOARD_MULTIPLIER_INCREMENT;
+        self.score_multiplier = SCOREBOARD_MULTIPLIER_MAX.min(multiplier);
+        self.multiplier_decay_timer.delay.restart();
     }
     
     pub fn decay_multiplier(&mut self) {
-        let Some(timer) = self.multiplier_decay_timer.as_mut() else { return };
-        let inc = SCOREBOARD_SCORE_MULTIPLIER_INCREMENT;
-        let min = SCOREBOARD_SCORE_MULTIPLIER_MIN;
+        if self.score_multiplier == SCOREBOARD_MULTIPLIER_MIN { return }
         
-        if let TimerResult::Elapsed = timer.update() {
-            self.score_multiplier = min.max(self.score_multiplier - inc);
-            self.score_multiplier_text = format_multiplier(self.score_multiplier);            
-            self.multiplier_decay_timer = match self.score_multiplier == min {
-                true => None,
-                false => Some(Timer::new(timer.limit() + inc, true)),
-            };
+        let decay = &mut self.multiplier_decay_timer;
+        
+        match decay.delay.update() {
+            TimerResult::Running => (),
+            TimerResult::Elapsed => decay.delay.stop(),
+            TimerResult::Stopped => if let TimerResult::Elapsed = decay.interval.update() {
+                let multiplier = self.score_multiplier - SCOREBOARD_MULTIPLIER_INCREMENT;
+                self.score_multiplier = SCOREBOARD_MULTIPLIER_MIN.max(multiplier);
+            }
         }
     }
     
@@ -80,19 +72,53 @@ impl ScoreBoard {
     }
     
     fn draw_score_multiplier(&self) {
-        SCOREBOARD_TEXT_BOX.draw(&self.score_multiplier_text, Vec2::ONE, None);
+        let Rect { x, y, w, h } = SCOREBOARD_MULTIPLIER_BAR;
+        draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+        let w = {
+            let min = SCOREBOARD_MULTIPLIER_MIN;
+            let ratio = (self.score_multiplier - min) / (SCOREBOARD_MULTIPLIER_MAX - min);
+            (w - 4.0) * ratio
+        };
+        let h = h - 4.0;
+        draw_rectangle(x + 2.0, y + 2.0, w, h, WHITE, None);
     }
     
     fn draw_progress_bar(&self) {
-        let Rect { x, y, w, h } = PROGRESS_BAR;
+        let Rect { x, y, w, h } = SCOREBOARD_PROGRESS_BAR;
         draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
-        let Vec2 { x, y } = PROGRESS_BAR.point() + Vec2::new(2.0, 2.0);
         let w = (w - 4.0) * (self.current / self.max);
         let h = h - 4.0;
-        draw_rectangle(x, y, w, h, WHITE, None);
+        draw_rectangle(x + 2.0, y + 2.0, w, h, WHITE, None);
     }
 }
 
-fn format_multiplier(n: f32) -> String {
-    format!("x{:.1}", n)
+fn to_static_str(n: f32) -> &'static str {
+    match n {
+        250.0.. => "250",
+        240.0.. => "240",
+        230.0.. => "230",
+        220.0.. => "220",
+        210.0.. => "210",
+        200.0.. => "200",
+        190.0.. => "190",
+        180.0.. => "180",
+        170.0.. => "170",
+        160.0.. => "160",
+        150.0.. => "150",
+        140.0.. => "140",
+        130.0.. => "130",
+        120.0.. => "120",
+        110.0.. => "110",
+        100.0.. => "100",
+        90.0.. => "90",
+        80.0.. => "80",
+        70.0.. => "70",
+        60.0.. => "60",
+        50.0.. => "50",
+        40.0.. => "40",
+        30.0.. => "30",
+        20.0.. => "20",
+        10.0.. => "10",
+        _ => "0",
+    }
 }

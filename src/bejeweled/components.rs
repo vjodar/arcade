@@ -26,7 +26,7 @@ pub struct Text {
 }
 
 pub struct Score {
-    pub text: String,
+    pub text: &'static str,
     pub hang_timer: Timer,
 }
 

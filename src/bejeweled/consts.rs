@@ -76,12 +76,20 @@ pub const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 16] = [
 ];
 
 pub const START_MAX_SCORE: f32 = 10_000.0;
-pub const PROGRESS_BAR_H: f32 = 10.0;
-pub const PROGRESS_BAR: Rect = Rect { 
-    x: 1.0,
-    y: SCREEN_RECT.h - PROGRESS_BAR_H - 1.0,
-    w: SCREEN_RECT.w - 2.0,
-    h: PROGRESS_BAR_H,
+pub const SCOREBOARD_SCORE_BASE: f32 = 50.0;
+pub const SCOREBOARD_SCORE_MULTIPLIER_MIN: f32 = 1.0;
+pub const SCOREBOARD_MULTIPLIER_INCREMENT: f32 = 0.1;
+pub const SCOREBOARD_MULTIPLIER_DECAY_INTERVAL: f32 = 0.5;
+pub const SCOREBOARD_MULTIPLIER_DECAY_DELAY: f32 = 2.0;
+pub const SCOREBOARD_MULTIPLIER_MIN: f32 = 1.0;
+pub const SCOREBOARD_MULTIPLIER_MAX: f32 = 5.0;
+pub const SCOREBOARD_PROGRESS_BAR: Rect = {
+    let h = 10.0;
+    Rect { x: 1.0, y: SCREEN_RECT.h - h - 1.0, w: SCREEN_RECT.w - 2.0, h }
+};
+pub const SCOREBOARD_MULTIPLIER_BAR: Rect = {
+    let h = 8.0;
+    Rect { x: 2.0, y: 2.0, w: 30.0, h }
 };
 
 pub const SCORE_TEXT_MOVE_TARGET_OFFSET: Vec2 = Vec2::new(0.0, -PIECE_RECT.h * 0.8);

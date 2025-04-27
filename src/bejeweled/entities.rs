@@ -115,12 +115,12 @@ pub fn spawn_adapt_missile(world: &mut World, g_pos: GridPosition, target_id: En
     world.spawn(missile);
 }
     
-pub fn spawn_score_text(cmd: &mut CommandBuffer, score: u32, pos: Vec2) {
+pub fn spawn_score_text(cmd: &mut CommandBuffer, score: &'static str, pos: Vec2) {
     let target = pos + SCORE_TEXT_MOVE_TARGET_OFFSET;
     
     let score_text = (
         Score {
-            text: score.to_string(),
+            text: score,
             hang_timer: Timer::new(SCORE_TEXT_HANG_TIME, true),
         },
         SCORE_TEXT_BOX,

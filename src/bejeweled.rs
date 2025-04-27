@@ -53,8 +53,11 @@ impl Bejeweled {
             0, 1, 3, 1, 0, 1, 0, 1,
             1, 0, 3, 0, 1, 0, 1, 0,
         ];
-        let debug = Some(debug_grid);        
-        let (grid, valid_move) = new_level(ctx, debug, None);
+        let debug = match false {
+            true => Some(debug_grid),
+            false => None,
+        };
+        let (grid, valid_move) = new_level(ctx, debug);
         
         Self {
             grid,
@@ -145,8 +148,7 @@ impl Bejeweled {
                 systems::move_text_bar_text_offscreen(ctx);
                 systems::cover_screen_with_text_bar(ctx);
                 if systems::text_bar_cleared(ctx) {
-                    let special_pieces = systems::get_special_pieces(ctx);
-                    let (new_grid, valid_move) = new_level(ctx, None, Some(special_pieces));
+                    let (new_grid, valid_move) = new_level(ctx, None);
                     *grid = new_grid;
                     self.state = State::Play { 
                         current_piece: None, 
@@ -253,11 +255,8 @@ fn starting_grid(ctx: &mut Context) -> Grid<Entity> {
     Grid::from(spawn_iter)
 }
 
-fn new_level(
-    ctx: &mut Context, 
-    debug: Option<&[usize]>, 
-    special_pieces: Option<Vec<SpecialPiece>>,
-) -> (Grid<Entity>, Option<GridPosition>) {
+fn new_level(ctx: &mut Context, debug: Option<&[usize]>) -> (Grid<Entity>, Option<GridPosition>) {
+    let special_pieces = systems::get_special_pieces(ctx);
     
     systems::despawn_all_pieces(ctx);
     
@@ -271,9 +270,7 @@ fn new_level(
         None => starting_grid(ctx),
     };
     
-    if let Some(specials) = special_pieces {
-        systems::convert_random_pieces_to_specials(ctx, specials);
-    }
+    systems::convert_random_pieces_to_specials(ctx, special_pieces);
     
     // Find an initial valid move. On rare occasion when none exist, turn a random piece 
     // into an Adapt piece to create a valid move

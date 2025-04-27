@@ -60,14 +60,6 @@ impl Timer {
 		self.is_running
 	}
 	
-	// pub fn current(&self) -> f32 {
-		// self.current
-	// }
-    
-    pub fn limit(&self) -> f32 {
-        self.limit
-    }
-	
 	pub fn elapse(&mut self) {
 		self.current = self.limit;
 	}
