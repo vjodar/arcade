@@ -184,6 +184,7 @@ impl PieceState {
     pub fn to_fall(&mut self) {
         *self = match self {
             Self::Idle | Self::Selected => Self::Fall,
+            Self::Fall => return,
             _ => panic!("{self:?}"),
         };
     }
@@ -228,5 +229,11 @@ impl PieceState {
             }
             _ => panic!("to_transition() from {self:?}"),
         };
+    }
+}
+
+impl Move {
+    pub fn piece_fall(target: Vec2) -> Self {
+        Self { target, speed: PIECE_BASE_FALL_SPEED }
     }
 }

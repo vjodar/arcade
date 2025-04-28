@@ -330,12 +330,40 @@ pub fn transition_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>) {
         })
         .for_each(|(id, state, below, g_pos)| if let Ok(None) = grid.try_get(below) {
             state.to_fall();
-            ctx.command_buffer.insert_one(id, Move { target: below.into(), speed: PIECE_FALL_SPEED });
+            ctx.command_buffer.insert_one(id, Move::piece_fall(below.into()));
             grid.swap(*g_pos, below);
             *g_pos = below;
         });
         
     ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+pub fn update_falling_piece_move_targets(ctx: &mut Context, grid: &mut Grid<Entity>) {
+    ctx.world 
+        .query_mut::<(&PieceState, &mut Move, &mut GridPosition)>()
+        .into_iter()
+        .filter_map(|(_, (state, mov, g_pos))| match state {
+            &PieceState::Fall => Some((mov, g_pos.below(), g_pos)),
+            _ => None,
+        })
+        .for_each(|(mov, below, g_pos)| if let Ok(None) = grid.try_get(below) {
+            grid.swap(below, *g_pos);
+            *g_pos = below;
+            mov.target = below.into();
+        });
+}
+
+pub fn accelerate_falling_pieces(ctx: &mut Context) {
+    let da = PIECE_FALL_ACCELERATION * get_frame_time();
+    
+    ctx.world   
+        .query_mut::<(&PieceState, &mut Move)>()
+        .into_iter()
+        .filter_map(|(_,(state, mov))| match state {
+            &PieceState::Fall => Some(mov),
+            _ => None,
+        })
+        .for_each(|mov| mov.speed += da);
 }
 
 // This system might leave a fallen piece completely ignored, but this is necessary to work 
@@ -359,7 +387,7 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
             Ok(None) => {
                 grid.swap(*g_pos, below);
                 *g_pos = below;
-                cmd.insert_one(id, Move { target: below.into(), speed: PIECE_FALL_SPEED });
+                cmd.insert_one(id, Move::piece_fall(below.into()));
                 None
             },
             Ok(Some(other)) => Some((id, other)),
@@ -416,12 +444,26 @@ pub fn remove_combined_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-pub fn spawn_new_top_row_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    (0..GRID_W as usize)
-        .map(|i| GridPosition::from(i))
-        .for_each(|g_pos| if let None = grid.get(g_pos) {
-            let piece = entities::spawn_falling_piece(ctx, g_pos, None);
-            grid.set(g_pos, piece);
+// Spawn a new piece if any top-most grid position is open.
+// Use spawn delay timers to prevent spawning multiple overlapping pieces at once.
+pub fn spawn_new_top_row_pieces(
+    ctx: &mut Context, 
+    grid: &mut Grid<Entity>,
+    spawn_delay: &mut [Timer; GRID_W as usize],
+) {    
+    spawn_delay
+        .iter_mut()
+        .enumerate()
+        .map(|(i, timer)| (GridPosition::from(i), timer))
+        .for_each(|(g_pos, timer)| match (timer.update(), grid.get(g_pos).is_none()) {
+            (TimerResult::Running, _) => (),
+            (TimerResult::Elapsed | TimerResult::Stopped, true) => {
+                let piece = entities::spawn_falling_piece(ctx, g_pos, None);
+                grid.set(g_pos, piece);
+                timer.restart();
+            },
+            (TimerResult::Elapsed, false) => timer.stop(),
+            (TimerResult::Stopped, false) => (),
         });
 }
 

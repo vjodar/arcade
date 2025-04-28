@@ -39,7 +39,7 @@ pub fn spawn_falling_piece(ctx: &mut Context, g_pos: GridPosition, piece_id: Opt
         PieceState::Fall,
         Position(g_pos.above().into()),
         g_pos,
-        Move { target: g_pos.into(), speed: PIECE_FALL_SPEED },
+        Move { target: g_pos.into(), speed: 0.0 },
         sprite,
     );
     

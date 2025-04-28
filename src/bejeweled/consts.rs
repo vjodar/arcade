@@ -27,8 +27,10 @@ pub const PIECE_RECT: Rect = Rect {
 pub const PIECE_SWAP_SPEED: f32 = 2.0 * 60.0;
 pub const PIECE_RESIZE_RATE: f32 = 0.12 * 60.0;
 pub const PIECE_MAX_SCALE: Vec2 = Vec2::splat(1.5);
-pub const PIECE_FALL_SPEED: f32 = 2.0 * 60.0;
 pub const PIECE_COMBINE_TIME: f32 = 0.25;
+pub const PIECE_BASE_FALL_SPEED: f32 = 1.0 * 60.0;
+pub const PIECE_FALL_ACCELERATION: f32 = 4.0 * 60.0;
+pub const PIECE_SPAWN_DELAY_DURATION: f32 = 0.3;
 
 pub const RAY_SIGNUMS: [[f32; 2]; 4] = [[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0]];  
 pub const RAY_MOVESPEED: f32 = 8.0 * 60.0;

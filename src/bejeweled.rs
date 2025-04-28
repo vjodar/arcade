@@ -15,6 +15,7 @@ use hecs::Entity;
 use crate::{
     Context,
     SCREEN_RECT,
+    utils::Timer,
     draw::{ Sprite, TextBox },
 };
 use consts::*;
@@ -28,10 +29,23 @@ enum State {
         valid_move: Option<GridPosition>,
         score_board: ScoreBoard,
         accept_input: bool,
+        spawn_delay: [Timer; GRID_W as usize],
     },
     LevelTransition,
     GameOverTransition,
     GameOver,
+}
+
+impl State {
+    fn play(valid_move: Option<GridPosition>, max_score: f32) -> Self {
+        Self::Play {
+            current_piece: None,
+            valid_move,
+            score_board: ScoreBoard::new(max_score),
+            accept_input: true,
+            spawn_delay: [Timer::new(PIECE_SPAWN_DELAY_DURATION, false); GRID_W as usize],
+        }
+    }
 }
 
 pub struct Bejeweled {
@@ -62,12 +76,7 @@ impl Bejeweled {
         Self {
             grid,
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
-            state: State::Play { 
-                current_piece: None, 
-                valid_move, 
-                score_board: ScoreBoard::new(START_MAX_SCORE),
-                accept_input: true,
-            },
+            state: State::play(valid_move, START_MAX_SCORE),
         }
     }
     
@@ -75,13 +84,14 @@ impl Bejeweled {
         let grid = &mut self.grid;
         
         match &mut self.state {
-            State::Play { current_piece, valid_move, score_board, accept_input } => {
+            State::Play { current_piece, valid_move, score_board, accept_input, spawn_delay } => {
                 systems::update_sprites(ctx);
                 systems::update_current_piece_ref(ctx, current_piece);
                 if *accept_input {
                     systems::handle_player_input(ctx, grid, current_piece, score_board);                 
                 } 
                 systems::move_entities(ctx);
+                systems::accelerate_falling_pieces(ctx);
                 systems::transition_swap_pieces_to_check(ctx, grid);
                 if let Some(swapped_pairs) = systems::get_swapped_pairs(ctx) {
                     systems::check_swapped_pieces(&swapped_pairs, ctx, grid, score_board);
@@ -91,10 +101,11 @@ impl Bejeweled {
                 systems::resize_pieces(ctx);
                 systems::update_despawn_pieces(ctx, grid);
                 systems::transition_pieces_to_fall(ctx, grid);
+                systems::update_falling_piece_move_targets(ctx, grid);
                 systems::transition_fallen_pieces(ctx, grid);
                 systems::check_fallen_pieces(ctx, grid, score_board);
                 systems::remove_combined_pieces(ctx, grid);
-                systems::spawn_new_top_row_pieces(ctx, grid);
+                systems::spawn_new_top_row_pieces(ctx, grid, spawn_delay);
                 systems::run_convert_timers(ctx);
                 systems::convert_pieces(ctx);
                 systems::_debug_piece(ctx, score_board);
@@ -150,12 +161,7 @@ impl Bejeweled {
                 if systems::text_bar_cleared(ctx) {
                     let (new_grid, valid_move) = new_level(ctx, None);
                     *grid = new_grid;
-                    self.state = State::Play { 
-                        current_piece: None, 
-                        valid_move, 
-                        score_board: ScoreBoard::new(START_MAX_SCORE),
-                        accept_input: true,
-                    };
+                    self.state = State::play(valid_move, START_MAX_SCORE);
                 }
             },
             
