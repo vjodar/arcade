@@ -775,6 +775,22 @@ pub fn get_valid_move_skip_checks(ctx: &mut Context, grid: &Grid<Entity>) -> Opt
         })
 }
 
+pub fn special_pieces_present(ctx: &mut Context) -> bool {
+    ctx.world.query_mut::<&SpecialPiece>().into_iter().next().is_some()
+}
+
+pub fn force_activate_special_pieces(ctx: &mut Context, score_board: &mut ScoreBoard) {
+    let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    
+    world
+        .query_mut::<(&mut PieceState, &Position)>()
+        .with::<&SpecialPiece>()
+        .into_iter()
+        .for_each(|(_, (state, &Position(pos)))| activate(state, None, cmd, pos, score_board));
+        
+    cmd.run_on(world);
+}
+
 pub fn draw_star_rays(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&Ray>()

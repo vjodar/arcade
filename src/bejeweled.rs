@@ -142,9 +142,12 @@ impl Bejeweled {
                     false => if *accept_input && valid_move.is_none() {
                         match systems::get_valid_move(ctx, grid) {
                             Err(_) => (),
-                            Ok(None) => {
-                                entities::spawn_text_bar(ctx, "No More Moves!");
-                                self.state = State::GameOverTransition;
+                            Ok(None) => match systems::special_pieces_present(ctx) {
+                                true => systems::force_activate_special_pieces(ctx, score_board),
+                                false => {
+                                    entities::spawn_text_bar(ctx, "No More Moves!");
+                                    self.state = State::GameOverTransition;                                    
+                                },
                             },
                             Ok(valid) => *valid_move = valid,
                         }
@@ -284,7 +287,8 @@ fn new_level(ctx: &mut Context, debug: Option<&[usize]>) -> (Grid<Entity>, Optio
         None => {
             let rnd_pos = GridPosition::from(gen_range(0, GRID_SIZE));
             let selected_id = grid.get(rnd_pos).unwrap();
-            ctx.world.insert_one(selected_id, SpecialPiece::Adapt(None)).unwrap();
+            let components = (SpecialPiece::Adapt(None), ctx.assets.get_sprite("bejeweled_adapt"));
+            ctx.world.insert(selected_id, components).unwrap();
             Some(rnd_pos)
         },
         valid => valid,
