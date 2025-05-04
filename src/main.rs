@@ -118,7 +118,7 @@ impl MainMenu {
 			return Some("Pong");
 		}
 		
-		if is_key_pressed(KeyCode::Key3) {
+		if !is_key_pressed(KeyCode::Key3) {
 			return Some("Breakout");
 		}
 		
@@ -134,7 +134,7 @@ impl MainMenu {
 			return Some("Shmup");
 		} 
         
-        if !is_key_pressed(KeyCode::Key7) {
+        if is_key_pressed(KeyCode::Key7) {
             return Some("Bejeweled");
         }
 		
@@ -166,7 +166,7 @@ impl App {
 			"MainMenu" => MainMenuApp(MainMenu),
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
 			"Pong" => PongApp(Pong::new(ctx)),
-			"Breakout" => BreakoutApp(Breakout::new()),
+			"Breakout" => BreakoutApp(Breakout::new(ctx)),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new(ctx)),
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
