@@ -191,23 +191,15 @@ impl PieceState {
     
     pub fn to_activated(&mut self, behavior: Option<ActivationBehavior>) -> bool {
         match self {
-            Self::Idle
-            | Self::CheckSwap { .. }
-            | Self::CheckFall { .. } 
-            | Self::Fall
-            | Self::Selected => {
-                *self = Self::Activated(behavior);
-                true
-            },
             Self::DespawnGrow 
             | Self::DespawnShrink 
             | Self::Combine
             | Self::Activated(..)
             | Self::Convert(..) 
             | Self::Transition(..) => false,
-            _ => {
-                println!("unexpected activation from {self:?}");
-                false
+            _ =>{
+                *self = Self::Activated(behavior);
+                true
             },
         }
     }

@@ -29,8 +29,8 @@ pub const PIECE_RESIZE_RATE: f32 = 0.12 * 60.0;
 pub const PIECE_MAX_SCALE: Vec2 = Vec2::splat(1.5);
 pub const PIECE_COMBINE_TIME: f32 = 0.25;
 pub const PIECE_BASE_FALL_SPEED: f32 = 1.0 * 60.0;
-pub const PIECE_FALL_ACCELERATION: f32 = 4.0 * 60.0;
-pub const PIECE_SPAWN_DELAY_DURATION: f32 = 0.3;
+pub const PIECE_FALL_ACCELERATION: f32 = 10.0 * 60.0;
+pub const PIECE_SPAWN_DELAY_DURATION: f32 = 0.2;
 
 pub const RAY_SIGNUMS: [[f32; 2]; 4] = [[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0]];  
 pub const RAY_MOVESPEED: f32 = 8.0 * 60.0;
@@ -77,7 +77,7 @@ pub const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 16] = [
     [(0, 3), (0, 2)], [(-1, 1), (1, 1)], [(-1, 1), (-2, 1)], [(1, 1), (2, 1)],
 ];
 
-pub const START_MAX_SCORE: f32 = 10_000.0;
+pub const START_MAX_SCORE: f32 = 5_000.0;
 pub const SCOREBOARD_SCORE_BASE: f32 = 50.0;
 pub const SCOREBOARD_SCORE_MULTIPLIER_MIN: f32 = 1.0;
 pub const SCOREBOARD_MULTIPLIER_INCREMENT: f32 = 0.1;

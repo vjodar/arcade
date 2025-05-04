@@ -31,7 +31,7 @@ enum State {
         accept_input: bool,
         spawn_delay: [Timer; GRID_W as usize],
     },
-    LevelTransition,
+    LevelTransition(f32),
     GameOverTransition,
     GameOver,
 }
@@ -136,7 +136,7 @@ impl Bejeweled {
                         systems::deselect_current_piece(ctx, current_piece);
                         if systems::all_pieces_settled(ctx, grid) {
                             entities::spawn_text_bar(ctx, "Level Complete!");
-                            self.state = State::LevelTransition;
+                            self.state = State::LevelTransition(score_board.max());
                         }
                     },
                     false => if *accept_input && valid_move.is_none() {
@@ -155,7 +155,7 @@ impl Bejeweled {
                 }
             },
             
-            State::LevelTransition => {
+            State::LevelTransition(prev_level_max) => {
                 systems::grow_text_bar(ctx);
                 systems::move_text_bar_text_to_center(ctx);
                 systems::hold_text_bar_text(ctx);
@@ -164,7 +164,7 @@ impl Bejeweled {
                 if systems::text_bar_cleared(ctx) {
                     let (new_grid, valid_move) = new_level(ctx, None);
                     *grid = new_grid;
-                    self.state = State::play(valid_move, START_MAX_SCORE);
+                    self.state = State::play(valid_move, *prev_level_max * 1.1);
                 }
             },
             
@@ -197,7 +197,7 @@ impl Bejeweled {
                 // grid._debug_draw();                
             },
             
-            State::LevelTransition => {
+            State::LevelTransition(_) => {
                 systems::draw_sprites(ctx);  
                 systems::draw_text_bar(ctx);
             },

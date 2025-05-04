@@ -34,6 +34,10 @@ impl ScoreBoard {
         }
     } 
     
+    pub fn max(&self) -> f32 {
+        self.max
+    }
+    
     pub fn increase_score(&mut self) -> &'static str {
         let score = self.score_base * self.score_multiplier;
         self.current = self.max.min(self.current + score);        
