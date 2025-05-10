@@ -97,7 +97,16 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
         defs.insert("shmup_player", vec![
             ("shmup_player", None),
         ]); 
-    }    
+    }
+    
+    {
+        defs.insert("breakout_brick", vec![
+            ("breakout_brick_00", None),
+            ("breakout_brick_01", None),
+            ("breakout_brick_02", None),
+            ("breakout_brick_03", None),
+        ]);
+    }
     
     let mut sprites: SpriteMap = HashMap::new();
     let mut names: SpriteNames = HashMap::new();

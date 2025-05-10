@@ -186,7 +186,7 @@ impl App {
 			MainMenuApp(app) => app.update(),
 			FlappyBirdApp(app) => app.update(ctx),
 			PongApp(app) => app.update(ctx),
-			BreakoutApp(app) => app.update(),
+			BreakoutApp(app) => app.update(ctx),
 			RoguelikeApp(app) => app.update(),
 			Match3App(app) => app.update(ctx),
 			ShmupApp(app) => app.update(ctx),
