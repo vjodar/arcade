@@ -66,7 +66,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, level: usize) {
     ctx.world.spawn_batch(bricks);
 }
 
-pub fn spawn_ball(ctx: &mut Context, pos: Vec2, ball_type: Ball) {
+pub fn spawn_ball(ctx: &mut Context, ball_type: Ball) {
     let spr_name = match &ball_type {
         &Ball::Main => "breakout_ball_main",
         &Ball::Mini => "breakout_ball_mini",
@@ -80,9 +80,10 @@ pub fn spawn_ball(ctx: &mut Context, pos: Vec2, ball_type: Ball) {
     };
     
     let ball = (
+        BallState::Launch { angle_degrees: -45.0 },
         ball_type,
         spr,
-        Position(pos),
+        Position(Vec2::ZERO),
         Collider(rect),
     );
     
