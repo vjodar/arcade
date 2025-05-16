@@ -26,7 +26,9 @@ const BRICK_GRIDS: &[&'static str] = &[
     "
         0...111...0
         0.........0
+        0.........0
         0...222...0
+        0.........0
         0.........0
         0...333...0
     ",
@@ -41,22 +43,38 @@ pub fn spawn_brick_grid(ctx: &mut Context, level: usize) {
         WALL_TO_BRICK_SPACE + Vec2 { x, y } + Vec2::new(BRICK_W, BRICK_H) * 0.5
     }
     
+    enum CharBrickMapping {
+        EmptySpace,
+        ValidBrick((&'static str, Brick)),
+        InvalidChar,
+    }
+    
+    impl CharBrickMapping {
+        fn from(c: char) -> Self {
+            match c {
+                '.' => Self::EmptySpace,
+                '0' => Self::ValidBrick(("breakout_brick_00", Brick::Unbreakable)),
+                '1' => Self::ValidBrick(("breakout_brick_01", Brick::Breakable(1))),
+                '2' => Self::ValidBrick(("breakout_brick_02", Brick::Breakable(2))),
+                '3' => Self::ValidBrick(("breakout_brick_03", Brick::Breakable(3))),
+                _ => Self::InvalidChar
+            }
+        }
+    }
+    
     let bricks = BRICK_GRIDS[level]
         .chars()
-        .filter_map(|c| match c {
-            '.' => Some(None),
-            '0' => Some(Some("breakout_brick_00")),
-            '1' => Some(Some("breakout_brick_01")),
-            '2' => Some(Some("breakout_brick_02")),
-            '3' => Some(Some("breakout_brick_03")),
-            _ => None,
+        .filter_map(|c| match CharBrickMapping::from(c) {
+            CharBrickMapping::EmptySpace => Some(None),
+            CharBrickMapping::ValidBrick(b) => Some(Some(b)),
+            CharBrickMapping::InvalidChar => None,
         })
         .take(GRID_SIZE)
         .enumerate()
-        .filter_map(|(i, spr_opt)| spr_opt.map(|spr| (to_pos(i), ctx.assets.get_sprite(spr))))
-        .map(|(pos, spr)| {
+        .filter_map(|(i, b_opt)| b_opt.map(|(s, b)| (to_pos(i), ctx.assets.get_sprite(s), b)))
+        .map(|(pos, spr, brick)| {
             (
-                Brick,
+                brick,
                 Collider(BRICK_COLLIDER),
                 spr,
                 Position(pos),

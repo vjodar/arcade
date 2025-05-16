@@ -26,8 +26,10 @@ impl Breakout {
         systems::clamp_paddle(ctx);
         systems::update_launch_ball_position(ctx);
         systems::launch_balls(ctx);
-        systems::move_balls(ctx);
+        let brick_damages = systems::move_balls_resolve_collisions(ctx);
+        systems::damage_bricks(ctx, brick_damages);
         systems::bounce_balls_off_walls(ctx);
+        systems::despawn_bricks(ctx);
         
         systems::draw_walls();
         systems::draw_sprites(ctx);
@@ -47,7 +49,6 @@ mod components {
         draw::Sprite,
     };
     
-    pub struct Brick;
     pub struct Paddle;
     pub struct Collider(pub Rect);
     
@@ -55,6 +56,11 @@ mod components {
         Main,
         Mini,
         Balloon,
+    }
+    
+    pub enum Brick {
+        Breakable(i32),
+        Unbreakable,
     }
     
     pub enum BallState {
