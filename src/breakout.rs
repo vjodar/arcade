@@ -26,8 +26,9 @@ impl Breakout {
         systems::clamp_paddle(ctx);
         systems::update_launch_ball_position(ctx);
         systems::launch_balls(ctx);
-        let brick_damages = systems::move_balls_resolve_collisions(ctx);
-        systems::damage_bricks(ctx, brick_damages);
+        // let brick_damages = systems::move_balls_resolve_collisions(ctx);
+        // systems::damage_bricks(ctx, brick_damages);
+        systems::physics(ctx);
         systems::bounce_balls_off_walls(ctx);
         systems::despawn_bricks(ctx);
         
@@ -51,6 +52,11 @@ mod components {
     
     pub struct Paddle;
     pub struct Collider(pub Rect);
+    
+    pub struct Physics {
+        pub next_pos: Vec2,
+        pub has_collided: bool,
+    }
     
     pub enum Ball {
         Main,

@@ -120,54 +120,113 @@ pub fn launch_balls(ctx: &mut Context) {
         });
 }
 
-pub fn move_balls_resolve_collisions(ctx: &mut Context) -> impl Iterator<Item=(Entity, i32)> {
-    let dt = get_frame_time();
+pub fn physics(ctx: &mut Context) {
+    calculate_ball_next_positions(ctx);
+    let (paddles, mut bricks) = get_collidables(ctx);
+    resolve_ball_to_paddle_collisions(ctx, &paddles);
+    resolve_ball_to_brick_collisions(ctx, &mut bricks);
+    move_balls(ctx);
+}
+
+pub fn get_collidables(ctx: &mut Context) -> (Vec<Rect>, Vec<(Entity, Rect, i32)>) {
+    let paddles = ctx.world 
+        .query_mut::<(&Collider, &Position)>()
+        .with::<&Paddle>()
+        .into_iter()
+        .map(|(_, (&Collider(rect), &Position(pos)))| rect.offset(pos))
+        .collect::<Vec<_>>();
     
-    let mut bricks = ctx.world 
+    let bricks = ctx.world 
         .query_mut::<(&Collider, &Position)>()
         .with::<&Brick>()
         .into_iter()
         .map(|(id, (&Collider(rect), &Position(pos)))| (id, rect.offset(pos), 0))
         .collect::<Vec<_>>();
+        
+    (paddles, bricks)
+}
+
+pub fn calculate_ball_next_positions(ctx: &mut Context) {
+    let dt = get_frame_time();
     
     ctx.world 
-        .query_mut::<(&mut BallState, &Collider, &mut Position)>()
+        .query_mut::<(&BallState, &Position, &mut Physics)>()
         .into_iter()
-        .filter_map(|(_, (state, &Collider(rect), Position(pos)))| match state {
-            BallState::Move { velocity } => Some((rect.offset(*pos), pos, velocity)),
+        .filter_map(|(_, (state, &Position(pos), phys))| match state {
+            &BallState::Move { velocity } => Some((pos + velocity * dt, phys)),
             _ => None,
         })
-        .for_each(|(ball, pos, vel)| {
-            let dest = ball.point() + *vel * dt;
+        .for_each(|(next_pos, phys)| *phys = Physics { next_pos, has_collided: false });
+}
+
+pub fn resolve_ball_to_paddle_collisions(ctx: &mut Context, paddles: &[Rect]) {
+    ctx.world 
+        .query_mut::<(&mut BallState, &Collider, &mut Physics)>()
+        .into_iter()
+        .filter_map(|(_, (state, &Collider(rect), phys))| match (state, phys.has_collided) {
+            (BallState::Move { velocity }, false) => Some(
+                (velocity, rect.offset(phys.next_pos), phys)
+            ),
+            _ => None,
+        })
+        .filter_map(|(vel, ball, phys)| {
+            let dest = ball.point();
+            let others = paddles.iter().map(|r| *r);
+            collision::resolve(&ball, dest, others).map(|res| (dest, res, phys, vel))
+        })
+        .for_each(|(dest, res, phys, vel)| {
+            phys.next_pos += res.position - dest;
+            phys.has_collided = true;
+            let [dir_x, dir_y] = res.direction.to_array();
+            if dir_x != 0.0 { vel.x = vel.x.copysign(dir_x) }
+            if dir_y != 0.0 { vel.y = vel.y.copysign(dir_y) }
+        })
+}
+
+pub fn resolve_ball_to_brick_collisions(ctx: &mut Context, bricks: &mut [(Entity, Rect, i32)]) {
+    ctx.world 
+        .query_mut::<(&mut BallState, &Collider, &mut Physics)>()
+        .into_iter()
+        .filter_map(|(_, (state, &Collider(rect), phys))| match (state, phys.has_collided) {
+            (BallState::Move { velocity }, false) => Some(
+                (velocity, rect.offset(phys.next_pos), phys)
+            ),
+            _ => None,
+        })
+        .for_each(|(vel, ball, phys)| {
+            let dest = ball.point();
             let others = bricks.iter().map(|(_, r, _)| *r);
-            
-            // Update position of ball. If collision, update ball velocity and bricks vec with damage.
-            match collision::resolve(&ball, dest, others) {
-                Some(result) => {
-                    bricks.get_mut(result.index).map(|(.., dmg)| *dmg += 1);
-                    *pos += result.position - ball.point();
-                    let [dir_x, dir_y] = result.direction.to_array();
-                    if dir_x != 0.0 { vel.x = vel.x.copysign(dir_x) }
-                    if dir_y != 0.0 { vel.y = vel.y.copysign(dir_y) }
-                },
-                None => *pos += dest - ball.point(),
+            if let Some(res) = collision::resolve(&ball, dest, others) {
+                phys.next_pos += res.position - dest;
+                phys.has_collided = true;
+                let [dir_x, dir_y] = res.direction.to_array();
+                if dir_x != 0.0 { vel.x = vel.x.copysign(dir_x) }
+                if dir_y != 0.0 { vel.y = vel.y.copysign(dir_y) }
+                bricks.get_mut(res.index).map(|(.., dmg)| *dmg += 1);                
             }
         });
         
-    bricks.into_iter().filter_map(|(id, _, dmg)| match dmg > 0 {
-        true => Some((id, dmg)),
-        false => None,
-    })
+    bricks
+        .into_iter()
+        .filter_map(|(id, _, dmg)| match *dmg > 0 {
+            true => Some((*id, *dmg)),
+            false => None,
+        })
+        .for_each(|(id, dmg)| match ctx.world.query_one_mut::<&mut Brick>(id) {
+            Ok(Brick::Breakable(hp)) => *hp -= dmg,
+            _ => (),
+        });
 }
 
-pub fn damage_bricks(ctx: &mut Context, brick_damages: impl Iterator<Item=(Entity, i32)>) {
-    brick_damages
+pub fn move_balls(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&BallState, &mut Position, &Physics)>()
         .into_iter()
-        .for_each(|(id, dmg)| {
-            if let Ok(Brick::Breakable(hp)) = ctx.world.query_one_mut::<&mut Brick>(id) {
-                *hp -= dmg;
-            }
-        });
+        .filter_map(|(_, (state, Position(pos), phys))| match state {
+            &BallState::Move { .. } => Some((pos, phys.next_pos)),
+            _ => None,
+        })
+        .for_each(|(pos, next_pos)| *pos = next_pos);
 }
 
 pub fn despawn_bricks(ctx: &mut Context) {

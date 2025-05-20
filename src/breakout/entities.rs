@@ -32,14 +32,33 @@ const BRICK_GRIDS: &[&'static str] = &[
         0.........0
         0...333...0
     ",
+    "
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+    ",
 ];
 
 pub fn spawn_brick_grid(ctx: &mut Context, level: usize) {
     fn to_pos(i: usize) -> Vec2 {
         let gx = (i % GRID_W) as f32;
         let gy = (i / GRID_W) as f32;
-        let x = gx * (BRICK_W + BRICK_TO_BRICK_SPACE);
-        let y = gy * (BRICK_H + BRICK_TO_BRICK_SPACE);
+        // let x = gx * (BRICK_W + BRICK_TO_BRICK_SPACE);
+        // let y = gy * (BRICK_H + BRICK_TO_BRICK_SPACE);
+        let x = gx * BRICK_W;
+        let y = gy * BRICK_H;
         WALL_TO_BRICK_SPACE + Vec2 { x, y } + Vec2::new(BRICK_W, BRICK_H) * 0.5
     }
     
@@ -62,7 +81,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, level: usize) {
         }
     }
     
-    let bricks = BRICK_GRIDS[level]
+    let bricks = BRICK_GRIDS[1]
         .chars()
         .filter_map(|c| match CharBrickMapping::from(c) {
             CharBrickMapping::EmptySpace => Some(None),
@@ -97,12 +116,18 @@ pub fn spawn_ball(ctx: &mut Context, ball_type: Ball) {
         Rect::new(-w * 0.5, -h * 0.5, w, h)
     };
     
+    let pos = Vec2::ZERO;
+    
     let ball = (
-        BallState::Launch { angle_degrees: -45.0 },
         ball_type,
+        BallState::Launch { angle_degrees: -45.0 },
         spr,
-        Position(Vec2::ZERO),
+        Position(pos),
         Collider(rect),
+        Physics {
+            next_pos: pos,
+            has_collided: false,
+        },
     );
     
     ctx.world.spawn(ball);
