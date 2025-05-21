@@ -1,12 +1,13 @@
 use std::iter::Iterator;
 use macroquad::prelude::*;
 
-const ERROR_MARGIN: f32 = 1e-4;
+const ERROR_MARGIN: f32 = 1e-5;
 
 pub struct CheckResult {
 	pub position: Vec2,	// Point where the collision occured
 	pub index: usize,	// Index of the 'other' that collision occured in 
-	minkowsky: Rect,	// Minkowsky sum of 'rect' and the 'other' that collision occured in
+	overlap: Rect,	    // Overlap of the two rectangles
+    // minkowsky: Rect,
 }
 
 pub struct CheckResultCircle {
@@ -31,21 +32,27 @@ pub fn check(
 	let f = |(_, r): &(usize, Rect)| broadphase_area.overlaps(r);
 	let broadphase: Vec<_> = others.enumerate().filter(f).collect();
 	
-	if broadphase.is_empty() { return None; }
+	if broadphase.is_empty() { return None }
 	
 	for position in bresenham(rect.x, rect.y, x, y) {
-		for (i, other) in broadphase.iter() {
-			let minkowsky = Rect {
-				x: other.x - rect.w, 
-				y: other.y - rect.h, 
-				w: other.w + rect.w, 
-				h: other.h + rect.h 
-			};
-			
-			if minkowsky.contains(position) {
-				return Some(CheckResult { position, minkowsky, index: *i });
-			}
+        let mut largest: Option<(usize, Rect)> = None;
+        
+		for (i, other) in broadphase.iter() {            
+            let projection = Rect::new(position.x, position.y, rect.w, rect.h);
+            if let Some(a) = other.intersect(projection) {
+                largest = match largest {
+                    Some((_, b)) => match a.size().element_sum() > b.size().element_sum() {
+                        true => Some((*i, a)),
+                        false => largest,
+                    },
+                    None => Some((*i, a)),
+                };
+            }
 		}
+        
+        if let Some((i, overlap)) = largest {
+            return Some(CheckResult { position, overlap, index: i });
+        }
 	}
 	
 	None
@@ -56,25 +63,17 @@ pub fn resolve(
     dest: Vec2, 
     others: impl Iterator<Item=Rect>
 ) -> Option<ResolutionResult> {	
-    check(rect, dest, others).map(|CheckResult { position, minkowsky, index }| {
-		let Vec2 { x, y } = position;
-		let dl = minkowsky.left() - x;
-		let dr = minkowsky.right() - x;
-		let dt = minkowsky.top() - y;
-		let db = minkowsky.bottom() - y;
-		let smallest = [dr, dt, db].iter().fold(dl, |s, &e| if e.abs() < s.abs() {e} else {s});
-		
-		let (position, direction) = if smallest == dl {
-			(vec2(x + smallest - ERROR_MARGIN, y), vec2(-1.0, 0.0))
-		} else if smallest == dr {
-			(vec2(x + smallest + ERROR_MARGIN, y), vec2(1.0, 0.0))			
-		} else if smallest == dt {
-			(vec2(x, y + smallest - ERROR_MARGIN), vec2(0.0, -1.0))			
-		} else {
-			(vec2(x, y + smallest + ERROR_MARGIN), vec2(0.0, 1.0))			
-		};
-		
-		ResolutionResult { position, direction, index }        
+    check(rect, dest, others).map(|CheckResult { position, overlap, index }| {
+        let dir_x = if position.x < overlap.x { -1.0 } else { 1.0 };
+        let dir_y = if position.y < overlap.y { -1.0 } else { 1.0 };
+        let Vec2 { x, y } = position;
+        let [ow, oh] = overlap.size().to_array();
+        let (position, direction) = match overlap.w < overlap.h {
+            true => (vec2(x + (ow + ERROR_MARGIN) * dir_x, y), vec2(dir_x, 0.0)),
+            false => (vec2(x, y + (oh + ERROR_MARGIN) * dir_y), vec2(0.0, dir_y)),
+        };
+        
+        ResolutionResult { position, direction, index }      
     })
 }
 
