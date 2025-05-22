@@ -29,10 +29,10 @@ impl Breakout {
         // let brick_damages = systems::move_balls_resolve_collisions(ctx);
         // systems::damage_bricks(ctx, brick_damages);
         systems::physics(ctx);
-        systems::bounce_balls_off_walls(ctx);
+        // systems::bounce_balls_off_walls(ctx);
         systems::despawn_bricks(ctx);
         
-        systems::draw_walls();
+        systems::draw_walls(ctx);
         systems::draw_sprites(ctx);
         systems::_draw_colliders(ctx);
         
@@ -50,6 +50,7 @@ mod components {
         draw::Sprite,
     };
     
+    pub struct Wall;
     pub struct Paddle;
     pub struct Collider(pub Rect);
     

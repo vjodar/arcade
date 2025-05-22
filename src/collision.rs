@@ -34,28 +34,16 @@ pub fn check(
 	
 	if broadphase.is_empty() { return None }
 	
-	for position in bresenham(rect.x, rect.y, x, y) {
-        let mut largest: Option<(usize, Rect)> = None;
-        
-		for (i, other) in broadphase.iter() {            
-            let projection = Rect::new(position.x, position.y, rect.w, rect.h);
-            if let Some(a) = other.intersect(projection) {
-                largest = match largest {
-                    Some((_, b)) => match a.size().element_sum() > b.size().element_sum() {
-                        true => Some((*i, a)),
-                        false => largest,
-                    },
-                    None => Some((*i, a)),
-                };
-            }
-		}
-        
-        if let Some((i, overlap)) = largest {
-            return Some(CheckResult { position, overlap, index: i });
-        }
-	}
-	
-	None
+    bresenham(rect.x, rect.y, x, y).find_map(|Vec2 { x, y }| {
+        broadphase
+            .iter()
+            .filter_map(|(i, r)| r.intersect(Rect::new(x, y, rect.w, rect.h)).map(|e| (*i, e)))
+            .reduce(|acc, e| match e.1.size().element_sum() > acc.1.size().element_sum() {
+                true => e,
+                false => acc,
+            })
+            .map(|(i, overlap)| CheckResult { position: vec2(x, y), overlap, index: i })
+    })
 }
 
 pub fn resolve(

@@ -33,10 +33,13 @@ const WALLS: [(Vec2, Vec2); 4] = {
 const PADDLE_MOVESPEED: f32 = 4.0 * 60.0;
 const BALL_MOVESPEED: f32 = 4.0 * 60.0;
 
-pub fn draw_walls() {
-    WALLS
+pub fn draw_walls(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Collider, &Position)>()
+        .with::<&Wall>()
         .into_iter()
-        .for_each(|(v1, v2)| draw_line(v1.x, v1.y, v2.x, v2.y, 1.0, WHITE, None));
+        .map(|(_, (&Collider(rect), &Position(pos))| rect.offset(pos))
+        .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
 }
 
 pub fn draw_sprites(ctx: &mut Context) {
@@ -122,13 +125,14 @@ pub fn launch_balls(ctx: &mut Context) {
 
 pub fn physics(ctx: &mut Context) {
     calculate_ball_next_positions(ctx);
-    let (paddles, mut bricks) = get_collidables(ctx);
+    let (paddles, walls, mut bricks) = get_collidables(ctx);
     resolve_ball_to_paddle_collisions(ctx, &paddles);
     resolve_ball_to_brick_collisions(ctx, &mut bricks);
+    resolve_ball_to_wall_collisions(ctx, &bricks);
     move_balls(ctx);
 }
 
-pub fn get_collidables(ctx: &mut Context) -> (Vec<Rect>, Vec<(Entity, Rect, i32)>) {
+pub fn get_collidables(ctx: &mut Context) -> (Vec<Rect>, Vec<(Entity, Rect, i32)>) {    
     let paddles = ctx.world 
         .query_mut::<(&Collider, &Position)>()
         .with::<&Paddle>()
@@ -143,7 +147,14 @@ pub fn get_collidables(ctx: &mut Context) -> (Vec<Rect>, Vec<(Entity, Rect, i32)
         .map(|(id, (&Collider(rect), &Position(pos)))| (id, rect.offset(pos), 0))
         .collect::<Vec<_>>();
         
-    (paddles, bricks)
+    let walls = ctx.world 
+        .query_mut::<(&Collider, &Position)>()
+        .with::<&Wall>()
+        .into_iter()
+        .map(|(_, (&Collider(rest), &Position(pos)))| rect.offset(pos))
+        .collect::<Vec<_>>();
+        
+    (paddles, bricks, walls)
 }
 
 pub fn calculate_ball_next_positions(ctx: &mut Context) {
@@ -181,6 +192,10 @@ pub fn resolve_ball_to_paddle_collisions(ctx: &mut Context, paddles: &[Rect]) {
             if dir_x != 0.0 { vel.x = vel.x.copysign(dir_x) }
             if dir_y != 0.0 { vel.y = vel.y.copysign(dir_y) }
         })
+}
+
+pub fn resolve_ball_to_wall_collisions(ctx: &mut Context, walls: &[Rect]) {
+    
 }
 
 pub fn resolve_ball_to_brick_collisions(ctx: &mut Context, bricks: &mut [(Entity, Rect, i32)]) {
@@ -242,34 +257,34 @@ pub fn despawn_bricks(ctx: &mut Context) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-pub fn bounce_balls_off_walls(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<(&mut BallState, &mut Position, &Collider)>()
-        .into_iter()
-        .filter_map(|(_, (state, Position(pos), Collider(rect)))| match state {
-            BallState::Move { velocity } => {
-                let b = rect.offset(*pos);
-                let (dl, dr) = (b.left() - PLAY_AREA.left(), b.right() - PLAY_AREA.right());
-                let (dt, db) = (b.top() - PLAY_AREA.top(), b.bottom() - PLAY_AREA.bottom());
-                Some((velocity, pos, dl, dr, dt, db))
-            },
-            _ => None,
-        })
-        .for_each(|(vel, pos, dl, dr, dt, db)| {
-            if dl < 0.0 {
-                pos.x -= dl;
-                vel.x *= -1.0;
-            } else if dr > 0.0 {
-                pos.x -= dr;
-                vel.x *= -1.0;
-            }
+// pub fn bounce_balls_off_walls(ctx: &mut Context) {
+    // ctx.world 
+        // .query_mut::<(&mut BallState, &mut Position, &Collider)>()
+        // .into_iter()
+        // .filter_map(|(_, (state, Position(pos), Collider(rect)))| match state {
+            // BallState::Move { velocity } => {
+                // let b = rect.offset(*pos);
+                // let (dl, dr) = (b.left() - PLAY_AREA.left(), b.right() - PLAY_AREA.right());
+                // let (dt, db) = (b.top() - PLAY_AREA.top(), b.bottom() - PLAY_AREA.bottom());
+                // Some((velocity, pos, dl, dr, dt, db))
+            // },
+            // _ => None,
+        // })
+        // .for_each(|(vel, pos, dl, dr, dt, db)| {
+            // if dl < 0.0 {
+                // pos.x -= dl;
+                // vel.x *= -1.0;
+            // } else if dr > 0.0 {
+                // pos.x -= dr;
+                // vel.x *= -1.0;
+            // }
             
-            if dt < 0.0 {
-                pos.y -= dt;
-                vel.y *= -1.0;
-            } else if db > 0.0 {
-                pos.y -= db;
-                vel.y *= -1.0;
-            }
-        })
-}
+            // if dt < 0.0 {
+                // pos.y -= dt;
+                // vel.y *= -1.0;
+            // } else if db > 0.0 {
+                // pos.y -= db;
+                // vel.y *= -1.0;
+            // }
+        // })
+// }

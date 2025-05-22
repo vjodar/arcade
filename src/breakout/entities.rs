@@ -148,3 +148,44 @@ pub fn spawn_paddle(ctx: &mut Context) {
     
     ctx.world.spawn(paddle);
 }
+
+pub fn spawn_walls(ctx: &mut Context) {
+    const PLAY_AREA: Rect = Rect {
+        x: 0.0, 
+        y: 0.0,
+        w: 150.0,
+        h: SCREEN_RECT.h,
+    };
+    // const WALLS: [(Vec2, Vec2); 4] = {
+        // let Rect { x, y, w, h } = PLAY_AREA;
+        // let (v1, v2, v3, v4) = (
+            // Vec2::new(x, y),
+            // Vec2::new(x + w, y),
+            // Vec2::new(x + w, y + h - 1.0),
+            // Vec2::new(x + 1.0, y + h),
+        // );
+        // [(v1, v2), (v2, v3), (v3, v4), (v4, v1)]
+    // };
+    const WALLS: [Rect; 4] = {
+        let Rect { x, y, w, h } = PLAY_AREA;
+        [
+            Rect { x, y, w: 1.0, h },
+            Rect { x: x + w, y, w: 1.0, h },
+            Rect { x, y, w, h: 1.0 },
+            Rect { x, y: y + h, w, h: 1.0 },
+        ]
+    };
+    
+    let walls = WALLS
+        .iter()
+        .map(|&r| {
+            let pos = r.center();
+            let rect = r.offset(Vec2::new())
+            (
+                Wall,
+                Collider(r)
+            )
+        })
+        
+    ctx.world.spawn_batch(walls);
+}
