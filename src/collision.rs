@@ -4,10 +4,9 @@ use macroquad::prelude::*;
 const ERROR_MARGIN: f32 = 1e-5;
 
 pub struct CheckResult {
-	pub position: Vec2,	// Point where the collision occured
-	pub index: usize,	// Index of the 'other' that collision occured in 
-	overlap: Rect,	    // Overlap of the two rectangles
-    // minkowsky: Rect,
+	pub position: Vec2,	        // Point where the collision occured
+	pub index: usize,	        // Index of the 'other' that collision occured in
+    pub horizontal_entry: bool, // true when collision axis was x, false if y
 }
 
 pub struct CheckResultCircle {
@@ -16,53 +15,59 @@ pub struct CheckResultCircle {
     minkowsky: Circle,
 }
 
-pub struct ResolutionResult {
-	pub position: Vec2,			// Point where the collision resolved to 
-	pub direction: Vec2,		// Direction of resolution from point of collision
-	pub index: usize,			// Index of the 'other' that collision resolved from 
-}
-
 pub fn check(
     rect: &Rect, 
     dest: Vec2, 
     others: impl Iterator<Item=Rect>
 ) -> Option<CheckResult> {
-	let Vec2 { x, y } = dest;
-	let broadphase_area = rect.combine_with(Rect::new(x, y, rect.w, rect.h));
-	let f = |(_, r): &(usize, Rect)| broadphase_area.overlaps(r);
-	let broadphase: Vec<_> = others.enumerate().filter(f).collect();
-	
-	if broadphase.is_empty() { return None }
-	
-    bresenham(rect.x, rect.y, x, y).find_map(|Vec2 { x, y }| {
-        broadphase
-            .iter()
-            .filter_map(|(i, r)| r.intersect(Rect::new(x, y, rect.w, rect.h)).map(|e| (*i, e)))
-            .reduce(|acc, e| match e.1.size().element_sum() > acc.1.size().element_sum() {
-                true => e,
-                false => acc,
-            })
-            .map(|(i, overlap)| CheckResult { position: vec2(x, y), overlap, index: i })
-    })
-}
+    if rect.point() == dest { return None } // No movement
+    
+    let vel = dest - rect.point();    
+	let broadphase_area = rect.combine_with(Rect::new(dest.x, dest.y, rect.w, rect.h));
+    
+    others
+        .enumerate()
+        .filter(|(_, r)| broadphase_area.overlaps(r))
+        .filter_map(|(i, other)| {
+            let Rect { x: ax, y: ay, w: aw, h: ah } = rect;
+            let Rect { x: bx, y: by, w: bw, h: bh } = other;            
+            
+            let (entry_time_x, exit_time_x) = match vel.x != 0.0 {
+                true => {
+                    let tx_entry = (bx - (ax + aw)) / vel.x;
+                    let tx_exit = (bx + bw - ax) / vel.x;
+                    (f32::min(tx_entry, tx_exit), f32::max(tx_entry, tx_exit))
+                },
+                false => (f32::NEG_INFINITY, f32::INFINITY),
+            };
 
-pub fn resolve(
-    rect: &Rect, 
-    dest: Vec2, 
-    others: impl Iterator<Item=Rect>
-) -> Option<ResolutionResult> {	
-    check(rect, dest, others).map(|CheckResult { position, overlap, index }| {
-        let dir_x = if position.x < overlap.x { -1.0 } else { 1.0 };
-        let dir_y = if position.y < overlap.y { -1.0 } else { 1.0 };
-        let Vec2 { x, y } = position;
-        let [ow, oh] = overlap.size().to_array();
-        let (position, direction) = match overlap.w < overlap.h {
-            true => (vec2(x + (ow + ERROR_MARGIN) * dir_x, y), vec2(dir_x, 0.0)),
-            false => (vec2(x, y + (oh + ERROR_MARGIN) * dir_y), vec2(0.0, dir_y)),
-        };
-        
-        ResolutionResult { position, direction, index }      
-    })
+            let (entry_time_y, exit_time_y) = match vel.y != 0.0 {
+                true => {
+                    let ty_entry = (by - (ay + ah)) / vel.y;
+                    let ty_exit = (by + bh - ay) / vel.y;
+                    (f32::min(ty_entry, ty_exit), f32::max(ty_entry, ty_exit))                 
+                },
+                false => (f32::NEG_INFINITY, f32::INFINITY),
+            };
+
+            let exit_time = f32::min(exit_time_x, exit_time_y);
+            let entry_time = f32::max(entry_time_x, entry_time_y);
+            let horizontal_entry = entry_time == entry_time_x;
+
+            match entry_time < exit_time && entry_time >= 0.0 && entry_time <= 1.0 {
+                true => Some((i, entry_time, horizontal_entry)),
+                false => None,
+            }
+        })
+        .reduce(|acc, e| match e.1 < acc.1 {
+            true => e,
+            false => acc,
+        })
+        .map(|(index, t, horizontal_entry)| CheckResult { 
+            position: rect.point() + vel * t, 
+            index, 
+            horizontal_entry,
+        })
 }
 
 pub fn check_circle(
@@ -138,4 +143,37 @@ fn bresenham(x1: f32, y1: f32, x2: f32, y2: f32) -> impl Iterator<Item=Vec2> {
 
 fn circle_bounds(c: Circle) -> Rect {
     Rect::new(c.x, c.y, c.r * 2.0, c.r * 2.0).offset(-vec2(c.r, c.r))
+}
+
+pub fn _test() {
+    let a = Rect::new(100.0, 100.0, 10.0, 10.0);
+    let others = [
+        Rect::new(30.0, 30.0, 1.0, 140.0),
+        Rect::new(30.0, 30.0, 140.0, 1.0),
+        Rect::new(140.0, 30.0, 1.0, 140.0),
+        Rect::new(30.0, 140.0, 140.0, 1.0),
+    ];
+    
+    let dest = crate::get_virtual_mouse();
+    let p = match check(&a, dest, others.into_iter()) {
+        Some(res) => {
+            let mut vel = dest - res.position;
+            match res.horizontal_entry {
+                true => vel.x *= -1.0,
+                false => vel.y *= -1.0,
+            }
+            let Vec2 { x, y } = res.position;
+            let [x2, y2] = (res.position + 10.0 * vel).to_array();
+            draw_line(x, y, x2, y2, 1.0, RED, None);
+            res.position
+        },
+        None => dest,
+    };
+    
+    let a = Rect::new(p.x, p.y, a.w, a.h);
+    draw_rectangle(a.x, a.y, a.w, a.h, WHITE, None);
+    others
+        .into_iter()
+        .inspect(|r| if r.overlaps(&a) { draw_circle(150.0, 20.0, 5.0, RED, None) })
+        .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
 }

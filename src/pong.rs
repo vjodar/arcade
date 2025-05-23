@@ -356,7 +356,7 @@ fn move_and_resolve_balls(ctx: &mut Context) {
             let ball = rect.offset(*pos);
             let dest = ball.point() + *vel * get_frame_time();
             let others = bouncers.iter().map(|(_, r)| *r);
-            match collision::resolve(&ball, dest, others) {
+            match collision::check(&ball, dest, others) {
                 Some(result) => {
                     *pos += result.position - ball.point();
                     let (affect_angle, rect) = bouncers[result.index];
@@ -365,9 +365,10 @@ fn move_and_resolve_balls(ctx: &mut Context) {
                         let delta = (ball.center() - rect.center()) * influence;
                         *vel = vel.length() * delta.normalize();
                     } else {
-                        let [dx, dy] = result.direction.to_array();
-                        if dx != 0.0 { vel.x = vel.x.copysign(dx) }
-                        if dy != 0.0 { vel.y = vel.y.copysign(dy) }
+                        match result.horizontal_entry {
+                            true => vel.x *= -1.0,
+                            false => vel.y *= -1.0,
+                        }
                     }
                 },
                 None => *pos += dest - ball.point(),
