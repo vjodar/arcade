@@ -15,6 +15,11 @@ pub struct CheckResultCircle {
     minkowsky: Circle,
 }
 
+pub struct ResolutionResult {
+    pub position: Vec2,
+    pub index: usize,
+}
+
 pub fn check(
     rect: &Rect, 
     dest: Vec2, 
@@ -104,7 +109,7 @@ pub fn resolve_circle(
     check_circle(circ, dest, others).map(|CheckResultCircle { position, minkowsky, index }| {
         let direction = (position - minkowsky.point()).normalize();
         let position = minkowsky.point() + direction * (minkowsky.r + ERROR_MARGIN);
-        ResolutionResult { position, direction, index }
+        ResolutionResult { position, index }
     })
 }
 

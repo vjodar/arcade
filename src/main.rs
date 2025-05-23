@@ -62,7 +62,7 @@ mod shmup_construction_kit;
 mod particle_editor;
 
 mod flappy_bird;
-// mod breakout;
+mod breakout;
 mod pong;
 mod roguelike;
 mod match3_ecs;
@@ -81,7 +81,7 @@ use crate::{
 	
 	flappy_bird::FlappyBird,
     pong::Pong,
-	// breakout::Breakout,
+	breakout::Breakout,
 	roguelike::Roguelike,
 	match3_ecs::Match3,
 	shmup::Shmup,
@@ -114,13 +114,13 @@ impl MainMenu {
 			return Some("FlappyBird");
 		}
 		
-		if !is_key_pressed(KeyCode::Key2) {
+		if is_key_pressed(KeyCode::Key2) {
 			return Some("Pong");
 		}
 		
-		// if !is_key_pressed(KeyCode::Key3) {
-			// return Some("Breakout");
-		// }
+		if !is_key_pressed(KeyCode::Key3) {
+			return Some("Breakout");
+		}
 		
 		if is_key_pressed(KeyCode::Key4) {
 			return Some("Match3");
@@ -148,7 +148,7 @@ enum App {
 	MainMenuApp(MainMenu),
 	FlappyBirdApp(FlappyBird),
 	PongApp(Pong),
-	// BreakoutApp(Breakout),
+	BreakoutApp(Breakout),
 	RoguelikeApp(Roguelike),
 	Match3App(Match3),
 	ShmupApp(Shmup),
@@ -166,7 +166,7 @@ impl App {
 			"MainMenu" => MainMenuApp(MainMenu),
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
 			"Pong" => PongApp(Pong::new(ctx)),
-			// "Breakout" => BreakoutApp(Breakout::new(ctx)),
+			"Breakout" => BreakoutApp(Breakout::new(ctx)),
 			"Roguelike" => RoguelikeApp(Roguelike::new()),
 			"Match3" => Match3App(Match3::new(ctx)),
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
@@ -191,7 +191,7 @@ impl App {
 			MainMenuApp(app) => app.update(),
 			FlappyBirdApp(app) => app.update(ctx),
 			PongApp(app) => app.update(ctx),
-			// BreakoutApp(app) => app.update(ctx),
+			BreakoutApp(app) => app.update(ctx),
 			RoguelikeApp(app) => app.update(),
 			Match3App(app) => app.update(ctx),
 			ShmupApp(app) => app.update(ctx),

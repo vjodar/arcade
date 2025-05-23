@@ -14,8 +14,9 @@ pub struct Breakout {}
 impl Breakout {
 	pub fn new(ctx: &mut Context) -> Self {
         entities::spawn_brick_grid(ctx, 0);        
-        entities::spawn_ball(ctx, components::Ball::Main);
+        entities::spawn_ball(ctx, components::BallType::Main);
         entities::spawn_paddle(ctx);
+        entities::spawn_walls(ctx);
         
 		Self {}
 	}
@@ -26,10 +27,7 @@ impl Breakout {
         systems::clamp_paddle(ctx);
         systems::update_launch_ball_position(ctx);
         systems::launch_balls(ctx);
-        // let brick_damages = systems::move_balls_resolve_collisions(ctx);
-        // systems::damage_bricks(ctx, brick_damages);
         systems::physics(ctx);
-        // systems::bounce_balls_off_walls(ctx);
         systems::despawn_bricks(ctx);
         
         systems::draw_walls(ctx);
@@ -45,21 +43,17 @@ impl Breakout {
 
 mod components {
     use macroquad::prelude::{ Rect, Vec2 };
+    use hecs::Entity;
     pub use crate::{
         common::Position,
         draw::Sprite,
     };
     
-    pub struct Wall;
     pub struct Paddle;
+    pub struct Wall;
     pub struct Collider(pub Rect);
     
-    pub struct Physics {
-        pub next_pos: Vec2,
-        pub has_collided: bool,
-    }
-    
-    pub enum Ball {
+    pub enum BallType {
         Main,
         Mini,
         Balloon,
@@ -72,6 +66,9 @@ mod components {
     
     pub enum BallState {
         Launch { angle_degrees: f32 },
-        Move { velocity: Vec2 },
+        Move { 
+            velocity: Vec2,
+            collision_target: Option<Entity>,
+        },
     }
 }

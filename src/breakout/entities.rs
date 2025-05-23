@@ -22,6 +22,16 @@ const BRICK_COLLIDER: Rect = Rect {
 
 const PADDLE_RECT: Rect = Rect { x: 67.0, y: 182.0, w: 16.0, h: 5.0 };
 
+const WALLS: [Rect; 4] = {
+    let Rect { x, y, w, h } = super::systems::PLAY_AREA;
+    [
+        Rect { x, y, w: 1.0, h },
+        Rect { x: x + w, y, w: 1.0, h },
+        Rect { x, y, w, h: 1.0 },
+        Rect { x, y: y + h, w, h: 1.0 },
+    ]
+};
+
 const BRICK_GRIDS: &[&'static str] = &[
     "
         0...111...0
@@ -103,11 +113,11 @@ pub fn spawn_brick_grid(ctx: &mut Context, level: usize) {
     ctx.world.spawn_batch(bricks);
 }
 
-pub fn spawn_ball(ctx: &mut Context, ball_type: Ball) {
+pub fn spawn_ball(ctx: &mut Context, ball_type: BallType) {
     let spr_name = match &ball_type {
-        &Ball::Main => "breakout_ball_main",
-        &Ball::Mini => "breakout_ball_mini",
-        &Ball::Balloon => "breakout_ball_balloon",
+        &BallType::Main => "breakout_ball_main",
+        &BallType::Mini => "breakout_ball_mini",
+        &BallType::Balloon => "breakout_ball_balloon",
     };
     let spr = ctx.assets.get_sprite(spr_name);
     
@@ -124,10 +134,6 @@ pub fn spawn_ball(ctx: &mut Context, ball_type: Ball) {
         spr,
         Position(pos),
         Collider(rect),
-        Physics {
-            next_pos: pos,
-            has_collided: false,
-        },
     );
     
     ctx.world.spawn(ball);
@@ -149,43 +155,17 @@ pub fn spawn_paddle(ctx: &mut Context) {
     ctx.world.spawn(paddle);
 }
 
-pub fn spawn_walls(ctx: &mut Context) {
-    const PLAY_AREA: Rect = Rect {
-        x: 0.0, 
-        y: 0.0,
-        w: 150.0,
-        h: SCREEN_RECT.h,
-    };
-    // const WALLS: [(Vec2, Vec2); 4] = {
-        // let Rect { x, y, w, h } = PLAY_AREA;
-        // let (v1, v2, v3, v4) = (
-            // Vec2::new(x, y),
-            // Vec2::new(x + w, y),
-            // Vec2::new(x + w, y + h - 1.0),
-            // Vec2::new(x + 1.0, y + h),
-        // );
-        // [(v1, v2), (v2, v3), (v3, v4), (v4, v1)]
-    // };
-    const WALLS: [Rect; 4] = {
-        let Rect { x, y, w, h } = PLAY_AREA;
-        [
-            Rect { x, y, w: 1.0, h },
-            Rect { x: x + w, y, w: 1.0, h },
-            Rect { x, y, w, h: 1.0 },
-            Rect { x, y: y + h, w, h: 1.0 },
-        ]
-    };
-    
-    let walls = WALLS
-        .iter()
-        .map(|&r| {
-            let pos = r.center();
-            let rect = r.offset(Vec2::new())
-            (
-                Wall,
-                Collider(r)
-            )
-        })
+pub fn spawn_walls(ctx: &mut Context) {    
+    let walls = WALLS.iter().map(|&r| {
+        let pos = r.center();
+        let rect = Rect::new(-r.w * 0.5, -r.h * 0.5, r.w, r.h);
         
+        (
+            Wall,
+            Position(pos),
+            Collider(rect),
+        )
+    });
+    
     ctx.world.spawn_batch(walls);
 }
