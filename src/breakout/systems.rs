@@ -10,7 +10,6 @@ use macroquad::prelude::{
     is_key_pressed,
     get_frame_time,
 };
-use hecs::Entity;
 use crate::{ SCREEN_RECT, Context, collision };
 use super::components::*;
 
@@ -20,11 +19,27 @@ pub const PLAY_AREA: Rect = Rect {
     w: 150.0,
     h: SCREEN_RECT.h,
 };
-const PADDLE_MOVESPEED: f32 = 4.0 * 60.0;
-const BALL_MOVESPEED: f32 = 4.0 * 60.0;
+const PADDLE_MOVESPEED: f32 = 3.0 * 60.0;
+const BALL_MOVESPEED: f32 = PADDLE_MOVESPEED;
 const LAUNCH_BALL_POSITION_OFFSET: Vec2 = Vec2::new(0.0, -7.0);
 
-pub fn draw_walls(ctx: &mut Context) {
+pub fn update(ctx: &mut Context) {
+    move_paddle(ctx);
+    clamp_paddle(ctx);
+    update_launch_ball_position(ctx);
+    launch_balls(ctx);
+    move_and_resolve_balls(ctx);
+    handle_ball_collisions(ctx);
+    despawn_bricks(ctx);
+}
+
+pub fn draw(ctx: &mut Context) {
+    draw_walls(ctx);
+    draw_sprites(ctx);
+    _draw_colliders(ctx);
+}
+
+fn draw_walls(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Collider, &Position)>()
         .with::<&Wall>()
@@ -33,14 +48,14 @@ pub fn draw_walls(ctx: &mut Context) {
         .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
 }
 
-pub fn draw_sprites(ctx: &mut Context) {
+fn draw_sprites(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Sprite, &Position)>()
         .into_iter()
         .for_each(|(_, (spr, &Position(pos)))| spr.draw(pos, None));
 }
 
-pub fn _draw_colliders(ctx: &mut Context) {
+fn _draw_colliders(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Collider, &Position)>()
         .into_iter()
@@ -48,7 +63,7 @@ pub fn _draw_colliders(ctx: &mut Context) {
         .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
 }
 
-pub fn move_paddle(ctx: &mut Context) {
+fn move_paddle(ctx: &mut Context) {
     let move_left = is_key_down(KeyCode::Left);
     let move_right = is_key_down(KeyCode::Right);
     
@@ -66,7 +81,7 @@ pub fn move_paddle(ctx: &mut Context) {
         .for_each(|(_, Position(pos))| pos.x += vx);
 }
 
-pub fn clamp_paddle(ctx: &mut Context) {
+fn clamp_paddle(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut Position, &Collider)>()
         .with::<&Paddle>()
@@ -80,7 +95,7 @@ pub fn clamp_paddle(ctx: &mut Context) {
         });
 }
 
-pub fn update_launch_ball_position(ctx: &mut Context) {
+fn update_launch_ball_position(ctx: &mut Context) {
     let paddle_pos = ctx.world 
         .query_mut::<&Position>()
         .with::<&Paddle>()
@@ -98,7 +113,7 @@ pub fn update_launch_ball_position(ctx: &mut Context) {
         .for_each(|pos| *pos = paddle_pos + LAUNCH_BALL_POSITION_OFFSET);
 }
 
-pub fn launch_balls(ctx: &mut Context) {
+fn launch_balls(ctx: &mut Context) {
     if !is_key_pressed(KeyCode::Space) { return }
     
     ctx.world 
@@ -113,10 +128,9 @@ pub fn launch_balls(ctx: &mut Context) {
         });
 }
 
-pub fn physics(ctx: &mut Context) {
-    
+fn move_and_resolve_balls(ctx: &mut Context) {    
     let dt = get_frame_time();
-    let colliders = ctx.world
+    let others = ctx.world
         .query_mut::<(&Collider, &Position)>()
         .without::<&BallState>()
         .into_iter()
@@ -135,10 +149,9 @@ pub fn physics(ctx: &mut Context) {
         })
         .for_each(|(vel, trgt, ball, pos)| {  
             let dest = ball.point() + *vel * dt;
-            let others = colliders.iter().map(|(_, r)| *r);
-            match collision::check(&ball, dest, others) {
+            match collision::check(&ball, dest, others.iter().map(|(_, r)| *r)) {
                 Some(res) => {
-                    let (collided, _) = colliders[res.index];
+                    let (collided, _) = others[res.index];
                     *trgt = Some(collided);
                     *pos += res.position - dest;
                     match res.horizontal_entry {
@@ -151,7 +164,33 @@ pub fn physics(ctx: &mut Context) {
         });
 }
 
-pub fn despawn_bricks(ctx: &mut Context) {
+fn handle_ball_collisions(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut BallState>()
+        .into_iter()
+        .filter_map(|(id, state)| match state {
+            BallState::Move { collision_target: trgt, .. } => trgt.take().map(|t| (id, t)),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .for_each(|(ball, trgt)| {
+            if ctx.world.query_one_mut::<&Wall>(trgt).is_ok() {
+                return;
+            }
+            
+            if let Ok(Brick::Breakable(hp)) = ctx.world.query_one_mut::<&mut Brick>(trgt) {
+                *hp -= 1;
+                return;
+            }
+            
+            if let Ok(_) = ctx.world.query_one_mut::<&Paddle>(trgt) {
+                // TODO: adjust angle of ball (will need ball id too)
+            }
+        });
+}
+
+fn despawn_bricks(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&Brick>()
         .into_iter()

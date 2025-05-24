@@ -21,18 +21,9 @@ impl Breakout {
 		Self {}
 	}
 	
-	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-        
-        systems::move_paddle(ctx);
-        systems::clamp_paddle(ctx);
-        systems::update_launch_ball_position(ctx);
-        systems::launch_balls(ctx);
-        systems::physics(ctx);
-        systems::despawn_bricks(ctx);
-        
-        systems::draw_walls(ctx);
-        systems::draw_sprites(ctx);
-        systems::_draw_colliders(ctx);
+	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
+        systems::update(ctx);        
+        systems::draw(ctx);
         
 		match is_key_pressed(Backspace) {
             true => Some("MainMenu"),

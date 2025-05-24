@@ -61,14 +61,12 @@ const BRICK_GRIDS: &[&'static str] = &[
     ",
 ];
 
-pub fn spawn_brick_grid(ctx: &mut Context, level: usize) {
+pub fn spawn_brick_grid(ctx: &mut Context, _level: usize) {
     fn to_pos(i: usize) -> Vec2 {
         let gx = (i % GRID_W) as f32;
         let gy = (i / GRID_W) as f32;
-        // let x = gx * (BRICK_W + BRICK_TO_BRICK_SPACE);
-        // let y = gy * (BRICK_H + BRICK_TO_BRICK_SPACE);
-        let x = gx * BRICK_W;
-        let y = gy * BRICK_H;
+        let x = gx * (BRICK_W + BRICK_TO_BRICK_SPACE);
+        let y = gy * (BRICK_H + BRICK_TO_BRICK_SPACE);
         WALL_TO_BRICK_SPACE + Vec2 { x, y } + Vec2::new(BRICK_W, BRICK_H) * 0.5
     }
     
@@ -91,7 +89,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, level: usize) {
         }
     }
     
-    let bricks = BRICK_GRIDS[1]
+    let bricks = BRICK_GRIDS[0]
         .chars()
         .filter_map(|c| match CharBrickMapping::from(c) {
             CharBrickMapping::EmptySpace => Some(None),
