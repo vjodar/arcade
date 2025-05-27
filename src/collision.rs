@@ -150,6 +150,69 @@ fn circle_bounds(c: Circle) -> Rect {
     Rect::new(c.x, c.y, c.r * 2.0, c.r * 2.0).offset(-vec2(c.r, c.r))
 }
 
+pub struct ResolveResult<'a, T> {
+    position: Vec2,
+    item: &'a T,
+    horizontal_entry: bool,
+}
+
+fn resolve<'a, T, F, I>(rect: Rect, dest: Vec2, others: (&'a [T], F)) -> Option<ResolveResult<T>>
+where 
+    F: Fn(&'a [T]) -> I,
+    I: Iterator<Item=Rect>,
+{
+    if rect.point() == dest { return None } // No movement
+    
+    let vel = dest - rect.point();    
+	let broadphase_area = rect.combine_with(Rect::new(dest.x, dest.y, rect.w, rect.h));
+    
+    let (other_items, other_rects_fn) = others;
+ 
+    other_rects_fn(&other_items)
+        .enumerate()
+        .filter(|(_, r)| broadphase_area.overlaps(r))
+        .filter_map(|(i, other)| {
+            let Rect { x: ax, y: ay, w: aw, h: ah } = rect;
+            let Rect { x: bx, y: by, w: bw, h: bh } = other;            
+            
+            let (entry_time_x, exit_time_x) = match vel.x != 0.0 {
+                true => {
+                    let tx_entry = (bx - (ax + aw)) / vel.x;
+                    let tx_exit = (bx + bw - ax) / vel.x;
+                    (f32::min(tx_entry, tx_exit), f32::max(tx_entry, tx_exit))
+                },
+                false => (f32::NEG_INFINITY, f32::INFINITY),
+            };
+
+            let (entry_time_y, exit_time_y) = match vel.y != 0.0 {
+                true => {
+                    let ty_entry = (by - (ay + ah)) / vel.y;
+                    let ty_exit = (by + bh - ay) / vel.y;
+                    (f32::min(ty_entry, ty_exit), f32::max(ty_entry, ty_exit))                 
+                },
+                false => (f32::NEG_INFINITY, f32::INFINITY),
+            };
+
+            let exit_time = f32::min(exit_time_x, exit_time_y);
+            let entry_time = f32::max(entry_time_x, entry_time_y);
+            let horizontal_entry = entry_time == entry_time_x;
+
+            match entry_time < exit_time && entry_time >= 0.0 && entry_time <= 1.0 {
+                true => Some((i, entry_time, horizontal_entry)),
+                false => None,
+            }
+        })
+        .reduce(|acc, e| match e.1 < acc.1 {
+            true => e,
+            false => acc,
+        })
+        .map(|(index, t, horizontal_entry)| ResolveResult { 
+            position: rect.point() + vel * t, 
+            item: &other_items[index], 
+            horizontal_entry,
+        })
+}
+
 pub fn _test() {
     let a = Rect::new(100.0, 100.0, 10.0, 10.0);
     let others = [
@@ -159,8 +222,8 @@ pub fn _test() {
         Rect::new(30.0, 140.0, 140.0, 1.0),
     ];
     
-    let dest = crate::get_virtual_mouse();
-    let p = match check(&a, dest, others.into_iter()) {
+    let dest = crate::get_virtual_mouse();    
+    let p = match resolve(a, dest, (&others, |e| e.iter().map(|r| *r))) {
         Some(res) => {
             let mut vel = dest - res.position;
             match res.horizontal_entry {
