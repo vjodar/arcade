@@ -152,65 +152,84 @@ fn circle_bounds(c: Circle) -> Rect {
 
 pub struct ResolveResult<'a, T> {
     position: Vec2,
-    item: &'a T,
-    horizontal_entry: bool,
+    vel_signum: Vec2,
+    item: Option<&'a T>,
 }
 
-fn resolve<'a, T, F, I>(rect: Rect, dest: Vec2, others: (&'a [T], F)) -> Option<ResolveResult<T>>
+fn resolve<'a, T, F, I>(rect: Rect, dest: Vec2, others: (&'a [T], F)) -> ResolveResult<'a, T>
 where 
     F: Fn(&'a [T]) -> I,
     I: Iterator<Item=Rect>,
-{
-    if rect.point() == dest { return None } // No movement
-    
-    let vel = dest - rect.point();    
-	let broadphase_area = rect.combine_with(Rect::new(dest.x, dest.y, rect.w, rect.h));
-    
+{ 
     let (other_items, other_rects_fn) = others;
- 
-    other_rects_fn(&other_items)
-        .enumerate()
-        .filter(|(_, r)| broadphase_area.overlaps(r))
-        .filter_map(|(i, other)| {
-            let Rect { x: ax, y: ay, w: aw, h: ah } = rect;
-            let Rect { x: bx, y: by, w: bw, h: bh } = other;            
+    let mut p1 = rect.point();
+    let mut p2 = dest;
+    let mut last_collision_index = None;
+    
+    for _ in 0..1 {
+        if p1 == p2 { break } // No movement
+        
+        let vel = p2 - p1;        
+        let broadphase_area = rect.combine_with(Rect::new(p2.x, p2.y, rect.w, rect.h));        
+        
+        let collision = other_rects_fn(&other_items)
+            .enumerate()
+            .filter(|(_, r)| broadphase_area.overlaps(r))
+            .filter_map(|(i, other)| {
+                let Rect { x: ax, y: ay, w: aw, h: ah } = rect;
+                let Rect { x: bx, y: by, w: bw, h: bh } = other;            
+                
+                let (entry_time_x, exit_time_x) = match vel.x != 0.0 {
+                    true => {
+                        let tx_entry = (bx - (ax + aw)) / vel.x;
+                        let tx_exit = (bx + bw - ax) / vel.x;
+                        (f32::min(tx_entry, tx_exit), f32::max(tx_entry, tx_exit))
+                    },
+                    false => (f32::NEG_INFINITY, f32::INFINITY),
+                };
+
+                let (entry_time_y, exit_time_y) = match vel.y != 0.0 {
+                    true => {
+                        let ty_entry = (by - (ay + ah)) / vel.y;
+                        let ty_exit = (by + bh - ay) / vel.y;
+                        (f32::min(ty_entry, ty_exit), f32::max(ty_entry, ty_exit))                 
+                    },
+                    false => (f32::NEG_INFINITY, f32::INFINITY),
+                };
+
+                let exit_time = f32::min(exit_time_x, exit_time_y);
+                let entry_time = f32::max(entry_time_x, entry_time_y);
+                let horizontal_entry = entry_time == entry_time_x;
+
+                match entry_time < exit_time && entry_time >= 0.0 && entry_time <= 1.0 {
+                    true => Some((i, entry_time, horizontal_entry)),
+                    false => None,
+                }
+            })
+            .reduce(|acc, e| match e.1 < acc.1 {
+                true => e,
+                false => acc,
+            });
             
-            let (entry_time_x, exit_time_x) = match vel.x != 0.0 {
-                true => {
-                    let tx_entry = (bx - (ax + aw)) / vel.x;
-                    let tx_exit = (bx + bw - ax) / vel.x;
-                    (f32::min(tx_entry, tx_exit), f32::max(tx_entry, tx_exit))
-                },
-                false => (f32::NEG_INFINITY, f32::INFINITY),
-            };
+        (p1, p2) = match collision {
+            Some((index, time, horizontal_entry)) => {
+                last_collision_index = Some(index);
+                let remaining_time = 1.0 - time;
+                let bounce_vel = match horizontal_entry {
+                    true => vec2(-vel.x, vel.y),
+                    false => vec2(vel.x, - vel.y),
+                };
+                (p1 + vel * time, p1 + bounce_vel * remaining_time)
+            },
+            None => (p2, p2),
+        }
+    }
 
-            let (entry_time_y, exit_time_y) = match vel.y != 0.0 {
-                true => {
-                    let ty_entry = (by - (ay + ah)) / vel.y;
-                    let ty_exit = (by + bh - ay) / vel.y;
-                    (f32::min(ty_entry, ty_exit), f32::max(ty_entry, ty_exit))                 
-                },
-                false => (f32::NEG_INFINITY, f32::INFINITY),
-            };
-
-            let exit_time = f32::min(exit_time_x, exit_time_y);
-            let entry_time = f32::max(entry_time_x, entry_time_y);
-            let horizontal_entry = entry_time == entry_time_x;
-
-            match entry_time < exit_time && entry_time >= 0.0 && entry_time <= 1.0 {
-                true => Some((i, entry_time, horizontal_entry)),
-                false => None,
-            }
-        })
-        .reduce(|acc, e| match e.1 < acc.1 {
-            true => e,
-            false => acc,
-        })
-        .map(|(index, t, horizontal_entry)| ResolveResult { 
-            position: rect.point() + vel * t, 
-            item: &other_items[index], 
-            horizontal_entry,
-        })
+    ResolveResult {
+        position: p1,
+        vel_signum: Vec2::ZERO,
+        item: last_collision_index.map(|i| &other_items[i]),
+    }
 }
 
 pub fn _test() {
@@ -220,28 +239,31 @@ pub fn _test() {
         Rect::new(30.0, 30.0, 140.0, 1.0),
         Rect::new(140.0, 30.0, 1.0, 140.0),
         Rect::new(30.0, 140.0, 140.0, 1.0),
-    ];
+    ];    
     
+    others.into_iter().for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
     let dest = crate::get_virtual_mouse();    
-    let p = match resolve(a, dest, (&others, |e| e.iter().map(|r| *r))) {
-        Some(res) => {
-            let mut vel = dest - res.position;
-            match res.horizontal_entry {
-                true => vel.x *= -1.0,
-                false => vel.y *= -1.0,
-            }
-            let Vec2 { x, y } = res.position;
-            let [x2, y2] = (res.position + 10.0 * vel).to_array();
-            draw_line(x, y, x2, y2, 1.0, RED, None);
-            res.position
-        },
-        None => dest,
-    };
+    // let p = match resolve(a, dest, (&others, |e| e.iter().map(|r| *r))) {
+        // Some(res) => {
+            // let mut vel = dest - res.position;
+            // match res.horizontal_entry {
+                // true => vel.x *= -1.0,
+                // false => vel.y *= -1.0,
+            // }
+            // let Vec2 { x, y } = res.position;
+            // let [x2, y2] = (res.position + 10.0 * vel).to_array();
+            // draw_line(x, y, x2, y2, 1.0, RED, None);
+            // let &Rect { x, y, w, h } = res.item;
+            // draw_rectangle(x, y, w, h, GREEN, None);
+            // res.position
+        // },
+        // None => dest,
+    // };
+    let ResolveResult { position: p, vel_signum, item } = resolve(a, dest, (&others, |e| e.iter().map(|r| *r)));
+    if let Some(&Rect { x, y, w, h }) = item {
+        draw_rectangle(x, y, w, h, GREEN, None);
+    }
     
     let a = Rect::new(p.x, p.y, a.w, a.h);
     draw_rectangle(a.x, a.y, a.w, a.h, WHITE, None);
-    others
-        .into_iter()
-        .inspect(|r| if r.overlaps(&a) { draw_circle(150.0, 20.0, 5.0, RED, None) })
-        .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
 }
