@@ -150,10 +150,11 @@ fn circle_bounds(c: Circle) -> Rect {
     Rect::new(c.x, c.y, c.r * 2.0, c.r * 2.0).offset(-vec2(c.r, c.r))
 }
 
+const MAX_SUBSTEP_COUNT: usize = 3;
+
 pub struct ResolveResult<'a, T> {
     position: Vec2,
-    vel_signum: Vec2,
-    item: Option<&'a T>,
+    items: [Option<&'a T>; MAX_SUBSTEP_COUNT],
 }
 
 fn resolve<'a, T, F, I>(rect: Rect, dest: Vec2, others: (&'a [T], F)) -> ResolveResult<'a, T>
@@ -162,12 +163,13 @@ where
     I: Iterator<Item=Rect>,
 { 
     let (other_items, other_rects_fn) = others;
+    let [aw, ah] = rect.size().to_array();
     let mut p1 = rect.point();
     let mut p2 = dest;
-    let mut last_collision_index = None;
+    let mut items = [None; MAX_SUBSTEP_COUNT];
     
-    for _ in 0..1 {
-        if p1 == p2 { break } // No movement
+    for current_substep in 0..3 {
+        if p1 == p2 { break }
         
         let vel = p2 - p1;        
         let broadphase_area = rect.combine_with(Rect::new(p2.x, p2.y, rect.w, rect.h));        
@@ -176,8 +178,8 @@ where
             .enumerate()
             .filter(|(_, r)| broadphase_area.overlaps(r))
             .filter_map(|(i, other)| {
-                let Rect { x: ax, y: ay, w: aw, h: ah } = rect;
-                let Rect { x: bx, y: by, w: bw, h: bh } = other;            
+                let Vec2 { x: ax, y: ay } = p1;
+                let Rect { x: bx, y: by, w: bw, h: bh } = other;
                 
                 let (entry_time_x, exit_time_x) = match vel.x != 0.0 {
                     true => {
@@ -213,13 +215,16 @@ where
             
         (p1, p2) = match collision {
             Some((index, time, horizontal_entry)) => {
-                last_collision_index = Some(index);
+                items[current_substep] = other_items.get(index);
+                
                 let remaining_time = 1.0 - time;
-                let bounce_vel = match horizontal_entry {
-                    true => vec2(-vel.x, vel.y),
-                    false => vec2(vel.x, - vel.y),
+                let bounce_vel = vel * match horizontal_entry {
+                    true => vec2(-1.0, 1.0),
+                    false => vec2(1.0, -1.0),
                 };
-                (p1 + vel * time, p1 + bounce_vel * remaining_time)
+                let collision_point = p1 + vel * time;
+                
+                (collision_point, collision_point + bounce_vel * remaining_time)
             },
             None => (p2, p2),
         }
@@ -227,8 +232,7 @@ where
 
     ResolveResult {
         position: p1,
-        vel_signum: Vec2::ZERO,
-        item: last_collision_index.map(|i| &other_items[i]),
+        items,
     }
 }
 
@@ -242,27 +246,9 @@ pub fn _test() {
     ];    
     
     others.into_iter().for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
-    let dest = crate::get_virtual_mouse();    
-    // let p = match resolve(a, dest, (&others, |e| e.iter().map(|r| *r))) {
-        // Some(res) => {
-            // let mut vel = dest - res.position;
-            // match res.horizontal_entry {
-                // true => vel.x *= -1.0,
-                // false => vel.y *= -1.0,
-            // }
-            // let Vec2 { x, y } = res.position;
-            // let [x2, y2] = (res.position + 10.0 * vel).to_array();
-            // draw_line(x, y, x2, y2, 1.0, RED, None);
-            // let &Rect { x, y, w, h } = res.item;
-            // draw_rectangle(x, y, w, h, GREEN, None);
-            // res.position
-        // },
-        // None => dest,
-    // };
-    let ResolveResult { position: p, vel_signum, item } = resolve(a, dest, (&others, |e| e.iter().map(|r| *r)));
-    if let Some(&Rect { x, y, w, h }) = item {
-        draw_rectangle(x, y, w, h, GREEN, None);
-    }
+    let dest = crate::get_virtual_mouse();
+    let ResolveResult { position: p, items } = resolve(a, dest, (&others, |e| e.iter().map(|r| *r)));
+    items.iter().filter_map(|&r| r).for_each(|&Rect { x, y, w, h }| draw_rectangle(x, y, w, h, GREEN, None));
     
     let a = Rect::new(p.x, p.y, a.w, a.h);
     draw_rectangle(a.x, a.y, a.w, a.h, WHITE, None);
