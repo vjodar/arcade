@@ -149,18 +149,11 @@ fn move_and_resolve_balls(ctx: &mut Context) {
         })
         .for_each(|(vel, trgt, ball, pos)| {  
             let dest = ball.point() + *vel * dt;
-            match collision::check(&ball, dest, others.iter().map(|(_, r)| *r)) {
-                Some(res) => {
-                    let (collided, _) = others[res.index];
-                    *trgt = Some(collided);
-                    *pos += res.position - dest;
-                    match res.horizontal_entry {
-                        true => vel.x *= -1.0,
-                        false => vel.y *= -1.0,
-                    }                    
-                },
-                None => *pos += dest - ball.point(),
-            }
+            let res = collision::resolve(ball, dest, (&others, |e| e.iter().map(|(_, r)| *r)));
+            let (res_pos, res_vel) = res.apply(*vel);
+            *pos += res_pos - ball.point();
+            *vel = res_vel;
+            res.collisions().for_each(|&(id, _)| println!("hit {id:?}"));
         });
 }
 

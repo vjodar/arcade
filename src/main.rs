@@ -180,10 +180,10 @@ impl App {
 	}
 	
 	fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {		
-        {
-            collision::_test();
-            if true { return None }
-        }
+        // {
+            // collision::_test();
+            // if true { return None }
+        // }
     
 		use App::*;
         
