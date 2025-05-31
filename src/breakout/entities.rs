@@ -89,7 +89,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, _level: usize) {
         }
     }
     
-    let bricks = BRICK_GRIDS[1]
+    let bricks = BRICK_GRIDS[0]
         .chars()
         .filter_map(|c| match CharBrickMapping::from(c) {
             CharBrickMapping::EmptySpace => Some(None),

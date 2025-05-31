@@ -150,11 +150,11 @@ fn circle_bounds(c: Circle) -> Rect {
     Rect::new(c.x, c.y, c.r * 2.0, c.r * 2.0).offset(-vec2(c.r, c.r))
 }
 
-const MAX_SUBSTEP_COUNT: usize = 3;
+pub const MAX_SUBSTEP_COUNT: usize = 3;
 
 pub struct ResolveResult<'a, T> {
-    // Position the rect resolved to 
-    position: Vec2,
+    // Resolved distance from starting position
+    pos_delta: Vec2,
     // Signum of the velocity after resolution
     vel_signum: Vec2,
     // Reference to any items collided with
@@ -162,8 +162,8 @@ pub struct ResolveResult<'a, T> {
 }
 
 impl<'a, T> ResolveResult<'a, T> {
-    pub fn apply(&self, vel: Vec2) -> (Vec2, Vec2) {
-        (self.position, vel * self.vel_signum)
+    pub fn apply(&self, pos: Vec2, vel: Vec2) -> (Vec2, Vec2) {
+        (pos + self.pos_delta, vel * self.vel_signum)
     }
     
     pub fn collisions(&'a self) -> impl Iterator<Item=&'a T> {
@@ -188,12 +188,13 @@ where
 { 
     let (other_items, other_rects_fn) = others;
     let [aw, ah] = rect.size().to_array();
-    let mut p1 = rect.point();
+    let start_pos = rect.point();
+    let mut p1 = start_pos;
     let mut p2 = dest;
     let mut vel_signum = Vec2::ONE;
     let mut collisions = [None; MAX_SUBSTEP_COUNT];
     
-    for current_substep in 0..3 {
+    for current_substep in 0..MAX_SUBSTEP_COUNT {
         if p1 == p2 { break }
         
         let vel = p2 - p1;        
@@ -259,7 +260,7 @@ where
     }
     
     ResolveResult {
-        position: p1,
+        pos_delta: p1 - start_pos,
         collisions,
         vel_signum,
     }
@@ -279,7 +280,7 @@ pub fn _test() {
     let dest = crate::get_virtual_mouse();
     let vel = 10.0 * (dest - a.point()).normalize();
     let res = resolve(a, dest, (&others, |e| e.iter().map(|r| *r)));
-    let (p, v) = res.apply(vel);
+    let (p, v) = res.apply(a.point(), vel);
     res.collisions().for_each(|&Rect { x, y, w, h }| draw_rectangle(x, y, w, h, GREEN, None));
     
     let [cx2, cy2] = (p + v).to_array();

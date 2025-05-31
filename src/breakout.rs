@@ -36,6 +36,7 @@ mod components {
     use macroquad::prelude::{ Rect, Vec2 };
     use hecs::Entity;
     pub use crate::{
+        collision::MAX_SUBSTEP_COUNT,
         common::Position,
         draw::Sprite,
     };
@@ -59,7 +60,7 @@ mod components {
         Launch { angle_degrees: f32 },
         Move { 
             velocity: Vec2,
-            collision_target: Option<Entity>,
+            collisions: [Option<Entity>; MAX_SUBSTEP_COUNT],
         },
     }
 }

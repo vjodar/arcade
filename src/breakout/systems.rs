@@ -122,7 +122,7 @@ fn launch_balls(ctx: &mut Context) {
         .for_each(|(_, state)| match &state {
             &&mut BallState::Launch { angle_degrees } => {
                 let velocity = Vec2::from_angle(angle_degrees.to_radians()) * BALL_MOVESPEED;
-                *state = BallState::Move { velocity, collision_target: None };
+                *state = BallState::Move { velocity, collisions: Default::default() };
             }
             _ => (),
         });
@@ -141,19 +141,20 @@ fn move_and_resolve_balls(ctx: &mut Context) {
         .query_mut::<(&mut BallState, &Collider, &mut Position)>()
         .into_iter()
         .filter_map(|(_, (state, &Collider(r), Position(pos)))| match state {
-            BallState::Move { velocity, collision_target } => {
+            BallState::Move { velocity, collisions } => {
                 let rect = r.offset(*pos);
-                Some((velocity, collision_target, rect, pos))
+                Some((velocity, collisions, rect, pos))
             },
             _ => None,
         })
-        .for_each(|(vel, trgt, ball, pos)| {  
+        .for_each(|(vel, cols, ball, pos)| {  
             let dest = ball.point() + *vel * dt;
             let res = collision::resolve(ball, dest, (&others, |e| e.iter().map(|(_, r)| *r)));
-            let (res_pos, res_vel) = res.apply(*vel);
-            *pos += res_pos - ball.point();
-            *vel = res_vel;
-            res.collisions().for_each(|&(id, _)| println!("hit {id:?}"));
+            (*pos, *vel) = res.apply(*pos, *vel);
+            res.collisions()
+                .map(|&(id, _)| id)
+                .zip(cols.iter_mut())
+                .for_each(|(col_id, ball_col_slot)| *ball_col_slot = Some(col_id));
         });
 }
 
@@ -162,9 +163,11 @@ fn handle_ball_collisions(ctx: &mut Context) {
         .query_mut::<&mut BallState>()
         .into_iter()
         .filter_map(|(id, state)| match state {
-            BallState::Move { collision_target: trgt, .. } => trgt.take().map(|t| (id, t)),
+            BallState::Move { collisions, .. } => Some((id, collisions)),
             _ => None,
         })
+        .flat_map(|(id, cols)| cols.iter_mut().map(move |c| (id, c.take())))
+        .filter_map(|(id, col)| col.map(|c| (id, c)))
         .collect::<Vec<_>>()
         .into_iter()
         .for_each(|(ball, trgt)| {
@@ -177,8 +180,15 @@ fn handle_ball_collisions(ctx: &mut Context) {
                 return;
             }
             
-            if let Ok(_) = ctx.world.query_one_mut::<&Paddle>(trgt) {
-                // TODO: adjust angle of ball (will need ball id too)
+            if let Ok((_, &Position(pos))) = ctx.world.query_one_mut::<(&Paddle, &Position)>(trgt) {
+                let query = ctx.world.query_one_mut::<&mut BallState>(ball);                
+                if let Ok(BallState::Move { velocity, .. }) = query {
+                    dbg!(velocity);
+                    dbg!(pos);
+                    *velocity *= 1.1;
+                }
+                
+                return
             }
         });
 }
