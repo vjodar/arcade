@@ -150,7 +150,8 @@ fn move_and_resolve_balls(ctx: &mut Context) {
         .for_each(|(vel, cols, ball, pos)| {  
             let dest = ball.point() + *vel * dt;
             let res = collision::resolve(ball, dest, (&others, |e| e.iter().map(|(_, r)| *r)));
-            (*pos, *vel) = res.apply(*pos, *vel);
+            *pos += res.pos_delta();
+            *vel *= res.vel_signum();
             res.collisions()
                 .map(|&(id, _)| id)
                 .zip(cols.iter_mut())
@@ -185,7 +186,7 @@ fn handle_ball_collisions(ctx: &mut Context) {
                 if let Ok(BallState::Move { velocity, .. }) = query {
                     dbg!(velocity);
                     dbg!(pos);
-                    *velocity *= 1.1;
+                    // *velocity *= 1.1;
                 }
                 
                 return

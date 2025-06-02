@@ -188,7 +188,7 @@ fn update_player_beam_attack(ctx: &mut Context, player: Entity, enemies: &[(Enti
         
         // Use collision::check() to get the first enemy contacting beam, if any 
         let enemy_hitboxes = enemies.iter().map(|(_, hitbox)| *hitbox);
-        let damaged_enemy = collision::check(&beam, vec2(x, top), enemy_hitboxes).map(|result| {
+        let damaged_enemy = collision::check(beam, vec2(x, top), enemy_hitboxes).map(|result| {
             let (beamed_enemy, beamed_hitbox) = enemies[result.index];
             top = beamed_hitbox.bottom();
             beamed_enemy
@@ -245,7 +245,7 @@ fn move_and_collide_player_bullets(ctx: &mut Context, enemies: &[(Entity, Rect)]
 		let dest = bullet.point() + delta;
 		let enemy_hitboxes = enemies.iter().map(|(_, r)| *r);
 		
-		match collision::check(&bullet, dest, enemy_hitboxes) {
+		match collision::check(bullet, dest, enemy_hitboxes) {
 			None => *pos += delta,
 			Some(result) => {
 				let (enemy_id, _) = enemies[result.index];

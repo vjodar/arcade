@@ -208,15 +208,14 @@ impl Pong {
 
 // Systems
 fn check_for_winner(ctx: &mut Context) -> Option<&'static str> {
-    let mut left_score = 0;
-    let mut right_score = 0;
-    let query = ctx.world.query_mut::<(&Scoreboard, &Side)>();
-    for (_, (Scoreboard(ref score), side)) in query {
-        match side {
-            Side::Left => left_score += *score,
-            Side::Right => right_score += *score,
-        }
-    }
+    let UVec2 { x: left_score, y: right_score } = ctx.world 
+        .query_mut::<(&Scoreboard, &Side)>()
+        .into_iter()
+        .map(|(_, (&Scoreboard(score), side))| match side {
+            Side::Left => UVec2::new(score, 0),
+            Side::Right => UVec2::new(0, score),
+        })
+        .sum();
     
     match (left_score >= GAMEPOINT, right_score >= GAMEPOINT) {
         (true, true) => Some("Draw!"),
@@ -224,21 +223,29 @@ fn check_for_winner(ctx: &mut Context) -> Option<&'static str> {
         (false, true) => Some("Right Player Wins!"),
         _ => None,
     }
+    
 }
 
 fn run_paddle_ai_move_timers(ctx: &mut Context) {
-    let balls: Vec<_> = ctx.world
+    let balls = ctx.world
         .query_mut::<(&BallState, &Position)>()
         .into_iter()
         .filter_map(|(_, (s, Position(ref pos)))| match s {
             BallState::Move(ref vel, ..) => Some((*pos, *vel)),
             _ => None,
         })
-        .collect();
+        .collect::<Vec<_>>();
     
-    let query = ctx.world.query_mut::<(&mut PaddleAi, &Side, &Position)>();
-    for (_, (PaddleAi { ref mut move_timer, ref mut move_target }, side, Position(ref pos))) in query {
-        if let TimerResult::Elapsed = move_timer.update() {				
+    ctx.world
+        .query_mut::<(&mut PaddleAi, &Side, &Position)>()
+        .into_iter()
+        .filter_map(|(_, (PaddleAi { move_timer, move_target }, side, &Position(pos)))| {
+            match move_timer.update() {
+                TimerResult::Elapsed => Some((move_target, side, pos)),
+                _ => None,
+            }
+        })
+        .for_each(|(move_target, side, pos)| {
             let closest: Option<(Vec2, Vec2)> = balls.iter()
                 .filter_map(|(p, v)| match (*side, v.x > 0.0, v.x < 0.0) {
                     (Side::Left, _, true) => Some((*p, *v)),
@@ -251,158 +258,171 @@ fn run_paddle_ai_move_timers(ctx: &mut Context) {
                 });
 
             *move_target = match closest {
-                None => SCREEN_RECT.center().y,
                 Some((ball_pos, ball_vel)) => {
                     let tx = (pos.x - ball_pos.x) / ball_vel.x;
                     let dy = ball_vel.y * tx;
                     let y_target = ball_pos.y + dy;
                     let variance = ball_vel.length() * 0.1;						
                     y_target + rand::gen_range(-variance, variance)
-                }
+                },
+                None => SCREEN_RECT.center().y,
             };
-        }
-    }
+        });
 }
 
 fn move_ai_paddles(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&PaddleAi, &mut Position)>();
-    for (_, (PaddleAi { ref move_target, .. }, Position(ref mut pos))) in query {
-        let dy = *move_target - pos.y;
-        let vy = PADDLE_MOVESPEED * get_frame_time();
-        pos.y += dy.clamp(-vy, vy);
-    }
+    ctx.world
+        .query_mut::<(&PaddleAi, &mut Position)>()
+        .into_iter()
+        .for_each(|(_, (&PaddleAi { move_target, .. }, Position(pos)))| {
+            let dy = move_target - pos.y;
+            let vy = PADDLE_MOVESPEED * get_frame_time();
+            pos.y += dy.clamp(-vy, vy);
+        });
 }
 
 fn score_offscreen_balls(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&mut BallState, &Position)>();
-    for (_, (ball_state, Position(ref pos))) in query {
-        if let BallState::Move(..) = ball_state {
-            if pos.x > SCREEN_RECT.right() {
-                *ball_state = BallState::Scored(Side::Left);
-            } else if pos.x < SCREEN_RECT.left() {
-                *ball_state = BallState::Scored(Side::Right);
-            }
-        }
-    }
+    ctx.world
+        .query_mut::<(&mut BallState, &Position)>()
+        .into_iter()
+        .filter_map(|(_, (state, &Position(Vec2 { x, .. })))| match state {
+            BallState::Move(..) => Some((state, x)),
+            _ => None,
+        })
+        .for_each(|(state, x)| match (x > SCREEN_RECT.right(), x < SCREEN_RECT.left()) {
+            (true, false) => *state = BallState::Scored(Side::Left),
+            (false, true) => *state = BallState::Scored(Side::Right),
+            _ => (),
+        });
 }
 
 fn update_scoreboards(ctx: &mut Context) {
-    let scored_sides: Vec<_> = ctx.world
+    let scored_sides = ctx.world
         .query_mut::<&BallState>()
         .into_iter()
         .filter_map(|(_, ball_state)| match ball_state {
             BallState::Scored(ref side) => Some(*side),
             _ => None,
         })
-        .collect();
+        .collect::<Vec<_>>();
     
-    let query = ctx.world.query_mut::<(&mut Scoreboard, &Side, &mut Text)>();
-    for (_, (Scoreboard(ref mut score), board_side, Text { ref mut text, .. } )) in query {
-        for scored_side in scored_sides.iter() {
-            if board_side == scored_side {
-                *score += 1;
-                *text = format!("{score}");
+    ctx.world
+        .query_mut::<(&mut Scoreboard, &Side, &mut Text)>()
+        .into_iter()
+        .filter_map(|(_, (Scoreboard(score), board_side, Text { text, .. }))| {
+            match scored_sides.contains(board_side) {
+                true => Some((score, text)),
+                false => None,
             }
-        }
-    }
+        })
+        .for_each(|(score, text)| {
+            *score += 1;
+            *text = format!("{score}");
+        });
 }
 
 fn reset_scored_balls(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&mut BallState, &mut Position)>();
-    for (_, (ball_state, Position(ref mut pos))) in query {
-        if let BallState::Scored(ref side) = ball_state {
+    ctx.world
+        .query_mut::<(&mut BallState, &mut Position)>()
+        .into_iter()
+        .for_each(|(_, (state, Position(pos)))| if let BallState::Scored(side) = state {
             *pos = SCREEN_RECT.center();
-            *ball_state = BallState::Serve(Timer::new(BALL_SERVE_TIMER, true), *side);
-        }
-    }
+            *state = BallState::Serve(Timer::new(BALL_SERVE_TIMER, true), *side);
+        });
 }
 
 fn control_player_paddles(ctx: &mut Context) {
-    let query = ctx.world
+    ctx.world
         .query_mut::<(&Side, &mut Position)>()
         .with::<&Paddle>()
-        .without::<&PaddleAi>();
-        
-    for (_, (side, Position(ref mut pos))) in query {
-        let (up_btn, down_btn) = side.to_controls();
-        let mut vy = 0.0;
-        if is_key_down(up_btn) { vy -= 1.0 }
-        if is_key_down(down_btn) { vy += 1.0 }            
-        pos.y += vy * PADDLE_MOVESPEED * get_frame_time();
-    }
+        .without::<&PaddleAi>()
+        .into_iter()
+        .for_each(|(_, (side, Position(pos)))| {
+            let (up_btn, down_btn) = side.to_controls();
+            let mut vy = 0.0;
+            if is_key_down(up_btn) { vy -= 1.0 }
+            if is_key_down(down_btn) { vy += 1.0 }            
+            pos.y += vy * PADDLE_MOVESPEED * get_frame_time();            
+        });
 }
 
-fn clamp_paddles(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&mut Position, &Collider)>().with::<&Paddle>();
-    for (_, (Position(ref mut pos), Collider(ref rect))) in query {
-        let paddle = rect.offset(*pos);
-        let dy = paddle.y.clamp(SCREEN_RECT.top(), SCREEN_RECT.bottom() - paddle.h) - paddle.y;
-        pos.y += dy;
-    }
+fn clamp_paddles(ctx: &mut Context) {    
+    ctx.world
+        .query_mut::<(&mut Position, &Collider)>()
+        .with::<&Paddle>()
+        .into_iter()
+        .for_each(|(_, (Position(pos), &Collider(rect)))| {
+            let paddle = rect.offset(*pos);
+            let dy = paddle.y.clamp(SCREEN_RECT.top(), SCREEN_RECT.bottom() - paddle.h) - paddle.y;
+            pos.y += dy;
+        })
 }
 
 fn move_and_resolve_balls(ctx: &mut Context) {
-    let bouncers: Vec<_> = ctx.world
+    let others = ctx.world
         .query_mut::<(&BallBouncer, &Position, &Collider)>()
         .into_iter()
         .map(|(_, (BallBouncer(ref affect_angle), Position(ref pos), Collider(ref rect)))| {
             (*affect_angle, rect.offset(*pos))
         })
-        .collect();
+        .collect::<Vec<_>>();
         
-    let query = ctx.world.query_mut::<(&mut BallState, &mut Position, &Collider)>();
-    for (_, (ball_state, Position(ref mut pos), Collider(ref rect))) in query { 
-        if let BallState::Move(ref mut vel, ..) = ball_state {
+    ctx.world
+        .query_mut::<(&mut BallState, &mut Position, &Collider)>()
+        .into_iter()
+        .filter_map(|(_, (state, Position(pos), Collider(rect)))| match state {
+            BallState::Move(vel, ..) => Some((vel, pos, rect)),
+            _=> None,
+        })
+        .for_each(|(vel, pos, rect)| {
             let ball = rect.offset(*pos);
             let dest = ball.point() + *vel * get_frame_time();
-            let others = bouncers.iter().map(|(_, r)| *r);
-            match collision::check(&ball, dest, others) {
-                Some(result) => {
-                    *pos += result.position - ball.point();
-                    let (affect_angle, rect) = bouncers[result.index];
-                    if affect_angle {
-                        let influence = vec2(1.0, 0.5);
-                        let delta = (ball.center() - rect.center()) * influence;
-                        *vel = vel.length() * delta.normalize();
-                    } else {
-                        match result.horizontal_entry {
-                            true => vel.x *= -1.0,
-                            false => vel.y *= -1.0,
-                        }
-                    }
-                },
-                None => *pos += dest - ball.point(),
+            let res = collision::resolve(ball, dest, (&others, |e| e.iter().map(|(_, r)| *r)));
+            let vel_signum = res.vel_signum();
+            *pos += res.pos_delta();            
+            *vel *= vel_signum;
+            if let [-1.0, 1.0] = vel_signum.to_array() {
+                if let Some((true, other_rect)) = res.collisions().last() {
+                    let influence = vec2(1.0, 0.5);
+                    let delta = (ball.center() - other_rect.center()) * influence;
+                    *vel = vel.length() * delta.normalize()  
+                }
             }
-        }
-    }
+        });
 }
 
-fn speed_up_balls(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<&mut BallState>();
-    for (_, ball_state) in query {
-        if let BallState::Move(ref mut vel, ref mut speed_up_timer) = ball_state {
-            if let TimerResult::Elapsed = speed_up_timer.update() {
-                *vel *= BALL_SPEED_UP_MULTIPLIER;
-            }
-        }
-    }
+fn speed_up_balls(ctx: &mut Context) {    
+    ctx.world 
+        .query_mut::<&mut BallState>()
+        .into_iter()
+        .filter_map(|(_, state)| match state {
+            BallState::Move(vel, speed_up_timer) => match speed_up_timer.update() {
+                TimerResult::Elapsed => Some(vel),
+                _ => None,
+            },
+            _ => None,
+        })
+        .for_each(|vel| *vel *= BALL_SPEED_UP_MULTIPLIER);
 }
 
-fn run_ball_serve_timers(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<&mut BallState>();
-    for (_, state) in query {
-        if let BallState::Serve(ref mut serve_timer, ref side) = state { 
-            if let TimerResult::Elapsed = serve_timer.update() { 
-                let x_dir = side.to_x_dir();
-                let rnd_vec2 = vec2(x_dir, rand::gen_range(-1.5, 1.5));
-                let vel = rnd_vec2.normalize() * BALL_SERVE_SPEED;
-                *state = BallState::Move(
-                    vel, 
-                    Timer::new(BALL_SPEED_UP_TIMER, true),
-                );
-            }
-        }
-    }
+fn run_ball_serve_timers(ctx: &mut Context) {    
+    ctx.world   
+        .query_mut::<&mut BallState>()
+        .into_iter()
+        .filter_map(|(_, state)| match state {
+            BallState::Serve(serve_timer, side) => match serve_timer.update() {
+                TimerResult::Elapsed => Some((side.to_x_dir(), state)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .for_each(|(x_dir, state)| {
+            let rnd_vec2 = vec2(x_dir, rand::gen_range(-1.5, 1.5));
+            *state = BallState::Move(
+                rnd_vec2.normalize() * BALL_SERVE_SPEED,
+                Timer::new(BALL_SPEED_UP_TIMER, true),
+            );
+        })
 }
 
 // Spawners

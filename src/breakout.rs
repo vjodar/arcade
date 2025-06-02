@@ -45,6 +45,7 @@ mod components {
     pub struct Wall;
     pub struct Collider(pub Rect);
     
+    #[allow(unused)]
     pub enum BallType {
         Main,
         Mini,
