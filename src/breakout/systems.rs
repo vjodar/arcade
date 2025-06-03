@@ -172,24 +172,28 @@ fn handle_ball_collisions(ctx: &mut Context) {
         .collect::<Vec<_>>()
         .into_iter()
         .for_each(|(ball, trgt)| {
+            // Ignore collision with Walls
             if ctx.world.query_one_mut::<&Wall>(trgt).is_ok() {
                 return;
             }
             
+            // Damage Bricks
             if let Ok(Brick::Breakable(hp)) = ctx.world.query_one_mut::<&mut Brick>(trgt) {
                 *hp -= 1;
                 return;
             }
             
+            // Adjust angle of Ball if hit top of a Paddle
             if let Ok((_, &Position(pos))) = ctx.world.query_one_mut::<(&Paddle, &Position)>(trgt) {
-                let query = ctx.world.query_one_mut::<&mut BallState>(ball);                
-                if let Ok(BallState::Move { velocity, .. }) = query {
-                    dbg!(velocity);
-                    dbg!(pos);
-                    // *velocity *= 1.1;
-                }
-                
-                return
+                let query = ctx.world.query_one_mut::<(&mut BallState, &Position)>(ball);
+                if let Ok((BallState::Move { velocity, .. }, &Position(ball_pos))) = query {                    
+                    if ball_pos.y < pos.y {
+                        let influence = Vec2::new(0.5, 1.0);
+                        let delta = (ball_pos - pos) * influence;
+                        *velocity = velocity.length() * delta.normalize();                        
+                    }
+                }                
+                return;
             }
         });
 }

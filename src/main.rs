@@ -118,7 +118,7 @@ impl MainMenu {
 			return Some("Pong");
 		}
 		
-		if is_key_pressed(KeyCode::Key3) {
+		if !is_key_pressed(KeyCode::Key3) {
 			return Some("Breakout");
 		}
 		
@@ -130,7 +130,7 @@ impl MainMenu {
 			return Some("Roguelike");
 		}
 		
-		if !is_key_pressed(KeyCode::Key6) {
+		if is_key_pressed(KeyCode::Key6) {
 			return Some("Shmup");
 		} 
         
