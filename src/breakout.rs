@@ -44,6 +44,7 @@ mod components {
     pub struct Paddle;
     pub struct Wall;
     pub struct Collider(pub Rect);
+    pub struct Pickup(pub Rect);
     
     #[allow(unused)]
     pub enum BallType {
@@ -63,5 +64,17 @@ mod components {
             velocity: Vec2,
             collisions: [Option<Entity>; MAX_SUBSTEP_COUNT],
         },
+    }
+    
+    pub enum PowerupType {
+        Ball,
+    }
+    
+    impl PowerupType {
+        pub fn letter(&self) -> &'static str {
+            match self {
+                &Self::Ball => "B",
+            }
+        }
     }
 }

@@ -10,8 +10,8 @@ use macroquad::prelude::{
     is_key_pressed,
     get_frame_time,
 };
-use crate::{ SCREEN_RECT, Context, collision };
-use super::components::*;
+use crate::{ SCREEN_RECT, Context, collision, draw::TextBox };
+use super::{ entities, components::* };
 
 pub const PLAY_AREA: Rect = Rect {
     x: 0.0, 
@@ -22,6 +22,9 @@ pub const PLAY_AREA: Rect = Rect {
 const PADDLE_MOVESPEED: f32 = 3.0 * 60.0;
 const BALL_MOVESPEED: f32 = PADDLE_MOVESPEED;
 const LAUNCH_BALL_POSITION_OFFSET: Vec2 = Vec2::new(0.0, -7.0);
+const PADDLE_BOUNCE_ANGLE_INFLUENCE: Vec2 = Vec2::new(0.5, 1.0);
+const POWERUP_TEXTBOX: TextBox = TextBox::new().font_size(4);
+const PICKUP_GRAVITY: f32 = 1.2 * 60.0;
 
 pub fn update(ctx: &mut Context) {
     move_paddle(ctx);
@@ -30,11 +33,15 @@ pub fn update(ctx: &mut Context) {
     launch_balls(ctx);
     move_and_resolve_balls(ctx);
     handle_ball_collisions(ctx);
-    despawn_bricks(ctx);
+    despawn_bricks_spawn_powerups(ctx);
+    lower_pickups(ctx);
+    collect_pickups(ctx);
+    despawn_offscreen_pickups(ctx);
 }
 
 pub fn draw(ctx: &mut Context) {
     draw_walls(ctx);
+    draw_powerups(ctx);
     draw_sprites(ctx);
     _draw_colliders(ctx);
 }
@@ -53,6 +60,19 @@ fn draw_sprites(ctx: &mut Context) {
         .query_mut::<(&Sprite, &Position)>()
         .into_iter()
         .for_each(|(_, (spr, &Position(pos)))| spr.draw(pos, None));
+}
+
+fn draw_powerups(ctx: &mut Context) {
+    let font = ctx.assets.get_font("small");
+    
+    ctx.world   
+        .query_mut::<(&PowerupType, &Position, &Pickup)>()
+        .into_iter()
+        .for_each(|(_, (pup, &Position(pos), &Pickup(rect)))| {
+            let Rect { x, y, w, h } = rect.offset(pos);
+            draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+            POWERUP_TEXTBOX.draw(pup.letter(), pos, Some(font));
+        });
 }
 
 fn _draw_colliders(ctx: &mut Context) {
@@ -177,10 +197,15 @@ fn handle_ball_collisions(ctx: &mut Context) {
                 return;
             }
             
-            // Damage Bricks
-            if let Ok(Brick::Breakable(hp)) = ctx.world.query_one_mut::<&mut Brick>(trgt) {
-                *hp -= 1;
-                return;
+            // Damage Bricks if breakable
+            if let Ok(bricks) = ctx.world.query_one_mut::<&mut Brick>(trgt) {
+                match bricks {
+                    Brick::Breakable(hp) => {
+                        *hp -= 1;
+                        return;                        
+                    },
+                    Brick::Unbreakable => return,
+                }
             }
             
             // Adjust angle of Ball if hit top of a Paddle
@@ -188,8 +213,7 @@ fn handle_ball_collisions(ctx: &mut Context) {
                 let query = ctx.world.query_one_mut::<(&mut BallState, &Position)>(ball);
                 if let Ok((BallState::Move { velocity, .. }, &Position(ball_pos))) = query {                    
                     if ball_pos.y < pos.y {
-                        let influence = Vec2::new(0.5, 1.0);
-                        let delta = (ball_pos - pos) * influence;
+                        let delta = (ball_pos - pos) * PADDLE_BOUNCE_ANGLE_INFLUENCE;
                         *velocity = velocity.length() * delta.normalize();                        
                     }
                 }                
@@ -198,15 +222,62 @@ fn handle_ball_collisions(ctx: &mut Context) {
         });
 }
 
-fn despawn_bricks(ctx: &mut Context) {
+fn despawn_bricks_spawn_powerups(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<&Brick>()
+        .query_mut::<(&Brick, &Position)>()
         .into_iter()
-        .filter_map(|(id, brick)| match brick {
-            &Brick::Breakable(hp) if hp <= 0 => Some(id),
+        .filter_map(|(id, (brick, Position(pos)))| match brick {
+            &Brick::Breakable(hp) if hp <= 0 => Some((id, *pos)),
             _ => None,
         })
-        .for_each(|id| ctx.command_buffer.despawn(id));
+        .for_each(|(id, pos)| {
+            entities::spawn_powerup(&mut ctx.command_buffer, pos);
+            ctx.command_buffer.despawn(id);
+        });
     
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn lower_pickups(ctx: &mut Context) {    
+    let dt = get_frame_time();
+    
+    ctx.world 
+        .query_mut::<&mut Position>()
+        .with::<&Pickup>()
+        .into_iter()
+        .for_each(|(_, Position(pos))| pos.y += PICKUP_GRAVITY * dt);
+}
+
+
+fn collect_pickups(ctx: &mut Context) {
+    let paddle = ctx.world 
+        .query_mut::<(&Position, &Collider)>()
+        .with::<&Paddle>()
+        .into_iter()
+        .map(|(_, (&Position(pos), &Collider(rect)))| rect.offset(pos))
+        .next()
+        .unwrap();
+    
+    ctx.world 
+        .query_mut::<(&Pickup, &Position)>()
+        .into_iter()
+        .for_each(|(id, (&Pickup(rect), &Position(pos)))| if rect.offset(pos).overlaps(&paddle) {
+            println!("pickup!");
+            ctx.command_buffer.despawn(id);
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn despawn_offscreen_pickups(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Pickup, &Position)>()
+        .into_iter()
+        .filter_map(|(id, (&Pickup(rect), &Position(pos)))| match rect.offset(pos).overlaps(&SCREEN_RECT) {
+            true => None,
+            false => Some(id),
+        })
+        .for_each(|id| ctx.command_buffer.despawn(id));
+        
     ctx.command_buffer.run_on(&mut ctx.world);
 }

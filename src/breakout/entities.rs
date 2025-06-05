@@ -2,16 +2,16 @@ use macroquad::prelude::{
     Vec2,
     Rect,
 };
+use hecs::CommandBuffer;
 use crate::Context;
 use super::components::*;
 
 const GRID_W: usize = 11;
-const GRID_H: usize = 13;
+const GRID_H: usize = 14;
 const GRID_SIZE: usize = GRID_W * GRID_H;
-
 const BRICK_W: f32 = 12.0;
 const BRICK_H: f32 = 6.0;
-const WALL_TO_BRICK_SPACE: f32 = 4.0;
+const WALL_TO_BRICK_SPACE: Vec2 = Vec2 { x: 4.0, y: 12.0 };
 const BRICK_TO_BRICK_SPACE: f32 = 1.0;
 const BRICK_COLLIDER: Rect = Rect { 
     x: BRICK_W * -0.5,
@@ -19,9 +19,7 @@ const BRICK_COLLIDER: Rect = Rect {
     w: BRICK_W, 
     h: BRICK_H,
 };
-
-const PADDLE_RECT: Rect = Rect { x: 67.0, y: 182.0, w: 16.0, h: 5.0 };
-
+const PADDLE_RECT: Rect = Rect { x: 67.0, y: 182.0, w: 20.0, h: 5.0 };
 const WALLS: [Rect; 4] = {
     let Rect { x, y, w, h } = super::systems::PLAY_AREA;
     [
@@ -31,33 +29,52 @@ const WALLS: [Rect; 4] = {
         Rect { x, y: y + h, w, h: 1.0 },
     ]
 };
+const POWERUP_HITBOX: Rect = {
+    let (w, h) = (10.0, 10.0);
+    Rect { x: w * -0.5, y: h * -0.5, w, h }
+};
 
 const BRICK_GRIDS: &[&'static str] = &[
     "
-        0...111...0
-        0.........0
-        0.........0
-        0...222...0
-        0.........0
-        0.........0
-        0...333...0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
+        0.0.0.0.0.0
     ",
     "
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
+        .111111111.
+        .111111111.
+        .11.....11.
+        .1.......1.
+        .1...1...1.
+        .11.111.11.
+    ",
+    "
+        .2222.2220.
+        .2.......0.
+        .2.......1.
+        .2.......1.
+        .2.......0.
+        .2.......0.
+        .2.......1.
+        .2.......1.
+        .2....1110.
+        .2....1110.
+        .2....1111.
+        .2....1111.
+        .2....1110.
+        .222222220.
     ",
 ];
 
@@ -89,7 +106,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, _level: usize) {
         }
     }
     
-    let bricks = BRICK_GRIDS[0]
+    let bricks = BRICK_GRIDS[BRICK_GRIDS.len() - 1]
         .chars()
         .filter_map(|c| match CharBrickMapping::from(c) {
             CharBrickMapping::EmptySpace => Some(None),
@@ -117,20 +134,17 @@ pub fn spawn_ball(ctx: &mut Context, ball_type: BallType) {
         &BallType::Mini => "breakout_ball_mini",
         &BallType::Balloon => "breakout_ball_balloon",
     };
-    let spr = ctx.assets.get_sprite(spr_name);
-    
+    let spr = ctx.assets.get_sprite(spr_name);    
     let rect = {
         let [w, h] = spr.size().to_array();
         Rect::new(-w * 0.5, -h * 0.5, w, h)
     };
     
-    let pos = Vec2::ZERO;
-    
     let ball = (
         ball_type,
         BallState::Launch { angle_degrees: -45.0 },
         spr,
-        Position(pos),
+        Position(Vec2::ZERO),
         Collider(rect),
     );
     
@@ -166,4 +180,14 @@ pub fn spawn_walls(ctx: &mut Context) {
     });
     
     ctx.world.spawn_batch(walls);
+}
+
+pub fn spawn_powerup(cmd: &mut CommandBuffer, pos: Vec2) {    
+    let powerup = (
+        PowerupType::Ball,
+        Position(pos),
+        Pickup(POWERUP_HITBOX),
+    );
+    
+    cmd.spawn(powerup);
 }
