@@ -1,0 +1,44 @@
+use macroquad::prelude::{ Vec2, Rect };
+use crate::{ SCREEN_RECT, draw::TextBox };
+
+pub const GRID_W: usize = 11;
+pub const GRID_H: usize = 14;
+pub const GRID_SIZE: usize = GRID_W * GRID_H;
+pub const BRICK_W: f32 = 12.0;
+pub const BRICK_H: f32 = 6.0;
+pub const WALL_TO_BRICK_SPACE: Vec2 = Vec2 { x: 4.0, y: 12.0 };
+pub const BRICK_TO_BRICK_SPACE: f32 = 1.0;
+pub const PLAY_AREA: Rect = Rect {
+    x: 0.0, 
+    y: 0.0,
+    w: 150.0,
+    h: SCREEN_RECT.h,
+};
+pub const BRICK_COLLIDER: Rect = Rect { 
+    x: BRICK_W * -0.5,
+    y: BRICK_H * -0.5,
+    w: BRICK_W, 
+    h: BRICK_H,
+};
+pub const PADDLE_RECT: Rect = Rect { x: 67.0, y: 182.0, w: 20.0, h: 5.0 };
+pub const WALLS: [Rect; 4] = {
+    let Rect { x, y, w, h } = PLAY_AREA;
+    [
+        Rect { x, y, w: 1.0, h },
+        Rect { x: x + w, y, w: 1.0, h },
+        Rect { x, y, w, h: 1.0 },
+        Rect { x, y: y + h, w, h: 1.0 },
+    ]
+};
+pub const POWERUP_HITBOX: Rect = {
+    let (w, h) = (10.0, 10.0);
+    Rect { x: w * -0.5, y: h * -0.5, w, h }
+};
+pub const PADDLE_MOVESPEED: f32 = 3.0 * 60.0;
+pub const BALL_MOVESPEED_MAIN: f32 = PADDLE_MOVESPEED * 0.80;
+pub const BALL_MOVESPEED_MINI: f32 = PADDLE_MOVESPEED;
+pub const BALL_MOVESPEED_BALLOON: f32 = PADDLE_MOVESPEED * 0.70;
+pub const LAUNCH_BALL_POSITION_OFFSET: Vec2 = Vec2::new(0.0, -7.0);
+pub const PADDLE_BOUNCE_ANGLE_INFLUENCE: Vec2 = Vec2::new(0.5, 1.0);
+pub const POWERUP_TEXTBOX: TextBox = TextBox::new().font_size(4);
+pub const PICKUP_GRAVITY: f32 = 1.2 * 60.0;

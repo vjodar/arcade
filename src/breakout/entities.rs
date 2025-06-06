@@ -4,35 +4,7 @@ use macroquad::prelude::{
 };
 use hecs::CommandBuffer;
 use crate::Context;
-use super::components::*;
-
-const GRID_W: usize = 11;
-const GRID_H: usize = 14;
-const GRID_SIZE: usize = GRID_W * GRID_H;
-const BRICK_W: f32 = 12.0;
-const BRICK_H: f32 = 6.0;
-const WALL_TO_BRICK_SPACE: Vec2 = Vec2 { x: 4.0, y: 12.0 };
-const BRICK_TO_BRICK_SPACE: f32 = 1.0;
-const BRICK_COLLIDER: Rect = Rect { 
-    x: BRICK_W * -0.5,
-    y: BRICK_H * -0.5,
-    w: BRICK_W, 
-    h: BRICK_H,
-};
-const PADDLE_RECT: Rect = Rect { x: 67.0, y: 182.0, w: 20.0, h: 5.0 };
-const WALLS: [Rect; 4] = {
-    let Rect { x, y, w, h } = super::systems::PLAY_AREA;
-    [
-        Rect { x, y, w: 1.0, h },
-        Rect { x: x + w, y, w: 1.0, h },
-        Rect { x, y, w, h: 1.0 },
-        Rect { x, y: y + h, w, h: 1.0 },
-    ]
-};
-const POWERUP_HITBOX: Rect = {
-    let (w, h) = (10.0, 10.0);
-    Rect { x: w * -0.5, y: h * -0.5, w, h }
-};
+use super::{ consts::*, components::* };
 
 const BRICK_GRIDS: &[&'static str] = &[
     "

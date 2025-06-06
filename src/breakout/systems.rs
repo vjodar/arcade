@@ -1,7 +1,7 @@
+use std::collections::HashMap;
 use macroquad::prelude::{
     GREEN,
     WHITE,
-    Vec2,
     Rect,
     KeyCode,
     draw_rectangle,
@@ -10,21 +10,8 @@ use macroquad::prelude::{
     is_key_pressed,
     get_frame_time,
 };
-use crate::{ SCREEN_RECT, Context, collision, draw::TextBox };
-use super::{ entities, components::* };
-
-pub const PLAY_AREA: Rect = Rect {
-    x: 0.0, 
-    y: 0.0,
-    w: 150.0,
-    h: SCREEN_RECT.h,
-};
-const PADDLE_MOVESPEED: f32 = 3.0 * 60.0;
-const BALL_MOVESPEED: f32 = PADDLE_MOVESPEED;
-const LAUNCH_BALL_POSITION_OFFSET: Vec2 = Vec2::new(0.0, -7.0);
-const PADDLE_BOUNCE_ANGLE_INFLUENCE: Vec2 = Vec2::new(0.5, 1.0);
-const POWERUP_TEXTBOX: TextBox = TextBox::new().font_size(4);
-const PICKUP_GRAVITY: f32 = 1.2 * 60.0;
+use crate::{ SCREEN_RECT, Context, collision };
+use super::{ consts::*, entities, components::* };
 
 pub fn update(ctx: &mut Context) {
     move_paddle(ctx);
@@ -138,15 +125,9 @@ fn launch_balls(ctx: &mut Context) {
     if !is_key_pressed(KeyCode::Space) { return }
     
     ctx.world 
-        .query_mut::<&mut BallState>()
+        .query_mut::<(&mut BallState, &BallType)>()
         .into_iter()
-        .for_each(|(_, state)| match &state {
-            &&mut BallState::Launch { angle_degrees } => {
-                let velocity = Vec2::from_angle(angle_degrees.to_radians()) * BALL_MOVESPEED;
-                *state = BallState::Move { velocity, collisions: Default::default() };
-            }
-            _ => (),
-        });
+        .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
 }
 
 fn move_and_resolve_balls(ctx: &mut Context) {    
@@ -249,8 +230,7 @@ fn lower_pickups(ctx: &mut Context) {
         .for_each(|(_, Position(pos))| pos.y += PICKUP_GRAVITY * dt);
 }
 
-
-fn collect_powerups(ctx: &mut Context) -> Vec<PowerupType> {
+fn collect_powerups(ctx: &mut Context) -> HashMap<PowerupType, usize> {
     let paddle = ctx.world 
         .query_mut::<(&Position, &Collider)>()
         .with::<&Paddle>()
@@ -259,37 +239,38 @@ fn collect_powerups(ctx: &mut Context) -> Vec<PowerupType> {
         .next()
         .unwrap();
     
-    let collected_powerups = ctx.world 
+    let mut collected_powerups = HashMap::new();
+    ctx.world 
         .query_mut::<(&Pickup, &Position, &PowerupType)>()
         .into_iter()
         .filter_map(|(id, (&Pickup(rect), &Position(pos), powerup))| {
             match rect.offset(pos).overlaps(&paddle) {
-                true => {
-                    ctx.command_buffer.despawn(id);
-                    Some(*powerup)
-                },
+                true =>  Some((id, powerup)),
                 false => None,
             }
         })
-        .collect::<Vec<_>>();
+        .for_each(|(id, powerup)| {
+            collected_powerups.entry(*powerup).and_modify(|count| *count += 1).or_insert(1);
+            ctx.command_buffer.despawn(id);
+        });
     
     ctx.command_buffer.run_on(&mut ctx.world);
     
     collected_powerups
 }
 
-fn activated_collected_powerups(ctx: &mut Context, powerups: &[PowerupType]) {
-    if powerups.is_empty() { return }
-    
-    let balls = ctx.world 
-        .query_mut::<&BallState>()
-        .into_iter()
-        .map(|(id, _)| id)
-        .collect::<Vec<_>>();
-    
-    powerups
-        .iter()
-        .for_each(|_| {});
+fn activated_collected_powerups(ctx: &mut Context, powerups: &HashMap<PowerupType, usize>) {
+    powerups.iter().for_each(|(p_type, &count)| {
+        match p_type {
+            &PowerupType::Ball => (0..count).for_each(|_| {
+                ctx.world
+                    .query_mut::<(&mut BallState, &BallType)>()
+                    .into_iter()
+                    .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
+                entities::spawn_ball(ctx, BallType::Main);
+            }),
+        }
+    });
 }
 
 fn despawn_offscreen_pickups(ctx: &mut Context) {

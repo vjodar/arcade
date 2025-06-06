@@ -1,3 +1,4 @@
+mod consts;
 mod entities;
 mod systems;
 
@@ -35,6 +36,7 @@ impl Breakout {
 mod components {
     use macroquad::prelude::{ Rect, Vec2 };
     use hecs::Entity;
+    use super::consts::*;
     pub use crate::{
         collision::MAX_SUBSTEP_COUNT,
         common::Position,
@@ -66,7 +68,7 @@ mod components {
         },
     }
     
-    #[derive(Debug, Copy, Clone)]
+    #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
     pub enum PowerupType {
         Ball,
     }
@@ -75,6 +77,23 @@ mod components {
         pub fn letter(&self) -> &'static str {
             match self {
                 &Self::Ball => "B",
+            }
+        }
+    }
+    
+    impl BallState {
+        pub fn to_move(&mut self, ball_type: &BallType) {
+            match self {
+                &mut Self::Launch { angle_degrees } => {
+                    let speed = match ball_type {
+                        &BallType::Main => BALL_MOVESPEED_MAIN,
+                        &BallType::Mini => BALL_MOVESPEED_MINI,
+                        &BallType::Balloon => BALL_MOVESPEED_BALLOON,
+                    };
+                    let velocity = Vec2::from_angle(angle_degrees.to_radians()) * speed;
+                    *self = BallState::Move { velocity, collisions: Default::default() };
+                }
+                _ => (),
             }
         }
     }
