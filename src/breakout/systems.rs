@@ -35,7 +35,8 @@ pub fn update(ctx: &mut Context) {
     handle_ball_collisions(ctx);
     despawn_bricks_spawn_powerups(ctx);
     lower_pickups(ctx);
-    collect_pickups(ctx);
+    let powerups = collect_powerups(ctx);
+    activated_collected_powerups(ctx, &powerups);
     despawn_offscreen_pickups(ctx);
 }
 
@@ -249,7 +250,7 @@ fn lower_pickups(ctx: &mut Context) {
 }
 
 
-fn collect_pickups(ctx: &mut Context) {
+fn collect_powerups(ctx: &mut Context) -> Vec<PowerupType> {
     let paddle = ctx.world 
         .query_mut::<(&Position, &Collider)>()
         .with::<&Paddle>()
@@ -258,15 +259,37 @@ fn collect_pickups(ctx: &mut Context) {
         .next()
         .unwrap();
     
-    ctx.world 
-        .query_mut::<(&Pickup, &Position)>()
+    let collected_powerups = ctx.world 
+        .query_mut::<(&Pickup, &Position, &PowerupType)>()
         .into_iter()
-        .for_each(|(id, (&Pickup(rect), &Position(pos)))| if rect.offset(pos).overlaps(&paddle) {
-            println!("pickup!");
-            ctx.command_buffer.despawn(id);
-        });
-        
+        .filter_map(|(id, (&Pickup(rect), &Position(pos), powerup))| {
+            match rect.offset(pos).overlaps(&paddle) {
+                true => {
+                    ctx.command_buffer.despawn(id);
+                    Some(*powerup)
+                },
+                false => None,
+            }
+        })
+        .collect::<Vec<_>>();
+    
     ctx.command_buffer.run_on(&mut ctx.world);
+    
+    collected_powerups
+}
+
+fn activated_collected_powerups(ctx: &mut Context, powerups: &[PowerupType]) {
+    if powerups.is_empty() { return }
+    
+    let balls = ctx.world 
+        .query_mut::<&BallState>()
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect::<Vec<_>>();
+    
+    powerups
+        .iter()
+        .for_each(|_| {});
 }
 
 fn despawn_offscreen_pickups(ctx: &mut Context) {
