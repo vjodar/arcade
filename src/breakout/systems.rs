@@ -1,12 +1,9 @@
 use macroquad::prelude::{
-    GREEN,
-    WHITE,
+    GREEN, WHITE,
     Rect,
     KeyCode,
-    draw_rectangle,
-    draw_rectangle_lines,
-    is_key_down,
-    is_key_pressed,
+    draw_rectangle, draw_rectangle_lines,
+    is_key_down, is_key_pressed,
     get_frame_time,
 };
 use crate::{ SCREEN_RECT, Context, collision };
@@ -258,26 +255,35 @@ fn collect_powerups(ctx: &mut Context) -> PowerupCounter {
 }
 
 fn activated_collected_powerups(ctx: &mut Context, powerups: PowerupCounter) {
-    (0..powerups.ball).for_each(|_| {
-        ctx.world
-            .query_mut::<(&mut BallState, &BallType)>()
-            .into_iter()
-            .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
-        entities::spawn_ball(ctx, BallType::Main);
-    });
+    match powerups.ball {
+        0 => (),
+        count => (0..count).for_each(|_| {
+            ctx.world
+                .query_mut::<(&mut BallState, &BallType)>()
+                .into_iter()
+                .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
+            entities::spawn_ball_main(ctx);
+        }),
+    }
     
     match powerups.split {
         0 => (),
         count => {
-            let balls = ctx.world
-                .query_mut::<&BallType>()
+            let main_ball_vels = ctx.world
+                .query_mut::<(&BallType, &BallState, &Position)>()
                 .into_iter()
-                .map(|(id, _)| id)
+                .filter_map(|(_, (ball, state, Position(pos)))| match (ball, state) {
+                    (&BallType::Main, &BallState::Move { velocity, .. }) => Some((velocity, *pos)),
+                    _ => None,
+                })
                 .collect::<Vec<_>>();
             
-            (0..count).for_each(|_| {
-                println!("spliting {} balls", balls.len());
-            })
+            // Adjust angle of direction each powerup to avoid multiple Split activations resulting
+            // in overlapping mini balls with the same velocity (they'll never diverge).
+            (0..count)
+                .flat_map(|i| main_ball_vels.iter().map(move |&(v, p)| (i as f32, v, p)))
+                .map(|(rot_deg, v, p)| (p, rot_deg + v.to_angle().to_degrees()))
+                .for_each(|(pos, ang_deg)| entities::split_main_ball(ctx, pos, ang_deg));
         }
     }
 }
