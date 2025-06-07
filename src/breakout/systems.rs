@@ -55,10 +55,10 @@ fn draw_powerups(ctx: &mut Context) {
     ctx.world   
         .query_mut::<(&PowerupType, &Position, &Pickup)>()
         .into_iter()
-        .for_each(|(_, (pup, &Position(pos), &Pickup(rect)))| {
+        .for_each(|(_, (powerup, &Position(pos), &Pickup(rect)))| {
             let Rect { x, y, w, h } = rect.offset(pos);
             draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
-            POWERUP_TEXTBOX.draw(pup.letter(), pos, Some(font));
+            POWERUP_TEXTBOX.draw(powerup.letter(), pos, Some(font));
         });
 }
 
@@ -265,6 +265,21 @@ fn activated_collected_powerups(ctx: &mut Context, powerups: PowerupCounter) {
             .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
         entities::spawn_ball(ctx, BallType::Main);
     });
+    
+    match powerups.split {
+        0 => (),
+        count => {
+            let balls = ctx.world
+                .query_mut::<&BallType>()
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect::<Vec<_>>();
+            
+            (0..count).for_each(|_| {
+                println!("spliting {} balls", balls.len());
+            })
+        }
+    }
 }
 
 fn despawn_offscreen_pickups(ctx: &mut Context) {
@@ -283,16 +298,18 @@ fn despawn_offscreen_pickups(ctx: &mut Context) {
 #[derive(Default)]
 struct PowerupCounter {
     ball: usize,
+    split: usize,
 }
 
 impl FromIterator<PowerupType> for PowerupCounter {
     fn from_iter<I: IntoIterator<Item=PowerupType>>(iter: I) -> Self {
-        let mut counter = Self::default();
+        let mut powerups = Self::default();
         
         iter.into_iter().for_each(|p| match p {
-            PowerupType::Ball => counter.ball += 1,
+            PowerupType::Ball => powerups.ball += 1,
+            PowerupType::Split => powerups.split += 1,
         });
         
-        counter
+        powerups
     }
 }

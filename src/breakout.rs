@@ -71,12 +71,14 @@ mod components {
     #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
     pub enum PowerupType {
         Ball,
+        Split,
     }
     
     impl PowerupType {
         pub fn letter(&self) -> &'static str {
             match self {
                 &Self::Ball => "B",
+                &Self::Split => "S",
             }
         }
     }

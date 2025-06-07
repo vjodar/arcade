@@ -154,9 +154,11 @@ pub fn spawn_walls(ctx: &mut Context) {
     ctx.world.spawn_batch(walls);
 }
 
-pub fn spawn_powerup(cmd: &mut CommandBuffer, pos: Vec2) {    
+pub fn spawn_powerup(cmd: &mut CommandBuffer, pos: Vec2) {
+    let powerup_type = PowerupType::Split;
+    
     let powerup = (
-        PowerupType::Ball,
+        powerup_type,
         Position(pos),
         Pickup(POWERUP_HITBOX),
     );
