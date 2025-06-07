@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use macroquad::prelude::{
     GREEN,
     WHITE,
@@ -22,8 +21,8 @@ pub fn update(ctx: &mut Context) {
     handle_ball_collisions(ctx);
     despawn_bricks_spawn_powerups(ctx);
     lower_pickups(ctx);
-    let powerups = collect_powerups(ctx);
-    activated_collected_powerups(ctx, &powerups);
+    let powerup_counter = collect_powerups(ctx);
+    activated_collected_powerups(ctx, powerup_counter);
     despawn_offscreen_pickups(ctx);
 }
 
@@ -230,7 +229,7 @@ fn lower_pickups(ctx: &mut Context) {
         .for_each(|(_, Position(pos))| pos.y += PICKUP_GRAVITY * dt);
 }
 
-fn collect_powerups(ctx: &mut Context) -> HashMap<PowerupType, usize> {
+fn collect_powerups(ctx: &mut Context) -> PowerupCounter {
     let paddle = ctx.world 
         .query_mut::<(&Position, &Collider)>()
         .with::<&Paddle>()
@@ -239,37 +238,32 @@ fn collect_powerups(ctx: &mut Context) -> HashMap<PowerupType, usize> {
         .next()
         .unwrap();
     
-    let mut collected_powerups = HashMap::new();
-    ctx.world 
+    let collected_powerups = ctx.world 
         .query_mut::<(&Pickup, &Position, &PowerupType)>()
         .into_iter()
         .filter_map(|(id, (&Pickup(rect), &Position(pos), powerup))| {
             match rect.offset(pos).overlaps(&paddle) {
-                true =>  Some((id, powerup)),
+                true => {
+                    ctx.command_buffer.despawn(id);                    
+                    Some(*powerup)
+                },
                 false => None,
             }
         })
-        .for_each(|(id, powerup)| {
-            collected_powerups.entry(*powerup).and_modify(|count| *count += 1).or_insert(1);
-            ctx.command_buffer.despawn(id);
-        });
+        .collect::<PowerupCounter>();
     
     ctx.command_buffer.run_on(&mut ctx.world);
     
     collected_powerups
 }
 
-fn activated_collected_powerups(ctx: &mut Context, powerups: &HashMap<PowerupType, usize>) {
-    powerups.iter().for_each(|(p_type, &count)| {
-        match p_type {
-            &PowerupType::Ball => (0..count).for_each(|_| {
-                ctx.world
-                    .query_mut::<(&mut BallState, &BallType)>()
-                    .into_iter()
-                    .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
-                entities::spawn_ball(ctx, BallType::Main);
-            }),
-        }
+fn activated_collected_powerups(ctx: &mut Context, powerups: PowerupCounter) {
+    (0..powerups.ball).for_each(|_| {
+        ctx.world
+            .query_mut::<(&mut BallState, &BallType)>()
+            .into_iter()
+            .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
+        entities::spawn_ball(ctx, BallType::Main);
     });
 }
 
@@ -277,11 +271,28 @@ fn despawn_offscreen_pickups(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Pickup, &Position)>()
         .into_iter()
-        .filter_map(|(id, (&Pickup(rect), &Position(pos)))| match rect.offset(pos).overlaps(&SCREEN_RECT) {
+        .filter_map(|(id, (&Pickup(r), &Position(p)))| match r.offset(p).overlaps(&SCREEN_RECT) {
             true => None,
             false => Some(id),
         })
         .for_each(|id| ctx.command_buffer.despawn(id));
         
     ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+#[derive(Default)]
+struct PowerupCounter {
+    ball: usize,
+}
+
+impl FromIterator<PowerupType> for PowerupCounter {
+    fn from_iter<I: IntoIterator<Item=PowerupType>>(iter: I) -> Self {
+        let mut counter = Self::default();
+        
+        iter.into_iter().for_each(|p| match p {
+            PowerupType::Ball => counter.ball += 1,
+        });
+        
+        counter
+    }
 }
