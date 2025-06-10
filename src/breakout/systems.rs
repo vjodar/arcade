@@ -1,15 +1,12 @@
 use macroquad::prelude::{
-    GREEN,
-    WHITE,
+    GREEN, WHITE,
     Rect,
     KeyCode,
-    draw_rectangle,
-    draw_rectangle_lines,
-    is_key_down,
-    is_key_pressed,
+    draw_rectangle, draw_rectangle_lines,
+    is_key_down, is_key_pressed,
     get_frame_time,
 };
-use crate::{ SCREEN_RECT, Context, collision };
+use crate::{ SCREEN_RECT, Context, collision, utils::rng_check };
 use super::{ consts::*, entities, components::* };
 
 pub fn update(ctx: &mut Context) {
@@ -30,7 +27,8 @@ pub fn draw(ctx: &mut Context) {
     draw_walls(ctx);
     draw_powerups(ctx);
     draw_sprites(ctx);
-    _draw_colliders(ctx);
+    draw_paddle(ctx);
+    // _draw_colliders(ctx);
 }
 
 fn draw_walls(ctx: &mut Context) {
@@ -47,6 +45,15 @@ fn draw_sprites(ctx: &mut Context) {
         .query_mut::<(&Sprite, &Position)>()
         .into_iter()
         .for_each(|(_, (spr, &Position(pos)))| spr.draw(pos, None));
+}
+
+fn draw_paddle(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Collider, &Position)>()
+        .with::<&Paddle>()
+        .into_iter()
+        .map(|(_, (&Collider(rect), &Position(pos)))| rect.offset(pos))
+        .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
 }
 
 fn draw_powerups(ctx: &mut Context) {
@@ -212,7 +219,9 @@ fn despawn_bricks_spawn_powerups(ctx: &mut Context) {
             _ => None,
         })
         .for_each(|(id, pos)| {
-            entities::spawn_powerup(&mut ctx.command_buffer, pos);
+            if rng_check(25) {
+                entities::spawn_powerup(&mut ctx.command_buffer, pos);                
+            }
             ctx.command_buffer.despawn(id);
         });
     
@@ -258,26 +267,35 @@ fn collect_powerups(ctx: &mut Context) -> PowerupCounter {
 }
 
 fn activated_collected_powerups(ctx: &mut Context, powerups: PowerupCounter) {
-    (0..powerups.ball).for_each(|_| {
-        ctx.world
-            .query_mut::<(&mut BallState, &BallType)>()
-            .into_iter()
-            .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
-        entities::spawn_ball(ctx, BallType::Main);
-    });
+    match powerups.ball {
+        0 => (),
+        count => (0..count).for_each(|_| {
+            ctx.world
+                .query_mut::<(&mut BallState, &BallType)>()
+                .into_iter()
+                .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
+            entities::spawn_ball_main(ctx);
+        }),
+    }
     
     match powerups.split {
         0 => (),
         count => {
-            let balls = ctx.world
-                .query_mut::<&BallType>()
+            let main_ball_vels = ctx.world
+                .query_mut::<(&BallType, &BallState, &Position)>()
                 .into_iter()
-                .map(|(id, _)| id)
+                .filter_map(|(_, (ball, state, Position(pos)))| match (ball, state) {
+                    (&BallType::Main, &BallState::Move { velocity, .. }) => Some((velocity, *pos)),
+                    _ => None,
+                })
                 .collect::<Vec<_>>();
             
-            (0..count).for_each(|_| {
-                println!("spliting {} balls", balls.len());
-            })
+            // Adjust angle of direction each powerup to avoid multiple Split activations resulting
+            // in overlapping mini balls with the same velocity (they'll never diverge).
+            (0..count)
+                .flat_map(|i| main_ball_vels.iter().map(move |&(v, p)| (i as f32, v, p)))
+                .map(|(rot_deg, v, p)| (p, rot_deg + v.to_angle().to_degrees()))
+                .for_each(|(pos, ang_deg)| entities::split_main_ball(ctx, pos, ang_deg));
         }
     }
 }

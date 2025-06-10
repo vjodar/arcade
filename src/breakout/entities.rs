@@ -100,13 +100,9 @@ pub fn spawn_brick_grid(ctx: &mut Context, _level: usize) {
     ctx.world.spawn_batch(bricks);
 }
 
-pub fn spawn_ball(ctx: &mut Context, ball_type: BallType) {
-    let spr_name = match &ball_type {
-        &BallType::Main => "breakout_ball_main",
-        &BallType::Mini => "breakout_ball_mini",
-        &BallType::Balloon => "breakout_ball_balloon",
-    };
-    let spr = ctx.assets.get_sprite(spr_name);    
+pub fn spawn_ball_main(ctx: &mut Context) {
+    let ball_type = BallType::Main;
+    let spr = ball_type.to_spr(ctx);    
     let rect = {
         let [w, h] = spr.size().to_array();
         Rect::new(-w * 0.5, -h * 0.5, w, h)
@@ -114,13 +110,37 @@ pub fn spawn_ball(ctx: &mut Context, ball_type: BallType) {
     
     let ball = (
         ball_type,
-        BallState::Launch { angle_degrees: -45.0 },
+        BallState::Launch { angle_degrees: -50.0 },
         spr,
         Position(Vec2::ZERO),
         Collider(rect),
     );
     
     ctx.world.spawn(ball);
+}
+
+pub fn split_main_ball(ctx: &mut Context, position: Vec2, start_angle_deg: f32) {
+    let ball_type = BallType::Balloon;
+    let spr = ball_type.to_spr(ctx);
+    let rect = {
+        let [w, h] = spr.size().to_array();
+        Rect::new(-w * 0.5, -h * 0.5, w, h)
+    };
+    
+    let spawn_iter = (0..4).map(|i| {
+        let angle_deg = start_angle_deg + 45.0 + 90.0 * i as f32;
+        let velocity = Vec2::from_angle(angle_deg.to_radians()) * BALL_MOVESPEED_MINI;
+        
+        (
+            ball_type,
+            BallState::Move { velocity, collisions: Default::default() },
+            spr.clone_sprite(),
+            Position(position),
+            Collider(rect),
+        )
+    });
+    
+    ctx.world.spawn_batch(spawn_iter);
 }
 
 pub fn spawn_paddle(ctx: &mut Context) { 

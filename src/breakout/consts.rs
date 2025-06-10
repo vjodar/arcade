@@ -21,13 +21,12 @@ pub const BRICK_COLLIDER: Rect = Rect {
     h: BRICK_H,
 };
 pub const PADDLE_RECT: Rect = Rect { x: 67.0, y: 182.0, w: 20.0, h: 5.0 };
-pub const WALLS: [Rect; 4] = {
+pub const WALLS: [Rect; 3] = {
     let Rect { x, y, w, h } = PLAY_AREA;
     [
         Rect { x, y, w: 1.0, h },
         Rect { x: x + w, y, w: 1.0, h },
         Rect { x, y, w, h: 1.0 },
-        Rect { x, y: y + h, w, h: 1.0 },
     ]
 };
 pub const POWERUP_HITBOX: Rect = {
