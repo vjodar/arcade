@@ -1,4 +1,4 @@
-use std::iter::Iterator;
+use std::{ collections::HashMap, hash::Hash };
 use macroquad::prelude::*;
 
 const ERROR_MARGIN: f32 = 1e-5;
@@ -263,11 +263,18 @@ pub fn _test() {
     draw_line(p.x, p.y, cx2, cy2, 1.0, YELLOW, None);
 }
 
+const MAX_COLLISION_COUNT: usize = 10;
+
 pub enum CollisionResponse {
+    // Pass through other, ignoring the collision.
     Ignore,
+    // Pass through other, detecting the collision.
     Cross,
+    // Stop at collision with other.    
     Touch,
+    // Stop at collision with other, slide vertically/horizontally the rest of the way.
     Slide,
+    // Stop at collision with other, reflect velocity about collision's normal and continue.
     Bounce,
 }
 
@@ -275,34 +282,81 @@ pub trait CollisionFilter {
     fn respond(&self, other: &Self) -> CollisionResponse;
 }
 
-pub struct Collider<F> {
+struct Collider<I, F> {
+    id: I,
     rect: Rect,
     filter: F,
 }
 
+struct Collision<I> {
+    id: I,
+    position: Vec2,
+}
+
+pub struct MoveResult<I> {
+    pos_delta: Vec2, 
+    vel_signum: Vec2,
+    collisions: [Collision<I>; MAX_COLLISION_COUNT],
+}
+
 pub struct PhysicsWorld<I, F> {
-    map: std::collections::HashMap<I, usize>,
-    array: Vec<Collider<F>>,
+    map: HashMap<I, usize>,
+    array: Vec<Collider<I, F>>,
 }
 
 impl<I, F> PhysicsWorld<I, F> {
     pub fn new() -> Self {
         Self {
-            map: Default::default(),
-            array: Default::default(),
+            map: HashMap::new(),
+            array: Vec::new(),
         }
     }
     
-    pub fn add(&mut self, id: I, collider: Collider<F>) 
+    pub fn spawn(&mut self, id: I, rect: Rect, filter: F)
     where 
-        I: Eq + std::hash::Hash,
-        F: CollisionFilter
+        I: Eq + Hash + Copy,
     {
-        let i = self.array.len();
-        self.array.push(collider);
-        match self.map.insert(id, i) {
-            Some(_) => panic!("Id already used"),
-            None => ()
+        if self.map.contains_key(&id) { panic!() }        
+        self.array.push(Collider { id, rect, filter });
+        self.map.insert(id, self.array.len() - 1);
+    }
+    
+    pub fn despawn(&mut self, id: I)
+    where 
+        I: Eq + Hash + Copy
+    {
+        let i = self.map.remove(&id).unwrap();
+        match i == self.array.len() - 1 {
+            true => {
+                self.array.pop();
+            },
+            false => {
+                let prev_last_id = self.array.last().unwrap().id;
+                self.map.insert(prev_last_id, i);
+                self.array.swap_remove(i);
+            }
         }
+    }
+    
+    pub fn move_collider(&mut self, id: I, dest: Vec2) -> ()
+    where 
+        I: Eq + Hash + Copy,
+    {
+        // Swap moving collider to front so all others are contiguous, update map and array.
+        match self.map.insert(id, 0).unwrap() {
+            0 => (), // Already at front
+            i => {
+                let other_id = self.array[0].id;
+                self.map.insert(other_id, i);
+                self.array.swap(0, i);
+            }
+        }
+        let (collider, others) = self.array.split_first_mut().unwrap();
+        
+        // TODO: do the movement
+        // First pass: find all physical collisions (touch, slide, bounce), reduce down to earliest
+        // Second pass: find all non-physical collisions (cross) earlier than earliest physical 
+        // collision time, if any.
+        // Repeat up to MAX_BOUNCE_COUNT
     }
 }
