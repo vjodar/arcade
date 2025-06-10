@@ -262,3 +262,47 @@ pub fn _test() {
     draw_rectangle(p.x, p.y, a.w, a.h, WHITE, None);
     draw_line(p.x, p.y, cx2, cy2, 1.0, YELLOW, None);
 }
+
+pub enum CollisionResponse {
+    Ignore,
+    Cross,
+    Touch,
+    Slide,
+    Bounce,
+}
+
+pub trait CollisionFilter {
+    fn respond(&self, other: &Self) -> CollisionResponse;
+}
+
+pub struct Collider<F> {
+    rect: Rect,
+    filter: F,
+}
+
+pub struct PhysicsWorld<I, F> {
+    map: std::collections::HashMap<I, usize>,
+    array: Vec<Collider<F>>,
+}
+
+impl<I, F> PhysicsWorld<I, F> {
+    pub fn new() -> Self {
+        Self {
+            map: Default::default(),
+            array: Default::default(),
+        }
+    }
+    
+    pub fn add(&mut self, id: I, collider: Collider<F>) 
+    where 
+        I: Eq + std::hash::Hash,
+        F: CollisionFilter
+    {
+        let i = self.array.len();
+        self.array.push(collider);
+        match self.map.insert(id, i) {
+            Some(_) => panic!("Id already used"),
+            None => ()
+        }
+    }
+}
