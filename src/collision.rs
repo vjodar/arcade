@@ -325,8 +325,9 @@ impl<I, F> PhysicsWorld<I, F> {
     where 
         I: Eq + Hash + Copy
     {
+        let last_i = self.array.len() - 1;
         let i = self.map.remove(&id).unwrap();
-        match i == self.array.len() - 1 {
+        match i == last_i {
             true => {
                 self.array.pop();
             },
