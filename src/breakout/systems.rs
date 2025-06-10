@@ -6,7 +6,7 @@ use macroquad::prelude::{
     is_key_down, is_key_pressed,
     get_frame_time,
 };
-use crate::{ SCREEN_RECT, Context, collision };
+use crate::{ SCREEN_RECT, Context, collision, utils::rng_check };
 use super::{ consts::*, entities, components::* };
 
 pub fn update(ctx: &mut Context) {
@@ -27,7 +27,8 @@ pub fn draw(ctx: &mut Context) {
     draw_walls(ctx);
     draw_powerups(ctx);
     draw_sprites(ctx);
-    _draw_colliders(ctx);
+    draw_paddle(ctx);
+    // _draw_colliders(ctx);
 }
 
 fn draw_walls(ctx: &mut Context) {
@@ -44,6 +45,15 @@ fn draw_sprites(ctx: &mut Context) {
         .query_mut::<(&Sprite, &Position)>()
         .into_iter()
         .for_each(|(_, (spr, &Position(pos)))| spr.draw(pos, None));
+}
+
+fn draw_paddle(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Collider, &Position)>()
+        .with::<&Paddle>()
+        .into_iter()
+        .map(|(_, (&Collider(rect), &Position(pos)))| rect.offset(pos))
+        .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
 }
 
 fn draw_powerups(ctx: &mut Context) {
@@ -209,7 +219,9 @@ fn despawn_bricks_spawn_powerups(ctx: &mut Context) {
             _ => None,
         })
         .for_each(|(id, pos)| {
-            entities::spawn_powerup(&mut ctx.command_buffer, pos);
+            if rng_check(25) {
+                entities::spawn_powerup(&mut ctx.command_buffer, pos);                
+            }
             ctx.command_buffer.despawn(id);
         });
     
