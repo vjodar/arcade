@@ -360,4 +360,66 @@ impl<I, F> PhysicsWorld<I, F> {
         // collision time, if any.
         // Repeat up to MAX_BOUNCE_COUNT
     }
+    
+    fn get_item(&self, id: &I) -> &Collider<I, F>
+    where 
+        I: Eq + Hash + Copy
+    {
+        &self.array[self.map[id]]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum TestCollisionFilter { A, B }
+    
+    impl CollisionFilter for TestCollisionFilter {
+        fn respond(&self, other: &Self) -> CollisionResponse {
+            match (self, other) {
+                (Self::A, Self::A) | (Self::B, Self::B) => CollisionResponse::Cross,
+                (Self::A, Self::B) | (Self::B, Self::A) => CollisionResponse::Touch,
+            }
+        }
+    }
+    
+    #[test]
+    fn valid_spawn() {
+        let mut world = PhysicsWorld::new();        
+        world.spawn('A', Rect::new(1.0, 1.0, 1.0, 1.0), TestCollisionFilter::A);
+        world.spawn('B', Rect::new(2.0, 2.0, 2.0, 2.0), TestCollisionFilter::B);
+        let &Collider { rect: rect_a, filter: filter_a, .. } = world.get_item(&'A');
+        let &Collider { rect: rect_b, filter: filter_b, .. } = world.get_item(&'B');
+        assert_eq!(world.array.len(), 2);
+        assert_eq!(rect_a, Rect::new(1.0, 1.0, 1.0, 1.0));
+        assert_eq!(filter_a, TestCollisionFilter::A);
+        assert_eq!(rect_b, Rect::new(2.0, 2.0, 2.0, 2.0));
+        assert_eq!(filter_b, TestCollisionFilter::B);
+    }
+    
+    #[test]
+    #[should_panic]
+    fn invalid_spawn() {
+        let mut world = PhysicsWorld::new();
+        world.spawn('A', Rect::default(), TestCollisionFilter::A);
+        world.spawn('A', Rect::default(), TestCollisionFilter::A);
+    }
+    
+    #[test]
+    fn valid_despawn() {
+        let mut world = PhysicsWorld::new();
+        world.spawn('A', Rect::default(), TestCollisionFilter::A);
+        world.despawn('A');
+        assert_eq!(world.array.len(), 0)
+    }
+    
+    #[test]
+    #[should_panic]
+    fn invalid_despawn() {
+        let mut world = PhysicsWorld::new();
+        world.spawn('A', Rect::default(), TestCollisionFilter::A);
+        world.despawn('B');
+    }
 }
