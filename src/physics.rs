@@ -1,0 +1,349 @@
+use std::{ hash::Hash, collections::HashMap };
+use macroquad::prelude::{ Vec2, Rect };
+
+const MAX_COLLISION_COUNT: usize = 3;
+
+#[derive(Copy, Clone)]
+pub enum CollisionResponse {
+    // Pass through other, ignoring the collision.
+    Ignore,
+    // Stop at collision with other.    
+    Touch,
+    // Stop at collision with other, slide vertically/horizontally the rest of the way.
+    Slide,
+    // Stop at collision with other, reflect velocity about collision's normal and continue.
+    Bounce,
+}
+
+pub trait CollisionFilter {
+    fn respond(&self, other: &Self) -> CollisionResponse;
+}
+
+struct Collider<I, F> {
+    id: I,
+    rect: Rect,
+    filter: F,
+}
+
+#[derive(Copy, Clone)]
+pub struct Collision<I> {
+    id: I,
+    position: Vec2,
+}
+
+pub struct MoveResult<I> {
+    pos_delta: Vec2, 
+    vel_signum: Vec2,
+    collisions: [Option<Collision<I>>; MAX_COLLISION_COUNT],
+}
+
+impl<I: Copy> MoveResult<I> {
+    pub fn pos_delta(&self) -> Vec2 {
+        self.pos_delta
+    }
+    
+    pub fn vel_signum(&self) -> Vec2 {
+        self.vel_signum
+    }
+    
+    pub fn collisions(&self) -> impl Iterator<Item=Collision<I>> + use<'_, I> {
+        self.collisions.iter().filter_map(|c| *c)
+    }
+}
+
+pub struct PhysicsWorld<I, F> {
+    map: HashMap<I, usize>,
+    array: Vec<Collider<I, F>>,
+}
+
+impl<I: Eq + Hash + Copy, F: CollisionFilter> PhysicsWorld<I, F> {
+    pub fn new() -> Self {
+        Self {
+            map: HashMap::new(),
+            array: Vec::new(),
+        }
+    }
+    
+    pub fn spawn(&mut self, id: I, rect: Rect, filter: F) {
+        if self.map.contains_key(&id) { panic!() }        
+        self.array.push(Collider { id, rect, filter });
+        self.map.insert(id, self.array.len() - 1);
+    }
+    
+    pub fn despawn(&mut self, id: I) {
+        let last_i = self.array.len() - 1;
+        let i = self.map.remove(&id).unwrap();
+        match i == last_i {
+            true => {
+                self.array.pop();
+            },
+            false => {
+                let prev_last_id = self.array.last().unwrap().id;
+                self.map.insert(prev_last_id, i);
+                self.array.swap_remove(i);
+            }
+        }
+    }
+    
+    pub fn move_collider(&mut self, id: I, dest: Vec2) -> MoveResult<I> {
+        // Swap moving collider to front so all others are contiguous, update map accordingly.
+        match self.map.insert(id, 0).unwrap() {
+            0 => (),
+            i => {
+                let other_id = self.array[0].id;
+                self.map.insert(other_id, i);
+                self.array.swap(0, i);
+            }
+        }
+        let (collider, others) = self.array.split_first_mut().unwrap();
+        let move_result = resolve(collider, dest, others);
+        
+        // Move collider internally
+        collider.rect.move_to(collider.rect.point() + move_result.pos_delta);
+        
+        move_result
+    }
+    
+    pub fn get_rect(&self, id: I) -> Rect {
+        self.get_item(id).rect
+    }
+    
+    pub fn get_rects(&self) -> impl Iterator<Item=Rect> + use<'_, I, F> {
+        self.array.iter().map(|c| c.rect)
+    }
+    
+    fn get_item(&self, id: I) -> &Collider<I, F> {
+        &self.array[self.map[&id]]
+    }
+}
+
+fn resolve<I: Copy, F: CollisionFilter>(
+    collider: &Collider<I, F>, 
+    dest: Vec2, 
+    others: &[Collider<I, F>],
+) -> MoveResult<I> { 
+    let rect = collider.rect;
+    let start_pos = rect.point();
+    let mut p1 = start_pos;
+    let mut p2 = dest;
+    let mut vel_signum = Vec2::ONE;
+    let mut collisions = [None; MAX_COLLISION_COUNT];
+    
+    for current_substep in 0..MAX_COLLISION_COUNT {
+        if p1 == p2 { break }
+        
+        match check(p1, p2, collider, others) {
+            Some((id, time, response, horizontal_entry)) => {                
+                let next_vel_signum = match (response, horizontal_entry) {
+                    (CollisionResponse::Touch, _) => Vec2::ZERO,
+                    (CollisionResponse::Slide, true) => Vec2::new(0.0, 1.0),
+                    (CollisionResponse::Slide, false) => Vec2::new(1.0, 0.0),
+                    (CollisionResponse::Bounce, true) => Vec2::new(-1.0, 1.0),
+                    (CollisionResponse::Bounce, false) => Vec2::new(1.0, -1.0),
+                    (CollisionResponse::Ignore, _) => unreachable!(),
+                };
+                let vel = p2 - p1;
+                let remaining_time = 1.0 - time;
+                let next_vel = vel * next_vel_signum;
+                
+                p1 += vel * time;
+                p2 = p1 + next_vel * remaining_time;
+                vel_signum *= next_vel_signum;
+                
+                collisions[current_substep] = Some(Collision { id, position: p1 });
+            },
+            None => {
+                p1 = p2;
+            },
+        }
+    }
+    
+    MoveResult {
+        pos_delta: p1 - start_pos,
+        vel_signum,
+        collisions,
+    }
+}
+
+fn check<I: Copy, F: CollisionFilter>(
+    p1: Vec2, 
+    p2: Vec2, 
+    collider: &Collider<I, F>,
+    others: &[Collider<I, F>],
+) -> Option<(I, f32, CollisionResponse, bool)> {
+    let vel = p2 - p1;
+    let Vec2 { x: aw, y: ah } = collider.rect.size();
+    let broadphase = Rect::new(p1.x, p1.y, aw, ah).combine_with(Rect::new(p2.x, p2.y, aw, ah));    
+    
+    use CollisionResponse as CR;
+    others
+        .iter()
+        .filter_map(|other| {
+            let response = collider.filter.respond(&other.filter);
+            match response {
+                CR::Touch | CR::Slide | CR::Bounce => match broadphase.overlaps(&other.rect) {
+                    true => Some((other.id, other.rect, response)),
+                    false => None,
+                }    
+                CR::Ignore => None,
+            }
+        })
+        .filter_map(|(id, rect, response)| {
+            let Vec2 { x: ax, y: ay } = p1;
+            let Rect { x: bx, y: by, w: bw, h: bh } = rect;
+            
+            let (entry_time_x, exit_time_x) = match vel.x != 0.0 {
+                true => {
+                    let tx_entry = (bx - (ax + aw)) / vel.x;
+                    let tx_exit = (bx + bw - ax) / vel.x;
+                    (f32::min(tx_entry, tx_exit), f32::max(tx_entry, tx_exit))
+                },
+                false => (f32::NEG_INFINITY, f32::INFINITY),
+            };
+
+            let (entry_time_y, exit_time_y) = match vel.y != 0.0 {
+                true => {
+                    let ty_entry = (by - (ay + ah)) / vel.y;
+                    let ty_exit = (by + bh - ay) / vel.y;
+                    (f32::min(ty_entry, ty_exit), f32::max(ty_entry, ty_exit))                 
+                },
+                false => (f32::NEG_INFINITY, f32::INFINITY),
+            };
+
+            let exit_time = f32::min(exit_time_x, exit_time_y);
+            let entry_time = f32::max(entry_time_x, entry_time_y);
+            let horizontal_entry = entry_time == entry_time_x;
+
+            match entry_time < exit_time && entry_time >= 0.0 && entry_time <= 1.0 {
+                true => Some((id, entry_time, response, horizontal_entry)),
+                false => None,
+            }
+        })
+        .reduce(|acc, e| match e.1 < acc.1 {
+            true => e,
+            false => acc,
+        })
+}
+
+pub mod test {
+    use macroquad::prelude::*;
+    use crate::draw::TextBox;
+    use super::*;
+    
+    #[derive(Clone, Copy)]
+    enum Filter { Ball, Bounce, Touch, Slide }
+    impl CollisionFilter for Filter {
+        fn respond(&self, other: &Self) -> CollisionResponse {
+            if matches!(self, &Self::Ball) == false { panic!() }
+            match other {
+                Self::Touch => CollisionResponse::Touch,
+                Self::Slide => CollisionResponse::Slide,
+                Self::Bounce => CollisionResponse::Bounce,
+                Self::Ball => CollisionResponse::Ignore,
+            }
+        }
+    }
+    
+    pub fn _test() {
+        let mut world = PhysicsWorld::new();        
+        world.spawn('l', Rect::new(30.0, 30.0, 1.0, 140.0), Filter::Touch);
+        world.spawn('u', Rect::new(30.0, 30.0, 140.0, 1.0), Filter::Slide);
+        world.spawn('r', Rect::new(140.0, 30.0, 1.0, 140.0), Filter::Bounce);
+        world.spawn('d', Rect::new(30.0, 140.0, 140.0, 1.0), Filter::Bounce);
+        world.spawn('0', Rect::new(100.0, 100.0, 10.0, 10.0), Filter::Ball);
+        
+        world.get_rects().for_each(|Rect { x, y, w, h, }| {
+            draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);            
+        });
+        
+        let dest = crate::get_virtual_mouse();
+        let result = world.move_collider('0', dest);
+        let r = world.get_rect('0');
+        draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None);
+        
+        let collision_count = result
+            .collisions()
+            .map(|c| (world.get_rect(c.id), c.position))
+            .inspect(|&(r, p)| {
+               draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, RED, None);
+               draw_rectangle(p.x, p.y, 1.0, 1.0, GREEN, None);
+            })
+            .count();
+            
+        TextBox::new().align(Vec2::ZERO).draw(&format!("{collision_count:?}"), Vec2::ZERO, None);
+        
+        ['0', 'l', 'r', 'u', 'd'].iter().for_each(|&id| world.despawn(id));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;    
+    
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum TestCollisionFilter { A, B }
+    
+    impl CollisionFilter for TestCollisionFilter {
+        fn respond(&self, other: &Self) -> CollisionResponse {
+            match (self, other) {
+                (Self::A, Self::A) | (Self::B, Self::B) => CollisionResponse::Ignore,
+                (Self::A, Self::B) | (Self::B, Self::A) => CollisionResponse::Touch,
+            }
+        }
+    }
+    
+    #[test]
+    fn valid_spawn() {
+        let mut world = PhysicsWorld::new();        
+        world.spawn('A', Rect::new(1.0, 1.0, 1.0, 1.0), TestCollisionFilter::A);
+        world.spawn('B', Rect::new(2.0, 2.0, 2.0, 2.0), TestCollisionFilter::B);
+        assert_eq!(world.array.len(), 2);
+        
+        let &Collider { rect: rect_a, filter: filter_a, .. } = world.get_item('A');
+        assert_eq!(rect_a, Rect::new(1.0, 1.0, 1.0, 1.0));
+        assert_eq!(filter_a, TestCollisionFilter::A);
+        
+        let &Collider { rect: rect_b, filter: filter_b, .. } = world.get_item('B');
+        assert_eq!(rect_b, Rect::new(2.0, 2.0, 2.0, 2.0));
+        assert_eq!(filter_b, TestCollisionFilter::B);
+    }
+    
+    #[test]
+    #[should_panic]
+    fn invalid_spawn() {
+        let mut world = PhysicsWorld::new();
+        world.spawn('A', Rect::default(), TestCollisionFilter::A);
+        world.spawn('A', Rect::default(), TestCollisionFilter::A);
+    }
+    
+    #[test]
+    fn valid_despawn() {
+        let mut world = PhysicsWorld::new();
+        world.spawn('A', Rect::default(), TestCollisionFilter::A);
+        world.despawn('A');
+        assert_eq!(world.array.len(), 0)
+    }
+    
+    #[test]
+    #[should_panic]
+    fn invalid_despawn() {
+        let mut world = PhysicsWorld::new();
+        world.spawn('A', Rect::default(), TestCollisionFilter::A);
+        world.despawn('B');
+    }
+    
+    #[test]
+    fn shuffle_colliders() {
+        let mut world = PhysicsWorld::new();
+        world.spawn(0, Rect::new(0.0, 0.0, 0.0, 0.0), TestCollisionFilter::A);
+        world.spawn(1, Rect::new(0.0, 0.0, 1.0, 0.0), TestCollisionFilter::A);
+        world.spawn(2, Rect::new(0.0, 0.0, 2.0, 0.0), TestCollisionFilter::A);
+        world.spawn(3, Rect::new(0.0, 0.0, 3.0, 0.0), TestCollisionFilter::A);
+        
+        (0..4).rev().for_each(|id| { world.move_collider(id, Vec2::ZERO); });
+        assert_eq!(world.get_item(0).rect.w, 0.0);
+        assert_eq!(world.get_item(1).rect.w, 1.0);
+        assert_eq!(world.get_item(2).rect.w, 2.0);
+        assert_eq!(world.get_item(3).rect.w, 3.0);
+    }
+}

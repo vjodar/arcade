@@ -56,6 +56,7 @@ mod context {
     }
 }
 mod collision;
+mod physics;
 mod grid;
 mod generational_array;
 mod shmup_construction_kit;
@@ -179,13 +180,13 @@ impl App {
 		}
 	}
 	
-	fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {		
+	fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {    
+		use App::*;
+        
         {
-            collision::_test();
+            physics::test::_test();
             if true { return None }
         }
-    
-		use App::*;
         
 		match self {
 			MainMenuApp(app) => app.update(),
