@@ -5,26 +5,31 @@ mod systems;
 
 use macroquad::prelude::{
     is_key_pressed,
-    KeyCode::{ Backspace },
+    KeyCode::Backspace,
 };
-use crate::{
-    Context,
-};
+use crate::{ Context, physics };
 
-pub struct Breakout {}
+pub type PhysicsWorld = physics::PhysicsWorld<hecs::Entity, entities::CollisionType>;
+
+pub struct Breakout {
+    physics_world: PhysicsWorld,
+}
 
 impl Breakout {
 	pub fn new(ctx: &mut Context) -> Self {
-        entities::spawn_brick_grid(ctx, 0);        
-        entities::spawn_ball_main(ctx);
-        entities::spawn_paddle(ctx);
-        entities::spawn_walls(ctx);
+        let mut physics_world = PhysicsWorld::new();
+        let phys = &mut physics_world;
         
-		Self {}
+        entities::spawn_brick_grid(ctx, phys, 0);        
+        entities::spawn_ball_main(ctx, phys);
+        entities::spawn_paddle(ctx);
+        entities::spawn_walls(ctx, phys);
+        
+		Self { physics_world }
 	}
 	
 	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
-        systems::update(ctx);        
+        systems::update(ctx, &mut self.physics_world);        
         systems::draw(ctx);
         
 		match is_key_pressed(Backspace) {

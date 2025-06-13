@@ -2,10 +2,11 @@ use macroquad::prelude::{ Rect, Vec2 };
 use hecs::Entity;
 use super::consts::*;
 use crate::{ Context, collision::MAX_SUBSTEP_COUNT };
-pub use crate::{ common::Position, draw::Sprite };
+pub use crate::draw::Sprite;
 
 pub struct Paddle;
 pub struct Wall;
+pub struct Position(pub Vec2);
 pub struct Collider(pub Rect);
 pub struct Pickup(pub Rect);
 

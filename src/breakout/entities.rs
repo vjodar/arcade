@@ -3,8 +3,11 @@ use macroquad::prelude::{
     Rect,
 };
 use hecs::CommandBuffer;
-use crate::Context;
-use super::{ consts::*, components::* };
+use crate::{ 
+    Context, 
+    physics::{ CollisionFilter, CollisionResponse }, 
+};
+use super::{ consts::*, components::*, PhysicsWorld };
 
 const BRICK_GRIDS: &[&'static str] = &[
     "
@@ -50,7 +53,23 @@ const BRICK_GRIDS: &[&'static str] = &[
     ",
 ];
 
-pub fn spawn_brick_grid(ctx: &mut Context, _level: usize) {
+pub enum CollisionType {
+    Ball,
+    Wall,
+    Brick,
+    Paddle,
+}
+
+impl CollisionFilter for CollisionType {
+    fn respond(&self, other: &Self) -> CollisionResponse {
+        match (self, other) {
+            (Self::Ball, Self::Brick | Self::Wall | Self::Paddle) => CollisionResponse::Bounce,
+            _ => panic!(),
+        }
+    }
+}
+
+pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, _level: usize) {
     fn to_pos(i: usize) -> Vec2 {
         let gx = (i % GRID_W) as f32;
         let gy = (i / GRID_W) as f32;
@@ -100,7 +119,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, _level: usize) {
     ctx.world.spawn_batch(bricks);
 }
 
-pub fn spawn_ball_main(ctx: &mut Context) {
+pub fn spawn_ball_main(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let ball_type = BallType::Main;
     let spr = ball_type.to_spr(ctx);    
     let rect = {
@@ -116,10 +135,16 @@ pub fn spawn_ball_main(ctx: &mut Context) {
         Collider(rect),
     );
     
-    ctx.world.spawn(ball);
+    let id = ctx.world.spawn(ball);
+    
 }
 
-pub fn split_main_ball(ctx: &mut Context, position: Vec2, start_angle_deg: f32) {
+pub fn split_main_ball(
+    ctx: &mut Context, 
+    phys: &mut PhysicsWorld, 
+    position: Vec2, 
+    start_angle_deg: f32,
+) {
     let ball_type = BallType::Balloon;
     let spr = ball_type.to_spr(ctx);
     let rect = {
@@ -159,7 +184,7 @@ pub fn spawn_paddle(ctx: &mut Context) {
     ctx.world.spawn(paddle);
 }
 
-pub fn spawn_walls(ctx: &mut Context) {    
+pub fn spawn_walls(ctx: &mut Context, phys: &mut PhysicsWorld) {    
     let walls = WALLS.iter().map(|&r| {
         let pos = r.center();
         let rect = Rect::new(-r.w * 0.5, -r.h * 0.5, r.w, r.h);

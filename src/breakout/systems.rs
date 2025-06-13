@@ -6,10 +6,19 @@ use macroquad::prelude::{
     is_key_down, is_key_pressed,
     get_frame_time,
 };
-use crate::{ SCREEN_RECT, Context, collision, utils::rng_check };
-use super::{ consts::*, entities, components::* };
+use crate::{ 
+    SCREEN_RECT, 
+    Context,
+    utils::rng_check, collision
+};
+use super::{
+    PhysicsWorld,
+    consts::*, 
+    entities, 
+    components::*, 
+};
 
-pub fn update(ctx: &mut Context) {
+pub fn update(ctx: &mut Context, phys: &mut PhysicsWorld) {
     move_paddle(ctx);
     clamp_paddle(ctx);
     update_launch_ball_position(ctx);
@@ -19,7 +28,7 @@ pub fn update(ctx: &mut Context) {
     despawn_bricks_spawn_powerups(ctx);
     lower_pickups(ctx);
     let powerup_counter = collect_powerups(ctx);
-    activated_collected_powerups(ctx, powerup_counter);
+    activated_collected_powerups(ctx, phys, powerup_counter);
     despawn_offscreen_pickups(ctx);
 }
 
@@ -266,7 +275,11 @@ fn collect_powerups(ctx: &mut Context) -> PowerupCounter {
     collected_powerups
 }
 
-fn activated_collected_powerups(ctx: &mut Context, powerups: PowerupCounter) {
+fn activated_collected_powerups(
+    ctx: &mut Context, 
+    phys: &mut PhysicsWorld, 
+    powerups: PowerupCounter,
+) {
     match powerups.ball {
         0 => (),
         count => (0..count).for_each(|_| {
@@ -274,7 +287,7 @@ fn activated_collected_powerups(ctx: &mut Context, powerups: PowerupCounter) {
                 .query_mut::<(&mut BallState, &BallType)>()
                 .into_iter()
                 .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
-            entities::spawn_ball_main(ctx);
+            entities::spawn_ball_main(ctx, phys);
         }),
     }
     
@@ -295,7 +308,7 @@ fn activated_collected_powerups(ctx: &mut Context, powerups: PowerupCounter) {
             (0..count)
                 .flat_map(|i| main_ball_vels.iter().map(move |&(v, p)| (i as f32, v, p)))
                 .map(|(rot_deg, v, p)| (p, rot_deg + v.to_angle().to_degrees()))
-                .for_each(|(pos, ang_deg)| entities::split_main_ball(ctx, pos, ang_deg));
+                .for_each(|(pos, ang_deg)| entities::split_main_ball(ctx, phys, pos, ang_deg));
         }
     }
 }
