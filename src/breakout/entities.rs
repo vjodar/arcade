@@ -53,6 +53,7 @@ const BRICK_GRIDS: &[&'static str] = &[
     ",
 ];
 
+#[derive(Debug)]
 pub enum CollisionType {
     Ball,
     Wall,
@@ -64,7 +65,10 @@ impl CollisionFilter for CollisionType {
     fn respond(&self, other: &Self) -> CollisionResponse {
         match (self, other) {
             (Self::Ball, Self::Brick | Self::Wall | Self::Paddle) => CollisionResponse::Bounce,
-            _ => panic!(),
+            (Self::Ball, Self::Ball) => CollisionResponse::Ignore,            
+            (Self::Paddle, Self::Wall | Self::Ball) => CollisionResponse::Touch,
+            (Self::Paddle, Self::Brick) => CollisionResponse::Ignore,            
+            _ => panic!("Undefined Collision: {self:?}, {other:?}"),
         }
     }
 }
@@ -97,7 +101,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, _level: usiz
         }
     }
     
-    let bricks = BRICK_GRIDS[BRICK_GRIDS.len() - 1]
+    BRICK_GRIDS[BRICK_GRIDS.len() - 1]
         .chars()
         .filter_map(|c| match CharBrickMapping::from(c) {
             CharBrickMapping::EmptySpace => Some(None),
@@ -107,19 +111,19 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, _level: usiz
         .take(GRID_SIZE)
         .enumerate()
         .filter_map(|(i, b_opt)| b_opt.map(|(s, b)| (to_pos(i), ctx.assets.get_sprite(s), b)))
-        .map(|(pos, spr, brick)| {
-            (
+        .for_each(|(pos, spr, brick)| {
+            let brick = (
                 brick,
-                Collider(BRICK_COLLIDER),
                 spr,
                 Position(pos),
-            )
+            );
+            let id = ctx.world.spawn(brick);
+            phys.spawn_item(id, BRICK_COLLIDER.offset(pos), CollisionType::Brick);
         });
         
-    ctx.world.spawn_batch(bricks);
 }
 
-pub fn spawn_ball_main(ctx: &mut Context, phys: &mut PhysicsWorld) {
+pub fn spawn_main_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let ball_type = BallType::Main;
     let spr = ball_type.to_spr(ctx);    
     let rect = {
@@ -132,11 +136,10 @@ pub fn spawn_ball_main(ctx: &mut Context, phys: &mut PhysicsWorld) {
         BallState::Launch { angle_degrees: -50.0 },
         spr,
         Position(Vec2::ZERO),
-        Collider(rect),
     );
     
     let id = ctx.world.spawn(ball);
-    
+    phys.spawn_item(id, rect, CollisionType::Ball);
 }
 
 pub fn split_main_ball(
@@ -152,23 +155,24 @@ pub fn split_main_ball(
         Rect::new(-w * 0.5, -h * 0.5, w, h)
     };
     
-    let spawn_iter = (0..4).map(|i| {
+    (0..4).for_each(|i| {
         let angle_deg = start_angle_deg + 45.0 + 90.0 * i as f32;
         let velocity = Vec2::from_angle(angle_deg.to_radians()) * BALL_MOVESPEED_MINI;
         
-        (
+        let ball = (
             ball_type,
             BallState::Move { velocity, collisions: Default::default() },
             spr.clone_sprite(),
             Position(position),
             Collider(rect),
-        )
+        );
+        
+        let id = ctx.world.spawn(ball);
+        phys.spawn_item(id, rect.offset(position), CollisionType::Ball);
     });
-    
-    ctx.world.spawn_batch(spawn_iter);
 }
 
-pub fn spawn_paddle(ctx: &mut Context) { 
+pub fn spawn_paddle(ctx: &mut Context, phys: &mut PhysicsWorld) { 
     let pos = PADDLE_RECT.center();
     let rect = {
         let [w, h] = PADDLE_RECT.size().to_array();
@@ -178,25 +182,22 @@ pub fn spawn_paddle(ctx: &mut Context) {
     let paddle = (
         Paddle,
         Position(pos),
-        Collider(rect),
     );
     
-    ctx.world.spawn(paddle);
+    let id = ctx.world.spawn(paddle);
+    phys.spawn_item(id, rect.offset(pos), CollisionType::Paddle);
 }
 
 pub fn spawn_walls(ctx: &mut Context, phys: &mut PhysicsWorld) {    
-    let walls = WALLS.iter().map(|&r| {
-        let pos = r.center();
-        let rect = Rect::new(-r.w * 0.5, -r.h * 0.5, r.w, r.h);
-        
-        (
+    WALLS.iter().for_each(|&r| {        
+        let wall = (
             Wall,
-            Position(pos),
-            Collider(rect),
-        )
+            Position(r.center()),
+        );
+        
+        let id = ctx.world.spawn(wall);
+        phys.spawn_item(id, r, CollisionType::Wall);
     });
-    
-    ctx.world.spawn_batch(walls);
 }
 
 pub fn spawn_powerup(cmd: &mut CommandBuffer, pos: Vec2) {

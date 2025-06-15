@@ -183,10 +183,10 @@ impl App {
 	fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {    
 		use App::*;
         
-        {
-            physics::test::_test();
-            if true { return None }
-        }
+        // {
+            // physics::test::_test();
+            // if true { return None }
+        // }
         
 		match self {
 			MainMenuApp(app) => app.update(),

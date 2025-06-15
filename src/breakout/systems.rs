@@ -1,5 +1,6 @@
 use macroquad::prelude::{
     GREEN, WHITE,
+    vec2,
     Rect,
     KeyCode,
     draw_rectangle, draw_rectangle_lines,
@@ -9,7 +10,7 @@ use macroquad::prelude::{
 use crate::{ 
     SCREEN_RECT, 
     Context,
-    utils::rng_check, collision
+    utils::rng_check
 };
 use super::{
     PhysicsWorld,
@@ -19,25 +20,24 @@ use super::{
 };
 
 pub fn update(ctx: &mut Context, phys: &mut PhysicsWorld) {
-    move_paddle(ctx);
-    clamp_paddle(ctx);
-    update_launch_ball_position(ctx);
+    move_paddle(ctx, phys);
+    update_launch_ball_position(ctx, phys);
     launch_balls(ctx);
-    move_and_resolve_balls(ctx);
+    move_and_resolve_balls(ctx, phys);
     handle_ball_collisions(ctx);
-    despawn_bricks_spawn_powerups(ctx);
+    despawn_bricks_spawn_powerups(ctx, phys);
     lower_pickups(ctx);
-    let powerup_counter = collect_powerups(ctx);
+    let powerup_counter = collect_powerups(ctx, phys);
     activated_collected_powerups(ctx, phys, powerup_counter);
     despawn_offscreen_pickups(ctx);
 }
 
-pub fn draw(ctx: &mut Context) {
+pub fn draw(ctx: &mut Context, phys: &PhysicsWorld) {
     draw_walls(ctx);
     draw_powerups(ctx);
     draw_sprites(ctx);
     draw_paddle(ctx);
-    // _draw_colliders(ctx);
+    _draw_colliders(phys);
 }
 
 fn draw_walls(ctx: &mut Context) {
@@ -78,15 +78,11 @@ fn draw_powerups(ctx: &mut Context) {
         });
 }
 
-fn _draw_colliders(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<(&Collider, &Position)>()
-        .into_iter()
-        .map(|(_, (Collider(rect), &Position(pos)))| rect.offset(pos))
-        .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
+fn _draw_colliders(phys: &PhysicsWorld) {
+    phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
 }
 
-fn move_paddle(ctx: &mut Context) {
+fn move_paddle(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let move_left = is_key_down(KeyCode::Left);
     let move_right = is_key_down(KeyCode::Right);
     
@@ -95,30 +91,16 @@ fn move_paddle(ctx: &mut Context) {
         (false, true) => 1.0,
         _ => return,
     };
-    let vx = PADDLE_MOVESPEED * signum * get_frame_time();
+    let vel = vec2(PADDLE_MOVESPEED * signum * get_frame_time(), 0.0);
     
     ctx.world 
         .query_mut::<&mut Position>()
         .with::<&Paddle>()
         .into_iter()
-        .for_each(|(_, Position(pos))| pos.x += vx);
+        .for_each(|(id, Position(pos))| *pos += phys.move_item(id, vel).pos_delta());
 }
 
-fn clamp_paddle(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<(&mut Position, &Collider)>()
-        .with::<&Paddle>()
-        .into_iter()
-        .map(|(_, (Position(pos), Collider(rect)))| (rect.offset(*pos), pos))
-        .map(|(r, p)| (r.left() - PLAY_AREA.left(), r.right() - PLAY_AREA.right(), p))
-        .for_each(|(dl, dr, pos)| match (dl < 0.0, dr > 0.0) {
-            (true, false) => pos.x -= dl,
-            (false, true) => pos.x -= dr,
-            _ => ()
-        });
-}
-
-fn update_launch_ball_position(ctx: &mut Context) {
+fn update_launch_ball_position(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let paddle_pos = ctx.world 
         .query_mut::<&Position>()
         .with::<&Paddle>()
@@ -129,11 +111,14 @@ fn update_launch_ball_position(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&BallState, &mut Position)>()
         .into_iter()
-        .filter_map(|(_, (state, Position(pos)))| match state {
-            &BallState::Launch { .. } => Some(pos),
+        .filter_map(|(id, (state, Position(pos)))| match state {
+            &BallState::Launch { .. } => Some((id, pos)),
             _ => None,
         })
-        .for_each(|pos| *pos = paddle_pos + LAUNCH_BALL_POSITION_OFFSET);
+        .for_each(|(id, pos)| {
+            *pos = paddle_pos + LAUNCH_BALL_POSITION_OFFSET;
+            phys.relocate_item(id, *pos, vec2(0.5, 0.5));
+        });
 }
 
 fn launch_balls(ctx: &mut Context) {
@@ -145,32 +130,22 @@ fn launch_balls(ctx: &mut Context) {
         .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
 }
 
-fn move_and_resolve_balls(ctx: &mut Context) {    
+fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {    
     let dt = get_frame_time();
-    let others = ctx.world
-        .query_mut::<(&Collider, &Position)>()
-        .without::<&BallState>()
-        .into_iter()
-        .map(|(id, (&Collider(r), &Position(p)))| (id, r.offset(p)))
-        .collect::<Vec<_>>();
-        
+    
     ctx.world 
-        .query_mut::<(&mut BallState, &Collider, &mut Position)>()
+        .query_mut::<(&mut Position, &mut BallState)>()
         .into_iter()
-        .filter_map(|(_, (state, &Collider(r), Position(pos)))| match state {
-            BallState::Move { velocity, collisions } => {
-                let rect = r.offset(*pos);
-                Some((velocity, collisions, rect, pos))
-            },
+        .filter_map(|(id, (Position(pos), state))| match state {
+            BallState::Move { velocity, collisions } => Some((id, pos, velocity, collisions)),
             _ => None,
         })
-        .for_each(|(vel, cols, ball, pos)| {  
-            let dest = ball.point() + *vel * dt;
-            let res = collision::resolve(ball, dest, (&others, |e| e.iter().map(|(_, r)| *r)));
+        .for_each(|(id, pos, vel, cols)| {
+            let res = phys.move_item(id, *vel * dt);
             *pos += res.pos_delta();
             *vel *= res.vel_signum();
             res.collisions()
-                .map(|&(id, _)| id)
+                .map(|col| col.id)
                 .zip(cols.iter_mut())
                 .for_each(|(col_id, ball_col_slot)| *ball_col_slot = Some(col_id));
         });
@@ -219,7 +194,7 @@ fn handle_ball_collisions(ctx: &mut Context) {
         });
 }
 
-fn despawn_bricks_spawn_powerups(ctx: &mut Context) {
+fn despawn_bricks_spawn_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
     ctx.world 
         .query_mut::<(&Brick, &Position)>()
         .into_iter()
@@ -232,6 +207,7 @@ fn despawn_bricks_spawn_powerups(ctx: &mut Context) {
                 entities::spawn_powerup(&mut ctx.command_buffer, pos);                
             }
             ctx.command_buffer.despawn(id);
+            phys.despawn_item(id);
         });
     
     ctx.command_buffer.run_on(&mut ctx.world);
@@ -247,12 +223,11 @@ fn lower_pickups(ctx: &mut Context) {
         .for_each(|(_, Position(pos))| pos.y += PICKUP_GRAVITY * dt);
 }
 
-fn collect_powerups(ctx: &mut Context) -> PowerupCounter {
+fn collect_powerups(ctx: &mut Context, phys: &PhysicsWorld) -> PowerupCounter {
     let paddle = ctx.world 
-        .query_mut::<(&Position, &Collider)>()
-        .with::<&Paddle>()
+        .query_mut::<&Paddle>()
         .into_iter()
-        .map(|(_, (&Position(pos), &Collider(rect)))| rect.offset(pos))
+        .map(|(id, _)| phys.get_rect(id))
         .next()
         .unwrap();
     
@@ -287,7 +262,7 @@ fn activated_collected_powerups(
                 .query_mut::<(&mut BallState, &BallType)>()
                 .into_iter()
                 .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
-            entities::spawn_ball_main(ctx, phys);
+            entities::spawn_main_ball(ctx, phys);
         }),
     }
     
