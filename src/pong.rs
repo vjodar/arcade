@@ -3,7 +3,8 @@ use crate::{
     FRAMERATE,
     SCREEN_RECT,
     context::Context,
-	collision,
+	physics::{ self, CollisionFilter, CollisionResponse },
+    common::Position,
     draw::{
         Text,
         TextBox,
@@ -12,12 +13,7 @@ use crate::{
         draw_text,
         draw_shapes,
     },
-    common::Position,
-    utils::{
-        Timer, 
-        TimerResult,
-        rnd_sign,
-    },
+    utils::{ Timer, TimerResult, rnd_sign },
 };
 
 const SCOREBOARD_LAYER: i32 = 0;
@@ -35,7 +31,7 @@ const PADDLE_COLLIDER: Rect = Rect {
     h: PADDLE_SIZE.y,
 };
 const PADDLE_WALL_GAP: f32 = 15.0;
-const PADDLE_MOVESPEED: f32 = 4.0 * FRAMERATE;
+const PADDLE_MOVESPEED: Vec2 = Vec2 { x: 0.0, y: 4.0 * FRAMERATE };
 const PADDLE_AI_MOVE_TIMER: f32 = 0.25;
 const BALL_SIZE: Vec2 = Vec2 { x: 6.0, y: 6.0 };
 const BALL_COLLIDER: Rect = Rect {
@@ -48,12 +44,12 @@ const BALL_SERVE_SPEED: f32 = 1.5 * FRAMERATE;
 const BALL_SERVE_TIMER: f32 = 1.0;
 const BALL_SPEED_UP_TIMER: f32 = 0.5;
 const BALL_SPEED_UP_MULTIPLIER: f32 = 1.025;
+const ANGLE_INFLUENCE: Vec2 = Vec2 { x: 1.0, y : 0.5 };
 const GAMEPOINT: u32 = 3;
 
 struct Paddle;
-struct Collider(Rect);
+struct Wall;
 struct Scoreboard(u32);
-struct BallBouncer(bool);
 struct PlayerCountText;
 struct PaddleAi {
 	move_timer: Timer,
@@ -99,8 +95,27 @@ enum State {
     GameOver,
 }
 
+enum CollisionType {
+    Ball,
+    Paddle,
+    Wall,
+}
+
+impl CollisionFilter for CollisionType {
+    fn respond(&self, other: &Self) -> CollisionResponse {
+        match (self, other) {
+            (Self::Ball, Self::Paddle | Self::Wall) => CollisionResponse::Bounce,
+            (Self::Paddle, Self::Wall | Self::Ball) => CollisionResponse::Touch,
+            _ => CollisionResponse::Ignore
+        }
+    }
+}
+
+type PhysicsWorld = physics::PhysicsWorld<hecs::Entity, CollisionType>;
+
 pub struct Pong {
     state: State,
+    phys: PhysicsWorld,
 }
 
 impl Pong {
@@ -109,10 +124,13 @@ impl Pong {
         
         Self {
             state: State::Title { player_count: DEFAULT_PLAYER_COUNT },
+            phys: PhysicsWorld::new(),
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {   
+        let phys = &mut self.phys;
+        
 		match self.state {
             State::Title { ref mut player_count } => {
                 let prev = *player_count;
@@ -127,21 +145,21 @@ impl Pong {
                 
                 if is_key_pressed(KeyCode::Space) {
                     ctx.world.clear();
-					spawn_floor_and_ceiling(ctx);
+					spawn_floor_and_ceiling(ctx, phys);
+                    spawn_ball(ctx, phys);
                     spawn_scoreboards(ctx);
-                    spawn_ball(ctx);
                     match player_count {
                         0 => {
-							spawn_ai_paddle(ctx, Side::Left);
-							spawn_ai_paddle(ctx, Side::Right);
+							spawn_ai_paddle(ctx, phys, Side::Left);
+							spawn_ai_paddle(ctx, phys, Side::Right);
 						},
                         1 => {
-							spawn_player_paddle(ctx, Side::Left);
-							spawn_ai_paddle(ctx, Side::Right);
+							spawn_player_paddle(ctx, phys, Side::Left);
+							spawn_ai_paddle(ctx, phys, Side::Right);
 						},
                         2 => {
-							spawn_player_paddle(ctx, Side::Left);
-							spawn_player_paddle(ctx, Side::Right);
+							spawn_player_paddle(ctx, phys, Side::Left);
+							spawn_player_paddle(ctx, phys, Side::Right);
 						},
                         _ => panic!(),
                     }
@@ -152,15 +170,14 @@ impl Pong {
             
 			State::Play => {
                 run_ball_serve_timers(ctx);
-                control_player_paddles(ctx);
+                control_player_paddles(ctx, phys);
 				run_paddle_ai_move_timers(ctx);
-				move_ai_paddles(ctx);
-                clamp_paddles(ctx);
+				move_ai_paddles(ctx, phys);
                 speed_up_balls(ctx);
-                move_and_resolve_balls(ctx);
+                move_and_resolve_balls(ctx, phys);
                 score_offscreen_balls(ctx);
                 update_scoreboards(ctx);
-                reset_scored_balls(ctx);
+                reset_scored_balls(ctx, phys);
                 if let Some(winner_string) = check_for_winner(ctx) {
                     self.transition_to_gameover(ctx, winner_string);
                 }
@@ -245,7 +262,7 @@ fn run_paddle_ai_move_timers(ctx: &mut Context) {
                 _ => None,
             }
         })
-        .for_each(|(move_target, side, pos)| {
+        .map(|(move_target, side, pos)| {
             let closest: Option<(Vec2, Vec2)> = balls.iter()
                 .filter_map(|(p, v)| match (*side, v.x > 0.0, v.x < 0.0) {
                     (Side::Left, _, true) => Some((*p, *v)),
@@ -256,28 +273,31 @@ fn run_paddle_ai_move_timers(ctx: &mut Context) {
                     Side::Left => if bp.x < cp.x { (bp, bv) } else { (cp, cv) },
                     Side::Right => if bp.x > cp.x { (bp, bv) } else { (cp, cv) },
                 });
-
-            *move_target = match closest {
-                Some((ball_pos, ball_vel)) => {
-                    let tx = (pos.x - ball_pos.x) / ball_vel.x;
-                    let dy = ball_vel.y * tx;
-                    let y_target = ball_pos.y + dy;
-                    let variance = ball_vel.length() * 0.1;						
-                    y_target + rand::gen_range(-variance, variance)
-                },
-                None => SCREEN_RECT.center().y,
-            };
+                
+            (move_target, closest, pos)
+        })
+        .for_each(|(move_target, closest, pos)| *move_target = match closest {
+            Some((ball_pos, ball_vel)) => {
+                let tx = (pos.x - ball_pos.x) / ball_vel.x;
+                let dy = ball_vel.y * tx;
+                let y_target = ball_pos.y + dy;
+                let variance = ball_vel.length() * 0.1;						
+                y_target + rand::gen_range(-variance, variance)
+            },
+            None => SCREEN_RECT.center().y,
         });
 }
 
-fn move_ai_paddles(ctx: &mut Context) {
+fn move_ai_paddles(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let vel = PADDLE_MOVESPEED * get_frame_time();
+    
     ctx.world
         .query_mut::<(&PaddleAi, &mut Position)>()
         .into_iter()
-        .for_each(|(_, (&PaddleAi { move_target, .. }, Position(pos)))| {
+        .for_each(|(id, (&PaddleAi { move_target, .. }, Position(pos)))| {
             let dy = move_target - pos.y;
-            let vy = PADDLE_MOVESPEED * get_frame_time();
-            pos.y += dy.clamp(-vy, vy);
+            let vel = Vec2::new(0.0, dy.clamp(-vel.y, vel.y));
+            *pos += phys.move_item(id, vel).pos_delta();
         });
 }
 
@@ -321,73 +341,64 @@ fn update_scoreboards(ctx: &mut Context) {
         });
 }
 
-fn reset_scored_balls(ctx: &mut Context) {
+fn reset_scored_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {
     ctx.world
         .query_mut::<(&mut BallState, &mut Position)>()
         .into_iter()
-        .for_each(|(_, (state, Position(pos)))| if let BallState::Scored(side) = state {
+        .for_each(|(id, (state, Position(pos)))| if let BallState::Scored(side) = state {
             *pos = SCREEN_RECT.center();
+            phys.relocate_item(id, *pos, Vec2::new(0.5, 0.5));
             *state = BallState::Serve(Timer::new(BALL_SERVE_TIMER, true), *side);
         });
 }
 
-fn control_player_paddles(ctx: &mut Context) {
+fn control_player_paddles(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let vel = PADDLE_MOVESPEED * get_frame_time();
+    
     ctx.world
         .query_mut::<(&Side, &mut Position)>()
         .with::<&Paddle>()
         .without::<&PaddleAi>()
         .into_iter()
-        .for_each(|(_, (side, Position(pos)))| {
+        .for_each(|(id, (side, Position(pos)))| {
             let (up_btn, down_btn) = side.to_controls();
-            let mut vy = 0.0;
-            if is_key_down(up_btn) { vy -= 1.0 }
-            if is_key_down(down_btn) { vy += 1.0 }            
-            pos.y += vy * PADDLE_MOVESPEED * get_frame_time();            
+            let signum = match (is_key_down(up_btn), is_key_down(down_btn)) {
+                (false, false) | (true, true) => Vec2::ZERO,
+                (true, false) => Vec2::NEG_Y,
+                (false, true) => Vec2::Y,
+            };
+            if signum != Vec2::ZERO {
+                *pos += phys.move_item(id, vel * signum).pos_delta();
+            }
         });
 }
 
-fn clamp_paddles(ctx: &mut Context) {    
-    ctx.world
-        .query_mut::<(&mut Position, &Collider)>()
+fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let dt = get_frame_time();
+    
+    let paddles = ctx.world 
+        .query_mut::<&Position>()
         .with::<&Paddle>()
         .into_iter()
-        .for_each(|(_, (Position(pos), &Collider(rect)))| {
-            let paddle = rect.offset(*pos);
-            let dy = paddle.y.clamp(SCREEN_RECT.top(), SCREEN_RECT.bottom() - paddle.h) - paddle.y;
-            pos.y += dy;
-        })
-}
-
-fn move_and_resolve_balls(ctx: &mut Context) {
-    let others = ctx.world
-        .query_mut::<(&BallBouncer, &Position, &Collider)>()
-        .into_iter()
-        .map(|(_, (BallBouncer(ref affect_angle), Position(ref pos), Collider(ref rect)))| {
-            (*affect_angle, rect.offset(*pos))
-        })
-        .collect::<Vec<_>>();
-        
+        .map(|(id, &Position(pos))| (id, pos))
+        .collect::<std::collections::HashMap<_, _>>();
+    
     ctx.world
-        .query_mut::<(&mut BallState, &mut Position, &Collider)>()
+        .query_mut::<(&mut BallState, &mut Position)>()
         .into_iter()
-        .filter_map(|(_, (state, Position(pos), Collider(rect)))| match state {
-            BallState::Move(vel, ..) => Some((vel, pos, rect)),
+        .filter_map(|(id, (state, Position(pos)))| match state {
+            BallState::Move(vel, ..) => Some((id, pos, vel)),
             _=> None,
         })
-        .for_each(|(vel, pos, rect)| {
-            let ball = rect.offset(*pos);
-            let dest = ball.point() + *vel * get_frame_time();
-            let res = collision::resolve(ball, dest, (&others, |e| e.iter().map(|(_, r)| *r)));
-            let vel_signum = res.vel_signum();
-            *pos += res.pos_delta();            
-            *vel *= vel_signum;
-            if let [-1.0, 1.0] = vel_signum.to_array() {
-                if let Some((true, other_rect)) = res.collisions().last() {
-                    let influence = vec2(1.0, 0.5);
-                    let delta = (ball.center() - other_rect.center()) * influence;
-                    *vel = vel.length() * delta.normalize()  
-                }
-            }
+        .for_each(|(id, pos, vel)| {
+            let res = phys.move_item(id, *vel * dt);
+            *pos += res.pos_delta();
+            *vel = res
+                .collisions()
+                .last()
+                .and_then(|col| paddles.get(&col.id))
+                .map(|&pad_pos| vel.length() * ((*pos - pad_pos) * ANGLE_INFLUENCE).normalize())
+                .unwrap_or(*vel * res.vel_signum());
         });
 }
 
@@ -426,22 +437,23 @@ fn run_ball_serve_timers(ctx: &mut Context) {
 }
 
 // Spawners
-fn spawn_player_paddle(ctx: &mut Context, side: Side) {
+fn spawn_player_paddle(ctx: &mut Context, phys: &mut PhysicsWorld, side: Side) {
+    let pos = side.to_paddle_position();
     let player_paddle = (
         Shape {
             shape: ShapeType::Rectangle(PADDLE_COLLIDER),
             draw_order: GAME_DRAW_ORDER,
         },
         Paddle,
-        Position(side.to_paddle_position()),
+        Position(pos),
         side,
-        Collider(PADDLE_COLLIDER),
-		BallBouncer(true),
     );
-	ctx.world.spawn(player_paddle);
+	let id = ctx.world.spawn(player_paddle);
+    phys.spawn_item(id, PADDLE_COLLIDER.offset(pos), CollisionType::Paddle);
 }
 
-fn spawn_ai_paddle(ctx: &mut Context, side: Side) {
+fn spawn_ai_paddle(ctx: &mut Context, phys: &mut PhysicsWorld, side: Side) {
+    let pos = side.to_paddle_position();
     let ai_paddle = (
         Shape {
             shape: ShapeType::Rectangle(PADDLE_COLLIDER),
@@ -452,12 +464,11 @@ fn spawn_ai_paddle(ctx: &mut Context, side: Side) {
 			move_timer: Timer::new(PADDLE_AI_MOVE_TIMER, true),
 			move_target: SCREEN_RECT.center().y,
 		},
-        Position(side.to_paddle_position()),
+        Position(pos),
         side,
-        Collider(PADDLE_COLLIDER),
-		BallBouncer(true),
     );
-	ctx.world.spawn(ai_paddle);
+	let id = ctx.world.spawn(ai_paddle);
+    phys.spawn_item(id, PADDLE_COLLIDER.offset(pos), CollisionType::Paddle);
 }
 
 fn spawn_scoreboards(ctx: &mut Context) {
@@ -483,36 +494,32 @@ fn spawn_scoreboards(ctx: &mut Context) {
     ctx.world.spawn_batch([left_scoreboard, right_scoreboard]);
 }
 
-fn spawn_ball(ctx: &mut Context) {
+fn spawn_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let serve_direction = match rnd_sign() == 1.0 {
         true => Side::Right,
         false => Side::Left,
     };
+    let pos = SCREEN_RECT.center();
     let ball = (
         Shape {
             shape: ShapeType::Rectangle(BALL_COLLIDER),
             draw_order: GAME_DRAW_ORDER,
         },
-        Position(SCREEN_RECT.center()),
-        Collider(BALL_COLLIDER),
+        Position(pos),
         BallState::Serve(Timer::new(BALL_SERVE_TIMER, true), serve_direction),
     );
-    ctx.world.spawn(ball);
+    let id = ctx.world.spawn(ball);
+    phys.spawn_item(id, BALL_COLLIDER.offset(pos), CollisionType::Ball);
 }
 
-fn spawn_floor_and_ceiling(ctx: &mut Context) {
+fn spawn_floor_and_ceiling(ctx: &mut Context, phys: &mut PhysicsWorld) {
+	let ceiling = (Wall,);
+	let floor = (Wall,);
+    let ceiling_id = ctx.world.spawn(ceiling);
+    let floor_id = ctx.world.spawn(floor);
 	let Rect { x, y, w, h } = SCREEN_RECT;
-	let ceiling = (
-        Position(vec2(x, y)),
-		Collider(Rect::new(0.0, 0.0, w, 1.0)),
-		BallBouncer(false),
-	);
-	let floor = (
-        Position(vec2(x, y + h)),
-		Collider(Rect::new(0.0, 0.0, w, 1.0)),
-		BallBouncer(false),
-	);
-	ctx.world.spawn_batch([ceiling, floor]);
+    phys.spawn_item(ceiling_id, Rect::new(x, y - 1.0, w, 1.0), CollisionType::Wall);
+    phys.spawn_item(floor_id, Rect::new(x, y + h, w, 1.0), CollisionType::Wall);
 }
 
 fn spawn_title_screen_entities(ctx: &mut Context) {

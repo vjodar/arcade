@@ -115,7 +115,7 @@ impl MainMenu {
 			return Some("FlappyBird");
 		}
 		
-		if is_key_pressed(KeyCode::Key2) {
+		if !is_key_pressed(KeyCode::Key2) {
 			return Some("Pong");
 		}
 		

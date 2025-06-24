@@ -9,29 +9,6 @@ pub struct CheckResult {
 	pub index: usize,	        // Index of the 'other' that collision occured in
 }
 
-pub struct ResolveResult<'a, T> {
-    // Resolved distance from starting position
-    pos_delta: Vec2,
-    // Signum of the velocity after resolution
-    vel_signum: Vec2,
-    // Reference to any items collided with
-    collisions: [Option<&'a T>; MAX_SUBSTEP_COUNT],
-}
-
-impl<'a, T> ResolveResult<'a, T> {    
-    pub fn collisions(&'a self) -> impl Iterator<Item=&'a T> {
-        self.collisions.iter().filter_map(|&r| r)
-    }
-    
-    pub fn vel_signum(&self) -> Vec2 {
-        self.vel_signum
-    }
-    
-    pub fn pos_delta(&self) -> Vec2 {
-        self.pos_delta
-    }
-}
-
 pub struct CheckResultCircle {
     pub position: Vec2,
     pub index: usize,
@@ -57,59 +34,6 @@ pub fn check(
                 position: rect.point() + vel * t, 
                 index, 
             })
-    }
-}
-
-// Attempts to move rect to given destination. If collision occured, bounce rect off of collided
-// object and continue moving. Repeat this process until all movement time is expired or 
-// MAX_SUBSTEP_COUNT is exceeded, at which point just stop at the final collision and discard
-// remaining movement time. Return a ResolveResult which has the final resolved position, 
-// velocity signum, and references to any collided with objects.
-// params:
-//      rect   - the Rect being moved
-//      dest   - destination position Rect will attempt to be moved to 
-//      others - tuple of slice of objects and a function which will create an iterator
-//               over their correponding rects.
-pub fn resolve<'a, T, F, I>(rect: Rect, dest: Vec2, others: (&'a [T], F)) -> ResolveResult<'a, T>
-where 
-    F: Fn(&'a [T]) -> I,
-    I: Iterator<Item=Rect>,
-{ 
-    let (other_items, other_rects_fn) = others;
-    let start_pos = rect.point();
-    let mut p1 = start_pos;
-    let mut p2 = dest;
-    let mut vel_signum = Vec2::ONE;
-    let mut collisions = [None; MAX_SUBSTEP_COUNT];
-    
-    for current_substep in 0..MAX_SUBSTEP_COUNT {
-        if p1 == p2 { break }
-        
-        match check_collision(p1, p2, rect.size(), other_rects_fn(&other_items)) {
-            Some((index, time, horizontal_entry)) => {
-                let vel = p2 - p1;
-                let remaining_time = 1.0 - time;
-                let bounce_vel_signum = match horizontal_entry {
-                    true => vec2(-1.0, 1.0),
-                    false => vec2(1.0, -1.0),
-                };
-                let bounce_vel = vel * bounce_vel_signum;
-                
-                collisions[current_substep] = other_items.get(index);
-                p1 += vel * time;
-                p2 = p1 + bounce_vel * remaining_time;
-                vel_signum *= bounce_vel_signum;
-            },
-            None => {
-                p1 = p2;
-            },
-        }
-    }
-    
-    ResolveResult {
-        pos_delta: p1 - start_pos,
-        collisions,
-        vel_signum,
     }
 }
 
@@ -236,28 +160,4 @@ fn bresenham(x1: f32, y1: f32, x2: f32, y2: f32) -> impl Iterator<Item=Vec2> {
 
 fn circle_bounds(c: Circle) -> Rect {
     Rect::new(c.x, c.y, c.r * 2.0, c.r * 2.0).offset(-vec2(c.r, c.r))
-}
-
-pub fn _test() {
-    let a = Rect::new(100.0, 100.0, 10.0, 10.0);
-    let others = [
-        Rect::new(30.0, 30.0, 1.0, 140.0),
-        Rect::new(30.0, 30.0, 140.0, 1.0),
-        Rect::new(140.0, 30.0, 1.0, 140.0),
-        Rect::new(30.0, 140.0, 140.0, 1.0),
-    ];    
-    
-    others.into_iter().for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
-    draw_rectangle_lines(a.x, a.y, a.w, a.h, 1.0, WHITE, None);
-    let dest = crate::get_virtual_mouse();
-    let vel = 10.0 * (dest - a.point()).normalize();
-    let res = resolve(a, dest, (&others, |e| e.iter().map(|r| *r)));
-    let p = a.point() + res.pos_delta();
-    let v = vel * res.vel_signum();
-    res.collisions().for_each(|&Rect { x, y, w, h }| draw_rectangle(x, y, w, h, GREEN, None));
-    
-    let [cx2, cy2] = (p + v).to_array();
-    let a = Rect::new(p.x, p.y, a.w, a.h);
-    draw_rectangle(p.x, p.y, a.w, a.h, WHITE, None);
-    draw_line(p.x, p.y, cx2, cy2, 1.0, YELLOW, None);
 }

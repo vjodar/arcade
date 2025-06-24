@@ -28,6 +28,7 @@ struct Item<I, F> {
 #[derive(Copy, Clone)]
 pub struct Collision<I> {
     pub id: I,
+    #[allow(dead_code)] // TODO
     pub position: Vec2,
 }
 
@@ -137,7 +138,7 @@ fn resolve<I: Copy, F: CollisionFilter>(
     let mut p2 = start_pos + velocity;
     let mut vel_signum = Vec2::ONE;
     let mut collisions = [None; MAX_COLLISION_COUNT];
-    
+        
     for current_substep in 0..MAX_COLLISION_COUNT {
         if p1 == p2 { break }
         
