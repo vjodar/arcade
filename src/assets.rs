@@ -112,6 +112,14 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
             ("breakout_ball_mini", None),
             ("breakout_ball_balloon", None),
         ]);
+        
+        defs.insert("breakout_powerup", vec![
+            ("breakout_powerup_barrier", None),
+            ("breakout_powerup_ball", None),
+            ("breakout_powerup_expand", None),
+            ("breakout_powerup_life", None),
+            ("breakout_powerup_split", None),        
+        ]);
     }
     
     let mut sprites: SpriteMap = HashMap::new();

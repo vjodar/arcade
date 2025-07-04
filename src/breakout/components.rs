@@ -1,13 +1,12 @@
-use macroquad::prelude::{ Rect, Vec2 };
+use macroquad::prelude::{ Rect, Vec2, rand::gen_range };
 use hecs::Entity;
 use super::consts::*;
-use crate::{ Context, collision::MAX_SUBSTEP_COUNT };
+use crate::{ assets::Assets, collision::MAX_SUBSTEP_COUNT };
 pub use crate::draw::Sprite;
 
 pub struct Paddle;
 pub struct Wall;
 pub struct Position(pub Vec2);
-pub struct Collider(pub Rect);
 pub struct Pickup(pub Rect);
 
 #[allow(unused)]
@@ -37,15 +36,6 @@ pub enum PowerupType {
     Split,
 }
 
-impl PowerupType {
-    pub fn letter(&self) -> &'static str {
-        match self {
-            &Self::Ball => "B",
-            &Self::Split => "S",
-        }
-    }
-}
-
 impl BallState {
     pub fn to_move(&mut self, ball_type: &BallType) {
         match self {
@@ -64,13 +54,29 @@ impl BallState {
 }
 
 impl BallType {
-    pub fn to_spr(&self, ctx: &mut Context) -> Sprite {
+    pub fn to_spr(&self, assets: &Assets) -> Sprite {
         let spr_name = match self {
-            &BallType::Main => "breakout_ball_main",
-            &BallType::Mini => "breakout_ball_mini",
-            &BallType::Balloon => "breakout_ball_balloon",
+            &Self::Main => "breakout_ball_main",
+            &Self::Mini => "breakout_ball_mini",
+            &Self::Balloon => "breakout_ball_balloon",
         };
         
-        ctx.assets.get_sprite(spr_name)
+        assets.get_sprite(spr_name)
+    }
+}
+
+impl PowerupType {
+    pub fn to_spr(&self, assets: &Assets) -> Sprite {
+        let spr_name = match self {
+            &Self::Ball => "breakout_powerup_ball",
+            &Self::Split => "breakout_powerup_split",
+        };
+        
+        assets.get_sprite(spr_name)
+    }
+    
+    pub fn random() -> Self {
+        let powerups = [Self::Ball, Self::Split];
+        powerups[gen_range(0, powerups.len())]
     }
 }

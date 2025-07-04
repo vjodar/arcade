@@ -4,7 +4,8 @@ use macroquad::prelude::{
 };
 use hecs::CommandBuffer;
 use crate::{ 
-    Context, 
+    Context,
+    assets::Assets,
     physics::{ CollisionFilter, CollisionResponse }, 
 };
 use super::{ consts::*, components::*, PhysicsWorld };
@@ -125,7 +126,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, _level: usiz
 
 pub fn spawn_main_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let ball_type = BallType::Main;
-    let spr = ball_type.to_spr(ctx);    
+    let spr = ball_type.to_spr(&ctx.assets);    
     let rect = {
         let [w, h] = spr.size().to_array();
         Rect::new(-w * 0.5, -h * 0.5, w, h)
@@ -148,8 +149,8 @@ pub fn split_main_ball(
     position: Vec2, 
     start_angle_deg: f32,
 ) {
-    let ball_type = BallType::Balloon;
-    let spr = ball_type.to_spr(ctx);
+    let ball_type = BallType::Mini;
+    let spr = ball_type.to_spr(&ctx.assets);
     let rect = {
         let [w, h] = spr.size().to_array();
         Rect::new(-w * 0.5, -h * 0.5, w, h)
@@ -164,7 +165,6 @@ pub fn split_main_ball(
             BallState::Move { velocity, collisions: Default::default() },
             spr.clone_sprite(),
             Position(position),
-            Collider(rect),
         );
         
         let id = ctx.world.spawn(ball);
@@ -200,13 +200,19 @@ pub fn spawn_walls(ctx: &mut Context, phys: &mut PhysicsWorld) {
     });
 }
 
-pub fn spawn_powerup(cmd: &mut CommandBuffer, pos: Vec2) {
-    let powerup_type = PowerupType::Split;
+pub fn spawn_powerup(cmd: &mut CommandBuffer, assets: &Assets, pos: Vec2) {
+    let powerup_type = PowerupType::random();
+    let sprite = powerup_type.to_spr(assets);
+    let pickup_rect = {
+        let Vec2 { x: w, y: h } = sprite.size();
+        Rect::new(-w * 0.5, -h * 0.5, w, h)
+    };
     
     let powerup = (
+        sprite,
         powerup_type,
         Position(pos),
-        Pickup(POWERUP_HITBOX),
+        Pickup(pickup_rect),
     );
     
     cmd.spawn(powerup);

@@ -114,6 +114,7 @@ impl<I: Eq + Hash + Copy, F: CollisionFilter> PhysicsWorld<I, F> {
         self.get_item(id).rect
     }
     
+    #[allow(dead_code)]
     pub fn iter_rects(&self) -> impl Iterator<Item=Rect> + use<'_, I, F> {
         self.array.iter().map(|c| c.rect)
     }

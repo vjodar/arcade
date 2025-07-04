@@ -1,7 +1,6 @@
 use macroquad::prelude::{
     GREEN, WHITE,
     vec2,
-    Rect,
     KeyCode,
     draw_rectangle, draw_rectangle_lines,
     is_key_down, is_key_pressed,
@@ -33,19 +32,17 @@ pub fn update(ctx: &mut Context, phys: &mut PhysicsWorld) {
 }
 
 pub fn draw(ctx: &mut Context, phys: &PhysicsWorld) {
-    draw_walls(ctx);
-    draw_powerups(ctx);
+    draw_walls(ctx, phys);
     draw_sprites(ctx);
-    draw_paddle(ctx);
-    _draw_colliders(phys);
+    draw_paddle(ctx, phys);
+    // _draw_colliders(phys);
 }
 
-fn draw_walls(ctx: &mut Context) {
+fn draw_walls(ctx: &mut Context, phys: &PhysicsWorld) {
     ctx.world 
-        .query_mut::<(&Collider, &Position)>()
-        .with::<&Wall>()
+        .query_mut::<&Wall>()
         .into_iter()
-        .map(|(_, (&Collider(rect), &Position(pos)))| rect.offset(pos))
+        .map(|(id, _)| phys.get_rect(id))
         .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
 }
 
@@ -56,26 +53,12 @@ fn draw_sprites(ctx: &mut Context) {
         .for_each(|(_, (spr, &Position(pos)))| spr.draw(pos, None));
 }
 
-fn draw_paddle(ctx: &mut Context) {
+fn draw_paddle(ctx: &mut Context, phys: &PhysicsWorld) {
     ctx.world 
-        .query_mut::<(&Collider, &Position)>()
-        .with::<&Paddle>()
+        .query_mut::<&Paddle>()
         .into_iter()
-        .map(|(_, (&Collider(rect), &Position(pos)))| rect.offset(pos))
+        .map(|(id, _)| phys.get_rect(id))
         .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
-}
-
-fn draw_powerups(ctx: &mut Context) {
-    let font = ctx.assets.get_font("small");
-    
-    ctx.world   
-        .query_mut::<(&PowerupType, &Position, &Pickup)>()
-        .into_iter()
-        .for_each(|(_, (powerup, &Position(pos), &Pickup(rect)))| {
-            let Rect { x, y, w, h } = rect.offset(pos);
-            draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
-            POWERUP_TEXTBOX.draw(powerup.letter(), pos, Some(font));
-        });
 }
 
 fn _draw_colliders(phys: &PhysicsWorld) {
@@ -203,8 +186,8 @@ fn despawn_bricks_spawn_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
             _ => None,
         })
         .for_each(|(id, pos)| {
-            if rng_check(25) {
-                entities::spawn_powerup(&mut ctx.command_buffer, pos);                
+            if rng_check(10) {
+                entities::spawn_powerup(&mut ctx.command_buffer, &ctx.assets, pos);                
             }
             ctx.command_buffer.despawn(id);
             phys.despawn_item(id);
@@ -278,8 +261,8 @@ fn activated_collected_powerups(
                 })
                 .collect::<Vec<_>>();
             
-            // Adjust angle of direction each powerup to avoid multiple Split activations resulting
-            // in overlapping mini balls with the same velocity (they'll never diverge).
+            // Adjust angle of direction for each powerup to avoid multiple Split activations
+            // resulting in overlapping mini balls with the same velocity (they'll never diverge).
             (0..count)
                 .flat_map(|i| main_ball_vels.iter().map(move |&(v, p)| (i as f32, v, p)))
                 .map(|(rot_deg, v, p)| (p, rot_deg + v.to_angle().to_degrees()))
