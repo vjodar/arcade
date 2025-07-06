@@ -5,33 +5,59 @@ use macroquad::prelude::{
     draw_rectangle, draw_rectangle_lines,
     is_key_down, is_key_pressed,
     get_frame_time,
+    rand::gen_range,
 };
 use crate::{ 
     SCREEN_RECT, 
     Context,
-    utils::rng_check
+    utils::rng_check,
+    get_virtual_mouse,
 };
 use super::{
+    Breakout,
     PhysicsWorld,
     consts::*, 
     entities, 
     components::*, 
 };
 
-pub fn update(ctx: &mut Context, phys: &mut PhysicsWorld) {
+pub fn update(game: &mut Breakout, ctx: &mut Context) {
+    let Breakout { physics_world: phys, ball_speed_modifier: spd_mod } = game;
+    
     move_paddle(ctx, phys);
     update_launch_ball_position(ctx, phys);
     launch_balls(ctx);
-    move_and_resolve_balls(ctx, phys);
+    move_and_resolve_balls(ctx, phys, *spd_mod);
     handle_ball_collisions(ctx);
     despawn_bricks_spawn_powerups(ctx, phys);
     lower_pickups(ctx);
     let powerup_counter = collect_powerups(ctx, phys);
-    activated_collected_powerups(ctx, phys, powerup_counter);
+    activated_collected_powerups(ctx, phys, powerup_counter, spd_mod);
     despawn_offscreen_pickups(ctx);
+    
+    #[cfg(debug_assertions)]
+    {
+        let selected = if is_key_pressed(KeyCode::Key1) { Some(PowerupType::Ball)        
+            } else if is_key_pressed(KeyCode::Key2) { Some(PowerupType::Barrier) 
+            } else if is_key_pressed(KeyCode::Key3) { Some(PowerupType::Expand) 
+            } else if is_key_pressed(KeyCode::Key4) { Some(PowerupType::Life) 
+            } else if is_key_pressed(KeyCode::Key5) { Some(PowerupType::Speed) 
+            } else if is_key_pressed(KeyCode::Key6) { Some(PowerupType::Slow) 
+            } else if is_key_pressed(KeyCode::Key7) { Some(PowerupType::Split) 
+            } else if is_key_pressed(KeyCode::Key0) { Some(PowerupType::Death) 
+            } else { None };
+        
+        if let Some(p) = selected {
+            let Context { command_buffer, assets, world, .. } = ctx;
+            entities::spawn_powerup(command_buffer, assets, p, get_virtual_mouse());
+            command_buffer.run_on(world);
+        }
+    }
 }
 
-pub fn draw(ctx: &mut Context, phys: &PhysicsWorld) {
+pub fn draw(game: &mut Breakout, ctx: &mut Context) {
+    let phys = &mut game.physics_world;
+    
     draw_walls(ctx, phys);
     draw_sprites(ctx);
     draw_paddle(ctx, phys);
@@ -113,20 +139,23 @@ fn launch_balls(ctx: &mut Context) {
         .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
 }
 
-fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {    
+fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld, spd_mod: f32) {
     let dt = get_frame_time();
     
     ctx.world 
         .query_mut::<(&mut Position, &mut BallState)>()
         .into_iter()
         .filter_map(|(id, (Position(pos), state))| match state {
-            BallState::Move { velocity, collisions } => Some((id, pos, velocity, collisions)),
+            BallState::Move { speed, direction, collisions } => Some(
+                (id, pos, speed, direction, collisions)
+            ),
             _ => None,
         })
-        .for_each(|(id, pos, vel, cols)| {
-            let res = phys.move_item(id, *vel * dt);
+        .for_each(|(id, pos, spd, dir, cols)| {
+            let vel = *spd * *dir * spd_mod * dt;
+            let res = phys.move_item(id, vel);
             *pos += res.pos_delta();
-            *vel *= res.vel_signum();
+            *dir *= res.vel_signum();
             res.collisions()
                 .map(|col| col.id)
                 .zip(cols.iter_mut())
@@ -166,10 +195,10 @@ fn handle_ball_collisions(ctx: &mut Context) {
             // Adjust angle of Ball if hit top of a Paddle
             if let Ok((_, &Position(pos))) = ctx.world.query_one_mut::<(&Paddle, &Position)>(trgt) {
                 let query = ctx.world.query_one_mut::<(&mut BallState, &Position)>(ball);
-                if let Ok((BallState::Move { velocity, .. }, &Position(ball_pos))) = query {                    
+                if let Ok((BallState::Move { direction, .. }, &Position(ball_pos))) = query {                    
                     if ball_pos.y < pos.y {
                         let delta = (ball_pos - pos) * PADDLE_BOUNCE_ANGLE_INFLUENCE;
-                        *velocity = velocity.length() * delta.normalize();                        
+                        *direction = delta.normalize();
                     }
                 }                
                 return;
@@ -187,12 +216,27 @@ fn despawn_bricks_spawn_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
         })
         .for_each(|(id, pos)| {
             if rng_check(10) {
-                entities::spawn_powerup(&mut ctx.command_buffer, &ctx.assets, pos);                
+                let powerups = [
+                    PowerupType::Ball,
+                    PowerupType::Barrier,
+                    PowerupType::Expand,
+                    PowerupType::Life,
+                    PowerupType::Speed,
+                    PowerupType::Slow,
+                    PowerupType::Split,
+                ];
+                
+                entities::spawn_powerup(
+                    &mut ctx.command_buffer,
+                    &ctx.assets, 
+                    powerups[gen_range(0, powerups.len())],
+                    pos,
+                );
             }
             ctx.command_buffer.despawn(id);
             phys.despawn_item(id);
         });
-    
+
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
@@ -237,8 +281,11 @@ fn activated_collected_powerups(
     ctx: &mut Context, 
     phys: &mut PhysicsWorld, 
     powerups: PowerupCounter,
+    spd_mod: &mut f32,
 ) {
-    match powerups.ball {
+    let PowerupCounter { ball, barrier, death, expand, life, speed, slow, split } = powerups;
+    
+    match ball {
         0 => (),
         count => (0..count).for_each(|_| {
             ctx.world
@@ -249,14 +296,64 @@ fn activated_collected_powerups(
         }),
     }
     
-    match powerups.split {
+    match barrier {
+        0 => (),
+        1.. => {
+            // TODO: Activate barrier, max out barrier health
+        },
+    }
+    
+    match death {
+        0 => (),
+        1.. => {
+            ctx.world
+                .query_mut::<&BallType>()
+                .into_iter()
+                .filter_map(|(id, ball_type)| match ball_type {
+                    &BallType::Main => Some(id),
+                    _ => None,
+                })
+                .for_each(|id| ctx.command_buffer.despawn(id));
+            ctx.command_buffer.run_on(&mut ctx.world);
+        }
+    }
+    
+    match expand {
+        0 => (),
+        1.. => {
+            // TODO: expand paddle or refresh Expand duration
+        },
+    }
+    
+    match life {
+        0 => (),
+        count => (0..count).for_each(|_| {
+            // TODO: increase life count 
+        }),
+    }
+    
+    match (speed, slow) {
+        (0, 0) | (1.., 1..) => (),
+        (1.., 0) => {
+            *spd_mod = SPEED_MODIFIER_FAST;
+            // TODO: spawn / update speed modifier HUD entity
+        },
+        (0, 1..) => {
+            *spd_mod = SPEED_MODIFIER_SLOW;
+            // TODO: spawn / update speed modifier HUD entity
+        },
+    }
+    
+    match split {
         0 => (),
         count => {
-            let main_ball_vels = ctx.world
+            let main_ball_dirs = ctx.world
                 .query_mut::<(&BallType, &BallState, &Position)>()
                 .into_iter()
                 .filter_map(|(_, (ball, state, Position(pos)))| match (ball, state) {
-                    (&BallType::Main, &BallState::Move { velocity, .. }) => Some((velocity, *pos)),
+                    (&BallType::Main, &BallState::Move { direction, .. }) => Some(
+                        (direction, *pos)
+                    ),
                     _ => None,
                 })
                 .collect::<Vec<_>>();
@@ -264,8 +361,8 @@ fn activated_collected_powerups(
             // Adjust angle of direction for each powerup to avoid multiple Split activations
             // resulting in overlapping mini balls with the same velocity (they'll never diverge).
             (0..count)
-                .flat_map(|i| main_ball_vels.iter().map(move |&(v, p)| (i as f32, v, p)))
-                .map(|(rot_deg, v, p)| (p, rot_deg + v.to_angle().to_degrees()))
+                .flat_map(|i| main_ball_dirs.iter().map(move |&(d, p)| (i as f32, d, p)))
+                .map(|(rot_deg, dir, pos)| (pos, rot_deg + dir.to_angle().to_degrees()))
                 .for_each(|(pos, ang_deg)| entities::split_main_ball(ctx, phys, pos, ang_deg));
         }
     }
@@ -287,6 +384,12 @@ fn despawn_offscreen_pickups(ctx: &mut Context) {
 #[derive(Default)]
 struct PowerupCounter {
     ball: usize,
+    barrier: usize,
+    death: usize,
+    expand: usize,
+    life: usize,
+    speed: usize,
+    slow: usize,
     split: usize,
 }
 
@@ -296,6 +399,12 @@ impl FromIterator<PowerupType> for PowerupCounter {
         
         iter.into_iter().for_each(|p| match p {
             PowerupType::Ball => powerups.ball += 1,
+            PowerupType::Barrier => powerups.barrier += 1,
+            PowerupType::Death => powerups.death += 1,
+            PowerupType::Expand => powerups.expand += 1,
+            PowerupType::Life => powerups.life += 1,
+            PowerupType::Speed => powerups.speed += 1,
+            PowerupType::Slow => powerups.slow += 1,
             PowerupType::Split => powerups.split += 1,
         });
         

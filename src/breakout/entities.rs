@@ -158,11 +158,11 @@ pub fn split_main_ball(
     
     (0..4).for_each(|i| {
         let angle_deg = start_angle_deg + 45.0 + 90.0 * i as f32;
-        let velocity = Vec2::from_angle(angle_deg.to_radians()) * BALL_MOVESPEED_MINI;
+        let ball_state = BallState::new_move(angle_deg, &ball_type);
         
         let ball = (
             ball_type,
-            BallState::Move { velocity, collisions: Default::default() },
+            ball_state,
             spr.clone_sprite(),
             Position(position),
         );
@@ -200,8 +200,12 @@ pub fn spawn_walls(ctx: &mut Context, phys: &mut PhysicsWorld) {
     });
 }
 
-pub fn spawn_powerup(cmd: &mut CommandBuffer, assets: &Assets, pos: Vec2) {
-    let powerup_type = PowerupType::random();
+pub fn spawn_powerup(
+    cmd: &mut CommandBuffer, 
+    assets: &Assets, 
+    powerup_type: PowerupType,
+    pos: Vec2,
+) {
     let sprite = powerup_type.to_spr(assets);
     let pickup_rect = {
         let Vec2 { x: w, y: h } = sprite.size();

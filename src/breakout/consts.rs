@@ -36,3 +36,5 @@ pub const BALL_MOVESPEED_BALLOON: f32 = PADDLE_MOVESPEED * 0.70;
 pub const LAUNCH_BALL_POSITION_OFFSET: Vec2 = Vec2::new(0.0, -7.0);
 pub const PADDLE_BOUNCE_ANGLE_INFLUENCE: Vec2 = Vec2::new(0.5, 1.0);
 pub const PICKUP_GRAVITY: f32 = 1.2 * 60.0;
+pub const SPEED_MODIFIER_FAST: f32 = 1.5;
+pub const SPEED_MODIFIER_SLOW: f32 = 0.5;

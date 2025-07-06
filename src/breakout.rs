@@ -13,6 +13,7 @@ pub type PhysicsWorld = physics::PhysicsWorld<hecs::Entity, entities::CollisionT
 
 pub struct Breakout {
     physics_world: PhysicsWorld,
+    ball_speed_modifier: f32,
 }
 
 impl Breakout {
@@ -25,12 +26,12 @@ impl Breakout {
         entities::spawn_paddle(ctx, phys);
         entities::spawn_walls(ctx, phys);
         
-		Self { physics_world }
+		Self { physics_world, ball_speed_modifier: 1.0 }
 	}
 	
 	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
-        systems::update(ctx, &mut self.physics_world);        
-        systems::draw(ctx, &self.physics_world);
+        systems::update(self, ctx);        
+        systems::draw(self, ctx);
         
 		match is_key_pressed(Backspace) {
             true => Some("MainMenu"),

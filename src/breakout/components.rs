@@ -1,7 +1,11 @@
-use macroquad::prelude::{ Rect, Vec2, rand::gen_range };
+use macroquad::prelude::{ Rect, Vec2 };
 use hecs::Entity;
 use super::consts::*;
-use crate::{ assets::Assets, collision::MAX_SUBSTEP_COUNT };
+use crate::{ 
+    assets::Assets, 
+    // utils::Timer,
+    collision::MAX_SUBSTEP_COUNT,
+};
 pub use crate::draw::Sprite;
 
 pub struct Paddle;
@@ -25,7 +29,8 @@ pub enum Brick {
 pub enum BallState {
     Launch { angle_degrees: f32 },
     Move { 
-        velocity: Vec2,
+        speed: f32,
+        direction: Vec2,
         collisions: [Option<Entity>; MAX_SUBSTEP_COUNT],
     },
 }
@@ -33,10 +38,22 @@ pub enum BallState {
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 pub enum PowerupType {
     Ball,
+    Barrier,
+    Death,
+    Expand,
+    Life,
+    Speed,
+    Slow,
     Split,
 }
 
 impl BallState {
+    pub fn new_move(angle_degrees: f32, ball_type: &BallType) -> Self {
+        let mut state = Self::Launch { angle_degrees };
+        state.to_move(ball_type);
+        state
+    }
+    
     pub fn to_move(&mut self, ball_type: &BallType) {
         match self {
             &mut Self::Launch { angle_degrees } => {
@@ -45,10 +62,10 @@ impl BallState {
                     &BallType::Mini => BALL_MOVESPEED_MINI,
                     &BallType::Balloon => BALL_MOVESPEED_BALLOON,
                 };
-                let velocity = Vec2::from_angle(angle_degrees.to_radians()) * speed;
-                *self = BallState::Move { velocity, collisions: Default::default() };
-            }
-            _ => (),
+                let direction = Vec2::from_angle(angle_degrees.to_radians());
+                *self = Self::Move { speed, direction, collisions: Default::default() }
+            },
+            &mut Self::Move { .. } => (),
         }
     }
 }
@@ -69,14 +86,15 @@ impl PowerupType {
     pub fn to_spr(&self, assets: &Assets) -> Sprite {
         let spr_name = match self {
             &Self::Ball => "breakout_powerup_ball",
+            &Self::Barrier => "breakout_powerup_barrier",
+            &Self::Death => "breakout_powerup_death",
+            &Self::Expand => "breakout_powerup_expand",
+            &Self::Life => "breakout_powerup_life",
+            &Self::Speed => "breakout_powerup_speed",
+            &Self::Slow => "breakout_powerup_slow",
             &Self::Split => "breakout_powerup_split",
         };
         
         assets.get_sprite(spr_name)
-    }
-    
-    pub fn random() -> Self {
-        let powerups = [Self::Ball, Self::Split];
-        powerups[gen_range(0, powerups.len())]
     }
 }
