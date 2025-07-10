@@ -1,6 +1,6 @@
 use macroquad::prelude::{
     GREEN, WHITE,
-    vec2,
+    Vec2,
     KeyCode,
     draw_rectangle, draw_rectangle_lines,
     is_key_down, is_key_pressed,
@@ -10,7 +10,7 @@ use macroquad::prelude::{
 use crate::{ 
     SCREEN_RECT, 
     Context,
-    utils::rng_check,
+    utils::{ rng_check, TimerResult },
     get_virtual_mouse,
 };
 use super::{
@@ -33,7 +33,11 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
     lower_pickups(ctx);
     let powerup_counter = collect_powerups(ctx, phys);
     activated_collected_powerups(ctx, phys, powerup_counter, spd_mod);
+    update_duration_timers(ctx);
+    update_ui_bars_with_timers(ctx);
+    restore_speed_modifiers(ctx, spd_mod);
     despawn_offscreen_pickups(ctx);
+    despawn_expired_entities(ctx);
     
     #[cfg(debug_assertions)]
     {
@@ -49,19 +53,25 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
         
         if let Some(p) = selected {
             let Context { command_buffer, assets, world, .. } = ctx;
-            entities::spawn_powerup(command_buffer, assets, p, get_virtual_mouse());
+            entities::spawn_powerup_pickup(command_buffer, assets, p, get_virtual_mouse());
             command_buffer.run_on(world);
         }
     }
 }
 
-pub fn draw(game: &mut Breakout, ctx: &mut Context) {
-    let phys = &mut game.physics_world;
+pub fn draw(game: &Breakout, ctx: &mut Context) {
+    let phys = &game.physics_world;
     
     draw_walls(ctx, phys);
     draw_sprites(ctx);
     draw_paddle(ctx, phys);
-    // _draw_colliders(phys);
+    draw_ui_text(ctx);
+    draw_ui_bars(ctx);
+    
+    #[cfg(debug_assertions)]
+    {        
+        phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
+    }
 }
 
 fn draw_walls(ctx: &mut Context, phys: &PhysicsWorld) {
@@ -87,8 +97,25 @@ fn draw_paddle(ctx: &mut Context, phys: &PhysicsWorld) {
         .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
 }
 
-fn _draw_colliders(phys: &PhysicsWorld) {
-    phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
+fn draw_ui_text(ctx: &mut Context) {
+    let font = Some(ctx.assets.get_font("small"));
+    
+    ctx.world 
+        .query_mut::<(&Position, &UiText)>()
+        .into_iter()
+        .for_each(|(_, (&Position(pos), &UiText(text)))| UI_TEXT_BOX.draw(text, pos, font));
+}
+
+fn draw_ui_bars(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Position, &UiBar)>()
+        .into_iter()
+        .for_each(|(_, (&Position(pos), &UiBar(progress)))| {
+            let Vec2 { x, y } = pos + UI_BAR_OFFSET;
+            let Vec2 { x: w, y: h } = UI_BAR_SIZE;
+            draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+            draw_rectangle(x, y, w * progress, h, WHITE, None);
+        });
 }
 
 fn move_paddle(ctx: &mut Context, phys: &mut PhysicsWorld) {
@@ -100,7 +127,7 @@ fn move_paddle(ctx: &mut Context, phys: &mut PhysicsWorld) {
         (false, true) => 1.0,
         _ => return,
     };
-    let vel = vec2(PADDLE_MOVESPEED * signum * get_frame_time(), 0.0);
+    let vel = Vec2::new(PADDLE_MOVESPEED * signum * get_frame_time(), 0.0);
     
     ctx.world 
         .query_mut::<&mut Position>()
@@ -126,7 +153,7 @@ fn update_launch_ball_position(ctx: &mut Context, phys: &mut PhysicsWorld) {
         })
         .for_each(|(id, pos)| {
             *pos = paddle_pos + LAUNCH_BALL_POSITION_OFFSET;
-            phys.relocate_item(id, *pos, vec2(0.5, 0.5));
+            phys.relocate_item(id, *pos, Vec2::new(0.5, 0.5));
         });
 }
 
@@ -226,7 +253,7 @@ fn despawn_bricks_spawn_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
                     PowerupType::Split,
                 ];
                 
-                entities::spawn_powerup(
+                entities::spawn_powerup_pickup(
                     &mut ctx.command_buffer,
                     &ctx.assets, 
                     powerups[gen_range(0, powerups.len())],
@@ -313,7 +340,10 @@ fn activated_collected_powerups(
                     &BallType::Main => Some(id),
                     _ => None,
                 })
-                .for_each(|id| ctx.command_buffer.despawn(id));
+                .for_each(|id| {
+                    ctx.command_buffer.despawn(id);
+                    phys.despawn_item(id);
+                });
             ctx.command_buffer.run_on(&mut ctx.world);
         }
     }
@@ -332,16 +362,54 @@ fn activated_collected_powerups(
         }),
     }
     
-    match (speed, slow) {
-        (0, 0) | (1.., 1..) => (),
-        (1.., 0) => {
-            *spd_mod = SPEED_MODIFIER_FAST;
-            // TODO: spawn / update speed modifier HUD entity
-        },
-        (0, 1..) => {
-            *spd_mod = SPEED_MODIFIER_SLOW;
-            // TODO: spawn / update speed modifier HUD entity
-        },
+    match speed {
+        0 => (),
+        1.. => {
+            let existing = ctx.world 
+                .query_mut::<(&PowerupUiType, &mut Duration)>()
+                .into_iter()
+                .find_map(|(_, (ui_type, Duration(timer)))| match ui_type {
+                    &PowerupUiType::SpeedUp => Some(timer),
+                    _ => None,
+                });
+                
+            match existing {
+                Some(timer) => timer.restart(),
+                None => {
+                    *spd_mod += SPEED_MODIFIER_INC;
+                    entities::spawn_powerup_ui(
+                        &mut ctx.command_buffer, 
+                        PowerupUiType::SpeedUp,
+                        Vec2::new(PLAY_AREA.right(), 2.0),
+                    );
+                }
+            }
+        }
+    }
+    
+    match slow {
+        0 => (),
+        1.. => {
+            let existing = ctx.world 
+                .query_mut::<(&PowerupUiType, &mut Duration)>()
+                .into_iter()
+                .find_map(|(_, (ui_type, Duration(timer)))| match ui_type {
+                    &PowerupUiType::SlowDown => Some(timer),
+                    _ => None,
+                });
+                
+            match existing {
+                Some(timer) => timer.restart(),
+                None => {
+                    *spd_mod -= SPEED_MODIFIER_INC;
+                    entities::spawn_powerup_ui(
+                        &mut ctx.command_buffer, 
+                        PowerupUiType::SlowDown,
+                        Vec2::new(PLAY_AREA.right(), 2.0),
+                    );
+                }
+            }
+        }
     }
     
     match split {
@@ -366,6 +434,48 @@ fn activated_collected_powerups(
                 .for_each(|(pos, ang_deg)| entities::split_main_ball(ctx, phys, pos, ang_deg));
         }
     }
+}
+
+fn update_duration_timers(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut Duration>()
+        .into_iter()
+        .for_each(|(_, Duration(timer))| match timer.update() {
+            TimerResult::Elapsed => timer.stop(),
+            _ => (),
+        });
+}
+
+fn update_ui_bars_with_timers(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&mut UiBar, &Duration)>()
+        .into_iter()
+        .for_each(|(_, (UiBar(progress), Duration(timer)))| *progress = 1.0 - timer.ratio());
+}
+
+fn restore_speed_modifiers(ctx: &mut Context, spd_mod: &mut f32) {
+    ctx.world 
+        .query_mut::<(&PowerupUiType, &Duration)>()
+        .into_iter()
+        .filter_map(|(_, (p_type, Duration(timer)))| match (p_type, timer.is_running()) {
+            (&PowerupUiType::SpeedUp, false) => Some(-1.0),
+            (&PowerupUiType::SlowDown, false) => Some(1.0),
+            _ => None,
+        })
+        .for_each(|signum| *spd_mod += SPEED_MODIFIER_INC * signum);
+}
+
+fn despawn_expired_entities(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&Duration>()
+        .into_iter()
+        .filter_map(|(id, Duration(timer))| match timer.is_running() {
+            true => None,
+            false => Some(id),
+        })
+        .for_each(|id| ctx.command_buffer.despawn(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 fn despawn_offscreen_pickups(ctx: &mut Context) {

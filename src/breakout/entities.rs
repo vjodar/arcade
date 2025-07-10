@@ -200,7 +200,7 @@ pub fn spawn_walls(ctx: &mut Context, phys: &mut PhysicsWorld) {
     });
 }
 
-pub fn spawn_powerup(
+pub fn spawn_powerup_pickup(
     cmd: &mut CommandBuffer, 
     assets: &Assets, 
     powerup_type: PowerupType,
@@ -220,4 +220,18 @@ pub fn spawn_powerup(
     );
     
     cmd.spawn(powerup);
+}
+
+pub fn spawn_powerup_ui(cmd: &mut CommandBuffer, powerup_ui_type: PowerupUiType, pos: Vec2) {    
+    let text = powerup_ui_type.text();
+    
+    let powerup_ui = (
+        powerup_ui_type,
+        Position(pos),
+        Duration(Timer::new(8.0, true)),
+        UiText(text),
+        UiBar(1.0),
+    );
+    
+    cmd.spawn(powerup_ui);
 }

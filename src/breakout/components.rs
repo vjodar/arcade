@@ -2,16 +2,22 @@ use macroquad::prelude::{ Rect, Vec2 };
 use hecs::Entity;
 use super::consts::*;
 use crate::{ 
-    assets::Assets, 
-    // utils::Timer,
+    assets::Assets,
     collision::MAX_SUBSTEP_COUNT,
 };
-pub use crate::draw::Sprite;
+
+pub use crate::{
+    draw::Sprite,
+    utils::Timer,
+};
 
 pub struct Paddle;
 pub struct Wall;
 pub struct Position(pub Vec2);
 pub struct Pickup(pub Rect);
+pub struct Duration(pub Timer);
+pub struct UiText(pub &'static str);
+pub struct UiBar(pub f32);
 
 #[allow(unused)]
 #[derive(Copy, Clone)]
@@ -45,6 +51,11 @@ pub enum PowerupType {
     Speed,
     Slow,
     Split,
+}
+
+pub enum PowerupUiType {
+    SpeedUp,
+    SlowDown,
 }
 
 impl BallState {
@@ -96,5 +107,14 @@ impl PowerupType {
         };
         
         assets.get_sprite(spr_name)
+    }
+}
+
+impl PowerupUiType {
+    pub fn text(&self) -> &'static str {
+        match self {
+            &Self::SpeedUp => "Speed Up",
+            &Self::SlowDown => "Slow Down",
+        }
     }
 }

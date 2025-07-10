@@ -1,5 +1,5 @@
 use macroquad::prelude::{ Vec2, Rect };
-use crate::{ SCREEN_RECT };
+use crate::{ SCREEN_RECT, draw::TextBox };
 
 pub const GRID_W: usize = 11;
 pub const GRID_H: usize = 14;
@@ -36,5 +36,7 @@ pub const BALL_MOVESPEED_BALLOON: f32 = PADDLE_MOVESPEED * 0.70;
 pub const LAUNCH_BALL_POSITION_OFFSET: Vec2 = Vec2::new(0.0, -7.0);
 pub const PADDLE_BOUNCE_ANGLE_INFLUENCE: Vec2 = Vec2::new(0.5, 1.0);
 pub const PICKUP_GRAVITY: f32 = 1.2 * 60.0;
-pub const SPEED_MODIFIER_FAST: f32 = 1.5;
-pub const SPEED_MODIFIER_SLOW: f32 = 0.5;
+pub const SPEED_MODIFIER_INC: f32 = 0.5;
+pub const UI_TEXT_BOX: TextBox = TextBox::new().align(Vec2::ZERO).font_size(4);
+pub const UI_BAR_OFFSET: Vec2 = Vec2::new(0.0, 8.0);
+pub const UI_BAR_SIZE: Vec2 = Vec2::new(30.0, 8.0);
