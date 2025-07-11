@@ -2,7 +2,7 @@ use macroquad::prelude::{
     Vec2,
     Rect,
 };
-use hecs::CommandBuffer;
+use hecs::{ Entity, CommandBuffer };
 use crate::{ 
     Context,
     assets::Assets,
@@ -222,16 +222,16 @@ pub fn spawn_powerup_pickup(
     cmd.spawn(powerup);
 }
 
-pub fn spawn_powerup_ui(cmd: &mut CommandBuffer, powerup_ui_type: PowerupUiType, pos: Vec2) {    
+pub fn spawn_powerup_ui(ctx: &mut Context, powerup_ui_type: PowerupUiType) -> Entity { 
     let text = powerup_ui_type.text();
     
     let powerup_ui = (
         powerup_ui_type,
-        Position(pos),
+        Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         Duration(Timer::new(8.0, true)),
         UiText(text),
         UiBar(1.0),
     );
     
-    cmd.spawn(powerup_ui);
+    ctx.world.spawn(powerup_ui)
 }

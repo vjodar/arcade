@@ -7,6 +7,7 @@ use macroquad::prelude::{
     get_frame_time,
     rand::gen_range,
 };
+use hecs::Entity;
 use crate::{ 
     SCREEN_RECT, 
     Context,
@@ -22,7 +23,9 @@ use super::{
 };
 
 pub fn update(game: &mut Breakout, ctx: &mut Context) {
-    let Breakout { physics_world: phys, ball_speed_modifier: spd_mod } = game;
+    let phys = &mut game.physics_world;
+    let spd_mod = &mut game.ball_speed_modifier;
+    let pwrup_stck = &mut game.powerup_display_stack;
     
     move_paddle(ctx, phys);
     update_launch_ball_position(ctx, phys);
@@ -32,10 +35,11 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
     despawn_bricks_spawn_powerups(ctx, phys);
     lower_pickups(ctx);
     let powerup_counter = collect_powerups(ctx, phys);
-    activated_collected_powerups(ctx, phys, powerup_counter, spd_mod);
+    activated_collected_powerups(ctx, phys, powerup_counter, spd_mod, pwrup_stck);
     update_duration_timers(ctx);
     update_ui_bars_with_timers(ctx);
     restore_speed_modifiers(ctx, spd_mod);
+    update_powerup_display_stack(ctx, pwrup_stck);
     despawn_offscreen_pickups(ctx);
     despawn_expired_entities(ctx);
     
@@ -309,6 +313,7 @@ fn activated_collected_powerups(
     phys: &mut PhysicsWorld, 
     powerups: PowerupCounter,
     spd_mod: &mut f32,
+    pwrup_stck: &mut Vec<Entity>,
 ) {
     let PowerupCounter { ball, barrier, death, expand, life, speed, slow, split } = powerups;
     
@@ -377,11 +382,8 @@ fn activated_collected_powerups(
                 Some(timer) => timer.restart(),
                 None => {
                     *spd_mod += SPEED_MODIFIER_INC;
-                    entities::spawn_powerup_ui(
-                        &mut ctx.command_buffer, 
-                        PowerupUiType::SpeedUp,
-                        Vec2::new(PLAY_AREA.right(), 2.0),
-                    );
+                    let id = entities::spawn_powerup_ui(ctx, PowerupUiType::SpeedUp);
+                    pwrup_stck.push(id);
                 }
             }
         }
@@ -402,11 +404,8 @@ fn activated_collected_powerups(
                 Some(timer) => timer.restart(),
                 None => {
                     *spd_mod -= SPEED_MODIFIER_INC;
-                    entities::spawn_powerup_ui(
-                        &mut ctx.command_buffer, 
-                        PowerupUiType::SlowDown,
-                        Vec2::new(PLAY_AREA.right(), 2.0),
-                    );
+                    let id = entities::spawn_powerup_ui(ctx, PowerupUiType::SlowDown);
+                    pwrup_stck.push(id);
                 }
             }
         }
@@ -434,6 +433,23 @@ fn activated_collected_powerups(
                 .for_each(|(pos, ang_deg)| entities::split_main_ball(ctx, phys, pos, ang_deg));
         }
     }
+    
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn update_powerup_display_stack(ctx: &mut Context, pwrup_stck: &mut Vec<Entity>) {
+    if pwrup_stck.is_empty() { return }
+    
+    pwrup_stck.retain(|&id| ctx.world.contains(id));
+    
+    ctx.world 
+        .query_mut::<&mut Position>()
+        .with::<&PowerupUiType>()
+        .into_iter()
+        .enumerate()
+        .for_each(|(i, (_, Position(pos)))| {
+            pos.y = POWERUP_UI_Y_POS_START + i as f32 * POWERUP_UI_Y_POS_INC_FACTOR;
+        });
 }
 
 fn update_duration_timers(ctx: &mut Context) {

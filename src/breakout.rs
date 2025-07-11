@@ -7,13 +7,15 @@ use macroquad::prelude::{
     is_key_pressed,
     KeyCode::Backspace,
 };
+use hecs::Entity;
 use crate::{ Context, physics };
 
-pub type PhysicsWorld = physics::PhysicsWorld<hecs::Entity, entities::CollisionType>;
+pub type PhysicsWorld = physics::PhysicsWorld<Entity, entities::CollisionType>;
 
 pub struct Breakout {
     physics_world: PhysicsWorld,
     ball_speed_modifier: f32,
+    powerup_display_stack: Vec<Entity>,
 }
 
 impl Breakout {
@@ -26,7 +28,11 @@ impl Breakout {
         entities::spawn_paddle(ctx, phys);
         entities::spawn_walls(ctx, phys);
         
-		Self { physics_world, ball_speed_modifier: 1.0 }
+		Self { 
+            physics_world, 
+            ball_speed_modifier: 1.0,
+            powerup_display_stack: Vec::new(),
+        }
 	}
 	
 	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
