@@ -11,7 +11,7 @@ use hecs::Entity;
 use crate::{ 
     SCREEN_RECT, 
     Context,
-    utils::{ rng_check, TimerResult },
+    utils::rng_check,
     get_virtual_mouse,
 };
 use super::{
@@ -24,24 +24,24 @@ use super::{
 
 pub fn update(game: &mut Breakout, ctx: &mut Context) {
     let phys = &mut game.physics_world;
-    let spd_mod = &mut game.ball_speed_modifier;
+    let ball_spd_mod = &mut game.ball_speed_modifier;
     let pwrup_stck = &mut game.powerup_display_stack;
     
     move_paddle(ctx, phys);
     update_launch_ball_position(ctx, phys);
     launch_balls(ctx);
-    move_and_resolve_balls(ctx, phys, *spd_mod);
+    move_and_resolve_balls(ctx, phys, *ball_spd_mod);
     handle_ball_collisions(ctx);
     despawn_bricks_spawn_powerups(ctx, phys);
     lower_pickups(ctx);
     let powerup_counter = collect_powerups(ctx, phys);
-    activated_collected_powerups(ctx, phys, powerup_counter, spd_mod, pwrup_stck);
-    update_duration_timers(ctx);
-    update_ui_bars_with_timers(ctx);
-    restore_speed_modifiers(ctx, spd_mod);
+    activated_collected_powerups(ctx, phys, powerup_counter, pwrup_stck);
     update_powerup_display_stack(ctx, pwrup_stck);
+    update_enter_speed_mod_powerups(ctx, ball_spd_mod);
+    update_hold_speed_mod_powerups(ctx);
+    update_exit_speed_mod_powerups(ctx, ball_spd_mod);
+    
     despawn_offscreen_pickups(ctx);
-    despawn_expired_entities(ctx);
     
     #[cfg(debug_assertions)]
     {
@@ -105,9 +105,10 @@ fn draw_ui_text(ctx: &mut Context) {
     let font = Some(ctx.assets.get_font("small"));
     
     ctx.world 
-        .query_mut::<(&Position, &UiText)>()
+        .query_mut::<(&Position, &PowerupType)>()
+        .with::<&UiText>()
         .into_iter()
-        .for_each(|(_, (&Position(pos), &UiText(text)))| UI_TEXT_BOX.draw(text, pos, font));
+        .for_each(|(_, (&Position(pos), &pwrup))| UI_TEXT_BOX.draw(pwrup.to_text(), pos, font));
 }
 
 fn draw_ui_bars(ctx: &mut Context) {
@@ -170,7 +171,7 @@ fn launch_balls(ctx: &mut Context) {
         .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
 }
 
-fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld, spd_mod: f32) {
+fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld, ball_spd_mod: f32) {
     let dt = get_frame_time();
     
     ctx.world 
@@ -183,7 +184,7 @@ fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld, spd_mod: f
             _ => None,
         })
         .for_each(|(id, pos, spd, dir, cols)| {
-            let vel = *spd * *dir * spd_mod * dt;
+            let vel = *spd * *dir * ball_spd_mod * dt;
             let res = phys.move_item(id, vel);
             *pos += res.pos_delta();
             *dir *= res.vel_signum();
@@ -312,7 +313,6 @@ fn activated_collected_powerups(
     ctx: &mut Context, 
     phys: &mut PhysicsWorld, 
     powerups: PowerupCounter,
-    spd_mod: &mut f32,
     pwrup_stck: &mut Vec<Entity>,
 ) {
     let PowerupCounter { ball, barrier, death, expand, life, speed, slow, split } = powerups;
@@ -367,46 +367,28 @@ fn activated_collected_powerups(
         }),
     }
     
-    match speed {
-        0 => (),
-        1.. => {
+    match (slow, speed) == (0, 0) {
+        true => (),
+        false => {
+            let speed_up = slow == 0;
             let existing = ctx.world 
-                .query_mut::<(&PowerupUiType, &mut Duration)>()
+                .query_mut::<(&mut SpeedMod, &mut UiBar, &mut PowerupType)>()
                 .into_iter()
-                .find_map(|(_, (ui_type, Duration(timer)))| match ui_type {
-                    &PowerupUiType::SpeedUp => Some(timer),
-                    _ => None,
-                });
-                
+                .find_map(|(_, e)| Some(e));            
+            
             match existing {
-                Some(timer) => timer.restart(),
+                Some((SpeedMod { target, state }, UiBar(progress), pwrup)) => {
+                    *state = SpeedModState::Enter;
+                    *progress = 1.0;
+                    (*target, *pwrup) = match speed_up {
+                        true => (SPEED_MOD_FAST, PowerupType::Speed),
+                        false => (SPEED_MOD_SLOW, PowerupType::Slow),
+                    };
+                },
                 None => {
-                    *spd_mod += SPEED_MODIFIER_INC;
-                    let id = entities::spawn_powerup_ui(ctx, PowerupUiType::SpeedUp);
+                    let id = entities::spawn_speed_mod_ui(ctx, speed_up);
                     pwrup_stck.push(id);
-                }
-            }
-        }
-    }
-    
-    match slow {
-        0 => (),
-        1.. => {
-            let existing = ctx.world 
-                .query_mut::<(&PowerupUiType, &mut Duration)>()
-                .into_iter()
-                .find_map(|(_, (ui_type, Duration(timer)))| match ui_type {
-                    &PowerupUiType::SlowDown => Some(timer),
-                    _ => None,
-                });
-                
-            match existing {
-                Some(timer) => timer.restart(),
-                None => {
-                    *spd_mod -= SPEED_MODIFIER_INC;
-                    let id = entities::spawn_powerup_ui(ctx, PowerupUiType::SlowDown);
-                    pwrup_stck.push(id);
-                }
+                },
             }
         }
     }
@@ -444,7 +426,7 @@ fn update_powerup_display_stack(ctx: &mut Context, pwrup_stck: &mut Vec<Entity>)
     
     ctx.world 
         .query_mut::<&mut Position>()
-        .with::<&PowerupUiType>()
+        .with::<&UiText>()
         .into_iter()
         .enumerate()
         .for_each(|(i, (_, Position(pos)))| {
@@ -452,44 +434,46 @@ fn update_powerup_display_stack(ctx: &mut Context, pwrup_stck: &mut Vec<Entity>)
         });
 }
 
-fn update_duration_timers(ctx: &mut Context) {
+fn update_enter_speed_mod_powerups(ctx: &mut Context, ball_spd_mod: &mut f32) {
     ctx.world 
-        .query_mut::<&mut Duration>()
+        .query_mut::<&mut SpeedMod>()
         .into_iter()
-        .for_each(|(_, Duration(timer))| match timer.update() {
-            TimerResult::Elapsed => timer.stop(),
-            _ => (),
+        .for_each(|(_, spd_mod)| if let SpeedModState::Enter = spd_mod.state {
+            match *ball_spd_mod == spd_mod.target {
+                true => spd_mod.state = SpeedModState::Hold,
+                false => spd_mod.increment(ball_spd_mod, get_frame_time()),
+            }
         });
 }
 
-fn update_ui_bars_with_timers(ctx: &mut Context) {
+fn update_hold_speed_mod_powerups(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<(&mut UiBar, &Duration)>()
+        .query_mut::<(&mut SpeedMod, &mut UiBar)>()
         .into_iter()
-        .for_each(|(_, (UiBar(progress), Duration(timer)))| *progress = 1.0 - timer.ratio());
-}
-
-fn restore_speed_modifiers(ctx: &mut Context, spd_mod: &mut f32) {
-    ctx.world 
-        .query_mut::<(&PowerupUiType, &Duration)>()
-        .into_iter()
-        .filter_map(|(_, (p_type, Duration(timer)))| match (p_type, timer.is_running()) {
-            (&PowerupUiType::SpeedUp, false) => Some(-1.0),
-            (&PowerupUiType::SlowDown, false) => Some(1.0),
+        .filter_map(|(_, (SpeedMod { target, state }, UiBar(progress)))| match state {
+            SpeedModState::Hold => Some((target, state, progress)),
             _ => None,
         })
-        .for_each(|signum| *spd_mod += SPEED_MODIFIER_INC * signum);
+        .for_each(|(target, state, progress)| {
+            *progress -= SPEED_MOD_DECAY_RATE * get_frame_time();
+            if *progress < 0.0 {
+                *progress = 0.0;
+                *target = 1.0;
+                *state = SpeedModState::Exit;
+            }
+        });
 }
 
-fn despawn_expired_entities(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<&Duration>()
+fn update_exit_speed_mod_powerups(ctx: &mut Context, ball_spd_mod: &mut f32) {
+    ctx.world
+        .query_mut::<&mut SpeedMod>()
         .into_iter()
-        .filter_map(|(id, Duration(timer))| match timer.is_running() {
-            true => None,
-            false => Some(id),
-        })
-        .for_each(|id| ctx.command_buffer.despawn(id));
+        .for_each(|(id, spd_mod)| if let SpeedModState::Exit = spd_mod.state {
+            match *ball_spd_mod == spd_mod.target {
+                true => ctx.command_buffer.despawn(id),
+                false => spd_mod.increment(ball_spd_mod, get_frame_time()),
+            }
+        });
         
     ctx.command_buffer.run_on(&mut ctx.world);
 }

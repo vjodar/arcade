@@ -26,9 +26,7 @@ pub struct Timer {
 }
 
 impl Timer {
-	pub fn new(time_limit: f32, start_immediately: bool) -> Self {
-        if time_limit == 0.0 { panic!() }
-        
+	pub fn new(time_limit: f32, start_immediately: bool) -> Self {        
 		Self {
 			current: 0.0,
 			limit: time_limit,
@@ -75,7 +73,10 @@ impl Timer {
 		self.start();
 	}
     
-    pub fn ratio(&self) -> f32 {
-        self.current / self.limit
-    }
+    // pub fn ratio(&self) -> f32 {
+        // match self.limit {
+            // 0.0 => 0.0,
+            // limit => self.current / limit,
+        // }
+    // }
 }

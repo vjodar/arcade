@@ -222,15 +222,21 @@ pub fn spawn_powerup_pickup(
     cmd.spawn(powerup);
 }
 
-pub fn spawn_powerup_ui(ctx: &mut Context, powerup_ui_type: PowerupUiType) -> Entity { 
-    let text = powerup_ui_type.text();
+pub fn spawn_speed_mod_ui(ctx: &mut Context, speed_up_flag: bool) -> Entity {
+    let (powerup_type, spd_mod_trgt) = match speed_up_flag {
+        true => (PowerupType::Speed, SPEED_MOD_FAST),
+        false => (PowerupType::Slow, SPEED_MOD_SLOW),
+    };
     
     let powerup_ui = (
-        powerup_ui_type,
+        UiText,
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
-        Duration(Timer::new(8.0, true)),
-        UiText(text),
         UiBar(1.0),
+        SpeedMod {
+            target: spd_mod_trgt,
+            state: SpeedModState::Enter,
+        },
+        powerup_type,
     );
     
     ctx.world.spawn(powerup_ui)

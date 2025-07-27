@@ -8,15 +8,13 @@ use crate::{
 
 pub use crate::{
     draw::Sprite,
-    utils::Timer,
 };
 
 pub struct Paddle;
 pub struct Wall;
+pub struct UiText;
 pub struct Position(pub Vec2);
 pub struct Pickup(pub Rect);
-pub struct Duration(pub Timer);
-pub struct UiText(pub &'static str);
 pub struct UiBar(pub f32);
 
 #[allow(unused)]
@@ -53,9 +51,15 @@ pub enum PowerupType {
     Split,
 }
 
-pub enum PowerupUiType {
-    SpeedUp,
-    SlowDown,
+pub enum SpeedModState {
+    Enter,
+    Hold,
+    Exit,
+}
+
+pub struct SpeedMod {
+    pub target: f32,
+    pub state: SpeedModState,
 }
 
 impl BallState {
@@ -108,13 +112,25 @@ impl PowerupType {
         
         assets.get_sprite(spr_name)
     }
+    
+    pub fn to_text(&self) -> &'static str {
+        match self {
+            &Self::Speed => "Speed Up",
+            &Self::Slow => "Slow Down",
+            &Self::Barrier => "Barrier",
+            &Self::Expand => "Expand",
+            _ => panic!(),
+        }
+    }
 }
 
-impl PowerupUiType {
-    pub fn text(&self) -> &'static str {
-        match self {
-            &Self::SpeedUp => "Speed Up",
-            &Self::SlowDown => "Slow Down",
-        }
+impl SpeedMod {
+    pub fn increment(&self, ball_spd_mod: &mut f32, dt: f32) {
+        let delta = self.target - *ball_spd_mod;
+        let inc = delta.signum() * SPEED_MOD_INC * dt;
+        *ball_spd_mod += match delta < 0.0 {
+            true => delta.max(inc),
+            false => delta.min(inc),
+        };
     }
 }
