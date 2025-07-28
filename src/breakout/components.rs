@@ -13,6 +13,7 @@ pub use crate::{
 pub struct Paddle;
 pub struct Wall;
 pub struct UiText;
+pub struct Barrier;
 pub struct Position(pub Vec2);
 pub struct Pickup(pub Rect);
 pub struct UiBar(pub f32);
@@ -132,5 +133,11 @@ impl SpeedMod {
             true => delta.max(inc),
             false => delta.min(inc),
         };
+    }
+}
+
+impl UiBar {
+    pub fn new() -> Self {
+        Self(1.0)
     }
 }

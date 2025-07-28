@@ -60,15 +60,18 @@ pub enum CollisionType {
     Wall,
     Brick,
     Paddle,
+    Barrier,
 }
 
 impl CollisionFilter for CollisionType {
     fn respond(&self, other: &Self) -> CollisionResponse {
         match (self, other) {
-            (Self::Ball, Self::Brick | Self::Wall | Self::Paddle) => CollisionResponse::Bounce,
+            (Self::Ball, Self::Brick | Self::Wall | Self::Paddle | Self::Barrier) => {
+                CollisionResponse::Bounce
+            },
             (Self::Ball, Self::Ball) => CollisionResponse::Ignore,            
             (Self::Paddle, Self::Wall | Self::Ball) => CollisionResponse::Touch,
-            (Self::Paddle, Self::Brick) => CollisionResponse::Ignore,            
+            (Self::Paddle, Self::Brick | Self::Barrier) => CollisionResponse::Ignore,
             _ => panic!("Undefined Collision: {self:?}, {other:?}"),
         }
     }
@@ -222,7 +225,11 @@ pub fn spawn_powerup_pickup(
     cmd.spawn(powerup);
 }
 
-pub fn spawn_speed_mod_ui(ctx: &mut Context, speed_up_flag: bool) -> Entity {
+pub fn spawn_speed_mod_ui(
+    ctx: &mut Context, 
+    speed_up_flag: bool,
+    pwrup_stck: &mut Vec<Entity>,
+) {
     let (powerup_type, spd_mod_trgt) = match speed_up_flag {
         true => (PowerupType::Speed, SPEED_MOD_FAST),
         false => (PowerupType::Slow, SPEED_MOD_SLOW),
@@ -231,7 +238,7 @@ pub fn spawn_speed_mod_ui(ctx: &mut Context, speed_up_flag: bool) -> Entity {
     let powerup_ui = (
         UiText,
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
-        UiBar(1.0),
+        UiBar::new(),
         SpeedMod {
             target: spd_mod_trgt,
             state: SpeedModState::Enter,
@@ -239,5 +246,24 @@ pub fn spawn_speed_mod_ui(ctx: &mut Context, speed_up_flag: bool) -> Entity {
         powerup_type,
     );
     
-    ctx.world.spawn(powerup_ui)
+    let id = ctx.world.spawn(powerup_ui);
+    pwrup_stck.push(id);
+}
+
+pub fn spawn_barrier(
+    ctx: &mut Context,
+    phys: &mut PhysicsWorld,
+    pwrup_stck: &mut Vec<Entity>,
+) {    
+    let barrier = (
+        Barrier,
+        UiText,
+        PowerupType::Barrier,
+        UiBar::new(),
+        Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
+    );
+    
+    let id = ctx.world.spawn(barrier);
+    phys.spawn_item(id, BARRIER_COLLIDER, CollisionType::Barrier);
+    pwrup_stck.push(id);
 }

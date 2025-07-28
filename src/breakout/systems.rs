@@ -26,6 +26,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
     let phys = &mut game.physics_world;
     let ball_spd_mod = &mut game.ball_speed_modifier;
     let pwrup_stck = &mut game.powerup_display_stack;
+    let pwrup_stck_len = pwrup_stck.len();
     
     move_paddle(ctx, phys);
     update_launch_ball_position(ctx, phys);
@@ -33,15 +34,15 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
     move_and_resolve_balls(ctx, phys, *ball_spd_mod);
     handle_ball_collisions(ctx);
     despawn_bricks_spawn_powerups(ctx, phys);
+    despawn_dead_barrier(ctx, phys);
     lower_pickups(ctx);
+    despawn_offscreen_pickups(ctx);
     let powerup_counter = collect_powerups(ctx, phys);
     activated_collected_powerups(ctx, phys, powerup_counter, pwrup_stck);
-    update_powerup_display_stack(ctx, pwrup_stck);
+    update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
     update_enter_speed_mod_powerups(ctx, ball_spd_mod);
     update_hold_speed_mod_powerups(ctx);
-    update_exit_speed_mod_powerups(ctx, ball_spd_mod);
-    
-    despawn_offscreen_pickups(ctx);
+    update_exit_speed_mod_powerups(ctx, ball_spd_mod);    
     
     #[cfg(debug_assertions)]
     {
@@ -68,6 +69,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     
     draw_walls(ctx, phys);
     draw_sprites(ctx);
+    draw_barrier(ctx, phys);
     draw_paddle(ctx, phys);
     draw_ui_text(ctx);
     draw_ui_bars(ctx);
@@ -91,6 +93,14 @@ fn draw_sprites(ctx: &mut Context) {
         .query_mut::<(&Sprite, &Position)>()
         .into_iter()
         .for_each(|(_, (spr, &Position(pos)))| spr.draw(pos, None));
+}
+
+fn draw_barrier(ctx: &mut Context, phys: &PhysicsWorld) {
+    ctx.world 
+        .query_mut::<&Barrier>()
+        .into_iter()
+        .map(|(id, _)| phys.get_rect(id))
+        .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
 }
 
 fn draw_paddle(ctx: &mut Context, phys: &PhysicsWorld) {
@@ -224,6 +234,19 @@ fn handle_ball_collisions(ctx: &mut Context) {
                 }
             }
             
+            // Damage Barrier 
+            if ctx.world.query_one_mut::<&Barrier>(trgt).is_ok() {
+                let damage = match ctx.world.query_one_mut::<&BallType>(ball).unwrap() {
+                    BallType::Main => MAIN_BALL_BARRIER_DAMAGE,
+                    BallType::Mini => MINI_BALL_BARRIER_DAMAGE,
+                    BallType::Balloon => BALLOON_BALL_BARRIER_DAMAGE,
+                };
+                if let Ok(UiBar(hp)) = ctx.world.query_one_mut::<&mut UiBar>(trgt) {
+                    *hp = (*hp - damage).max(0.0);                    
+                }
+                return;
+            }
+            
             // Adjust angle of Ball if hit top of a Paddle
             if let Ok((_, &Position(pos))) = ctx.world.query_one_mut::<(&Paddle, &Position)>(trgt) {
                 let query = ctx.world.query_one_mut::<(&mut BallState, &Position)>(ball);
@@ -236,6 +259,23 @@ fn handle_ball_collisions(ctx: &mut Context) {
                 return;
             }
         });
+}
+
+fn despawn_dead_barrier(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    ctx.world 
+        .query_mut::<&UiBar>()
+        .with::<&Barrier>()
+        .into_iter()
+        .filter_map(|(id, &UiBar(hp))| match hp {
+            0.0 => Some(id),
+            _ => None,
+        })
+        .for_each(|id| {
+            ctx.command_buffer.despawn(id);
+            phys.despawn_item(id);
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 fn despawn_bricks_spawn_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
@@ -331,7 +371,16 @@ fn activated_collected_powerups(
     match barrier {
         0 => (),
         1.. => {
-            // TODO: Activate barrier, max out barrier health
+            let existing = ctx.world 
+                .query_mut::<&mut UiBar>()
+                .with::<&Barrier>()
+                .into_iter()
+                .find_map(|(_, ui_bar)| Some(ui_bar));
+                
+            match existing {
+                Some(ui_bar) => *ui_bar = UiBar::new(),
+                None => entities::spawn_barrier(ctx, phys, pwrup_stck),
+            }
         },
     }
     
@@ -377,18 +426,15 @@ fn activated_collected_powerups(
                 .find_map(|(_, e)| Some(e));            
             
             match existing {
-                Some((SpeedMod { target, state }, UiBar(progress), pwrup)) => {
+                Some((SpeedMod { target, state }, ui_bar, pwrup)) => {
                     *state = SpeedModState::Enter;
-                    *progress = 1.0;
+                    *ui_bar = UiBar::new();
                     (*target, *pwrup) = match speed_up {
                         true => (SPEED_MOD_FAST, PowerupType::Speed),
                         false => (SPEED_MOD_SLOW, PowerupType::Slow),
                     };
                 },
-                None => {
-                    let id = entities::spawn_speed_mod_ui(ctx, speed_up);
-                    pwrup_stck.push(id);
-                },
+                None => entities::spawn_speed_mod_ui(ctx, speed_up, pwrup_stck),
             }
         }
     }
@@ -419,17 +465,19 @@ fn activated_collected_powerups(
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-fn update_powerup_display_stack(ctx: &mut Context, pwrup_stck: &mut Vec<Entity>) {
-    if pwrup_stck.is_empty() { return }
-    
+fn update_powerup_display_stack(
+    ctx: &mut Context, 
+    pwrup_stck: &mut Vec<Entity>,
+    prev_len: usize,
+) {    
     pwrup_stck.retain(|&id| ctx.world.contains(id));
+
+    if pwrup_stck.len() == prev_len { return }
     
-    ctx.world 
-        .query_mut::<&mut Position>()
-        .with::<&UiText>()
-        .into_iter()
+    pwrup_stck
+        .iter()
         .enumerate()
-        .for_each(|(i, (_, Position(pos)))| {
+        .for_each(|(i, &id)| if let Ok(Position(pos)) = ctx.world.query_one_mut::<&mut Position>(id) {
             pos.y = POWERUP_UI_Y_POS_START + i as f32 * POWERUP_UI_Y_POS_INC_FACTOR;
         });
 }

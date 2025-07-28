@@ -47,3 +47,7 @@ pub const UI_BAR_SIZE: Vec2 = Vec2::new(40.0, 8.0);
 pub const POWERUP_UI_X_POS: f32 = PLAY_AREA.x + PLAY_AREA.w + 2.0;
 pub const POWERUP_UI_Y_POS_START: f32 = 2.0;
 pub const POWERUP_UI_Y_POS_INC_FACTOR: f32 = 20.0;
+pub const BARRIER_COLLIDER: Rect = Rect { x: 1.0, y: 184.0, w: 148.0, h: 1.0 };
+pub const MAIN_BALL_BARRIER_DAMAGE: f32 = 0.2;
+pub const MINI_BALL_BARRIER_DAMAGE: f32 = MAIN_BALL_BARRIER_DAMAGE * 0.25;
+pub const BALLOON_BALL_BARRIER_DAMAGE: f32 = 0.0;
