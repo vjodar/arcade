@@ -63,6 +63,12 @@ pub struct SpeedMod {
     pub state: SpeedModState,
 }
 
+pub enum ExpandState {
+    Grow,
+    Hold,
+    Shrink,
+}
+
 impl BallState {
     pub fn new_move(angle_degrees: f32, ball_type: &BallType) -> Self {
         let mut state = Self::Launch { angle_degrees };

@@ -405,7 +405,18 @@ fn activated_collected_powerups(
     match expand {
         0 => (),
         1.. => {
-            // TODO: expand paddle or refresh Expand duration
+            let existing = ctx.world
+                .query_mut::<(&mut ExpandState, &mut UiBar)>()
+                .into_iter()
+                .find_map(|(_, e)| Some(e));
+                
+            match existing {
+                Some((state, ui_bar)) => {
+                    *state = ExpandState::Grow;
+                    *ui_bar = UiBar::new();
+                },
+                None => entities::spawn_expand(ctx, pwrup_stck),
+            }
         },
     }
     
@@ -434,7 +445,7 @@ fn activated_collected_powerups(
                         false => (SPEED_MOD_SLOW, PowerupType::Slow),
                     };
                 },
-                None => entities::spawn_speed_mod_ui(ctx, speed_up, pwrup_stck),
+                None => entities::spawn_speed_mod(ctx, speed_up, pwrup_stck),
             }
         }
     }
@@ -524,6 +535,46 @@ fn update_exit_speed_mod_powerups(ctx: &mut Context, ball_spd_mod: &mut f32) {
         });
         
     ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn update_grow_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let Some(grow_expand_id) = ctx.world 
+        .query_mut::<&ExpandState>()
+        .into_iter()
+        .find_map(|(id, state)| match state {
+            ExpandState::Grow => Some(id),
+            _ => None,
+        }) else { return };
+        
+    let (paddle_id, paddle_pos) = ctx.world
+        .query_mut::<&mut Position>()
+        .with::<&Paddle>()
+        .into_iter()
+        .find_map(|(id, Position(pos))| Some((id, pos)))
+        .unwrap();
+        
+    let paddle_rect = phys.get_rect_mut(paddle_id);
+    let dw = PADDLE_EXPAND_MAX_WIDTH - paddle_rect.w;
+    
+    match dw == 0.0 {
+        true => {
+            let state = ctx.world.query_one_mut::<&mut ExpandState>(grow_expand_id).unwrap();
+            *state = ExpandState::Hold;
+        },
+        false => {            
+            let w = dw.min(paddle_rect.w + PADDLE_EXPAND_GROW_RATE * get_frame_time());
+            paddle_rect.w = w;
+            *paddle_pos = paddle_rect.center();
+        }
+    }
+}
+
+fn update_hold_expand_powerups(ctx: &mut Context) {
+    
+}
+
+fn update_shrink_expand_powerups(ctx: &mut Context) {
+    
 }
 
 fn despawn_offscreen_pickups(ctx: &mut Context) {

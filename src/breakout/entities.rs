@@ -225,7 +225,7 @@ pub fn spawn_powerup_pickup(
     cmd.spawn(powerup);
 }
 
-pub fn spawn_speed_mod_ui(
+pub fn spawn_speed_mod(
     ctx: &mut Context, 
     speed_up_flag: bool,
     pwrup_stck: &mut Vec<Entity>,
@@ -265,5 +265,18 @@ pub fn spawn_barrier(
     
     let id = ctx.world.spawn(barrier);
     phys.spawn_item(id, BARRIER_COLLIDER, CollisionType::Barrier);
+    pwrup_stck.push(id);
+}
+
+pub fn spawn_expand(ctx: &mut Context, pwrup_stck: &mut Vec<Entity>) {
+    let expand = (
+        ExpandState::Grow,
+        PowerupType::Expand,
+        UiText,
+        UiBar::new(),
+        Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
+    );
+    
+    let id = ctx.world.spawn(expand);
     pwrup_stck.push(id);
 }
