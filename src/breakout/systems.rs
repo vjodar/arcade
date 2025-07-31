@@ -42,7 +42,10 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
     update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
     update_enter_speed_mod_powerups(ctx, ball_spd_mod);
     update_hold_speed_mod_powerups(ctx);
-    update_exit_speed_mod_powerups(ctx, ball_spd_mod);    
+    update_exit_speed_mod_powerups(ctx, ball_spd_mod);   
+    update_grow_expand_powerups(ctx, phys);
+    update_hold_expand_powerups(ctx);
+    update_shrink_expand_powerups(ctx, phys);
     
     #[cfg(debug_assertions)]
     {
@@ -390,11 +393,7 @@ fn activated_collected_powerups(
             ctx.world
                 .query_mut::<&BallType>()
                 .into_iter()
-                .filter_map(|(id, ball_type)| match ball_type {
-                    &BallType::Main => Some(id),
-                    _ => None,
-                })
-                .for_each(|id| {
+                .for_each(|(id, _)| {
                     ctx.command_buffer.despawn(id);
                     phys.despawn_item(id);
                 });
@@ -538,7 +537,7 @@ fn update_exit_speed_mod_powerups(ctx: &mut Context, ball_spd_mod: &mut f32) {
 }
 
 fn update_grow_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
-    let Some(grow_expand_id) = ctx.world 
+    let Some(expand_id) = ctx.world 
         .query_mut::<&ExpandState>()
         .into_iter()
         .find_map(|(id, state)| match state {
@@ -554,27 +553,77 @@ fn update_grow_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
         .unwrap();
         
     let paddle_rect = phys.get_rect_mut(paddle_id);
-    let dw = PADDLE_EXPAND_MAX_WIDTH - paddle_rect.w;
     
-    match dw == 0.0 {
-        true => {
-            let state = ctx.world.query_one_mut::<&mut ExpandState>(grow_expand_id).unwrap();
+    match paddle_rect.w == EXPAND_MAX_PADDLE_WIDTH {
+        true => if let Ok(state) = ctx.world.query_one_mut::<&mut ExpandState>(expand_id) {
             *state = ExpandState::Hold;
         },
-        false => {            
-            let w = dw.min(paddle_rect.w + PADDLE_EXPAND_GROW_RATE * get_frame_time());
-            paddle_rect.w = w;
+        false => {
+            let dw_frame = paddle_rect.w + EXPAND_GROW_RATE * get_frame_time();
+            let next_w = EXPAND_MAX_PADDLE_WIDTH.min(dw_frame);
+            let dw = next_w - paddle_rect.w;
+            paddle_rect.w = next_w;
+            paddle_rect.x -= dw * 0.5;            
+            
+            let dr = PLAY_AREA.right() - paddle_rect.right();
+            let dl = PLAY_AREA.left() + 1.0 - paddle_rect.left();
+            
+            paddle_rect.x += match (dr < 0.0, dl > 0.0) {
+                (true, false) => dr,
+                (false, true) => dl,
+                _ => 0.0,
+            };            
             *paddle_pos = paddle_rect.center();
         }
     }
 }
 
 fn update_hold_expand_powerups(ctx: &mut Context) {
-    
+    ctx.world 
+        .query_mut::<(&mut ExpandState, &mut UiBar)>()
+        .into_iter()
+        .filter_map(|(_, (state, UiBar(progress)))| match state {
+            ExpandState::Hold => Some((state, progress)),
+            _ => None,
+        })
+        .for_each(|(state, progress)| {
+            *progress -= EXPAND_HOLD_DECAY_RATE * get_frame_time();
+            if *progress < 0.0 {
+                *progress = 0.0;
+                *state = ExpandState::Shrink;
+            }
+        });
 }
 
-fn update_shrink_expand_powerups(ctx: &mut Context) {
+fn update_shrink_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let Some(expand_id) = ctx.world 
+        .query_mut::<&ExpandState>()
+        .into_iter()
+        .find_map(|(id, state)| match state {
+            ExpandState::Shrink => Some(id),
+            _ => None,
+        }) else { return };
+        
+    let (paddle_id, paddle_pos) = ctx.world
+        .query_mut::<&mut Position>()
+        .with::<&Paddle>()
+        .into_iter()
+        .find_map(|(id, Position(pos))| Some((id, pos)))
+        .unwrap();
+        
+    let paddle_rect = phys.get_rect_mut(paddle_id);
     
+    match paddle_rect.w == PADDLE_RECT.w {
+        true => ctx.world.despawn(expand_id).unwrap(),
+        false => {
+            let dw_frame = paddle_rect.w - EXPAND_GROW_RATE * get_frame_time();
+            let next_w = PADDLE_RECT.w.max(dw_frame);
+            let dw = next_w - paddle_rect.w;
+            paddle_rect.w = next_w;
+            paddle_rect.x -= dw * 0.5;
+            *paddle_pos = paddle_rect.center();
+        }
+    }
 }
 
 fn despawn_offscreen_pickups(ctx: &mut Context) {
