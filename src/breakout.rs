@@ -27,6 +27,7 @@ impl Breakout {
         entities::spawn_main_ball(ctx, phys);
         entities::spawn_paddle(ctx, phys);
         entities::spawn_walls(ctx, phys);
+        entities::spawn_enemy_wall(ctx, phys);
         
 		Self { 
             physics_world, 

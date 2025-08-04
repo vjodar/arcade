@@ -6,7 +6,7 @@ pub const GRID_H: usize = 14;
 pub const GRID_SIZE: usize = GRID_W * GRID_H;
 pub const BRICK_W: f32 = 12.0;
 pub const BRICK_H: f32 = 6.0;
-pub const WALL_TO_BRICK_SPACE: Vec2 = Vec2 { x: 4.0, y: 12.0 };
+pub const WALL_TO_BRICK_SPACE: Vec2 = Vec2 { x: 4.0, y: 14.0 };
 pub const BRICK_TO_BRICK_SPACE: f32 = 1.0;
 pub const PLAY_AREA: Rect = Rect {
     x: 0.0, 
@@ -32,7 +32,7 @@ pub const WALLS: [Rect; 3] = {
 pub const PADDLE_MOVESPEED: f32 = 3.0 * 60.0;
 pub const BALL_MOVESPEED_MAIN: f32 = PADDLE_MOVESPEED * 0.80;
 pub const BALL_MOVESPEED_MINI: f32 = PADDLE_MOVESPEED;
-pub const BALL_MOVESPEED_BALLOON: f32 = PADDLE_MOVESPEED * 0.70;
+pub const BALL_MOVESPEED_BALLOON: f32 = PADDLE_MOVESPEED * 0.50;
 pub const LAUNCH_BALL_POSITION_OFFSET: Vec2 = Vec2::new(0.0, -7.0);
 pub const PADDLE_BOUNCE_ANGLE_INFLUENCE: Vec2 = Vec2::new(0.5, 1.0);
 pub const PICKUP_GRAVITY: f32 = 1.2 * 60.0;
@@ -53,5 +53,13 @@ pub const MINI_BALL_BARRIER_DAMAGE: f32 = MAIN_BALL_BARRIER_DAMAGE * 0.25;
 pub const BALLOON_BALL_BARRIER_DAMAGE: f32 = 0.0;
 pub const EXPAND_MAX_PADDLE_WIDTH: f32 = PADDLE_RECT.w * 2.0;
 pub const EXPAND_GROW_RATE: f32 = 60.0;
-pub const EXPAND_HOLD_DURATION: f32 = 8.0;
+pub const EXPAND_HOLD_DURATION: f32 = 14.0;
 pub const EXPAND_HOLD_DECAY_RATE: f32 = 1.0 / EXPAND_HOLD_DURATION;
+pub const ENEMY_WALL_RECT: Rect = {
+    let Rect { x, w, .. } = PLAY_AREA;
+    Rect { x, y: 144.0, w, h: 1.0 }
+};
+pub const ENEMY_ENTER_MOVESPEED: f32 = 1.2 * 60.0;
+pub const ENEMY_FLOAT_MOVESPEED: f32 = 0.6 * 60.0;
+pub const ENEMY_STATE_CHANGE_DURATION: f32 = 1.0;
+pub const ENEMY_STATE_CHANGE_FLOAT_CHANCE: u8 = 66;

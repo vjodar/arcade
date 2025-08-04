@@ -1,6 +1,7 @@
 use macroquad::prelude::{        
     Vec2,
     Rect,
+    rand::gen_range,
 };
 use hecs::{ Entity, CommandBuffer };
 use crate::{ 
@@ -12,7 +13,6 @@ use super::{ consts::*, components::*, PhysicsWorld };
 
 const BRICK_GRIDS: &[&'static str] = &[
     "
-        0.0.0.0.0.0
         0.0.0.0.0.0
         0.0.0.0.0.0
         0.0.0.0.0.0
@@ -61,17 +61,46 @@ pub enum CollisionType {
     Brick,
     Paddle,
     Barrier,
+    Enemy,
+    EnterEnemy,
+    EnemyWall,
 }
 
 impl CollisionFilter for CollisionType {
     fn respond(&self, other: &Self) -> CollisionResponse {
-        match (self, other) {
-            (Self::Ball, Self::Brick | Self::Wall | Self::Paddle | Self::Barrier) => {
-                CollisionResponse::Bounce
+        match self {
+            Self::Ball => match other {
+                Self::Ball
+                | Self::EnemyWall => CollisionResponse::Ignore,
+                Self::Brick 
+                | Self::Wall 
+                | Self::Paddle 
+                | Self::Barrier 
+                | Self::EnterEnemy
+                | Self::Enemy => CollisionResponse::Bounce,
             },
-            (Self::Ball, Self::Ball) => CollisionResponse::Ignore,            
-            (Self::Paddle, Self::Wall | Self::Ball) => CollisionResponse::Touch,
-            (Self::Paddle, Self::Brick | Self::Barrier) => CollisionResponse::Ignore,
+            Self::Paddle => match other {
+                Self::Wall 
+                | Self::Ball => CollisionResponse::Touch,
+                Self::Barrier => CollisionResponse::Ignore,
+                _ => panic!("Undefined Collision: {self:?}, {other:?}"),
+            },
+            Self::EnterEnemy => match other {
+                Self::EnterEnemy
+                | Self::Wall => CollisionResponse::Ignore,
+                Self::Enemy 
+                | Self::Ball => CollisionResponse::Slide,
+                _ => panic!("Undefined Collision: {self:?}, {other:?}"),
+            },
+            Self::Enemy => match other {
+                Self::Ball
+                | Self::Wall 
+                | Self::Brick 
+                | Self::Enemy 
+                | Self::EnterEnemy 
+                | Self::EnemyWall => CollisionResponse::Slide,
+                _ => panic!("Undefined Collision: {self:?}, {other:?}"),
+            },
             _ => panic!("Undefined Collision: {self:?}, {other:?}"),
         }
     }
@@ -127,23 +156,51 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, _level: usiz
         
 }
 
-pub fn spawn_main_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
-    let ball_type = BallType::Main;
-    let spr = ball_type.to_spr(&ctx.assets);    
+fn ball_spr_collider(ball_type: BallType, assets: &Assets) -> (BallType, Sprite, Rect) {
+    let spr = ball_type.to_spr(assets);    
     let rect = {
         let [w, h] = spr.size().to_array();
         Rect::new(-w * 0.5, -h * 0.5, w, h)
     };
+    (ball_type, spr, rect)
+}
+
+pub fn spawn_main_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let (ball_type, spr, rect) = ball_spr_collider(BallType::Main, &ctx.assets);
     
     let ball = (
         ball_type,
         BallState::Launch { angle_degrees: -50.0 },
         spr,
         Position(Vec2::ZERO),
+        DespawnOnDeath,
     );
     
     let id = ctx.world.spawn(ball);
     phys.spawn_item(id, rect, CollisionType::Ball);
+}
+
+pub fn spawn_balloon_balls(ctx: &mut Context, phys: &mut PhysicsWorld, pos: Vec2) {
+    let (ball_type, spr, rect) = ball_spr_collider(BallType::Balloon, &ctx.assets);    
+    let angle_pos = [
+        (45.0, pos + Vec2::new(4.0, -2.0)), 
+        (-135.0, pos + Vec2::new(-3.0, 3.0)),
+    ];
+    
+    angle_pos.into_iter().for_each(|(angle_deg, pos)| {
+        let ball_state = BallState::new_move(angle_deg, &ball_type);
+        
+        let ball = (
+            ball_type,
+            ball_state,
+            spr.clone_sprite(),
+            Position(pos),
+            DespawnOnDeath,
+        );
+        
+        let id = ctx.world.spawn(ball);
+        phys.spawn_item(id, rect.offset(pos), CollisionType::Ball);
+    })    
 }
 
 pub fn split_main_ball(
@@ -152,12 +209,7 @@ pub fn split_main_ball(
     position: Vec2, 
     start_angle_deg: f32,
 ) {
-    let ball_type = BallType::Mini;
-    let spr = ball_type.to_spr(&ctx.assets);
-    let rect = {
-        let [w, h] = spr.size().to_array();
-        Rect::new(-w * 0.5, -h * 0.5, w, h)
-    };
+    let (ball_type, spr, rect) = ball_spr_collider(BallType::Mini, &ctx.assets);
     
     (0..4).for_each(|i| {
         let angle_deg = start_angle_deg + 45.0 + 90.0 * i as f32;
@@ -168,6 +220,7 @@ pub fn split_main_ball(
             ball_state,
             spr.clone_sprite(),
             Position(position),
+            DespawnOnDeath,
         );
         
         let id = ctx.world.spawn(ball);
@@ -185,6 +238,7 @@ pub fn spawn_paddle(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let paddle = (
         Paddle,
         Position(pos),
+        // DespawnOnDeath,
     );
     
     let id = ctx.world.spawn(paddle);
@@ -220,6 +274,7 @@ pub fn spawn_powerup_pickup(
         powerup_type,
         Position(pos),
         Pickup(pickup_rect),
+        DespawnOnDeath,
     );
     
     cmd.spawn(powerup);
@@ -244,6 +299,7 @@ pub fn spawn_speed_mod(
             state: SpeedModState::Enter,
         },
         powerup_type,
+        DespawnOnDeath,
     );
     
     let id = ctx.world.spawn(powerup_ui);
@@ -261,6 +317,7 @@ pub fn spawn_barrier(
         PowerupType::Barrier,
         UiBar::new(),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
+        DespawnOnDeath,
     );
     
     let id = ctx.world.spawn(barrier);
@@ -275,8 +332,60 @@ pub fn spawn_expand(ctx: &mut Context, pwrup_stck: &mut Vec<Entity>) {
         UiText,
         UiBar::new(),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
+        DespawnOnDeath,
     );
     
     let id = ctx.world.spawn(expand);
     pwrup_stck.push(id);
+}
+
+pub fn spawn_enemy_wall(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let enemy_wall = (
+        EnemyWall,
+    );
+    
+    let id = ctx.world.spawn(enemy_wall);
+    phys.spawn_item(id, ENEMY_WALL_RECT, CollisionType::EnemyWall);
+}
+
+pub fn spawn_enemy(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let base_sprite = ctx.assets.get_sprite("breakout_enemy_base");
+    let [spr_w, spr_h] = base_sprite.size().to_array();
+    let buffer = 4.0;
+    let (w_buffer, h_buffer) = (spr_w + buffer, spr_h + buffer);
+    let rect = Rect {
+        x: gen_range(
+            PLAY_AREA.left() + buffer,
+            PLAY_AREA.right() - w_buffer,
+        ),
+        y: PLAY_AREA.top() - h_buffer,
+        w: spr_w,
+        h: spr_h,
+    };
+    let pos = rect.center();
+    let move_target = pos + Vec2::new(0.0, h_buffer + 1.0);
+    
+    let (held_item, item_sprite) = match false {
+        true => {
+            let pwrup = PowerupType::Ball;
+            let spr = pwrup.to_spr(&ctx.assets);
+            (HeldItem::Powerup(PowerupType::Ball), HeldItemSprite(spr))
+        },
+        false => {
+            let spr = ctx.assets.get_sprite("breakout_enemy_balloon");
+            (HeldItem::Balloon, HeldItemSprite(spr))
+        }
+    };
+    
+    let enemy = (
+        EnemyState::Enter { move_target },
+        StateChangeTimer(Timer::new(ENEMY_STATE_CHANGE_DURATION, true)),
+        base_sprite,
+        held_item,
+        item_sprite,
+        Position(pos),
+    );
+    
+    let id = ctx.world.spawn(enemy);
+    phys.spawn_item(id, rect, CollisionType::EnterEnemy);
 }

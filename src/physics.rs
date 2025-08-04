@@ -105,6 +105,10 @@ impl<I: Eq + Hash + Copy, F: CollisionFilter> PhysicsWorld<I, F> {
         move_result
     }
     
+    pub fn contains_item(&self, id: I) -> bool {
+        self.map.contains_key(&id)
+    }
+    
     pub fn relocate_item(&mut self, id: I, position: Vec2, align: Vec2) {
         let rect = &mut self.get_item_mut(id).rect;
         rect.move_to(position - rect.size() * align);
@@ -121,6 +125,10 @@ impl<I: Eq + Hash + Copy, F: CollisionFilter> PhysicsWorld<I, F> {
     #[allow(dead_code)]
     pub fn iter_rects(&self) -> impl Iterator<Item=Rect> + use<'_, I, F> {
         self.array.iter().map(|c| c.rect)
+    }
+    
+    pub fn set_item_filter(&mut self, id: I, filter: F) {
+        self.get_item_mut(id).filter = filter;
     }
     
     fn get_item(&self, id: I) -> &Item<I, F> {
@@ -193,15 +201,15 @@ fn check<I: Copy, F: CollisionFilter>(
     use CollisionResponse as CR;
     others
         .iter()
-        .filter_map(|other| {
-            let response = item.filter.respond(&other.filter);
-            match response {
-                CR::Touch | CR::Slide | CR::Bounce => match broadphase.overlaps(&other.rect) {
-                    true => Some((other.id, other.rect, response)),
-                    false => None,
-                }    
-                CR::Ignore => None,
-            }
+        .filter_map(|other| match broadphase.overlaps(&other.rect) {
+            true => {
+                let response = item.filter.respond(&other.filter);
+                match response {
+                    CR::Touch | CR::Slide | CR::Bounce => Some((other.id, other.rect, response)),
+                    CR::Ignore => None,
+                }
+            },
+            false => None,
         })
         .filter_map(|(id, rect, response)| {
             let Vec2 { x: ax, y: ay } = p1;

@@ -1,4 +1,4 @@
-use macroquad::prelude::{ Rect, Vec2 };
+use macroquad::prelude::{ Rect, Vec2, rand::gen_range };
 use hecs::Entity;
 use super::consts::*;
 use crate::{ 
@@ -7,6 +7,7 @@ use crate::{
 };
 
 pub use crate::{
+    utils::{ rng_check, Timer },
     draw::Sprite,
 };
 
@@ -14,9 +15,13 @@ pub struct Paddle;
 pub struct Wall;
 pub struct UiText;
 pub struct Barrier;
+pub struct EnemyWall;
+pub struct DespawnOnDeath;
 pub struct Position(pub Vec2);
 pub struct Pickup(pub Rect);
 pub struct UiBar(pub f32);
+pub struct StateChangeTimer(pub Timer);
+pub struct HeldItemSprite(pub Sprite);
 
 #[allow(unused)]
 #[derive(Copy, Clone)]
@@ -67,6 +72,18 @@ pub enum ExpandState {
     Grow,
     Hold,
     Shrink,
+}
+
+pub enum EnemyState {
+    Enter { move_target: Vec2 },
+    Float { move_direction: Vec2 },
+    Idle,
+    Dead,
+}
+
+pub enum HeldItem {
+    Balloon,
+    Powerup(PowerupType),
 }
 
 impl BallState {
@@ -145,5 +162,23 @@ impl SpeedMod {
 impl UiBar {
     pub fn new() -> Self {
         Self(1.0)
+    }
+}
+
+impl EnemyState {
+    pub fn to_float_state(&mut self) {
+        let move_direction = Vec2::from_angle(gen_range(0.0, std::f32::consts::TAU)); 
+        *self = Self::Float { move_direction };
+    }
+    
+    pub fn to_idle_state(&mut self) {
+        *self = Self::Idle;
+    }
+    
+    pub fn to_rnd_state(&mut self) {
+        match rng_check(ENEMY_STATE_CHANGE_FLOAT_CHANCE) {
+            true => self.to_float_state(),
+            false => self.to_idle_state(),
+        }
     }
 }

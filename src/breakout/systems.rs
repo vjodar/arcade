@@ -11,7 +11,7 @@ use hecs::Entity;
 use crate::{ 
     SCREEN_RECT, 
     Context,
-    utils::rng_check,
+    utils::{ rng_check, TimerResult },
     get_virtual_mouse,
 };
 use super::{
@@ -46,6 +46,11 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
     update_grow_expand_powerups(ctx, phys);
     update_hold_expand_powerups(ctx);
     update_shrink_expand_powerups(ctx, phys);
+    move_enter_enemies(ctx, phys);
+    transition_enter_enemies(ctx, phys);
+    move_float_enemies(ctx, phys);
+    run_enemy_state_change_timers(ctx);
+    despawn_dead_enemies_spawn_items(ctx, phys);
     
     #[cfg(debug_assertions)]
     {
@@ -64,6 +69,10 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             entities::spawn_powerup_pickup(command_buffer, assets, p, get_virtual_mouse());
             command_buffer.run_on(world);
         }
+        
+        if is_key_pressed(KeyCode::Q) {
+            entities::spawn_enemy(ctx, phys);
+        }
     }
 }
 
@@ -72,6 +81,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     
     draw_walls(ctx, phys);
     draw_sprites(ctx);
+    draw_item_sprites(ctx);
     draw_barrier(ctx, phys);
     draw_paddle(ctx, phys);
     draw_ui_text(ctx);
@@ -96,6 +106,13 @@ fn draw_sprites(ctx: &mut Context) {
         .query_mut::<(&Sprite, &Position)>()
         .into_iter()
         .for_each(|(_, (spr, &Position(pos)))| spr.draw(pos, None));
+}
+
+fn draw_item_sprites(ctx: &mut Context) {
+    ctx.world   
+        .query_mut::<(&HeldItemSprite, &Position)>()
+        .into_iter()
+        .for_each(|(_, (HeldItemSprite(spr), &Position(pos)))| spr.draw(pos, None));
 }
 
 fn draw_barrier(ctx: &mut Context, phys: &PhysicsWorld) {
@@ -261,6 +278,13 @@ fn handle_ball_collisions(ctx: &mut Context) {
                 }                
                 return;
             }
+            
+            if let Ok(enemy_state) = ctx.world.query_one_mut::<&mut EnemyState>(trgt) {
+                match enemy_state {
+                    EnemyState::Enter { .. } | EnemyState::Dead => return,
+                    EnemyState::Float { .. } | EnemyState::Idle => *enemy_state = EnemyState::Dead,
+                }
+            }
         });
 }
 
@@ -391,12 +415,15 @@ fn activated_collected_powerups(
         0 => (),
         1.. => {
             ctx.world
-                .query_mut::<&BallType>()
+                .query_mut::<&DespawnOnDeath>()
                 .into_iter()
                 .for_each(|(id, _)| {
                     ctx.command_buffer.despawn(id);
-                    phys.despawn_item(id);
+                    if phys.contains_item(id) {
+                        phys.despawn_item(id);
+                    }
                 });
+            
             ctx.command_buffer.run_on(&mut ctx.world);
         }
     }
@@ -624,6 +651,97 @@ fn update_shrink_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
             *paddle_pos = paddle_rect.center();
         }
     }
+}
+
+fn move_enter_enemies(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let movespeed = ENEMY_ENTER_MOVESPEED * get_frame_time();
+    
+    ctx.world 
+        .query_mut::<(&mut Position, &EnemyState)>()
+        .into_iter()
+        .filter_map(|(id, (Position(pos), state))| match state {
+            &EnemyState::Enter { move_target } => Some((id, pos, move_target)),
+            _ => None,
+        })
+        .for_each(|(id, pos, move_target)| {
+            let vel = pos.move_towards(move_target, movespeed) - *pos;
+            let res = phys.move_item(id, vel);
+            *pos += res.pos_delta();
+        });
+}
+
+fn transition_enter_enemies(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    ctx.world
+        .query_mut::<(&Position, &mut EnemyState)>()
+        .into_iter()
+        .filter_map(|(id, (&Position(pos), state))| match state {
+            &mut EnemyState::Enter { move_target } => match pos == move_target {
+                true => Some((id, state)),
+                false => None,
+            },
+            _ => None,
+        })
+        .for_each(|(id, state)| {
+            state.to_float_state();
+            phys.set_item_filter(id, entities::CollisionType::Enemy);
+        });
+}
+
+fn move_float_enemies(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let movespeed = ENEMY_FLOAT_MOVESPEED * get_frame_time();
+    
+    ctx.world   
+        .query_mut::<(&mut Position, &EnemyState)>()
+        .into_iter()
+        .filter_map(|(id, (Position(pos), state))| match state {
+            &EnemyState::Float { move_direction } => Some((id, pos, move_direction)),
+            _ => None,
+        })
+        .for_each(|(id, pos, dir)| {
+            let vel = movespeed * dir;
+            let res = phys.move_item(id, vel);
+            *pos += res.pos_delta();
+        });
+}
+
+fn run_enemy_state_change_timers(ctx: &mut Context) {
+    ctx.world   
+        .query_mut::<(&mut EnemyState, &mut StateChangeTimer)>()
+        .into_iter()
+        .filter_map(|(_, (state, StateChangeTimer(timer)))| match &state {
+            EnemyState::Float { .. } | EnemyState::Idle => match timer.update() {
+                TimerResult::Elapsed => Some(state),
+                _ => None,
+            },
+            EnemyState::Enter { .. } | EnemyState::Dead => None,
+        })
+        .for_each(|state| state.to_rnd_state());
+}
+
+fn despawn_dead_enemies_spawn_items(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    ctx.world
+        .query_mut::<(&EnemyState, &HeldItem, &Position)>()
+        .into_iter()
+        .filter_map(|(id, (state, item, &Position(pos)))| match state {
+            EnemyState::Dead => {
+                let Context { command_buffer: cmd, assets, .. } = ctx;
+                cmd.despawn(id);
+                phys.despawn_item(id);
+                match item {
+                    HeldItem::Balloon => Some(pos),
+                    HeldItem::Powerup(pwrup) => {
+                        entities::spawn_powerup_pickup(cmd, assets, *pwrup, pos);
+                        None
+                    },
+                }                
+            },
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+        .for_each(|pos| entities::spawn_balloon_balls(ctx, phys, pos));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 fn despawn_offscreen_pickups(ctx: &mut Context) {
