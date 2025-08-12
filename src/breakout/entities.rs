@@ -293,7 +293,7 @@ pub fn spawn_speed_mod(
     let powerup_ui = (
         UiText,
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
-        UiBar::new(),
+        UiBar::default(),
         SpeedMod {
             target: spd_mod_trgt,
             state: SpeedModState::Enter,
@@ -315,7 +315,7 @@ pub fn spawn_barrier(
         Barrier,
         UiText,
         PowerupType::Barrier,
-        UiBar::new(),
+        UiBar::default(),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         DespawnOnDeath,
     );
@@ -330,7 +330,7 @@ pub fn spawn_expand(ctx: &mut Context, pwrup_stck: &mut Vec<Entity>) {
         ExpandState::Grow,
         PowerupType::Expand,
         UiText,
-        UiBar::new(),
+        UiBar::default(),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         DespawnOnDeath,
     );

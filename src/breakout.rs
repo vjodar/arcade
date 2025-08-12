@@ -8,7 +8,7 @@ use macroquad::prelude::{
     KeyCode::Backspace,
 };
 use hecs::Entity;
-use crate::{ Context, physics };
+use crate::{ Context, physics, utils::Timer };
 
 pub type PhysicsWorld = physics::PhysicsWorld<Entity, entities::CollisionType>;
 
@@ -16,6 +16,8 @@ pub struct Breakout {
     physics_world: PhysicsWorld,
     ball_speed_modifier: f32,
     powerup_display_stack: Vec<Entity>,
+    enemy_spawn_timer: Timer,
+    time_since_enemy: f32,
 }
 
 impl Breakout {
@@ -33,6 +35,8 @@ impl Breakout {
             physics_world, 
             ball_speed_modifier: 1.0,
             powerup_display_stack: Vec::new(),
+            enemy_spawn_timer: Timer::new(consts::ENEMY_SPAWN_TIMER_INTERVAL, true),
+            time_since_enemy: 0.0,
         }
 	}
 	

@@ -159,8 +159,8 @@ impl SpeedMod {
     }
 }
 
-impl UiBar {
-    pub fn new() -> Self {
+impl Default for UiBar {
+    fn default() -> Self {
         Self(1.0)
     }
 }

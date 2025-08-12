@@ -38,7 +38,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
     lower_pickups(ctx);
     despawn_offscreen_pickups(ctx);
     let powerup_counter = collect_powerups(ctx, phys);
-    activated_collected_powerups(ctx, phys, powerup_counter, pwrup_stck);
+    activated_collected_powerups(ctx, phys, powerup_counter, pwrup_stck, ball_spd_mod);
     update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
     update_enter_speed_mod_powerups(ctx, ball_spd_mod);
     update_hold_speed_mod_powerups(ctx);
@@ -381,6 +381,7 @@ fn activated_collected_powerups(
     phys: &mut PhysicsWorld, 
     powerups: PowerupCounter,
     pwrup_stck: &mut Vec<Entity>,
+    ball_spd_mod: &mut f32,
 ) {
     let PowerupCounter { ball, barrier, death, expand, life, speed, slow, split } = powerups;
     
@@ -405,7 +406,7 @@ fn activated_collected_powerups(
                 .find_map(|(_, ui_bar)| Some(ui_bar));
                 
             match existing {
-                Some(ui_bar) => *ui_bar = UiBar::new(),
+                Some(ui_bar) => *ui_bar = UiBar::default(),
                 None => entities::spawn_barrier(ctx, phys, pwrup_stck),
             }
         },
@@ -422,9 +423,9 @@ fn activated_collected_powerups(
                     if phys.contains_item(id) {
                         phys.despawn_item(id);
                     }
-                });
-            
+                });            
             ctx.command_buffer.run_on(&mut ctx.world);
+            *ball_spd_mod = 1.0;
         }
     }
     
@@ -439,7 +440,7 @@ fn activated_collected_powerups(
             match existing {
                 Some((state, ui_bar)) => {
                     *state = ExpandState::Grow;
-                    *ui_bar = UiBar::new();
+                    *ui_bar = UiBar::default();
                 },
                 None => entities::spawn_expand(ctx, pwrup_stck),
             }
@@ -465,7 +466,7 @@ fn activated_collected_powerups(
             match existing {
                 Some((SpeedMod { target, state }, ui_bar, pwrup)) => {
                     *state = SpeedModState::Enter;
-                    *ui_bar = UiBar::new();
+                    *ui_bar = UiBar::default();
                     (*target, *pwrup) = match speed_up {
                         true => (SPEED_MOD_FAST, PowerupType::Speed),
                         false => (SPEED_MOD_SLOW, PowerupType::Slow),
