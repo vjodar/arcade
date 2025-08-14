@@ -9,15 +9,24 @@ use macroquad::prelude::{
 };
 use hecs::Entity;
 use crate::{ Context, physics, utils::Timer };
+use consts::*;
 
 pub type PhysicsWorld = physics::PhysicsWorld<Entity, entities::CollisionType>;
 
+enum State {
+    Title,
+    Play,
+    GameOver,
+}
+
 pub struct Breakout {
+    state: State,
     physics_world: PhysicsWorld,
     ball_speed_modifier: f32,
     powerup_display_stack: Vec<Entity>,
     enemy_spawn_timer: Timer,
     time_since_enemy: f32,
+    lives: i32,
 }
 
 impl Breakout {
@@ -32,11 +41,13 @@ impl Breakout {
         entities::spawn_enemy_wall(ctx, phys);
         
 		Self { 
+            state: State::Play,
             physics_world, 
             ball_speed_modifier: 1.0,
             powerup_display_stack: Vec::new(),
-            enemy_spawn_timer: Timer::new(consts::ENEMY_SPAWN_TIMER_INTERVAL, true),
+            enemy_spawn_timer: Timer::new(ENEMY_SPAWN_TIMER_INTERVAL, true),
             time_since_enemy: 0.0,
+            lives: LIVES_DEFAULT_COUNT,
         }
 	}
 	

@@ -17,80 +17,109 @@ use crate::{
 use super::{
     Breakout,
     PhysicsWorld,
+    State,
     consts::*, 
     entities, 
     components::*, 
 };
 
 pub fn update(game: &mut Breakout, ctx: &mut Context) {
-    let phys = &mut game.physics_world;
-    let ball_spd_mod = &mut game.ball_speed_modifier;
-    let pwrup_stck = &mut game.powerup_display_stack;
+    let Breakout {
+        state,
+        physics_world: phys,
+        ball_speed_modifier: ball_spd_mod,
+        powerup_display_stack: pwrup_stck,
+        enemy_spawn_timer,
+        time_since_enemy,
+        lives,
+    } = game;
     let pwrup_stck_len = pwrup_stck.len();
     
-    move_paddle(ctx, phys);
-    update_launch_ball_position(ctx, phys);
-    launch_balls(ctx);
-    move_and_resolve_balls(ctx, phys, *ball_spd_mod);
-    handle_ball_collisions(ctx);
-    despawn_bricks_spawn_powerups(ctx, phys);
-    despawn_dead_barrier(ctx, phys);
-    lower_pickups(ctx);
-    despawn_offscreen_pickups(ctx);
-    let powerup_counter = collect_powerups(ctx, phys);
-    activated_collected_powerups(ctx, phys, powerup_counter, pwrup_stck, ball_spd_mod);
-    update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
-    update_enter_speed_mod_powerups(ctx, ball_spd_mod);
-    update_hold_speed_mod_powerups(ctx);
-    update_exit_speed_mod_powerups(ctx, ball_spd_mod);   
-    update_grow_expand_powerups(ctx, phys);
-    update_hold_expand_powerups(ctx);
-    update_shrink_expand_powerups(ctx, phys);
-    move_enter_enemies(ctx, phys);
-    transition_enter_enemies(ctx, phys);
-    move_float_enemies(ctx, phys);
-    run_enemy_state_change_timers(ctx);
-    despawn_dead_enemies_spawn_items(ctx, phys);
-    
-    #[cfg(debug_assertions)]
-    {
-        let selected = if is_key_pressed(KeyCode::Key1) { Some(PowerupType::Ball)        
-            } else if is_key_pressed(KeyCode::Key2) { Some(PowerupType::Barrier) 
-            } else if is_key_pressed(KeyCode::Key3) { Some(PowerupType::Expand) 
-            } else if is_key_pressed(KeyCode::Key4) { Some(PowerupType::Life) 
-            } else if is_key_pressed(KeyCode::Key5) { Some(PowerupType::Speed) 
-            } else if is_key_pressed(KeyCode::Key6) { Some(PowerupType::Slow) 
-            } else if is_key_pressed(KeyCode::Key7) { Some(PowerupType::Split) 
-            } else if is_key_pressed(KeyCode::Key0) { Some(PowerupType::Death) 
-            } else { None };
+    match state {
+        State::Title => (),
         
-        if let Some(p) = selected {
-            let Context { command_buffer, assets, world, .. } = ctx;
-            entities::spawn_powerup_pickup(command_buffer, assets, p, get_virtual_mouse());
-            command_buffer.run_on(world);
-        }
+        State::Play => {
+            move_paddle(ctx, phys);
+            update_launch_ball_position(ctx, phys);
+            launch_balls(ctx);
+            move_and_resolve_balls(ctx, phys, *ball_spd_mod);
+            handle_ball_collisions(ctx);
+            despawn_bricks_spawn_powerups(ctx, phys);
+            despawn_dead_barrier(ctx, phys);
+            lower_pickups(ctx);
+            despawn_offscreen_pickups(ctx);
+            let powerup_counter = collect_powerups(ctx, phys);
+            activated_collected_powerups(ctx, phys, powerup_counter, pwrup_stck, ball_spd_mod);
+            update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
+            update_enter_speed_mod_powerups(ctx, ball_spd_mod);
+            update_hold_speed_mod_powerups(ctx);
+            update_exit_speed_mod_powerups(ctx, ball_spd_mod);   
+            update_grow_expand_powerups(ctx, phys);
+            update_hold_expand_powerups(ctx);
+            update_shrink_expand_powerups(ctx, phys);
+            move_enter_enemies(ctx, phys);
+            transition_enter_enemies(ctx, phys);
+            move_float_enemies(ctx, phys);
+            run_enemy_state_change_timers(ctx);
+            despawn_dead_enemies_spawn_items(ctx, phys);
+            despawn_offscreen_balls(ctx, phys);
+            reduce_lives(ctx, lives);
+            
+            if *lives == 0 {
+                *state = State::GameOver;
+            }
+            
+            #[cfg(debug_assertions)]
+            {
+                let selected = if is_key_pressed(KeyCode::Key1) { Some(PowerupType::Ball)        
+                    } else if is_key_pressed(KeyCode::Key2) { Some(PowerupType::Barrier) 
+                    } else if is_key_pressed(KeyCode::Key3) { Some(PowerupType::Expand) 
+                    } else if is_key_pressed(KeyCode::Key4) { Some(PowerupType::Life) 
+                    } else if is_key_pressed(KeyCode::Key5) { Some(PowerupType::Speed) 
+                    } else if is_key_pressed(KeyCode::Key6) { Some(PowerupType::Slow) 
+                    } else if is_key_pressed(KeyCode::Key7) { Some(PowerupType::Split) 
+                    } else if is_key_pressed(KeyCode::Key0) { Some(PowerupType::Death) 
+                    } else { None };
+                
+                if let Some(p) = selected {
+                    let Context { command_buffer, assets, world, .. } = ctx;
+                    entities::spawn_powerup_pickup(command_buffer, assets, p, get_virtual_mouse());
+                    command_buffer.run_on(world);
+                }
+                
+                if is_key_pressed(KeyCode::Q) {
+                    entities::spawn_enemy(ctx, phys);
+                }
+            }
+        },
         
-        if is_key_pressed(KeyCode::Q) {
-            entities::spawn_enemy(ctx, phys);
+        State::GameOver => {
+            
         }
-    }
+    }    
 }
 
 pub fn draw(game: &Breakout, ctx: &mut Context) {
     let phys = &game.physics_world;
     
-    draw_walls(ctx, phys);
-    draw_sprites(ctx);
-    draw_item_sprites(ctx);
-    draw_barrier(ctx, phys);
-    draw_paddle(ctx, phys);
-    draw_ui_text(ctx);
-    draw_ui_bars(ctx);
-    
-    #[cfg(debug_assertions)]
-    {        
-        phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
-    }
+    match &game.state {
+        State::Title => (),
+        State::Play => {
+            draw_walls(ctx, phys);
+            draw_sprites(ctx);
+            draw_item_sprites(ctx);
+            draw_barrier(ctx, phys);
+            draw_paddle(ctx, phys);
+            draw_ui_text(ctx);
+            draw_ui_bars(ctx);
+            
+            #[cfg(debug_assertions)]
+            {        
+                phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
+            }            
+        },
+        State::GameOver => (),
+    }    
 }
 
 fn draw_walls(ctx: &mut Context, phys: &PhysicsWorld) {
@@ -756,6 +785,32 @@ fn despawn_offscreen_pickups(ctx: &mut Context) {
         .for_each(|id| ctx.command_buffer.despawn(id));
         
     ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn despawn_offscreen_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    ctx.world 
+        .query_mut::<&BallType>()
+        .into_iter()
+        .for_each(|(id, _)| if phys.get_rect(id).overlaps(&PLAY_AREA) == false {
+            ctx.command_buffer.despawn(id);
+            phys.despawn_item(id);
+        });
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn reduce_lives(ctx: &mut Context, lives: &mut i32) {
+    let has_main_ball = ctx.world 
+        .query_mut::<&BallType>()
+        .into_iter()
+        .any(|(_, ball_type)| match ball_type {
+            BallType::Main => true,
+            _ => false,
+        });
+        
+    if has_main_ball == false { println!("death!");
+        *lives -= 1;
+    }
 }
 
 #[derive(Default)]
