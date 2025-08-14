@@ -31,13 +31,12 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
         powerup_display_stack: pwrup_stck,
         enemy_spawn_timer,
         time_since_enemy,
+        time_since_powerup,
         lives,
     } = game;
     let pwrup_stck_len = pwrup_stck.len();
     
-    match state {
-        State::Title => (),
-        
+    match state {     
         State::Play => {
             move_paddle(ctx, phys);
             update_launch_ball_position(ctx, phys);
@@ -61,12 +60,16 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             transition_enter_enemies(ctx, phys);
             move_float_enemies(ctx, phys);
             run_enemy_state_change_timers(ctx);
+            run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, time_since_enemy);
             despawn_dead_enemies_spawn_items(ctx, phys);
             despawn_offscreen_balls(ctx, phys);
-            reduce_lives(ctx, lives);
+            increase_time_counters(&mut [time_since_enemy, time_since_powerup]);
             
-            if *lives == 0 {
-                *state = State::GameOver;
+            if let Some(remaining_lives) = reduce_lives(ctx, lives) {
+                match remaining_lives {
+                    0 => *state = State::GameOver,
+                    _ => entities::spawn_main_ball(ctx, phys),                    
+                }
             }
             
             #[cfg(debug_assertions)]
@@ -88,11 +91,10 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 }
                 
                 if is_key_pressed(KeyCode::Q) {
-                    entities::spawn_enemy(ctx, phys);
+                    entities::spawn_enemy(ctx, phys, HeldItem::Balloon);
                 }
             }
-        },
-        
+        },        
         State::GameOver => {
             
         }
@@ -103,7 +105,6 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     let phys = &game.physics_world;
     
     match &game.state {
-        State::Title => (),
         State::Play => {
             draw_walls(ctx, phys);
             draw_sprites(ctx);
@@ -343,7 +344,7 @@ fn despawn_bricks_spawn_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
             _ => None,
         })
         .for_each(|(id, pos)| {
-            if rng_check(10) {
+            if rng_check(10.0) {
                 let powerups = [
                     PowerupType::Ball,
                     PowerupType::Barrier,
@@ -774,6 +775,21 @@ fn despawn_dead_enemies_spawn_items(ctx: &mut Context, phys: &mut PhysicsWorld) 
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
+fn run_enemy_spawn_timer(
+    ctx: &mut Context, 
+    phys: &mut PhysicsWorld,
+    enemy_spawn_timer: &mut Timer, 
+    time_since_enemy: &mut f32,
+) {    
+    if let TimerResult::Elapsed = enemy_spawn_timer.update() {
+        let chance = *time_since_enemy / ENEMY_SPAWN_PERIOD_MAX;
+        if rng_check(chance * 100.0) {            
+            entities::spawn_enemy(ctx, phys, HeldItem::Balloon);
+            *time_since_enemy = 0.0;
+        }
+    }
+}
+
 fn despawn_offscreen_pickups(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Pickup, &Position)>()
@@ -799,7 +815,7 @@ fn despawn_offscreen_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-fn reduce_lives(ctx: &mut Context, lives: &mut i32) {
+fn reduce_lives(ctx: &mut Context, lives: &mut i32) -> Option<i32> {
     let has_main_ball = ctx.world 
         .query_mut::<&BallType>()
         .into_iter()
@@ -807,10 +823,19 @@ fn reduce_lives(ctx: &mut Context, lives: &mut i32) {
             BallType::Main => true,
             _ => false,
         });
-        
-    if has_main_ball == false { println!("death!");
-        *lives -= 1;
+    
+    match has_main_ball {
+        true => None,
+        false => {
+            *lives -= 1;
+            Some(*lives)
+        }
     }
+}
+
+fn increase_time_counters(counters: &mut [&mut f32]) {
+    let dt = get_frame_time();
+    counters.iter_mut().for_each(|t| **t += dt);
 }
 
 #[derive(Default)]

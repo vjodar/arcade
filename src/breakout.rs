@@ -14,7 +14,6 @@ use consts::*;
 pub type PhysicsWorld = physics::PhysicsWorld<Entity, entities::CollisionType>;
 
 enum State {
-    Title,
     Play,
     GameOver,
 }
@@ -26,6 +25,7 @@ pub struct Breakout {
     powerup_display_stack: Vec<Entity>,
     enemy_spawn_timer: Timer,
     time_since_enemy: f32,
+    time_since_powerup: f32,
     lives: i32,
 }
 
@@ -47,6 +47,7 @@ impl Breakout {
             powerup_display_stack: Vec::new(),
             enemy_spawn_timer: Timer::new(ENEMY_SPAWN_TIMER_INTERVAL, true),
             time_since_enemy: 0.0,
+            time_since_powerup: 0.0,
             lives: LIVES_DEFAULT_COUNT,
         }
 	}

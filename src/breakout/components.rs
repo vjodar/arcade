@@ -86,6 +86,17 @@ pub enum HeldItem {
     Powerup(PowerupType),
 }
 
+impl HeldItem {
+    pub fn to_spr(&self, assets: &Assets) -> HeldItemSprite {
+        let spr = match self {
+            Self::Balloon => assets.get_sprite("breakout_enemy_balloon"),
+            Self::Powerup(p) => p.to_spr(assets),
+        };
+        
+        HeldItemSprite(spr)
+    }
+}
+
 impl BallState {
     pub fn new_move(angle_degrees: f32, ball_type: &BallType) -> Self {
         let mut state = Self::Launch { angle_degrees };

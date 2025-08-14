@@ -1,14 +1,14 @@
 use macroquad::prelude::*;
 
 /// Returns true if passed rng check given a success rate as a percent (0-100)
-pub fn rng_check(percent: u8) -> bool {	
-	let success_threshold = (percent as f32).clamp(0., 100.);
+pub fn rng_check(percent: f32) -> bool {	
+	let success_threshold = percent.clamp(0., 100.);
 	return rand::gen_range(0., 100.) <= success_threshold;
 }
 
 // Returns 1.0 or -1.0 randomly
 pub fn rnd_sign() -> f32 {
-	return if rng_check(50) { 1.0 } else { -1.0 };
+	return if rng_check(50.0) { 1.0 } else { -1.0 };
 }
 
 #[derive(Debug)]

@@ -238,7 +238,6 @@ pub fn spawn_paddle(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let paddle = (
         Paddle,
         Position(pos),
-        // DespawnOnDeath,
     );
     
     let id = ctx.world.spawn(paddle);
@@ -348,7 +347,7 @@ pub fn spawn_enemy_wall(ctx: &mut Context, phys: &mut PhysicsWorld) {
     phys.spawn_item(id, ENEMY_WALL_RECT, CollisionType::EnemyWall);
 }
 
-pub fn spawn_enemy(ctx: &mut Context, phys: &mut PhysicsWorld) {
+pub fn spawn_enemy(ctx: &mut Context, phys: &mut PhysicsWorld, held_item: HeldItem) {
     let base_sprite = ctx.assets.get_sprite("breakout_enemy_base");
     let [spr_w, spr_h] = base_sprite.size().to_array();
     let buffer = 4.0;
@@ -364,18 +363,7 @@ pub fn spawn_enemy(ctx: &mut Context, phys: &mut PhysicsWorld) {
     };
     let pos = rect.center();
     let move_target = pos + Vec2::new(0.0, h_buffer + 1.0);
-    
-    let (held_item, item_sprite) = match false {
-        true => {
-            let pwrup = PowerupType::Ball;
-            let spr = pwrup.to_spr(&ctx.assets);
-            (HeldItem::Powerup(PowerupType::Ball), HeldItemSprite(spr))
-        },
-        false => {
-            let spr = ctx.assets.get_sprite("breakout_enemy_balloon");
-            (HeldItem::Balloon, HeldItemSprite(spr))
-        }
-    };
+    let item_sprite = held_item.to_spr(&ctx.assets);  
     
     let enemy = (
         EnemyState::Enter { move_target },
