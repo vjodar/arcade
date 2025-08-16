@@ -8,7 +8,12 @@ use macroquad::prelude::{
     KeyCode::Backspace,
 };
 use hecs::Entity;
-use crate::{ Context, physics, utils::Timer };
+use crate::{ 
+    Context, 
+    physics, 
+    get_frame_time,
+    utils::{ Timer, rng_check },
+};
 use consts::*;
 
 pub type PhysicsWorld = physics::PhysicsWorld<Entity, entities::CollisionType>;
@@ -18,15 +23,40 @@ enum State {
     GameOver,
 }
 
+pub struct TimeBasedChance {
+    current: f32,
+    max: f32,
+}
+
+impl TimeBasedChance {
+    pub fn new(max: f32) -> Self {
+        Self { current: f32::default(), max }
+    }
+    
+    pub fn update(&mut self) {
+        self.current += get_frame_time();
+    }
+    
+    pub fn roll(&mut self) -> bool {
+        let success = rng_check(self.current / self.max);
+        if success {
+            self.current = f32::default();
+        }
+        
+        success
+    }
+}
+
 pub struct Breakout {
     state: State,
     physics_world: PhysicsWorld,
     ball_speed_modifier: f32,
+    lives: i32,
     powerup_display_stack: Vec<Entity>,
     enemy_spawn_timer: Timer,
-    time_since_enemy: f32,
-    time_since_powerup: f32,
-    lives: i32,
+    dt_enemy: TimeBasedChance,
+    dt_powerup: TimeBasedChance,
+    dt_ball_based: TimeBasedChance,
 }
 
 impl Breakout {
@@ -44,11 +74,12 @@ impl Breakout {
             state: State::Play,
             physics_world, 
             ball_speed_modifier: 1.0,
+            lives: LIVES_DEFAULT_COUNT,
             powerup_display_stack: Vec::new(),
             enemy_spawn_timer: Timer::new(ENEMY_SPAWN_TIMER_INTERVAL, true),
-            time_since_enemy: 0.0,
-            time_since_powerup: 0.0,
-            lives: LIVES_DEFAULT_COUNT,
+            dt_enemy: TimeBasedChance::new(ENEMY_SPAWN_PERIOD_MAX),
+            dt_powerup: TimeBasedChance::new(POWERUP_PERIOD_MAX),
+            dt_ball_based: TimeBasedChance::new(BALL_BASED_POWERUP_PERIOD_MAX),
         }
 	}
 	

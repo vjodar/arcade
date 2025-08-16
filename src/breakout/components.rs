@@ -95,6 +95,32 @@ impl HeldItem {
         
         HeldItemSprite(spr)
     }
+    
+    pub fn rnd(ball_based: bool) -> Self {
+        match ball_based {
+            true => {
+                let options = [
+                    Self::Balloon,
+                    Self::Powerup(PowerupType::Ball),
+                    Self::Powerup(PowerupType::Split),
+                ];                
+                let i = gen_range(0, options.len());
+                options.into_iter().nth(i).unwrap()
+            },
+            false => {
+                let options = [
+                    Self::Powerup(PowerupType::Barrier),
+                    Self::Powerup(PowerupType::Death),
+                    Self::Powerup(PowerupType::Expand),
+                    Self::Powerup(PowerupType::Life),
+                    Self::Powerup(PowerupType::Speed),
+                    Self::Powerup(PowerupType::Slow),
+                ];                
+                let i = gen_range(0, options.len());
+                options.into_iter().nth(i).unwrap()
+            },
+        }
+    }
 }
 
 impl BallState {

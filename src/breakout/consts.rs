@@ -29,6 +29,7 @@ pub const WALLS: [Rect; 3] = {
         Rect { x, y, w, h: 1.0 },
     ]
 };
+pub const LIVES_DEFAULT_COUNT: i32 = 3;
 pub const PADDLE_MOVESPEED: f32 = 3.0 * 60.0;
 pub const BALL_MOVESPEED_MAIN: f32 = PADDLE_MOVESPEED * 0.80;
 pub const BALL_MOVESPEED_MINI: f32 = PADDLE_MOVESPEED;
@@ -65,4 +66,5 @@ pub const ENEMY_STATE_CHANGE_DURATION: f32 = 1.0;
 pub const ENEMY_STATE_CHANGE_FLOAT_CHANCE: f32 = 66.0;
 pub const ENEMY_SPAWN_TIMER_INTERVAL: f32 = 3.0;
 pub const ENEMY_SPAWN_PERIOD_MAX: f32 = 30.0;
-pub const LIVES_DEFAULT_COUNT: i32 = 3;
+pub const POWERUP_PERIOD_MAX: f32 = 30.0;
+pub const BALL_BASED_POWERUP_PERIOD_MAX: f32 = 30.0;

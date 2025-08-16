@@ -11,7 +11,7 @@ use hecs::Entity;
 use crate::{ 
     SCREEN_RECT, 
     Context,
-    utils::{ rng_check, TimerResult },
+    utils::TimerResult,
     get_virtual_mouse,
 };
 use super::{
@@ -21,6 +21,7 @@ use super::{
     consts::*, 
     entities, 
     components::*, 
+    TimeBasedChance,
 };
 
 pub fn update(game: &mut Breakout, ctx: &mut Context) {
@@ -28,11 +29,12 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
         state,
         physics_world: phys,
         ball_speed_modifier: ball_spd_mod,
+        lives,
         powerup_display_stack: pwrup_stck,
         enemy_spawn_timer,
-        time_since_enemy,
-        time_since_powerup,
-        lives,
+        dt_enemy,
+        dt_powerup,
+        dt_ball_based,
     } = game;
     let pwrup_stck_len = pwrup_stck.len();
     
@@ -43,7 +45,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             launch_balls(ctx);
             move_and_resolve_balls(ctx, phys, *ball_spd_mod);
             handle_ball_collisions(ctx);
-            despawn_bricks_spawn_powerups(ctx, phys);
+            despawn_bricks_spawn_powerups(ctx, phys, dt_powerup, dt_ball_based);
             despawn_dead_barrier(ctx, phys);
             lower_pickups(ctx);
             despawn_offscreen_pickups(ctx);
@@ -60,10 +62,10 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             transition_enter_enemies(ctx, phys);
             move_float_enemies(ctx, phys);
             run_enemy_state_change_timers(ctx);
-            run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, time_since_enemy);
+            run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, dt_enemy, dt_ball_based);
             despawn_dead_enemies_spawn_items(ctx, phys);
             despawn_offscreen_balls(ctx, phys);
-            increase_time_counters(&mut [time_since_enemy, time_since_powerup]);
+            increase_time_based_chances(&mut [dt_enemy, dt_powerup, dt_ball_based]);
             
             if let Some(remaining_lives) = reduce_lives(ctx, lives) {
                 match remaining_lives {
@@ -335,7 +337,12 @@ fn despawn_dead_barrier(ctx: &mut Context, phys: &mut PhysicsWorld) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-fn despawn_bricks_spawn_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
+fn despawn_bricks_spawn_powerups(
+    ctx: &mut Context, 
+    phys: &mut PhysicsWorld,
+    dt_powerup: &mut TimeBasedChance,
+    dt_ball_based: &mut TimeBasedChance,
+) {
     ctx.world 
         .query_mut::<(&Brick, &Position)>()
         .into_iter()
@@ -344,21 +351,24 @@ fn despawn_bricks_spawn_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
             _ => None,
         })
         .for_each(|(id, pos)| {
-            if rng_check(10.0) {
+            if dt_powerup.roll() {
                 let powerups = [
                     PowerupType::Ball,
+                    PowerupType::Split,
                     PowerupType::Barrier,
                     PowerupType::Expand,
                     PowerupType::Life,
-                    PowerupType::Speed,
-                    PowerupType::Slow,
-                    PowerupType::Split,
                 ];
+                
+                let i = match dt_ball_based.roll() {
+                    true => gen_range(0, 2),
+                    false => gen_range(2, powerups.len()),
+                };
                 
                 entities::spawn_powerup_pickup(
                     &mut ctx.command_buffer,
                     &ctx.assets, 
-                    powerups[gen_range(0, powerups.len())],
+                    powerups.into_iter().nth(i).unwrap(),
                     pos,
                 );
             }
@@ -779,15 +789,12 @@ fn run_enemy_spawn_timer(
     ctx: &mut Context, 
     phys: &mut PhysicsWorld,
     enemy_spawn_timer: &mut Timer, 
-    time_since_enemy: &mut f32,
-) {    
-    if let TimerResult::Elapsed = enemy_spawn_timer.update() {
-        let chance = *time_since_enemy / ENEMY_SPAWN_PERIOD_MAX;
-        if rng_check(chance * 100.0) {            
-            entities::spawn_enemy(ctx, phys, HeldItem::Balloon);
-            *time_since_enemy = 0.0;
-        }
-    }
+    dt_enemy: &mut TimeBasedChance,
+    dt_ball_based: &mut TimeBasedChance,
+) {
+    let TimerResult::Elapsed = enemy_spawn_timer.update() else { return };
+    if !dt_enemy.roll() { return }
+    entities::spawn_enemy(ctx, phys, HeldItem::rnd(dt_ball_based.roll()));
 }
 
 fn despawn_offscreen_pickups(ctx: &mut Context) {
@@ -833,9 +840,8 @@ fn reduce_lives(ctx: &mut Context, lives: &mut i32) -> Option<i32> {
     }
 }
 
-fn increase_time_counters(counters: &mut [&mut f32]) {
-    let dt = get_frame_time();
-    counters.iter_mut().for_each(|t| **t += dt);
+fn increase_time_based_chances(chances: &mut [&mut TimeBasedChance]) {
+    chances.iter_mut().for_each(|t| t.update());
 }
 
 #[derive(Default)]
