@@ -15,6 +15,7 @@ pub struct Paddle;
 pub struct Wall;
 pub struct UiText;
 pub struct Barrier;
+pub struct BalloonFloor;
 pub struct EnemyWall;
 pub struct DespawnOnDeath;
 pub struct Position(pub Vec2);

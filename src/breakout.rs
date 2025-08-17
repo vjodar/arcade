@@ -69,6 +69,7 @@ impl Breakout {
         entities::spawn_paddle(ctx, phys);
         entities::spawn_walls(ctx, phys);
         entities::spawn_enemy_wall(ctx, phys);
+        entities::spawn_balloon_floor(ctx, phys);
         
 		Self { 
             state: State::Play,

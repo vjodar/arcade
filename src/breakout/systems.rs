@@ -44,13 +44,13 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             update_launch_ball_position(ctx, phys);
             launch_balls(ctx);
             move_and_resolve_balls(ctx, phys, *ball_spd_mod);
-            handle_ball_collisions(ctx);
+            handle_ball_collisions(ctx, phys);
             despawn_bricks_spawn_powerups(ctx, phys, dt_powerup, dt_ball_based);
             despawn_dead_barrier(ctx, phys);
             lower_pickups(ctx);
             despawn_offscreen_pickups(ctx);
             let powerup_counter = collect_powerups(ctx, phys);
-            activated_collected_powerups(ctx, phys, powerup_counter, pwrup_stck, ball_spd_mod);
+            activated_collected_powerups(ctx, phys, powerup_counter, pwrup_stck, ball_spd_mod, lives);
             update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
             update_enter_speed_mod_powerups(ctx, ball_spd_mod);
             update_hold_speed_mod_powerups(ctx);
@@ -257,7 +257,7 @@ fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld, ball_spd_m
         });
 }
 
-fn handle_ball_collisions(ctx: &mut Context) {
+fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
     ctx.world 
         .query_mut::<&mut BallState>()
         .into_iter()
@@ -301,12 +301,19 @@ fn handle_ball_collisions(ctx: &mut Context) {
             
             // Adjust angle of Ball if hit top of a Paddle
             if let Ok((_, &Position(pos))) = ctx.world.query_one_mut::<(&Paddle, &Position)>(trgt) {
-                let query = ctx.world.query_one_mut::<(&mut BallState, &Position)>(ball);
-                if let Ok((BallState::Move { direction, .. }, &Position(ball_pos))) = query {                    
-                    if ball_pos.y < pos.y {
-                        let delta = (ball_pos - pos) * PADDLE_BOUNCE_ANGLE_INFLUENCE;
-                        *direction = delta.normalize();
+                let q = ctx.world.query_one_mut::<(&mut BallState, &BallType, &Position)>(ball);
+                if let Ok((BallState::Move { direction, .. }, ball_type, &Position(ball_pos))) = q {
+                    match ball_type {
+                        &BallType::Main | &BallType::Mini => if ball_pos.y < pos.y {
+                            let delta = (ball_pos - pos) * PADDLE_BOUNCE_ANGLE_INFLUENCE;
+                            *direction = delta.normalize();
+                        },
+                        &BallType::Balloon => {
+                            let _ = ctx.world.despawn(ball);
+                            phys.despawn_item(ball);
+                        },
                     }
+                    
                 }                
                 return;
             }
@@ -343,7 +350,9 @@ fn despawn_bricks_spawn_powerups(
     dt_powerup: &mut TimeBasedChance,
     dt_ball_based: &mut TimeBasedChance,
 ) {
-    ctx.world 
+    let Context { world, command_buffer: cmd, assets, .. } = ctx;
+    
+    world 
         .query_mut::<(&Brick, &Position)>()
         .into_iter()
         .filter_map(|(id, (brick, Position(pos)))| match brick {
@@ -364,19 +373,15 @@ fn despawn_bricks_spawn_powerups(
                     true => gen_range(0, 2),
                     false => gen_range(2, powerups.len()),
                 };
+                let powerup = powerups.into_iter().nth(i).unwrap();
                 
-                entities::spawn_powerup_pickup(
-                    &mut ctx.command_buffer,
-                    &ctx.assets, 
-                    powerups.into_iter().nth(i).unwrap(),
-                    pos,
-                );
+                entities::spawn_powerup_pickup(cmd, assets, powerup, pos);
             }
-            ctx.command_buffer.despawn(id);
+            cmd.despawn(id);
             phys.despawn_item(id);
         });
 
-    ctx.command_buffer.run_on(&mut ctx.world);
+    cmd.run_on(world);
 }
 
 fn lower_pickups(ctx: &mut Context) {    
@@ -422,6 +427,7 @@ fn activated_collected_powerups(
     powerups: PowerupCounter,
     pwrup_stck: &mut Vec<Entity>,
     ball_spd_mod: &mut f32,
+    lives: &mut i32,
 ) {
     let PowerupCounter { ball, barrier, death, expand, life, speed, slow, split } = powerups;
     
@@ -489,9 +495,7 @@ fn activated_collected_powerups(
     
     match life {
         0 => (),
-        count => (0..count).for_each(|_| {
-            // TODO: increase life count 
-        }),
+        count => *lives += count as i32,
     }
     
     match (slow, speed) == (0, 0) {

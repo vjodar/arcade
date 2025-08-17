@@ -57,6 +57,7 @@ const BRICK_GRIDS: &[&'static str] = &[
 #[derive(Debug)]
 pub enum CollisionType {
     Ball,
+    Balloon,
     Wall,
     Brick,
     Paddle,
@@ -64,6 +65,7 @@ pub enum CollisionType {
     Enemy,
     EnterEnemy,
     EnemyWall,
+    BalloonFloor,
 }
 
 impl CollisionFilter for CollisionType {
@@ -71,6 +73,8 @@ impl CollisionFilter for CollisionType {
         match self {
             Self::Ball => match other {
                 Self::Ball
+                | Self::Balloon
+                | Self::BalloonFloor
                 | Self::EnemyWall => CollisionResponse::Ignore,
                 Self::Brick 
                 | Self::Wall 
@@ -79,9 +83,22 @@ impl CollisionFilter for CollisionType {
                 | Self::EnterEnemy
                 | Self::Enemy => CollisionResponse::Bounce,
             },
+            Self::Balloon => match other {
+                Self::Ball
+                | Self::Balloon
+                | Self::Barrier 
+                | Self::EnemyWall => CollisionResponse::Ignore,
+                Self::Paddle => CollisionResponse::Touch,
+                Self::Brick 
+                | Self::Wall
+                | Self::BalloonFloor
+                | Self::EnterEnemy
+                | Self::Enemy => CollisionResponse::Bounce,
+            }
             Self::Paddle => match other {
                 Self::Wall 
-                | Self::Ball => CollisionResponse::Touch,
+                | Self::Ball
+                | Self::Balloon => CollisionResponse::Touch,
                 Self::Barrier => CollisionResponse::Ignore,
                 _ => panic!("Undefined Collision: {self:?}, {other:?}"),
             },
@@ -89,11 +106,13 @@ impl CollisionFilter for CollisionType {
                 Self::EnterEnemy
                 | Self::Wall => CollisionResponse::Ignore,
                 Self::Enemy 
-                | Self::Ball => CollisionResponse::Slide,
+                | Self::Ball
+                | Self::Balloon => CollisionResponse::Slide,
                 _ => panic!("Undefined Collision: {self:?}, {other:?}"),
             },
             Self::Enemy => match other {
                 Self::Ball
+                | Self::Balloon
                 | Self::Wall 
                 | Self::Brick 
                 | Self::Enemy 
@@ -199,7 +218,7 @@ pub fn spawn_balloon_balls(ctx: &mut Context, phys: &mut PhysicsWorld, pos: Vec2
         );
         
         let id = ctx.world.spawn(ball);
-        phys.spawn_item(id, rect.offset(pos), CollisionType::Ball);
+        phys.spawn_item(id, rect.offset(pos), CollisionType::Balloon);
     })    
 }
 
@@ -254,6 +273,15 @@ pub fn spawn_walls(ctx: &mut Context, phys: &mut PhysicsWorld) {
         let id = ctx.world.spawn(wall);
         phys.spawn_item(id, r, CollisionType::Wall);
     });
+}
+
+pub fn spawn_balloon_floor(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    let floor = (
+        BalloonFloor,
+    );
+    
+    let id = ctx.world.spawn(floor);
+    phys.spawn_item(id, FLOOR, CollisionType::BalloonFloor);
 }
 
 pub fn spawn_powerup_pickup(
