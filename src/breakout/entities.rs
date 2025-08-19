@@ -257,6 +257,7 @@ pub fn spawn_paddle(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let paddle = (
         Paddle,
         Position(pos),
+        DespawnOnDeath,
     );
     
     let id = ctx.world.spawn(paddle);

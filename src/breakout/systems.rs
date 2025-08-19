@@ -49,8 +49,14 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             despawn_dead_barrier(ctx, phys);
             lower_pickups(ctx);
             despawn_offscreen_pickups(ctx);
-            let powerup_counter = collect_powerups(ctx, phys);
-            activated_collected_powerups(ctx, phys, powerup_counter, pwrup_stck, ball_spd_mod, lives);
+            let powerup_counter = &collect_powerups(ctx, phys);
+            activate_ball_powerup(powerup_counter, ctx, phys);
+            activate_barrier_powerup(powerup_counter, ctx, phys, pwrup_stck);
+            activate_death_powerup(powerup_counter, ctx, phys, ball_spd_mod);
+            activate_expand_powerup(powerup_counter, ctx, pwrup_stck);
+            activate_life_powerup(powerup_counter, lives);
+            activate_speed_slow_powerup(powerup_counter, ctx, pwrup_stck);
+            activate_split_powerup(powerup_counter, ctx, phys);
             update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
             update_enter_speed_mod_powerups(ctx, ball_spd_mod);
             update_hold_speed_mod_powerups(ctx);
@@ -421,16 +427,11 @@ fn collect_powerups(ctx: &mut Context, phys: &PhysicsWorld) -> PowerupCounter {
     collected_powerups
 }
 
-fn activated_collected_powerups(
+fn activate_ball_powerup(
+    &PowerupCounter { ball, .. }: &PowerupCounter,
     ctx: &mut Context, 
-    phys: &mut PhysicsWorld, 
-    powerups: PowerupCounter,
-    pwrup_stck: &mut Vec<Entity>,
-    ball_spd_mod: &mut f32,
-    lives: &mut i32,
+    phys: &mut PhysicsWorld,
 ) {
-    let PowerupCounter { ball, barrier, death, expand, life, speed, slow, split } = powerups;
-    
     match ball {
         0 => (),
         count => (0..count).for_each(|_| {
@@ -441,10 +442,17 @@ fn activated_collected_powerups(
             entities::spawn_main_ball(ctx, phys);
         }),
     }
-    
-    match barrier {
+}
+
+fn activate_barrier_powerup(
+    &PowerupCounter { barrier, .. }: &PowerupCounter,
+    ctx: &mut Context, 
+    phys: &mut PhysicsWorld, 
+    pwrup_stck: &mut Vec<Entity>
+) {
+    match barrier { 
         0 => (),
-        1.. => {
+        _ => {
             let existing = ctx.world 
                 .query_mut::<&mut UiBar>()
                 .with::<&Barrier>()
@@ -455,12 +463,19 @@ fn activated_collected_powerups(
                 Some(ui_bar) => *ui_bar = UiBar::default(),
                 None => entities::spawn_barrier(ctx, phys, pwrup_stck),
             }
-        },
+        }
     }
-    
+}
+
+fn activate_death_powerup(
+    &PowerupCounter { death, .. }: &PowerupCounter,
+    ctx: &mut Context, 
+    phys: &mut PhysicsWorld, 
+    ball_spd_mod: &mut f32,
+) {
     match death {
         0 => (),
-        1.. => {
+        _ => {
             ctx.world
                 .query_mut::<&DespawnOnDeath>()
                 .into_iter()
@@ -469,15 +484,22 @@ fn activated_collected_powerups(
                     if phys.contains_item(id) {
                         phys.despawn_item(id);
                     }
-                });            
+                });                
             ctx.command_buffer.run_on(&mut ctx.world);
+            entities::spawn_paddle(ctx, phys);
             *ball_spd_mod = 1.0;
         }
     }
-    
+}
+
+fn activate_expand_powerup(
+    &PowerupCounter { expand, .. }: &PowerupCounter,
+    ctx: &mut Context, 
+    pwrup_stck: &mut Vec<Entity>,
+) {
     match expand {
         0 => (),
-        1.. => {
+        _ => {
             let existing = ctx.world
                 .query_mut::<(&mut ExpandState, &mut UiBar)>()
                 .into_iter()
@@ -490,14 +512,22 @@ fn activated_collected_powerups(
                 },
                 None => entities::spawn_expand(ctx, pwrup_stck),
             }
-        },
+        }
     }
-    
+}
+
+fn activate_life_powerup(&PowerupCounter { life, .. }: &PowerupCounter, lives: &mut i32) {
     match life {
         0 => (),
         count => *lives += count as i32,
     }
-    
+}
+
+fn activate_speed_slow_powerup(
+    &PowerupCounter { speed, slow, .. }: &PowerupCounter,
+    ctx: &mut Context, 
+    pwrup_stck: &mut Vec<Entity>,
+) {
     match (slow, speed) == (0, 0) {
         true => (),
         false => {
@@ -520,7 +550,13 @@ fn activated_collected_powerups(
             }
         }
     }
-    
+}
+
+fn activate_split_powerup(
+    &PowerupCounter { split, .. }: &PowerupCounter,
+    ctx: &mut Context, 
+    phys: &mut PhysicsWorld,
+) {
     match split {
         0 => (),
         count => {
@@ -543,8 +579,6 @@ fn activated_collected_powerups(
                 .for_each(|(pos, ang_deg)| entities::split_main_ball(ctx, phys, pos, ang_deg));
         }
     }
-    
-    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 fn update_powerup_display_stack(
