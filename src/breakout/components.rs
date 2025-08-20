@@ -7,7 +7,7 @@ use crate::{
 };
 
 pub use crate::{
-    utils::{ rng_check, Timer },
+    utils::{ rng_check, rnd_element, Timer },
     draw::Sprite,
 };
 
@@ -99,28 +99,26 @@ impl HeldItem {
     }
     
     pub fn rnd(ball_based: bool) -> Self {
-        match ball_based {
-            true => {
+        match (ball_based, rng_check(EXTRA_LIFE_RNG)) {
+            (true, _) => {
                 let options = [
                     Self::Balloon,
                     Self::Powerup(PowerupType::Ball),
                     Self::Powerup(PowerupType::Split),
                 ];                
-                let i = gen_range(0, options.len());
-                options.into_iter().nth(i).unwrap()
+                rnd_element(options).unwrap()
             },
-            false => {
+            (false, true) => Self::Powerup(PowerupType::Life),
+            (false, false) => {
                 let options = [
                     Self::Powerup(PowerupType::Barrier),
                     Self::Powerup(PowerupType::Death),
                     Self::Powerup(PowerupType::Expand),
-                    Self::Powerup(PowerupType::Life),
                     Self::Powerup(PowerupType::Speed),
                     Self::Powerup(PowerupType::Slow),
-                ];                
-                let i = gen_range(0, options.len());
-                options.into_iter().nth(i).unwrap()
-            },
+                ];
+                rnd_element(options).unwrap()
+            }
         }
     }
 }

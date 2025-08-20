@@ -102,14 +102,6 @@ impl CollisionFilter for CollisionType {
                 Self::Barrier => CollisionResponse::Ignore,
                 _ => panic!("Undefined Collision: {self:?}, {other:?}"),
             },
-            Self::EnterEnemy => match other {
-                Self::EnterEnemy
-                | Self::Wall => CollisionResponse::Ignore,
-                Self::Enemy 
-                | Self::Ball
-                | Self::Balloon => CollisionResponse::Slide,
-                _ => panic!("Undefined Collision: {self:?}, {other:?}"),
-            },
             Self::Enemy => match other {
                 Self::Ball
                 | Self::Balloon
@@ -118,6 +110,14 @@ impl CollisionFilter for CollisionType {
                 | Self::Enemy 
                 | Self::EnterEnemy 
                 | Self::EnemyWall => CollisionResponse::Slide,
+                _ => panic!("Undefined Collision: {self:?}, {other:?}"),
+            },
+            Self::EnterEnemy => match other {
+                Self::EnterEnemy
+                | Self::Wall => CollisionResponse::Ignore,
+                Self::Enemy 
+                | Self::Ball
+                | Self::Balloon => CollisionResponse::Slide,
                 _ => panic!("Undefined Collision: {self:?}, {other:?}"),
             },
             _ => panic!("Undefined Collision: {self:?}, {other:?}"),

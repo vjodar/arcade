@@ -72,3 +72,4 @@ pub const ENEMY_SPAWN_TIMER_INTERVAL: f32 = 5.0;
 pub const ENEMY_SPAWN_PERIOD_MAX: f32 = 30.0;
 pub const POWERUP_PERIOD_MAX: f32 = 30.0;
 pub const BALL_BASED_POWERUP_PERIOD_MAX: f32 = 30.0;
+pub const EXTRA_LIFE_RNG: f32 = 0.1;

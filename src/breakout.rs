@@ -37,11 +37,13 @@ impl TimeBasedChance {
         self.current += get_frame_time();
     }
     
+    pub fn reset(&mut self) {
+        self.current = f32::default();
+    }
+    
     pub fn roll(&mut self) -> bool {
         let success = rng_check(self.current / self.max);
-        if success {
-            self.current = f32::default();
-        }
+        if success { self.reset() }
         
         success
     }

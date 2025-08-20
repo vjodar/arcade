@@ -5,7 +5,6 @@ use macroquad::prelude::{
     draw_rectangle, draw_rectangle_lines,
     is_key_down, is_key_pressed,
     get_frame_time,
-    rand::gen_range,
 };
 use hecs::{ Entity, Component };
 use crate::{ 
@@ -72,7 +71,9 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, dt_enemy, dt_ball_based);
             despawn_dead_enemies_spawn_items(ctx, phys);
             despawn_offscreen_balls(ctx, phys);
-            increase_time_based_chances(&mut [dt_enemy, dt_powerup, dt_ball_based]);
+            
+            let mut time_based_chances = [dt_enemy, dt_powerup, dt_ball_based];
+            time_based_chances.iter_mut().for_each(|t| t.update());
             
             if let Some(remaining_lives) = reduce_lives(ctx, lives) {
                 match remaining_lives {
@@ -88,6 +89,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                     false => {
                         despawn_entities::<DespawnOnLevelComplete>(ctx, phys);
                         *ball_spd_mod = 1.0;
+                        time_based_chances.iter_mut().for_each(|t| t.reset());
                         entities::spawn_brick_grid(ctx, phys, *current_level);
                         entities::spawn_main_ball(ctx, phys);
                         entities::spawn_paddle(ctx, phys);                        
@@ -382,20 +384,11 @@ fn despawn_bricks_spawn_powerups(
         })
         .for_each(|(id, pos)| {
             if dt_powerup.roll() {
-                let powerups = [
-                    PowerupType::Ball,
-                    PowerupType::Split,
-                    PowerupType::Barrier,
-                    PowerupType::Expand,
-                    PowerupType::Life,
-                ];
-                
-                let i = match dt_ball_based.roll() {
-                    true => gen_range(0, 2),
-                    false => gen_range(2, powerups.len()),
-                };
-                let powerup = powerups.into_iter().nth(i).unwrap();
-                
+                let powerup = match (dt_ball_based.roll(), rng_check(EXTRA_LIFE_RNG)) {
+                    (true, _) => rnd_element([PowerupType::Ball, PowerupType::Split]).unwrap(),
+                    (false, true) => PowerupType::Life,
+                    _ => rnd_element([PowerupType::Barrier, PowerupType::Expand]).unwrap(),
+                };                
                 entities::spawn_powerup_pickup(cmd, assets, powerup, pos);
             }
             cmd.despawn(id);
@@ -895,10 +888,6 @@ fn reduce_lives(ctx: &mut Context, lives: &mut i32) -> Option<i32> {
             Some(*lives)
         }
     }
-}
-
-fn increase_time_based_chances(chances: &mut [&mut TimeBasedChance]) {
-    chances.iter_mut().for_each(|t| t.update());
 }
 
 fn level_complete(ctx: &mut Context) -> bool {
