@@ -18,6 +18,7 @@ pub struct Barrier;
 pub struct BalloonFloor;
 pub struct EnemyWall;
 pub struct DespawnOnDeath;
+pub struct DespawnOnLevelComplete;
 pub struct Position(pub Vec2);
 pub struct Pickup(pub Rect);
 pub struct UiBar(pub f32);

@@ -48,6 +48,7 @@ impl TimeBasedChance {
 }
 
 pub struct Breakout {
+    current_level: usize,
     state: State,
     physics_world: PhysicsWorld,
     ball_speed_modifier: f32,
@@ -63,8 +64,9 @@ impl Breakout {
 	pub fn new(ctx: &mut Context) -> Self {
         let mut physics_world = PhysicsWorld::new();
         let phys = &mut physics_world;
+        let current_level = 1;
         
-        entities::spawn_brick_grid(ctx, phys, 0);        
+        entities::spawn_brick_grid(ctx, phys, current_level);
         entities::spawn_main_ball(ctx, phys);
         entities::spawn_paddle(ctx, phys);
         entities::spawn_walls(ctx, phys);
@@ -72,6 +74,7 @@ impl Breakout {
         entities::spawn_balloon_floor(ctx, phys);
         
 		Self { 
+            current_level,
             state: State::Play,
             physics_world, 
             ball_speed_modifier: 1.0,

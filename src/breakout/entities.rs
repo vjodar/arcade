@@ -11,7 +11,7 @@ use crate::{
 };
 use super::{ consts::*, components::*, PhysicsWorld };
 
-const BRICK_GRIDS: &[&'static str] = &[
+pub const BRICK_GRIDS: &[&'static str] = &[
     "
         0.0.0.0.0.0
         0.0.0.0.0.0
@@ -125,7 +125,7 @@ impl CollisionFilter for CollisionType {
     }
 }
 
-pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, _level: usize) {
+pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: usize) {
     fn to_pos(i: usize) -> Vec2 {
         let gx = (i % GRID_W) as f32;
         let gy = (i / GRID_W) as f32;
@@ -153,7 +153,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, _level: usiz
         }
     }
     
-    BRICK_GRIDS[BRICK_GRIDS.len() - 1]
+    BRICK_GRIDS[level]
         .chars()
         .filter_map(|c| match CharBrickMapping::from(c) {
             CharBrickMapping::EmptySpace => Some(None),
@@ -168,6 +168,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, _level: usiz
                 brick,
                 spr,
                 Position(pos),
+                DespawnOnLevelComplete,
             );
             let id = ctx.world.spawn(brick);
             phys.spawn_item(id, BRICK_COLLIDER.offset(pos), CollisionType::Brick);
@@ -193,6 +194,7 @@ pub fn spawn_main_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
         spr,
         Position(Vec2::ZERO),
         DespawnOnDeath,
+        DespawnOnLevelComplete,
     );
     
     let id = ctx.world.spawn(ball);
@@ -215,6 +217,7 @@ pub fn spawn_balloon_balls(ctx: &mut Context, phys: &mut PhysicsWorld, pos: Vec2
             spr.clone_sprite(),
             Position(pos),
             DespawnOnDeath,
+            DespawnOnLevelComplete,
         );
         
         let id = ctx.world.spawn(ball);
@@ -240,6 +243,7 @@ pub fn split_main_ball(
             spr.clone_sprite(),
             Position(position),
             DespawnOnDeath,
+            DespawnOnLevelComplete,
         );
         
         let id = ctx.world.spawn(ball);
@@ -258,6 +262,7 @@ pub fn spawn_paddle(ctx: &mut Context, phys: &mut PhysicsWorld) {
         Paddle,
         Position(pos),
         DespawnOnDeath,
+        DespawnOnLevelComplete,
     );
     
     let id = ctx.world.spawn(paddle);
@@ -303,6 +308,7 @@ pub fn spawn_powerup_pickup(
         Position(pos),
         Pickup(pickup_rect),
         DespawnOnDeath,
+        DespawnOnLevelComplete,
     );
     
     cmd.spawn(powerup);
@@ -328,6 +334,7 @@ pub fn spawn_speed_mod(
         },
         powerup_type,
         DespawnOnDeath,
+        DespawnOnLevelComplete,
     );
     
     let id = ctx.world.spawn(powerup_ui);
@@ -346,6 +353,7 @@ pub fn spawn_barrier(
         UiBar::default(),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         DespawnOnDeath,
+        DespawnOnLevelComplete,
     );
     
     let id = ctx.world.spawn(barrier);
@@ -361,6 +369,7 @@ pub fn spawn_expand(ctx: &mut Context, pwrup_stck: &mut Vec<Entity>) {
         UiBar::default(),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         DespawnOnDeath,
+        DespawnOnLevelComplete,
     );
     
     let id = ctx.world.spawn(expand);
@@ -401,6 +410,7 @@ pub fn spawn_enemy(ctx: &mut Context, phys: &mut PhysicsWorld, held_item: HeldIt
         held_item,
         item_sprite,
         Position(pos),
+        DespawnOnLevelComplete,
     );
     
     let id = ctx.world.spawn(enemy);

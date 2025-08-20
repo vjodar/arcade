@@ -7,7 +7,7 @@ use macroquad::prelude::{
     get_frame_time,
     rand::gen_range,
 };
-use hecs::Entity;
+use hecs::{ Entity, Component };
 use crate::{ 
     SCREEN_RECT, 
     Context,
@@ -26,6 +26,7 @@ use super::{
 
 pub fn update(game: &mut Breakout, ctx: &mut Context) {
     let Breakout {
+        current_level,
         state,
         physics_world: phys,
         ball_speed_modifier: ball_spd_mod,
@@ -77,6 +78,20 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 match remaining_lives {
                     0 => *state = State::GameOver,
                     _ => entities::spawn_main_ball(ctx, phys),                    
+                }
+            }
+            
+            if level_complete(ctx) {
+                *current_level += 1;
+                match *current_level == entities::BRICK_GRIDS.len() {
+                    true => *state = State::GameOver,
+                    false => {
+                        despawn_entities::<DespawnOnLevelComplete>(ctx, phys);
+                        *ball_spd_mod = 1.0;
+                        entities::spawn_brick_grid(ctx, phys, *current_level);
+                        entities::spawn_main_ball(ctx, phys);
+                        entities::spawn_paddle(ctx, phys);                        
+                    }
                 }
             }
             
@@ -476,16 +491,7 @@ fn activate_death_powerup(
     match death {
         0 => (),
         _ => {
-            ctx.world
-                .query_mut::<&DespawnOnDeath>()
-                .into_iter()
-                .for_each(|(id, _)| {
-                    ctx.command_buffer.despawn(id);
-                    if phys.contains_item(id) {
-                        phys.despawn_item(id);
-                    }
-                });                
-            ctx.command_buffer.run_on(&mut ctx.world);
+            despawn_entities::<DespawnOnDeath>(ctx, phys);
             entities::spawn_paddle(ctx, phys);
             *ball_spd_mod = 1.0;
         }
@@ -860,6 +866,19 @@ fn despawn_offscreen_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
+fn despawn_entities<T: Component>(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    ctx.world
+        .query_mut::<&T>()
+        .into_iter()
+        .for_each(|(id, _)| {
+            ctx.command_buffer.despawn(id);
+            if phys.contains_item(id) {
+                phys.despawn_item(id);
+            }
+        });
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
 fn reduce_lives(ctx: &mut Context, lives: &mut i32) -> Option<i32> {
     let has_main_ball = ctx.world 
         .query_mut::<&BallType>()
@@ -880,6 +899,16 @@ fn reduce_lives(ctx: &mut Context, lives: &mut i32) -> Option<i32> {
 
 fn increase_time_based_chances(chances: &mut [&mut TimeBasedChance]) {
     chances.iter_mut().for_each(|t| t.update());
+}
+
+fn level_complete(ctx: &mut Context) -> bool {
+    false == ctx.world 
+        .query_mut::<&Brick>()
+        .into_iter()
+        .any(|(_, brick)| match brick {
+            Brick::Breakable(..) => true,
+            Brick::Unbreakable => false,
+        })
 }
 
 #[derive(Default)]
