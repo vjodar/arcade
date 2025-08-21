@@ -2,7 +2,7 @@ use macroquad::prelude::{ Vec2, Rect };
 use crate::{ SCREEN_RECT, draw::TextBox };
 
 pub const GRID_W: usize = 11;
-pub const GRID_H: usize = 14;
+pub const GRID_H: usize = 15;
 pub const GRID_SIZE: usize = GRID_W * GRID_H;
 pub const BRICK_W: f32 = 12.0;
 pub const BRICK_H: f32 = 6.0;

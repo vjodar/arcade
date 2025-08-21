@@ -9,50 +9,7 @@ use crate::{
     assets::Assets,
     physics::{ CollisionFilter, CollisionResponse }, 
 };
-use super::{ consts::*, components::*, PhysicsWorld };
-
-pub const BRICK_GRIDS: &[&'static str] = &[
-    "
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-    ",
-    "
-        .111111111.
-        .111111111.
-        .11.....11.
-        .1.......1.
-        .1...1...1.
-        .11.111.11.
-    ",
-    "
-        .2222.2220.
-        .2.......0.
-        .2.......1.
-        .2.......1.
-        .2.......0.
-        .2.......0.
-        .2.......1.
-        .2.......1.
-        .2....1110.
-        .2....1110.
-        .2....1111.
-        .2....1111.
-        .2....1110.
-        .222222220.
-    ",
-];
+use super::{ consts::*, components::*, PhysicsWorld, levels::BRICK_GRIDS };
 
 #[derive(Debug)]
 pub enum CollisionType {
@@ -153,6 +110,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: usize
         }
     }
     
+    let level = BRICK_GRIDS.len() - 1;
     BRICK_GRIDS[level]
         .chars()
         .filter_map(|c| match CharBrickMapping::from(c) {

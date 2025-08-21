@@ -17,7 +17,8 @@ use super::{
     Breakout,
     PhysicsWorld,
     State,
-    consts::*, 
+    consts::*,
+    levels::BRICK_GRIDS,
     entities, 
     components::*, 
     TimeBasedChance,
@@ -84,7 +85,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             
             if level_complete(ctx) {
                 *current_level += 1;
-                match *current_level == entities::BRICK_GRIDS.len() {
+                match *current_level == BRICK_GRIDS.len() {
                     true => *state = State::GameOver,
                     false => {
                         despawn_entities::<DespawnOnLevelComplete>(ctx, phys);
