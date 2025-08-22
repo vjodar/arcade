@@ -3,6 +3,7 @@ mod levels;
 mod components;
 mod entities;
 mod systems;
+mod droprate;
 
 use macroquad::prelude::{
     is_key_pressed,
