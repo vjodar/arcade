@@ -19,6 +19,7 @@ use super::{
     State,
     consts::*,
     levels::BRICK_GRIDS,
+    collision::CollisionType,
     entities, 
     components::*, 
     TimeBasedChance,
@@ -762,7 +763,7 @@ fn transition_enter_enemies(ctx: &mut Context, phys: &mut PhysicsWorld) {
         })
         .for_each(|(id, state)| {
             state.to_float_state();
-            phys.set_item_filter(id, entities::CollisionType::Enemy);
+            phys.set_item_filter(id, CollisionType::Enemy);
         });
 }
 

@@ -1,5 +1,6 @@
 mod consts;
 mod levels;
+mod collision;
 mod components;
 mod entities;
 mod systems;
@@ -18,7 +19,7 @@ use crate::{
 };
 use consts::*;
 
-pub type PhysicsWorld = physics::PhysicsWorld<Entity, entities::CollisionType>;
+pub type PhysicsWorld = physics::PhysicsWorld<Entity, collision::CollisionType>;
 
 enum State {
     Play,
