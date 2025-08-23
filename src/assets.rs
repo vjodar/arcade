@@ -119,9 +119,12 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
             ("breakout_powerup_death", None),
             ("breakout_powerup_expand", None),
             ("breakout_powerup_life", None),
-            ("breakout_powerup_speed", None),        
-            ("breakout_powerup_slow", None),        
-            ("breakout_powerup_split", None),        
+            ("breakout_powerup_speed", None),
+            ("breakout_powerup_slow", None),
+            ("breakout_powerup_split", None),
+            ("breakout_powerup_up", None),
+            ("breakout_powerup_down", None),
+            ("breakout_powerup_brick", None),
         ]);
         
         defs.insert("breakout_enemy", vec![

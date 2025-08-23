@@ -44,7 +44,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: usize
         }
     }
     
-    let level = BRICK_GRIDS.len() - 1;
+    // let level = BRICK_GRIDS.len() - 1;
     BRICK_GRIDS[level]
         .chars()
         .filter_map(|c| match CharBrickMapping::from(c) {

@@ -4,7 +4,7 @@ mod collision;
 mod components;
 mod entities;
 mod systems;
-mod droprate;
+mod drop_rate;
 
 use macroquad::prelude::{
     is_key_pressed,
@@ -14,42 +14,16 @@ use hecs::Entity;
 use crate::{ 
     Context, 
     physics, 
-    get_frame_time,
-    utils::{ Timer, rng_check },
+    utils::{ Timer },
 };
 use consts::*;
+use drop_rate::DropRate;
 
 pub type PhysicsWorld = physics::PhysicsWorld<Entity, collision::CollisionType>;
 
 enum State {
     Play,
     GameOver,
-}
-
-pub struct TimeBasedChance {
-    current: f32,
-    max: f32,
-}
-
-impl TimeBasedChance {
-    pub fn new(max: f32) -> Self {
-        Self { current: f32::default(), max }
-    }
-    
-    pub fn update(&mut self) {
-        self.current += get_frame_time();
-    }
-    
-    pub fn reset(&mut self) {
-        self.current = f32::default();
-    }
-    
-    pub fn roll(&mut self) -> bool {
-        let success = rng_check(self.current / self.max);
-        if success { self.reset() }
-        
-        success
-    }
 }
 
 pub struct Breakout {
@@ -60,9 +34,7 @@ pub struct Breakout {
     lives: i32,
     powerup_display_stack: Vec<Entity>,
     enemy_spawn_timer: Timer,
-    dt_enemy: TimeBasedChance,
-    dt_powerup: TimeBasedChance,
-    dt_ball_based: TimeBasedChance,
+    drop_rate: DropRate,
 }
 
 impl Breakout {
@@ -86,9 +58,7 @@ impl Breakout {
             lives: LIVES_DEFAULT_COUNT,
             powerup_display_stack: Vec::new(),
             enemy_spawn_timer: Timer::new(ENEMY_SPAWN_TIMER_INTERVAL, true),
-            dt_enemy: TimeBasedChance::new(ENEMY_SPAWN_PERIOD_MAX),
-            dt_powerup: TimeBasedChance::new(POWERUP_PERIOD_MAX),
-            dt_ball_based: TimeBasedChance::new(BALL_BASED_POWERUP_PERIOD_MAX),
+            drop_rate: DropRate::default(),
         }
 	}
 	

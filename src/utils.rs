@@ -1,13 +1,19 @@
-use macroquad::prelude::*;
+use macroquad::prelude::{ rand::gen_range, get_frame_time };
 
 /// Returns true if passed rng check given a success rate as a percent [0.0, 1.0]
 pub fn rng_check(percent: f32) -> bool {
-	rand::gen_range(0.0, 1.0) <= percent.clamp(0.0, 1.0)
+	gen_range(0.0, 1.0) <= percent.clamp(0.0, 1.0)
 }
 
+#[allow(unused)]
 pub fn rnd_element<T, const S: usize>(list: [T; S]) -> Option<T> {
     let len = list.len();
-    list.into_iter().nth(rand::gen_range(0, len))
+    list.into_iter().nth(gen_range(0, len))
+}
+
+pub fn shuffle<T>(list: &mut [T]) {
+    let len = list.len();
+    (0..len).for_each(|i| list.swap(i, gen_range(0, len)))
 }
 
 // Returns 1.0 or -1.0 randomly

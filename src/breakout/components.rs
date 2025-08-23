@@ -7,7 +7,7 @@ use crate::{
 };
 
 pub use crate::{
-    utils::{ rng_check, rnd_element, Timer },
+    utils::{ rng_check, Timer },
     draw::Sprite,
 };
 
@@ -54,9 +54,12 @@ pub enum PowerupType {
     Death,
     Expand,
     Life,
-    Speed,
     Slow,
+    Speed,
     Split,
+    Up,
+    Down,
+    Brick,
 }
 
 pub enum SpeedModState {
@@ -96,30 +99,6 @@ impl HeldItem {
         };
         
         HeldItemSprite(spr)
-    }
-    
-    pub fn rnd(ball_based: bool) -> Self {
-        match (ball_based, rng_check(EXTRA_LIFE_RNG)) {
-            (true, _) => {
-                let options = [
-                    Self::Balloon,
-                    Self::Powerup(PowerupType::Ball),
-                    Self::Powerup(PowerupType::Split),
-                ];                
-                rnd_element(options).unwrap()
-            },
-            (false, true) => Self::Powerup(PowerupType::Life),
-            (false, false) => {
-                let options = [
-                    Self::Powerup(PowerupType::Barrier),
-                    Self::Powerup(PowerupType::Death),
-                    Self::Powerup(PowerupType::Expand),
-                    Self::Powerup(PowerupType::Speed),
-                    Self::Powerup(PowerupType::Slow),
-                ];
-                rnd_element(options).unwrap()
-            }
-        }
     }
 }
 
@@ -166,9 +145,12 @@ impl PowerupType {
             &Self::Death => "breakout_powerup_death",
             &Self::Expand => "breakout_powerup_expand",
             &Self::Life => "breakout_powerup_life",
-            &Self::Speed => "breakout_powerup_speed",
             &Self::Slow => "breakout_powerup_slow",
+            &Self::Speed => "breakout_powerup_speed",
             &Self::Split => "breakout_powerup_split",
+            &Self::Up => "breakout_powerup_up",
+            &Self::Down => "breakout_powerup_down",
+            &Self::Brick => "breakout_powerup_brick",
         };
         
         assets.get_sprite(spr_name)

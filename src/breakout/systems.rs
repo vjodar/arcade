@@ -10,7 +10,7 @@ use hecs::{ Entity, Component };
 use crate::{ 
     SCREEN_RECT, 
     Context,
-    utils::TimerResult,
+    utils::{ TimerResult, shuffle },
     get_virtual_mouse,
 };
 use super::{
@@ -22,7 +22,7 @@ use super::{
     collision::CollisionType,
     entities, 
     components::*, 
-    TimeBasedChance,
+    drop_rate::DropRate,
 };
 
 pub fn update(game: &mut Breakout, ctx: &mut Context) {
@@ -34,9 +34,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
         lives,
         powerup_display_stack: pwrup_stck,
         enemy_spawn_timer,
-        dt_enemy,
-        dt_powerup,
-        dt_ball_based,
+        drop_rate,
     } = game;
     let pwrup_stck_len = pwrup_stck.len();
     
@@ -47,7 +45,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             launch_balls(ctx);
             move_and_resolve_balls(ctx, phys, *ball_spd_mod);
             handle_ball_collisions(ctx, phys);
-            despawn_bricks_spawn_powerups(ctx, phys, dt_powerup, dt_ball_based);
+            despawn_bricks_spawn_powerups(ctx, phys, drop_rate);
             despawn_dead_barrier(ctx, phys);
             lower_pickups(ctx);
             despawn_offscreen_pickups(ctx);
@@ -59,6 +57,9 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             activate_life_powerup(powerup_counter, lives);
             activate_speed_slow_powerup(powerup_counter, ctx, pwrup_stck);
             activate_split_powerup(powerup_counter, ctx, phys);
+            activate_up_powerup(powerup_counter, ctx);
+            activate_down_powerup(powerup_counter, ctx);
+            activate_brick_powerup(powerup_counter, ctx);
             update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
             update_enter_speed_mod_powerups(ctx, ball_spd_mod);
             update_hold_speed_mod_powerups(ctx);
@@ -70,12 +71,11 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             transition_enter_enemies(ctx, phys);
             move_float_enemies(ctx, phys);
             run_enemy_state_change_timers(ctx);
-            run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, dt_enemy, dt_ball_based);
+            run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, drop_rate);
             despawn_dead_enemies_spawn_items(ctx, phys);
             despawn_offscreen_balls(ctx, phys);
             
-            let mut time_based_chances = [dt_enemy, dt_powerup, dt_ball_based];
-            time_based_chances.iter_mut().for_each(|t| t.update());
+            drop_rate.update();
             
             if let Some(remaining_lives) = reduce_lives(ctx, lives) {
                 match remaining_lives {
@@ -91,7 +91,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                     false => {
                         despawn_entities::<DespawnOnLevelComplete>(ctx, phys);
                         *ball_spd_mod = 1.0;
-                        time_based_chances.iter_mut().for_each(|t| t.reset());
+                        *drop_rate = DropRate::default();
                         entities::spawn_brick_grid(ctx, phys, *current_level);
                         entities::spawn_main_ball(ctx, phys);
                         entities::spawn_paddle(ctx, phys);                        
@@ -108,7 +108,10 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                     } else if is_key_pressed(KeyCode::Key5) { Some(PowerupType::Speed) 
                     } else if is_key_pressed(KeyCode::Key6) { Some(PowerupType::Slow) 
                     } else if is_key_pressed(KeyCode::Key7) { Some(PowerupType::Split) 
-                    } else if is_key_pressed(KeyCode::Key0) { Some(PowerupType::Death) 
+                    } else if is_key_pressed(KeyCode::Key8) { Some(PowerupType::Up) 
+                    } else if is_key_pressed(KeyCode::Key9) { Some(PowerupType::Down) 
+                    } else if is_key_pressed(KeyCode::Key0) { Some(PowerupType::Brick) 
+                    } else if is_key_pressed(KeyCode::Minus) { Some(PowerupType::Death) 
                     } else { None };
                 
                 if let Some(p) = selected {
@@ -372,8 +375,7 @@ fn despawn_dead_barrier(ctx: &mut Context, phys: &mut PhysicsWorld) {
 fn despawn_bricks_spawn_powerups(
     ctx: &mut Context, 
     phys: &mut PhysicsWorld,
-    dt_powerup: &mut TimeBasedChance,
-    dt_ball_based: &mut TimeBasedChance,
+    drop_rate: &mut DropRate,
 ) {
     let Context { world, command_buffer: cmd, assets, .. } = ctx;
     
@@ -385,13 +387,8 @@ fn despawn_bricks_spawn_powerups(
             _ => None,
         })
         .for_each(|(id, pos)| {
-            if dt_powerup.roll() {
-                let powerup = match (dt_ball_based.roll(), rng_check(EXTRA_LIFE_RNG)) {
-                    (true, _) => rnd_element([PowerupType::Ball, PowerupType::Split]).unwrap(),
-                    (false, true) => PowerupType::Life,
-                    _ => rnd_element([PowerupType::Barrier, PowerupType::Expand]).unwrap(),
-                };                
-                entities::spawn_powerup_pickup(cmd, assets, powerup, pos);
+            if let Some(powerup) = drop_rate.roll_brick() {
+                entities::spawn_powerup_pickup(cmd, assets, powerup, pos);                
             }
             cmd.despawn(id);
             phys.despawn_item(id);
@@ -579,6 +576,65 @@ fn activate_split_powerup(
                 .map(|(rot_deg, dir, pos)| (pos, rot_deg + dir.to_angle().to_degrees()))
                 .for_each(|(pos, ang_deg)| entities::split_main_ball(ctx, phys, pos, ang_deg));
         }
+    }
+}
+
+fn activate_up_powerup(&PowerupCounter { up, .. }: &PowerupCounter, ctx: &mut Context) {
+    match up {
+        0 => (),
+        _ => ctx.world 
+            .query_mut::<&mut BallState>()
+            .into_iter()
+            .filter_map(|(_, state)| match state {
+                BallState::Move { direction, .. } => Some(direction),
+                _ => None,
+            })
+            .for_each(|dir| match dir.y.is_sign_positive() {
+                true => dir.y *= -1.0,
+                false => (),
+            }),
+    }
+}
+
+fn activate_down_powerup(&PowerupCounter { down, .. }: &PowerupCounter, ctx: &mut Context) {
+    match down {
+        0 => (),
+        _ => ctx.world 
+            .query_mut::<&mut BallState>()
+            .into_iter()
+            .filter_map(|(_, state)| match state {
+                BallState::Move { direction, .. } => Some(direction),
+                _ => None,
+            })
+            .for_each(|dir| match dir.y.is_sign_negative() {
+                true => dir.y *= -1.0,
+                false => (),
+            }),
+    }
+}
+
+fn activate_brick_powerup(&PowerupCounter { brick, .. }: &PowerupCounter, ctx: &mut Context) {
+    match brick {
+        0 => (),
+        count => {
+            let mut bricks = ctx.world 
+                .query_mut::<&Brick>()
+                .into_iter()
+                .filter_map(|(id, brick)| match brick {
+                    Brick::Breakable(_) => Some(id),
+                    Brick::Unbreakable => None,
+                })
+                .collect::<Vec<_>>();
+                
+            shuffle(&mut bricks);
+            
+            (0..3 * count)
+                .filter_map(|_| bricks.pop())
+                .for_each(|id| match ctx.world.query_one_mut::<&mut Brick>(id) {
+                    Ok(Brick::Breakable(hp)) => *hp = 0,
+                    _ => (),
+                });
+        },
     }
 }
 
@@ -828,12 +884,11 @@ fn run_enemy_spawn_timer(
     ctx: &mut Context, 
     phys: &mut PhysicsWorld,
     enemy_spawn_timer: &mut Timer, 
-    dt_enemy: &mut TimeBasedChance,
-    dt_ball_based: &mut TimeBasedChance,
+    drop_rate: &mut DropRate,
 ) {
     let TimerResult::Elapsed = enemy_spawn_timer.update() else { return };
-    if !dt_enemy.roll() { return }
-    entities::spawn_enemy(ctx, phys, HeldItem::rnd(dt_ball_based.roll()));
+    let Some(held_item) = drop_rate.roll_enemy() else { return };
+    entities::spawn_enemy(ctx, phys, held_item);
 }
 
 fn despawn_offscreen_pickups(ctx: &mut Context) {
@@ -912,6 +967,9 @@ struct PowerupCounter {
     speed: usize,
     slow: usize,
     split: usize,
+    up: usize,
+    down: usize,
+    brick: usize,
 }
 
 impl FromIterator<PowerupType> for PowerupCounter {
@@ -927,6 +985,9 @@ impl FromIterator<PowerupType> for PowerupCounter {
             PowerupType::Speed => powerups.speed += 1,
             PowerupType::Slow => powerups.slow += 1,
             PowerupType::Split => powerups.split += 1,
+            PowerupType::Up => powerups.down += 1,
+            PowerupType::Down => powerups.up += 1,
+            PowerupType::Brick => powerups.brick += 1,
         });
         
         powerups
