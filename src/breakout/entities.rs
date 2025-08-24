@@ -44,7 +44,6 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: usize
         }
     }
     
-    // let level = BRICK_GRIDS.len() - 1;
     BRICK_GRIDS[level]
         .chars()
         .filter_map(|c| match CharBrickMapping::from(c) {
@@ -95,13 +94,10 @@ pub fn spawn_main_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
 
 pub fn spawn_balloon_balls(ctx: &mut Context, phys: &mut PhysicsWorld, pos: Vec2) {
     let (ball_type, spr, rect) = ball_spr_collider(BallType::Balloon, &ctx.assets);    
-    let angle_pos = [
-        (45.0, pos + Vec2::new(4.0, -2.0)), 
-        (-135.0, pos + Vec2::new(-3.0, 3.0)),
-    ];
+    let angles = [45.0, -135.0];
     
-    angle_pos.into_iter().for_each(|(angle_deg, pos)| {
-        let ball_state = BallState::new_move(angle_deg, &ball_type);
+    angles.into_iter().for_each(|ang_deg| {
+        let ball_state = BallState::new_move(ang_deg, &ball_type);
         
         let ball = (
             ball_type,

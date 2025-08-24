@@ -58,7 +58,6 @@ pub enum PowerupType {
     Speed,
     Split,
     Up,
-    Down,
     Brick,
 }
 
@@ -149,7 +148,6 @@ impl PowerupType {
             &Self::Speed => "breakout_powerup_speed",
             &Self::Split => "breakout_powerup_split",
             &Self::Up => "breakout_powerup_up",
-            &Self::Down => "breakout_powerup_down",
             &Self::Brick => "breakout_powerup_brick",
         };
         

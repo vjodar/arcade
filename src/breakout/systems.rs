@@ -40,6 +40,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
     
     match state {     
         State::Play => {
+            drop_rate.update();
             move_paddle(ctx, phys);
             update_launch_ball_position(ctx, phys);
             launch_balls(ctx);
@@ -52,13 +53,11 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             let powerup_counter = &collect_powerups(ctx, phys);
             activate_ball_powerup(powerup_counter, ctx, phys);
             activate_barrier_powerup(powerup_counter, ctx, phys, pwrup_stck);
-            activate_death_powerup(powerup_counter, ctx, phys, ball_spd_mod);
             activate_expand_powerup(powerup_counter, ctx, pwrup_stck);
             activate_life_powerup(powerup_counter, lives);
             activate_speed_slow_powerup(powerup_counter, ctx, pwrup_stck);
             activate_split_powerup(powerup_counter, ctx, phys);
             activate_up_powerup(powerup_counter, ctx);
-            activate_down_powerup(powerup_counter, ctx);
             activate_brick_powerup(powerup_counter, ctx);
             update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
             update_enter_speed_mod_powerups(ctx, ball_spd_mod);
@@ -73,14 +72,18 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             run_enemy_state_change_timers(ctx);
             run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, drop_rate);
             despawn_dead_enemies_spawn_items(ctx, phys);
-            despawn_offscreen_balls(ctx, phys);
+            despawn_offscreen_balls(ctx, phys);            
             
-            drop_rate.update();
-            
-            if let Some(remaining_lives) = reduce_lives(ctx, lives) {
-                match remaining_lives {
-                    0 => *state = State::GameOver,
-                    _ => entities::spawn_main_ball(ctx, phys),                    
+            if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
+                *lives -= 1;
+                match *lives {
+                    ..0 => *state = State::GameOver,
+                    0.. => {
+                        *ball_spd_mod = 1.0;
+                        despawn_entities::<DespawnOnDeath>(ctx, phys);
+                        entities::spawn_paddle(ctx, phys);   
+                        entities::spawn_main_ball(ctx, phys);                     
+                    },
                 }
             }
             
@@ -109,8 +112,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                     } else if is_key_pressed(KeyCode::Key6) { Some(PowerupType::Slow) 
                     } else if is_key_pressed(KeyCode::Key7) { Some(PowerupType::Split) 
                     } else if is_key_pressed(KeyCode::Key8) { Some(PowerupType::Up) 
-                    } else if is_key_pressed(KeyCode::Key9) { Some(PowerupType::Down) 
-                    } else if is_key_pressed(KeyCode::Key0) { Some(PowerupType::Brick) 
+                    } else if is_key_pressed(KeyCode::Key9) { Some(PowerupType::Brick) 
                     } else if is_key_pressed(KeyCode::Minus) { Some(PowerupType::Death) 
                     } else { None };
                 
@@ -146,7 +148,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             
             #[cfg(debug_assertions)]
             {        
-                phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
+                // phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
             }            
         },
         State::GameOver => (),
@@ -474,22 +476,6 @@ fn activate_barrier_powerup(
     }
 }
 
-fn activate_death_powerup(
-    &PowerupCounter { death, .. }: &PowerupCounter,
-    ctx: &mut Context, 
-    phys: &mut PhysicsWorld, 
-    ball_spd_mod: &mut f32,
-) {
-    match death {
-        0 => (),
-        _ => {
-            despawn_entities::<DespawnOnDeath>(ctx, phys);
-            entities::spawn_paddle(ctx, phys);
-            *ball_spd_mod = 1.0;
-        }
-    }
-}
-
 fn activate_expand_powerup(
     &PowerupCounter { expand, .. }: &PowerupCounter,
     ctx: &mut Context, 
@@ -590,23 +576,6 @@ fn activate_up_powerup(&PowerupCounter { up, .. }: &PowerupCounter, ctx: &mut Co
                 _ => None,
             })
             .for_each(|dir| match dir.y.is_sign_positive() {
-                true => dir.y *= -1.0,
-                false => (),
-            }),
-    }
-}
-
-fn activate_down_powerup(&PowerupCounter { down, .. }: &PowerupCounter, ctx: &mut Context) {
-    match down {
-        0 => (),
-        _ => ctx.world 
-            .query_mut::<&mut BallState>()
-            .into_iter()
-            .filter_map(|(_, state)| match state {
-                BallState::Move { direction, .. } => Some(direction),
-                _ => None,
-            })
-            .for_each(|dir| match dir.y.is_sign_negative() {
                 true => dir.y *= -1.0,
                 false => (),
             }),
@@ -929,32 +898,18 @@ fn despawn_entities<T: Component>(ctx: &mut Context, phys: &mut PhysicsWorld) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-fn reduce_lives(ctx: &mut Context, lives: &mut i32) -> Option<i32> {
-    let has_main_ball = ctx.world 
-        .query_mut::<&BallType>()
-        .into_iter()
-        .any(|(_, ball_type)| match ball_type {
-            BallType::Main => true,
-            _ => false,
-        });
-    
-    match has_main_ball {
-        true => None,
-        false => {
-            *lives -= 1;
-            Some(*lives)
-        }
-    }
-}
-
 fn level_complete(ctx: &mut Context) -> bool {
     false == ctx.world 
         .query_mut::<&Brick>()
         .into_iter()
-        .any(|(_, brick)| match brick {
-            Brick::Breakable(..) => true,
-            Brick::Unbreakable => false,
-        })
+        .any(|(_, brick)| matches!(brick, &Brick::Breakable(..)))
+}
+
+fn no_remaining_main_balls(ctx: &mut Context) -> bool {
+    false == ctx.world 
+        .query_mut::<&BallType>()
+        .into_iter()
+        .any(|(_, b_type)| matches!(b_type, &BallType::Main))
 }
 
 #[derive(Default)]
@@ -968,7 +923,6 @@ struct PowerupCounter {
     slow: usize,
     split: usize,
     up: usize,
-    down: usize,
     brick: usize,
 }
 
@@ -985,8 +939,7 @@ impl FromIterator<PowerupType> for PowerupCounter {
             PowerupType::Speed => powerups.speed += 1,
             PowerupType::Slow => powerups.slow += 1,
             PowerupType::Split => powerups.split += 1,
-            PowerupType::Up => powerups.down += 1,
-            PowerupType::Down => powerups.up += 1,
+            PowerupType::Up => powerups.up += 1,
             PowerupType::Brick => powerups.brick += 1,
         });
         

@@ -20,25 +20,29 @@ impl DropRate {
     
     pub fn roll_brick(&mut self) -> Option<PowerupType> {
         roll_spawn_chance(&mut self.powerup_chance).map(|roll| match roll {
-            00..25 /* 25% */ => PowerupType::Ball,
-            25..50 /* 25% */ => PowerupType::Split,
-            50..70 /* 20% */ => PowerupType::Expand,
-            70..90 /* 20% */ => PowerupType::Barrier,
-            90..   /* 10% */ => PowerupType::Life,
+            00..18 /* 18% */ => PowerupType::Ball,
+            18..36 /* 18% */ => PowerupType::Split,
+            36..50 /* 14% */ => PowerupType::Expand,
+            50..64 /* 14% */ => PowerupType::Barrier,
+            64..78 /* 14% */ => PowerupType::Brick,
+            78..92 /* 14% */ => PowerupType::Up,
+            92..   /*  8% */ => PowerupType::Life,
         })
     }
     
     pub fn roll_enemy(&mut self) -> Option<HeldItem> {
         roll_spawn_chance(&mut self.enemy_chance).map(|roll| match roll {
-            00..20 /* 20% */ => HeldItem::Balloon,
-            20..40 /* 20% */ => HeldItem::Powerup(PowerupType::Ball),
-            40..50 /* 10% */ => HeldItem::Powerup(PowerupType::Split),
-            50..60 /* 10% */ => HeldItem::Powerup(PowerupType::Speed),
-            60..70 /* 10% */ => HeldItem::Powerup(PowerupType::Slow),
-            70..80 /* 10% */ => HeldItem::Powerup(PowerupType::Expand),
-            80..90 /* 10% */ => HeldItem::Powerup(PowerupType::Barrier),
-            90..95 /*  5% */ => HeldItem::Powerup(PowerupType::Death),
-            95..   /*  5% */ => HeldItem::Powerup(PowerupType::Life),
+            00..20 /* 15% */ => HeldItem::Balloon,
+            15..30 /* 15% */ => HeldItem::Powerup(PowerupType::Ball),
+            30..40 /* 10% */ => HeldItem::Powerup(PowerupType::Split),
+            40..50 /* 10% */ => HeldItem::Powerup(PowerupType::Expand),
+            50..60 /* 10% */ => HeldItem::Powerup(PowerupType::Barrier),
+            60..68 /*  8% */ => HeldItem::Powerup(PowerupType::Speed),
+            68..76 /*  8% */ => HeldItem::Powerup(PowerupType::Slow),
+            76..84 /*  8% */ => HeldItem::Powerup(PowerupType::Brick),
+            84..92 /*  8% */ => HeldItem::Powerup(PowerupType::Up),
+            92..96 /*  4% */ => HeldItem::Powerup(PowerupType::Life),
+            96..   /*  4% */ => HeldItem::Powerup(PowerupType::Death),
         })
     }
 }

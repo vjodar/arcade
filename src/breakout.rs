@@ -41,7 +41,11 @@ impl Breakout {
 	pub fn new(ctx: &mut Context) -> Self {
         let mut physics_world = PhysicsWorld::new();
         let phys = &mut physics_world;
-        let current_level = 1;
+        
+        let current_level = match false {
+            true => levels::BRICK_GRIDS.len() - 1,
+            false => 1,
+        };
         
         entities::spawn_brick_grid(ctx, phys, current_level);
         entities::spawn_main_ball(ctx, phys);

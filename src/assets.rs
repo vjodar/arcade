@@ -123,7 +123,6 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
             ("breakout_powerup_slow", None),
             ("breakout_powerup_split", None),
             ("breakout_powerup_up", None),
-            ("breakout_powerup_down", None),
             ("breakout_powerup_brick", None),
         ]);
         
