@@ -57,7 +57,6 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             activate_life_powerup(powerup_counter, lives);
             activate_speed_slow_powerup(powerup_counter, ctx, pwrup_stck);
             activate_split_powerup(powerup_counter, ctx, phys);
-            activate_up_powerup(powerup_counter, ctx);
             activate_brick_powerup(powerup_counter, ctx);
             update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
             update_enter_speed_mod_powerups(ctx, ball_spd_mod);
@@ -111,8 +110,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                     } else if is_key_pressed(KeyCode::Key5) { Some(PowerupType::Speed) 
                     } else if is_key_pressed(KeyCode::Key6) { Some(PowerupType::Slow) 
                     } else if is_key_pressed(KeyCode::Key7) { Some(PowerupType::Split) 
-                    } else if is_key_pressed(KeyCode::Key8) { Some(PowerupType::Up) 
-                    } else if is_key_pressed(KeyCode::Key9) { Some(PowerupType::Brick) 
+                    } else if is_key_pressed(KeyCode::Key8) { Some(PowerupType::Brick) 
                     } else if is_key_pressed(KeyCode::Minus) { Some(PowerupType::Death) 
                     } else { None };
                 
@@ -565,23 +563,6 @@ fn activate_split_powerup(
     }
 }
 
-fn activate_up_powerup(&PowerupCounter { up, .. }: &PowerupCounter, ctx: &mut Context) {
-    match up {
-        0 => (),
-        _ => ctx.world 
-            .query_mut::<&mut BallState>()
-            .into_iter()
-            .filter_map(|(_, state)| match state {
-                BallState::Move { direction, .. } => Some(direction),
-                _ => None,
-            })
-            .for_each(|dir| match dir.y.is_sign_positive() {
-                true => dir.y *= -1.0,
-                false => (),
-            }),
-    }
-}
-
 fn activate_brick_powerup(&PowerupCounter { brick, .. }: &PowerupCounter, ctx: &mut Context) {
     match brick {
         0 => (),
@@ -922,7 +903,6 @@ struct PowerupCounter {
     speed: usize,
     slow: usize,
     split: usize,
-    up: usize,
     brick: usize,
 }
 
@@ -939,7 +919,6 @@ impl FromIterator<PowerupType> for PowerupCounter {
             PowerupType::Speed => powerups.speed += 1,
             PowerupType::Slow => powerups.slow += 1,
             PowerupType::Split => powerups.split += 1,
-            PowerupType::Up => powerups.up += 1,
             PowerupType::Brick => powerups.brick += 1,
         });
         
