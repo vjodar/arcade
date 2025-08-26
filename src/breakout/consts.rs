@@ -20,7 +20,7 @@ pub const BRICK_COLLIDER: Rect = Rect {
     w: BRICK_W, 
     h: BRICK_H,
 };
-pub const PADDLE_RECT: Rect = Rect { x: 67.0, y: 182.0, w: 20.0, h: 5.0 };
+pub const PADDLE_RECT: Rect = Rect { x: 67.0, y: 182.0, w: 24.0, h: 5.0 };
 pub const WALLS: [Rect; 3] = {
     let Rect { x, y, w, h } = PLAY_AREA;
     [
@@ -46,7 +46,7 @@ pub const SPEED_MOD_DURATION: f32 = 4.0;
 pub const SPEED_MOD_DECAY_RATE: f32 = 1.0 / SPEED_MOD_DURATION;
 pub const SPEED_MOD_FAST: f32 = 1.5;
 pub const SPEED_MOD_SLOW: f32 = 0.5;
-pub const UI_TEXT_BOX: TextBox = TextBox::new().align(Vec2::ZERO).font_size(4);
+pub const POWERUP_TEXT_BOX: TextBox = TextBox::new().align(Vec2::ZERO).font_size(4);
 pub const UI_BAR_OFFSET: Vec2 = Vec2::new(0.0, 8.0);
 pub const UI_BAR_SIZE: Vec2 = Vec2::new(40.0, 8.0);
 pub const POWERUP_UI_X_POS: f32 = PLAY_AREA.x + PLAY_AREA.w + 2.0;
@@ -56,7 +56,7 @@ pub const BARRIER_COLLIDER: Rect = Rect { x: 1.0, y: 186.0, w: 148.0, h: 1.0 };
 pub const MAIN_BALL_BARRIER_DAMAGE: f32 = 0.33;
 pub const MINI_BALL_BARRIER_DAMAGE: f32 = MAIN_BALL_BARRIER_DAMAGE * 0.25;
 pub const BALLOON_BALL_BARRIER_DAMAGE: f32 = 0.0;
-pub const EXPAND_MAX_PADDLE_WIDTH: f32 = PADDLE_RECT.w * 2.0;
+pub const EXPAND_MAX_PADDLE_WIDTH: f32 = PADDLE_RECT.w + 16.0;
 pub const EXPAND_GROW_RATE: f32 = 60.0;
 pub const EXPAND_HOLD_DURATION: f32 = 12.0;
 pub const EXPAND_HOLD_DECAY_RATE: f32 = 1.0 / EXPAND_HOLD_DURATION;
@@ -69,3 +69,8 @@ pub const ENEMY_FLOAT_MOVESPEED: f32 = 0.6 * 60.0;
 pub const ENEMY_STATE_CHANGE_DURATION: f32 = 1.0;
 pub const ENEMY_STATE_CHANGE_FLOAT_CHANCE: f32 = 66.0;
 pub const ENEMY_SPAWN_TIMER_INTERVAL: f32 = 5.0;
+pub const LIVES_TEXT_BOX: TextBox = TextBox::new().align(Vec2::Y).font_size(4);
+pub const LIVES_POSITION: Vec2 = Vec2 {
+    x: POWERUP_UI_X_POS, 
+    y: PLAY_AREA.y + PLAY_AREA.h - 4.0,
+};

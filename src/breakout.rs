@@ -31,7 +31,6 @@ pub struct Breakout {
     state: State,
     physics_world: PhysicsWorld,
     ball_speed_modifier: f32,
-    lives: i32,
     powerup_display_stack: Vec<Entity>,
     enemy_spawn_timer: Timer,
     drop_rate: DropRate,
@@ -41,7 +40,7 @@ impl Breakout {
 	pub fn new(ctx: &mut Context) -> Self {
         let mut physics_world = PhysicsWorld::new();
         let phys = &mut physics_world;        
-        let current_level = Some(30)
+        let current_level = Some(1)
             .unwrap_or(levels::BRICK_GRIDS.len() - 1);
         
         entities::spawn_brick_grid(ctx, phys, current_level);
@@ -50,13 +49,13 @@ impl Breakout {
         entities::spawn_walls(ctx, phys);
         entities::spawn_enemy_wall(ctx, phys);
         entities::spawn_balloon_floor(ctx, phys);
+        entities::spawn_lives_counter(ctx);
         
 		Self { 
             current_level,
             state: State::Play,
             physics_world, 
             ball_speed_modifier: 1.0,
-            lives: LIVES_DEFAULT_COUNT,
             powerup_display_stack: Vec::new(),
             enemy_spawn_timer: Timer::new(ENEMY_SPAWN_TIMER_INTERVAL, true),
             drop_rate: DropRate::default(),

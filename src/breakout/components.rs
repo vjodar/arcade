@@ -8,12 +8,11 @@ use crate::{
 
 pub use crate::{
     utils::{ rng_check, Timer },
-    draw::Sprite,
+    draw::{ Sprite, TextBox },
 };
 
 pub struct Paddle;
 pub struct Wall;
-pub struct UiText;
 pub struct Barrier;
 pub struct BalloonFloor;
 pub struct EnemyWall;
@@ -21,9 +20,11 @@ pub struct DespawnOnDeath;
 pub struct DespawnOnLevelComplete;
 pub struct Position(pub Vec2);
 pub struct Pickup(pub Rect);
+pub struct Text(pub String, pub TextBox);
 pub struct UiBar(pub f32);
 pub struct StateChangeTimer(pub Timer);
 pub struct HeldItemSprite(pub Sprite);
+pub struct Lives(pub i32);
 
 #[allow(unused)]
 #[derive(Copy, Clone)]
@@ -150,16 +151,6 @@ impl PowerupType {
         };
         
         assets.get_sprite(spr_name)
-    }
-    
-    pub fn to_text(&self) -> &'static str {
-        match self {
-            &Self::Speed => "Speed Up",
-            &Self::Slow => "Slow Down",
-            &Self::Barrier => "Barrier",
-            &Self::Expand => "Expand",
-            _ => panic!(),
-        }
     }
 }
 

@@ -31,7 +31,6 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
         state,
         physics_world: phys,
         ball_speed_modifier: ball_spd_mod,
-        lives,
         powerup_display_stack: pwrup_stck,
         enemy_spawn_timer,
         drop_rate,
@@ -54,7 +53,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             activate_ball_powerup(powerup_counter, ctx, phys);
             activate_barrier_powerup(powerup_counter, ctx, phys, pwrup_stck);
             activate_expand_powerup(powerup_counter, ctx, pwrup_stck);
-            activate_life_powerup(powerup_counter, lives);
+            activate_life_powerup(powerup_counter, ctx);
             activate_speed_slow_powerup(powerup_counter, ctx, pwrup_stck);
             activate_split_powerup(powerup_counter, ctx, phys);
             activate_brick_powerup(powerup_counter, ctx);
@@ -74,8 +73,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             despawn_offscreen_balls(ctx, phys);            
             
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
-                *lives -= 1;
-                match *lives {
+                match update_lives_counter(ctx, -1) {
                     ..0 => *state = State::GameOver,
                     0.. => {
                         *ball_spd_mod = 1.0;
@@ -141,7 +139,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             draw_item_sprites(ctx);
             draw_barrier(ctx, phys);
             draw_paddle(ctx, phys);
-            draw_ui_text(ctx);
+            draw_text(ctx);
             draw_ui_bars(ctx);
             
             #[cfg(debug_assertions)]
@@ -191,14 +189,13 @@ fn draw_paddle(ctx: &mut Context, phys: &PhysicsWorld) {
         .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
 }
 
-fn draw_ui_text(ctx: &mut Context) {
+fn draw_text(ctx: &mut Context) {
     let font = Some(ctx.assets.get_font("small"));
     
     ctx.world 
-        .query_mut::<(&Position, &PowerupType)>()
-        .with::<&UiText>()
+        .query_mut::<(&Text, &Position)>()
         .into_iter()
-        .for_each(|(_, (&Position(pos), &pwrup))| UI_TEXT_BOX.draw(pwrup.to_text(), pos, font));
+        .for_each(|(_, (Text(txt, txt_box), &Position(pos)))| txt_box.draw(txt, pos, font));
 }
 
 fn draw_ui_bars(ctx: &mut Context) {
@@ -498,11 +495,22 @@ fn activate_expand_powerup(
     }
 }
 
-fn activate_life_powerup(&PowerupCounter { life, .. }: &PowerupCounter, lives: &mut i32) {
-    match life {
-        0 => (),
-        count => *lives += count as i32,
+fn activate_life_powerup(&PowerupCounter { life, .. }: &PowerupCounter, ctx: &mut Context) {
+    if life > 0 {
+        update_lives_counter(ctx, life as i32);
     }
+}
+
+fn update_lives_counter(ctx: &mut Context, inc: i32) -> i32 {
+    ctx.world 
+        .query_mut::<(&mut Lives, &mut Text)>()
+        .into_iter()
+        .find_map(|(_, (Lives(count), Text(txt, _)))| {
+            *count += inc;
+            *txt = format!("Lives: {count}");
+            Some(*count)
+        })
+        .unwrap()
 }
 
 fn activate_speed_slow_powerup(
@@ -515,17 +523,17 @@ fn activate_speed_slow_powerup(
         false => {
             let speed_up = slow == 0;
             let existing = ctx.world 
-                .query_mut::<(&mut SpeedMod, &mut UiBar, &mut PowerupType)>()
+                .query_mut::<(&mut SpeedMod, &mut UiBar, &mut Text)>()
                 .into_iter()
                 .find_map(|(_, e)| Some(e));            
             
             match existing {
-                Some((SpeedMod { target, state }, ui_bar, pwrup)) => {
+                Some((SpeedMod { target, state }, ui_bar, Text(text, _))) => {
                     *state = SpeedModState::Enter;
                     *ui_bar = UiBar::default();
-                    (*target, *pwrup) = match speed_up {
-                        true => (SPEED_MOD_FAST, PowerupType::Speed),
-                        false => (SPEED_MOD_SLOW, PowerupType::Slow),
+                    (*target, *text) = match speed_up {
+                        true => (SPEED_MOD_FAST, String::from("Speed Up")),
+                        false => (SPEED_MOD_SLOW, String::from("Slow Down")),
                     };
                 },
                 None => entities::spawn_speed_mod(ctx, speed_up, pwrup_stck),
@@ -837,7 +845,14 @@ fn run_enemy_spawn_timer(
     drop_rate: &mut DropRate,
 ) {
     let TimerResult::Elapsed = enemy_spawn_timer.update() else { return };
-    let Some(held_item) = drop_rate.roll_enemy() else { return };
+    let full_drop_table = || {
+        3 < ctx.world
+            .query_mut::<&Brick>()
+            .into_iter()
+            .filter(|&(_, brick)| matches!(brick, Brick::Breakable(..)))
+            .count()
+    };
+    let Some(held_item) = drop_rate.roll_enemy(full_drop_table) else { return };
     entities::spawn_enemy(ctx, phys, held_item);
 }
 

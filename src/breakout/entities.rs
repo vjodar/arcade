@@ -207,20 +207,19 @@ pub fn spawn_speed_mod(
     speed_up_flag: bool,
     pwrup_stck: &mut Vec<Entity>,
 ) {
-    let (powerup_type, spd_mod_trgt) = match speed_up_flag {
-        true => (PowerupType::Speed, SPEED_MOD_FAST),
-        false => (PowerupType::Slow, SPEED_MOD_SLOW),
+    let (text, spd_mod_trgt) = match speed_up_flag {
+        true => ("Speed Up", SPEED_MOD_FAST),
+        false => ("Slow Down", SPEED_MOD_SLOW),
     };
     
     let powerup_ui = (
-        UiText,
+        Text(String::from(text), POWERUP_TEXT_BOX),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         UiBar::default(),
         SpeedMod {
             target: spd_mod_trgt,
             state: SpeedModState::Enter,
         },
-        powerup_type,
         DespawnOnDeath,
         DespawnOnLevelComplete,
     );
@@ -236,8 +235,7 @@ pub fn spawn_barrier(
 ) {    
     let barrier = (
         Barrier,
-        UiText,
-        PowerupType::Barrier,
+        Text(String::from("Barrier"), POWERUP_TEXT_BOX),
         UiBar::default(),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         DespawnOnDeath,
@@ -252,8 +250,7 @@ pub fn spawn_barrier(
 pub fn spawn_expand(ctx: &mut Context, pwrup_stck: &mut Vec<Entity>) {
     let expand = (
         ExpandState::Grow,
-        PowerupType::Expand,
-        UiText,
+        Text(String::from("Expand"), POWERUP_TEXT_BOX),
         UiBar::default(),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         DespawnOnDeath,
@@ -303,4 +300,16 @@ pub fn spawn_enemy(ctx: &mut Context, phys: &mut PhysicsWorld, held_item: HeldIt
     
     let id = ctx.world.spawn(enemy);
     phys.spawn_item(id, rect, CollisionType::EnterEnemy);
+}
+
+pub fn spawn_lives_counter(ctx: &mut Context) {
+    let count = LIVES_DEFAULT_COUNT; 
+    
+    let lives = (
+        Lives(count),
+        Text(format!("Lives: {count}"), LIVES_TEXT_BOX),
+        Position(LIVES_POSITION),
+    );
+    
+    ctx.world.spawn(lives);
 }

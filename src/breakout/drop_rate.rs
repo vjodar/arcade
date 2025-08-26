@@ -29,18 +29,26 @@ impl DropRate {
         })
     }
     
-    pub fn roll_enemy(&mut self) -> Option<HeldItem> {
-        roll_spawn_chance(&mut self.enemy_chance).map(|roll| match roll {
-            00..16 /* 16% */ => HeldItem::Balloon,
-            16..32 /* 16% */ => HeldItem::Powerup(PowerupType::Ball),
-            32..43 /* 11% */ => HeldItem::Powerup(PowerupType::Split),
-            43..54 /* 11% */ => HeldItem::Powerup(PowerupType::Expand),
-            54..65 /* 11% */ => HeldItem::Powerup(PowerupType::Barrier),
-            65..74 /*  9% */ => HeldItem::Powerup(PowerupType::Speed),
-            74..83 /*  9% */ => HeldItem::Powerup(PowerupType::Slow),
-            83..92 /*  9% */ => HeldItem::Powerup(PowerupType::Brick),
-            92..96 /*  4% */ => HeldItem::Powerup(PowerupType::Life),
-            96..   /*  4% */ => HeldItem::Powerup(PowerupType::Death),
+    pub fn roll_enemy(&mut self, mut full_drop_table: impl FnMut() -> bool) -> Option<HeldItem> {
+        roll_spawn_chance(&mut self.enemy_chance).map(|roll| match full_drop_table() {
+            true => match roll {
+                00..16 /* 16% */ => HeldItem::Balloon,
+                16..32 /* 16% */ => HeldItem::Powerup(PowerupType::Ball),
+                32..43 /* 11% */ => HeldItem::Powerup(PowerupType::Split),
+                43..54 /* 11% */ => HeldItem::Powerup(PowerupType::Expand),
+                54..65 /* 11% */ => HeldItem::Powerup(PowerupType::Barrier),
+                65..74 /*  9% */ => HeldItem::Powerup(PowerupType::Speed),
+                74..83 /*  9% */ => HeldItem::Powerup(PowerupType::Slow),
+                83..92 /*  9% */ => HeldItem::Powerup(PowerupType::Brick),
+                92..96 /*  4% */ => HeldItem::Powerup(PowerupType::Life),
+                96..   /*  4% */ => HeldItem::Powerup(PowerupType::Death),                
+            },
+            false => match roll {
+                00..25 /* 25% */ => HeldItem::Balloon,
+                25..50 /* 25% */ => HeldItem::Powerup(PowerupType::Ball),
+                50..75 /* 25% */ => HeldItem::Powerup(PowerupType::Split),
+                75..   /* 25% */ => HeldItem::Powerup(PowerupType::Brick),
+            },
         })
     }
 }
