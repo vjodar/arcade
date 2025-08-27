@@ -18,6 +18,7 @@ use crate::{
 };
 use consts::*;
 use drop_rate::DropRate;
+use levels::Levels;
 
 pub type PhysicsWorld = physics::PhysicsWorld<Entity, collision::CollisionType>;
 
@@ -27,7 +28,7 @@ enum State {
 }
 
 pub struct Breakout {
-    current_level: usize,
+    levels: Levels,
     state: State,
     physics_world: PhysicsWorld,
     ball_speed_modifier: f32,
@@ -40,10 +41,14 @@ impl Breakout {
 	pub fn new(ctx: &mut Context) -> Self {
         let mut physics_world = PhysicsWorld::new();
         let phys = &mut physics_world;        
-        let current_level = Some(1)
-            .unwrap_or(levels::BRICK_GRIDS.len() - 1);
+        let mut levels = {
+            Levels::new()
+                .shuffle(5)
+                // .nth(9)
+                // .last()
+        };
         
-        entities::spawn_brick_grid(ctx, phys, current_level);
+        entities::spawn_brick_grid(ctx, phys, levels.next().unwrap());
         entities::spawn_main_ball(ctx, phys);
         entities::spawn_paddle(ctx, phys);
         entities::spawn_walls(ctx, phys);
@@ -52,7 +57,7 @@ impl Breakout {
         entities::spawn_lives_counter(ctx);
         
 		Self { 
-            current_level,
+            levels,
             state: State::Play,
             physics_world, 
             ball_speed_modifier: 1.0,

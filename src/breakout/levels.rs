@@ -1,21 +1,52 @@
+pub struct Levels {
+    indicies: [usize; BRICK_GRIDS.len()],
+    current: usize,
+}
+
+impl Levels {
+    pub fn new() -> Self {        
+        let mut indicies = [usize::default(); BRICK_GRIDS.len()];
+        
+        indicies.iter_mut().enumerate().for_each(|(i, ind)| *ind += i);
+        
+        Self { indicies, current: Default::default() }
+    }
+    
+    pub fn shuffle(mut self, grouping: usize) -> Self {
+        self.indicies.chunks_mut(grouping).for_each(crate::utils::shuffle);
+        self
+    }
+    
+    #[allow(unused)]
+    pub fn nth(mut self, i: usize) -> Self {
+        self.current = i;
+        self
+    }
+    
+    #[allow(unused)]
+    pub fn last(mut self) -> Self {
+        let i = self.indicies.len() - 1;
+        self.nth(i)
+    }
+}
+
+impl Iterator for Levels {
+    type Item = &'static str;
+    
+    fn next(&mut self) -> Option<Self::Item> {
+        let next = self.indicies
+            .get(self.current)
+            .copied()
+            .and_then(|i| BRICK_GRIDS.get(i))
+            .copied();
+            
+        self.current += 1;
+        
+        next
+    }
+}
+
 pub const BRICK_GRIDS: &[&'static str] = &[
-    "
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-        0.0.0.0.0.0
-    ",
     "
         .111111111.
         .111111111.

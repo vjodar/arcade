@@ -19,7 +19,6 @@ use super::{
     PhysicsWorld,
     State,
     consts::*,
-    levels::BRICK_GRIDS,
     collision::CollisionType,
     entities, 
     components::*, 
@@ -28,7 +27,7 @@ use super::{
 
 pub fn update(game: &mut Breakout, ctx: &mut Context) {
     let Breakout {
-        current_level,
+        levels,
         state,
         physics_world: phys,
         ball_speed_modifier: ball_spd_mod,
@@ -89,14 +88,13 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             }
             
             if level_complete(ctx) {
-                *current_level += 1;
-                match *current_level == BRICK_GRIDS.len() {
-                    true => *state = State::GameOver,
-                    false => {
+                match levels.next() {
+                    None => *state = State::GameOver,
+                    Some(lvl) => {
                         despawn_entities::<DespawnOnLevelComplete>(ctx, phys);
                         *ball_spd_mod = 1.0;
                         *drop_rate = DropRate::default();
-                        entities::spawn_brick_grid(ctx, phys, *current_level);
+                        entities::spawn_brick_grid(ctx, phys, lvl);
                         entities::spawn_main_ball(ctx, phys);
                         entities::spawn_paddle(ctx, phys);                        
                     }

@@ -11,12 +11,11 @@ use crate::{
 use super::{ 
     consts::*, 
     components::*, 
-    PhysicsWorld, 
-    levels::BRICK_GRIDS,
+    PhysicsWorld,
     collision::CollisionType,
 };
 
-pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: usize) {
+pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'static str) {
     fn to_pos(i: usize) -> Vec2 {
         let gx = (i % GRID_W) as f32;
         let gy = (i / GRID_W) as f32;
@@ -44,7 +43,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: usize
         }
     }
     
-    BRICK_GRIDS[level]
+    level
         .chars()
         .filter_map(|c| match CharBrickMapping::from(c) {
             CharBrickMapping::EmptySpace => Some(None),
