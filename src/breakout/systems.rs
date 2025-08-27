@@ -3,6 +3,7 @@ use macroquad::prelude::{
     Vec2,
     KeyCode,
     draw_rectangle, draw_rectangle_lines,
+    draw_poly_lines,
     is_key_down, is_key_pressed,
     get_frame_time,
 };
@@ -70,7 +71,10 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             run_enemy_state_change_timers(ctx);
             run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, drop_rate);
             despawn_dead_enemies_spawn_items(ctx, phys);
-            despawn_offscreen_balls(ctx, phys);            
+            despawn_offscreen_balls(ctx, phys);
+            emit_ball_particles(ctx);
+            shrink_particles(ctx);
+            despawn_particles(ctx);
             
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
                 match update_lives_counter(ctx, -1) {
@@ -120,6 +124,8 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 
                 if is_key_pressed(KeyCode::Q) {
                     entities::spawn_enemy(ctx, phys, HeldItem::Balloon);
+                } else if is_key_pressed(KeyCode::W) {
+                    entities::spawn_balloon_balls(ctx, phys, PLAY_AREA.center());
                 }
             }
         },        
@@ -135,6 +141,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     match &game.state {
         State::Play => {
             draw_walls(ctx, phys);
+            draw_particles(ctx);
             draw_sprites(ctx);
             draw_item_sprites(ctx);
             draw_barrier(ctx, phys);
@@ -157,6 +164,15 @@ fn draw_walls(ctx: &mut Context, phys: &PhysicsWorld) {
         .into_iter()
         .map(|(id, _)| phys.get_rect(id))
         .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
+}
+
+fn draw_particles(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Particle, &Position)>()
+        .into_iter()
+        .for_each(|(_, (&Particle(radius), &Position(pos)))| {
+            draw_poly_lines(pos.x, pos.y, 8, radius, 0.0, 1.0, WHITE, None);
+        });
 }
 
 fn draw_sprites(ctx: &mut Context) {
@@ -345,8 +361,8 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
             
             if let Ok(enemy_state) = ctx.world.query_one_mut::<&mut EnemyState>(trgt) {
                 match enemy_state {
-                    EnemyState::Enter { .. } | EnemyState::Dead => return,
-                    EnemyState::Float { .. } | EnemyState::Idle => *enemy_state = EnemyState::Dead,
+                    EnemyState::Dead => return,
+                    _ => *enemy_state = EnemyState::Dead,
                 }
             }
         });
@@ -906,6 +922,44 @@ fn no_remaining_main_balls(ctx: &mut Context) -> bool {
         .query_mut::<&BallType>()
         .into_iter()
         .any(|(_, b_type)| matches!(b_type, &BallType::Main))
+}
+
+fn emit_ball_particles(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&mut ParticleEmitter, &Position, &BallState)>()
+        .into_iter()
+        .filter_map(|(_, (emitter, &Position(pos), state))| match state {
+            BallState::Move { .. } => match emitter.timer.update() {
+                TimerResult::Elapsed => Some((emitter, pos)),
+                _ => None,
+            }
+            _ => None,
+        })
+        .for_each(|(e, p)| entities::spawn_particle(&mut ctx.command_buffer, e, p));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn shrink_particles(ctx: &mut Context) {
+    let dt = get_frame_time();
+    
+    ctx.world 
+        .query_mut::<(&mut Particle, &ShrinkRate)>()
+        .into_iter()
+        .for_each(|(_, (Particle(r), &ShrinkRate(shrink)))| *r -= shrink * dt);
+}
+
+fn despawn_particles(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&Particle>()
+        .into_iter()
+        .filter_map(|(id, &Particle(radius))| match radius {
+            ..0.0 => Some(id),
+            _ => None,
+        })
+        .for_each(|id| ctx.command_buffer.despawn(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 #[derive(Default)]

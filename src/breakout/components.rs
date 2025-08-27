@@ -25,6 +25,14 @@ pub struct UiBar(pub f32);
 pub struct StateChangeTimer(pub Timer);
 pub struct HeldItemSprite(pub Sprite);
 pub struct Lives(pub i32);
+pub struct Particle(pub f32);
+pub struct ShrinkRate(pub f32);
+
+pub struct ParticleEmitter {
+    pub timer: Timer,
+    pub radius: f32,
+    pub shrink_rate: f32,
+}
 
 #[allow(unused)]
 #[derive(Copy, Clone)]

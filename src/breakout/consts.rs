@@ -1,5 +1,6 @@
 use macroquad::prelude::{ Vec2, Rect };
 use crate::{ SCREEN_RECT, draw::TextBox };
+use super::{ components::ParticleEmitter, Timer };
 
 pub const GRID_W: usize = 11;
 pub const GRID_H: usize = 15;
@@ -73,4 +74,19 @@ pub const LIVES_TEXT_BOX: TextBox = TextBox::new().align(Vec2::Y).font_size(4);
 pub const LIVES_POSITION: Vec2 = Vec2 {
     x: POWERUP_UI_X_POS, 
     y: PLAY_AREA.y + PLAY_AREA.h - 4.0,
+};
+pub const PARTICLE_EMITTER_MAIN: ParticleEmitter = ParticleEmitter {
+    timer: Timer::new(0.03, true),
+    radius: 2.0,
+    shrink_rate: 5.0,
+};
+pub const PARTICLE_EMITTER_MINI: ParticleEmitter = ParticleEmitter {
+    timer: Timer::new(0.02, true),
+    radius: 0.8,
+    shrink_rate: 6.0,
+};
+pub const PARTICLE_EMITTER_BALLOON: ParticleEmitter = ParticleEmitter {
+    timer: Timer::new(0.06, true),
+    radius: 2.5,
+    shrink_rate: 10.0,
 };

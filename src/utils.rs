@@ -39,7 +39,7 @@ pub struct Timer {
 }
 
 impl Timer {
-	pub fn new(time_limit: f32, start_immediately: bool) -> Self {        
+	pub const fn new(time_limit: f32, start_immediately: bool) -> Self {        
 		Self {
 			current: 0.0,
 			limit: time_limit,
