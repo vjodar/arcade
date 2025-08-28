@@ -1,9 +1,9 @@
 use macroquad::prelude::{
-    GREEN, WHITE,
+    WHITE,
     Vec2,
     KeyCode,
     draw_rectangle, draw_rectangle_lines,
-    draw_poly_lines,
+    draw_poly,
     is_key_down, is_key_pressed,
     get_frame_time,
 };
@@ -125,6 +125,10 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 } else if is_key_pressed(KeyCode::W) {
                     entities::spawn_balloon_balls(ctx, phys, PLAY_AREA.center());
                 }
+                
+                if is_key_pressed(KeyCode::F) {
+                    macroquad::window::set_fullscreen(true);
+                }
             }
         },        
         State::GameOver => {
@@ -148,8 +152,9 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             draw_ui_bars(ctx);
             
             #[cfg(debug_assertions)]
-            {        
-                // phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
+            if false {
+                use macroquad::prelude::GREEN;
+                phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
             }            
         },
         State::GameOver => (),
@@ -169,7 +174,7 @@ fn draw_particles(ctx: &mut Context) {
         .query_mut::<(&Particle, &Position)>()
         .into_iter()
         .for_each(|(_, (&Particle(radius), &Position(pos)))| {
-            draw_poly_lines(pos.x, pos.y, 8, radius, 0.0, 1.0, WHITE, None);
+            draw_poly(pos.x, pos.y, 8, radius, 0.0, WHITE, None);
         });
 }
 
@@ -314,11 +319,18 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
                 return;
             }
             
-            // Damage Bricks if breakable
-            if let Ok(bricks) = ctx.world.query_one_mut::<&mut Brick>(trgt) {
-                match bricks {
+            // Damage Bricks if breakable, update sprite
+            if let Ok((brick, spr)) = ctx.world.query_one_mut::<(&mut Brick, &mut Sprite)>(trgt) {
+                match brick {
                     Brick::Breakable(hp) => {
                         *hp -= 1;
+                        let new_spr = match *hp {
+                            3 => Some("breakout_brick_03"),
+                            2 => Some("breakout_brick_02"),
+                            1 => Some("breakout_brick_01"),
+                            _ => None,
+                        };
+                        new_spr.map(|s| *spr = ctx.assets.get_sprite(s));
                         return;                        
                     },
                     Brick::Unbreakable => return,

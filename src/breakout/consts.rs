@@ -77,16 +77,16 @@ pub const LIVES_POSITION: Vec2 = Vec2 {
 };
 pub const PARTICLE_EMITTER_MAIN: ParticleEmitter = ParticleEmitter {
     timer: Timer::new(0.03, true),
-    radius: 2.0,
+    radius: 2.5,
     shrink_rate: 5.0,
 };
 pub const PARTICLE_EMITTER_MINI: ParticleEmitter = ParticleEmitter {
     timer: Timer::new(0.02, true),
-    radius: 0.8,
+    radius: 1.4,
     shrink_rate: 6.0,
 };
 pub const PARTICLE_EMITTER_BALLOON: ParticleEmitter = ParticleEmitter {
     timer: Timer::new(0.06, true),
-    radius: 2.5,
+    radius: 3.0,
     shrink_rate: 10.0,
 };
