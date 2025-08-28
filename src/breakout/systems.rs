@@ -74,6 +74,8 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             emit_ball_particles(ctx);
             shrink_particles(ctx);
             despawn_particles(ctx);
+            shrink_bricks(ctx);
+            despawn_shrunk_bricks(ctx);
             
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
                 match update_lives_counter(ctx, -1) {
@@ -144,6 +146,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
         State::Play => {
             draw_walls(ctx, phys);
             draw_particles(ctx);
+            draw_shrinking_bricks(ctx);
             draw_sprites(ctx);
             draw_item_sprites(ctx);
             draw_barrier(ctx, phys);
@@ -159,6 +162,44 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
         },
         State::GameOver => (),
     }    
+}
+
+fn shrink_bricks(ctx: &mut Context) {
+    let ds = BRICK_SHRINK_RATE * get_frame_time();
+    
+    ctx.world 
+        .query_mut::<&mut ShrinkingBrick>()
+        .into_iter()
+        .for_each(|(_, ShrinkingBrick(rect))| {
+            let size = rect.size();
+            let Vec2 { x: w, y: h } = Vec2::ZERO.max(size + ds);
+            rect.w = w;
+            rect.h = h;
+            rect.x -= (w - size.x) * 0.5;
+            rect.y -= (h - size.y) * 0.5;
+        });
+}
+
+fn despawn_shrunk_bricks(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&ShrinkingBrick>()
+        .into_iter()
+        .filter_map(|(id, ShrinkingBrick(rect))| match rect.size() == Vec2::ZERO {
+            true => Some(id),
+            false => None,
+        })
+        .for_each(|id| ctx.command_buffer.despawn(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn draw_shrinking_bricks(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&ShrinkingBrick>()
+        .into_iter()
+        .for_each(|(_, ShrinkingBrick(r))| {
+            draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None);
+        });
 }
 
 fn draw_walls(ctx: &mut Context, phys: &PhysicsWorld) {
@@ -413,6 +454,7 @@ fn despawn_bricks_spawn_powerups(
             if let Some(powerup) = drop_rate.roll_brick() {
                 entities::spawn_powerup_pickup(cmd, assets, powerup, pos);                
             }
+            entities::spawn_shrinking_brick(cmd, pos);
             cmd.despawn(id);
             phys.despawn_item(id);
         });

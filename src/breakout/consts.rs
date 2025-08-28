@@ -90,3 +90,4 @@ pub const PARTICLE_EMITTER_BALLOON: ParticleEmitter = ParticleEmitter {
     radius: 3.0,
     shrink_rate: 10.0,
 };
+pub const BRICK_SHRINK_RATE: Vec2 = Vec2::new(-2.0 * 60.0, -1.0 * 60.0);

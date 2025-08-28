@@ -43,8 +43,8 @@ impl Breakout {
         let phys = &mut physics_world;        
         let mut levels = {
             Levels::new()
-                // .shuffle(5)
-                .nth(35)
+                .shuffle(5)
+                // .nth(35)
                 // .last()
         };
         

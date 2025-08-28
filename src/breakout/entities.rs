@@ -30,7 +30,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'sta
         InvalidChar,
     }
     
-    impl CharBrickMapping {
+    impl From<char> for CharBrickMapping {
         fn from(c: char) -> Self {
             match c {
                 '.' => Self::EmptySpace,
@@ -45,7 +45,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'sta
     
     level
         .chars()
-        .filter_map(|c| match CharBrickMapping::from(c) {
+        .filter_map(|c| match c.into() {
             CharBrickMapping::EmptySpace => Some(None),
             CharBrickMapping::ValidBrick(b) => Some(Some(b)),
             CharBrickMapping::InvalidChar => None,
@@ -64,6 +64,18 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'sta
             phys.spawn_item(id, BRICK_COLLIDER.offset(pos), CollisionType::Brick);
         });
         
+}
+
+pub fn spawn_shrinking_brick(cmd: &mut CommandBuffer, pos: Vec2) {
+    let Rect { w, h, .. } = BRICK_COLLIDER;
+    let rect = Rect::new(pos.x - w * 0.5, pos.y - h * 0.5, w, h);
+    
+    let shrinking_brick = (
+        ShrinkingBrick(rect),
+        DespawnOnLevelComplete,
+    );
+    
+    cmd.spawn(shrinking_brick);
 }
 
 fn ball_spr_collider(ball_type: BallType, assets: &Assets) -> (BallType, Sprite, Rect) {

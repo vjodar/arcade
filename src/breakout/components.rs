@@ -27,6 +27,7 @@ pub struct HeldItemSprite(pub Sprite);
 pub struct Lives(pub i32);
 pub struct Particle(pub f32);
 pub struct ShrinkRate(pub f32);
+pub struct ShrinkingBrick(pub Rect);
 
 pub struct ParticleEmitter {
     pub timer: Timer,

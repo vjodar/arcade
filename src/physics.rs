@@ -98,9 +98,7 @@ impl<I: Eq + Hash + Copy, F: CollisionFilter> PhysicsWorld<I, F> {
         }
         let (item, others) = self.array.split_first_mut().unwrap();
         let move_result = resolve(item, velocity, others);
-        
-        // Move item internally
-        item.rect.move_to(item.rect.point() + move_result.pos_delta);
+        item.rect = item.rect.offset(move_result.pos_delta); // Move item interally
         
         move_result
     }
