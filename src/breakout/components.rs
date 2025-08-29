@@ -35,7 +35,19 @@ pub struct ParticleEmitter {
     pub shrink_rate: f32,
 }
 
-#[allow(unused)]
+pub enum Blink {
+    Active(Timer),
+    Inactive,
+}
+
+pub enum Bomb {
+    Inactive,
+    SlowTick(u8),
+    MediumTick(u8),
+    FastTick(u8),
+    Done,
+}
+
 #[derive(Copy, Clone)]
 pub enum BallType {
     Main,

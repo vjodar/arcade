@@ -58,6 +58,8 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'sta
                 brick,
                 spr,
                 Position(pos),
+                Blink::Inactive,
+                Bomb::Inactive,
                 DespawnOnLevelComplete,
             );
             let id = ctx.world.spawn(brick);
@@ -67,11 +69,8 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'sta
 }
 
 pub fn spawn_shrinking_brick(cmd: &mut CommandBuffer, pos: Vec2) {
-    let Rect { w, h, .. } = BRICK_COLLIDER;
-    let rect = Rect::new(pos.x - w * 0.5, pos.y - h * 0.5, w, h);
-    
     let shrinking_brick = (
-        ShrinkingBrick(rect),
+        ShrinkingBrick(BRICK_COLLIDER.offset(pos)),
         DespawnOnLevelComplete,
     );
     

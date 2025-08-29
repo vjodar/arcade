@@ -76,6 +76,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             despawn_particles(ctx);
             shrink_bricks(ctx);
             despawn_shrunk_bricks(ctx);
+            run_active_blink_timers(ctx);
             
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
                 match update_lives_counter(ctx, -1) {
@@ -148,6 +149,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             draw_particles(ctx);
             draw_shrinking_bricks(ctx);
             draw_sprites(ctx);
+            draw_blinking_bricks(ctx);
             draw_item_sprites(ctx);
             draw_barrier(ctx, phys);
             draw_paddle(ctx, phys);
@@ -191,6 +193,29 @@ fn despawn_shrunk_bricks(ctx: &mut Context) {
         .for_each(|id| ctx.command_buffer.despawn(id));
         
     ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn run_active_blink_timers(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut Blink>()
+        .into_iter()
+        .for_each(|(_, blink)| if let Blink::Active(timer) = blink {
+            if let TimerResult::Elapsed = timer.update() {
+                *blink = Blink::Inactive;
+            }
+        });
+}
+
+fn draw_blinking_bricks(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Blink, &Position)>()
+        .with::<&Brick>()
+        .into_iter()
+        .filter_map(|(_, (blink, &Position(pos)))| match blink {
+            Blink::Active(_) => Some(BRICK_COLLIDER.offset(pos)),
+            Blink::Inactive => None,
+        })
+        .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
 }
 
 fn draw_shrinking_bricks(ctx: &mut Context) {
@@ -361,7 +386,8 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
             }
             
             // Damage Bricks if breakable, update sprite
-            if let Ok((brick, spr)) = ctx.world.query_one_mut::<(&mut Brick, &mut Sprite)>(trgt) {
+            let query = ctx.world.query_one_mut::<(&mut Brick, &mut Sprite, &mut Blink)>(trgt);
+            if let Ok((brick, spr, blink)) = query {
                 match brick {
                     Brick::Breakable(hp) => {
                         *hp -= 1;
@@ -374,7 +400,10 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
                         new_spr.map(|s| *spr = ctx.assets.get_sprite(s));
                         return;                        
                     },
-                    Brick::Unbreakable => return,
+                    Brick::Unbreakable => {
+                        *blink = Blink::Active(Timer::new(UNBREAKABLE_BLINK_DURATION, true));
+                        return;
+                    },
                 }
             }
             
