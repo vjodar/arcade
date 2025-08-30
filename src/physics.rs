@@ -1,6 +1,7 @@
 use std::{ hash::Hash, collections::HashMap };
 use macroquad::prelude::{ Vec2, Rect };
 
+const ERROR_MARGIN: f32 = 1.0e-6;
 const MAX_COLLISION_COUNT: usize = 3;
 
 #[derive(Copy, Clone)]
@@ -244,7 +245,7 @@ fn check<I: Copy, F: CollisionFilter>(
             let entry_time = f32::max(entry_time_x, entry_time_y);
             let horizontal_entry = entry_time == entry_time_x;
 
-            match entry_time < exit_time && entry_time >= 0.0 && entry_time <= 1.0 {
+            match entry_time < exit_time && entry_time > -ERROR_MARGIN && entry_time <= 1.0 {
                 true => Some((id, entry_time, response, horizontal_entry)),
                 false => None,
             }
@@ -377,5 +378,22 @@ mod tests {
         assert_eq!(world.get_item(1).rect.w, 1.0);
         assert_eq!(world.get_item(2).rect.w, 2.0);
         assert_eq!(world.get_item(3).rect.w, 3.0);
+    }
+    
+    #[test]
+    fn tunnel_test() {
+        let mut world = PhysicsWorld::new();
+        world.spawn_item("ball", Rect::new(100.0, 182.0, 24.0, 5.0), TestCollisionFilter::A);
+        world.spawn_item("wall", Rect::new(0.0, 0.0, 1.0, 200.0), TestCollisionFilter::B);
+        
+        (1..=100).rev().for_each(|i| {
+            let x = i as f32;
+            let x = x - 0.0001 * x;
+            world.relocate_item("ball", Vec2::new(x, 182.0), Vec2::ZERO);
+            world.move_item("ball", Vec2::new(-200.0, 0.0));
+            let res_x = world.get_rect("ball").x;
+            println!("start x: {x}, end x: {res_x}");
+            assert!(res_x > 0.0);
+        })        
     }
 }
