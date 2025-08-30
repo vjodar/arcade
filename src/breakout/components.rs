@@ -36,16 +36,17 @@ pub struct ParticleEmitter {
 }
 
 pub enum Blink {
-    Active(Timer),
     Inactive,
+    Active(Timer),
 }
 
 pub enum Bomb {
     Inactive,
-    SlowTick(u8),
-    MediumTick(u8),
-    FastTick(u8),
-    Done,
+    Active {
+        countdown: f32,
+        pause_timer: Timer,
+    },
+    Explode,
 }
 
 #[derive(Copy, Clone)]
@@ -109,6 +110,29 @@ pub enum EnemyState {
 pub enum HeldItem {
     Balloon,
     Powerup(PowerupType),
+}
+
+impl Blink {
+    pub fn activate(&mut self) {
+        *self = Self::Active(Timer::new(BLINK_DURATION, true));
+    }
+}
+
+impl Bomb {
+    pub fn light(&mut self) {
+        let countdown = BOMB_FUSE_DURATION;
+        let pause_timer = Self::pause_timer(BOMB_FUSE_DURATION);
+        *self = Self::Active { countdown, pause_timer };
+    }
+    
+    pub fn reset_pause_timer(&mut self) {
+        let Self::Active { countdown, pause_timer } = self else { panic!() };
+        *pause_timer = Self::pause_timer(*countdown);
+    }
+    
+    fn pause_timer(countdown: f32) -> Timer {
+        Timer::new(BOMB_PAUSE_DURATION * (countdown / BOMB_FUSE_DURATION), true)
+    }
 }
 
 impl HeldItem {

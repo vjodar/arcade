@@ -77,6 +77,9 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             shrink_bricks(ctx);
             despawn_shrunk_bricks(ctx);
             run_active_blink_timers(ctx);
+            run_bomb_fuses(ctx);
+            blink_bomb_bricks(ctx);
+            explode_bombs(ctx, phys);
             
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
                 match update_lives_counter(ctx, -1) {
@@ -164,46 +167,6 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
         },
         State::GameOver => (),
     }    
-}
-
-fn shrink_bricks(ctx: &mut Context) {
-    let ds = BRICK_SHRINK_RATE * get_frame_time();
-    
-    ctx.world 
-        .query_mut::<&mut ShrinkingBrick>()
-        .into_iter()
-        .for_each(|(_, ShrinkingBrick(rect))| {
-            let size = rect.size();
-            let Vec2 { x: w, y: h } = Vec2::ZERO.max(size + ds);
-            rect.w = w;
-            rect.h = h;
-            rect.x -= (w - size.x) * 0.5;
-            rect.y -= (h - size.y) * 0.5;
-        });
-}
-
-fn despawn_shrunk_bricks(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<&ShrinkingBrick>()
-        .into_iter()
-        .filter_map(|(id, ShrinkingBrick(rect))| match rect.size() == Vec2::ZERO {
-            true => Some(id),
-            false => None,
-        })
-        .for_each(|id| ctx.command_buffer.despawn(id));
-        
-    ctx.command_buffer.run_on(&mut ctx.world);
-}
-
-fn run_active_blink_timers(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<&mut Blink>()
-        .into_iter()
-        .for_each(|(_, blink)| if let Blink::Active(timer) = blink {
-            if let TimerResult::Elapsed = timer.update() {
-                *blink = Blink::Inactive;
-            }
-        });
 }
 
 fn draw_blinking_bricks(ctx: &mut Context) {
@@ -401,7 +364,7 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
                         return;                        
                     },
                     Brick::Unbreakable => {
-                        *blink = Blink::Active(Timer::new(UNBREAKABLE_BLINK_DURATION, true));
+                        blink.activate();
                         return;
                     },
                 }
@@ -673,21 +636,29 @@ fn activate_brick_powerup(&PowerupCounter { brick, .. }: &PowerupCounter, ctx: &
         0 => (),
         count => {
             let mut bricks = ctx.world 
-                .query_mut::<&Brick>()
+                .query_mut::<(&Brick, &Bomb)>()
                 .into_iter()
-                .filter_map(|(id, brick)| match brick {
-                    Brick::Breakable(_) => Some(id),
-                    Brick::Unbreakable => None,
+                .filter_map(|(id, (brick, bomb))| match (brick, bomb) {
+                    (Brick::Breakable(_), Bomb::Inactive) => Some(id),
+                    _ => None,
                 })
                 .collect::<Vec<_>>();
                 
             shuffle(&mut bricks);
             
-            (0..3 * count)
+            (0..count)
                 .filter_map(|_| bricks.pop())
-                .for_each(|id| match ctx.world.query_one_mut::<&mut Brick>(id) {
-                    Ok(Brick::Breakable(hp)) => *hp = 0,
-                    _ => (),
+                .for_each(|id| {
+                    type Q<'a> = (&'a mut Brick, &'a mut Sprite, &'a mut Bomb, &'a mut Blink);
+                    let query = ctx.world.query_one_mut::<Q>(id);
+                    let (Brick::Breakable(hp), spr, bomb, blink) = query.unwrap() else { return };
+                    
+                    if *hp > 1 {
+                        *hp = 1;
+                        *spr = ctx.assets.get_sprite("breakout_brick_01");
+                    }
+                    bomb.light();
+                    blink.activate();
                 });
         },
     }
@@ -1039,6 +1010,96 @@ fn despawn_particles(ctx: &mut Context) {
             _ => None,
         })
         .for_each(|id| ctx.command_buffer.despawn(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn shrink_bricks(ctx: &mut Context) {
+    let ds = BRICK_SHRINK_RATE * get_frame_time();
+    
+    ctx.world 
+        .query_mut::<&mut ShrinkingBrick>()
+        .into_iter()
+        .for_each(|(_, ShrinkingBrick(rect))| {
+            let size = rect.size();
+            let Vec2 { x: w, y: h } = Vec2::ZERO.max(size + ds);
+            rect.w = w;
+            rect.h = h;
+            rect.x -= (w - size.x) * 0.5;
+            rect.y -= (h - size.y) * 0.5;
+        });
+}
+
+fn despawn_shrunk_bricks(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&ShrinkingBrick>()
+        .into_iter()
+        .filter_map(|(id, ShrinkingBrick(rect))| match rect.size() == Vec2::ZERO {
+            true => Some(id),
+            false => None,
+        })
+        .for_each(|id| ctx.command_buffer.despawn(id));
+        
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+fn run_active_blink_timers(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&mut Blink>()
+        .into_iter()
+        .for_each(|(_, blink)| if let Blink::Active(timer) = blink {
+            if let TimerResult::Elapsed = timer.update() {
+                *blink = Blink::Inactive;
+            }
+        });
+}
+
+fn run_bomb_fuses(ctx: &mut Context) {
+    let dt = get_frame_time();
+    
+    ctx.world
+        .query_mut::<&mut Bomb>()
+        .into_iter()
+        .filter_map(|(_, bomb)| match bomb {
+            Bomb::Active { countdown, .. } => {
+                *countdown -= dt;
+                match *countdown < 0.0 {
+                    true => Some(bomb),
+                    false => None,
+                }
+            },
+            _ => None,
+        })
+        .for_each(|bomb| *bomb = Bomb::Explode);
+}
+
+fn blink_bomb_bricks(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&mut Bomb, &mut Blink)>()
+        .with::<&Brick>()
+        .into_iter()
+        .for_each(|(_, (bomb, blink))| if let Blink::Inactive = blink {
+            if let Bomb::Active { pause_timer, .. } = bomb {
+                if let TimerResult::Elapsed = pause_timer.update() {
+                    bomb.reset_pause_timer();
+                    blink.activate();
+                }
+            }
+        });
+}
+
+fn explode_bombs(ctx: &mut Context, phys: &mut PhysicsWorld) {
+    ctx.world   
+        .query_mut::<&Bomb>()
+        .into_iter()
+        .filter_map(|(id, bomb)| match bomb {
+            Bomb::Explode => Some(id),
+            _ => None,
+        })
+        .for_each(|id| {
+            ctx.command_buffer.despawn(id);
+            phys.despawn_item(id);
+        });
         
     ctx.command_buffer.run_on(&mut ctx.world);
 }

@@ -206,7 +206,7 @@ pub fn spawn_powerup_pickup(
     let powerup = (
         sprite,
         powerup_type,
-        Position(pos),
+        Position(pos.floor()),
         Pickup(pickup_rect),
         DespawnOnDeath,
         DespawnOnLevelComplete,

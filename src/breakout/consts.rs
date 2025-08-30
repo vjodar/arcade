@@ -91,4 +91,6 @@ pub const PARTICLE_EMITTER_BALLOON: ParticleEmitter = ParticleEmitter {
     shrink_rate: 10.0,
 };
 pub const BRICK_SHRINK_RATE: Vec2 = Vec2::new(-1.0 * 60.0, -0.5 * 60.0);
-pub const UNBREAKABLE_BLINK_DURATION: f32 = 0.15;
+pub const BLINK_DURATION: f32 = 0.15;
+pub const BOMB_FUSE_DURATION: f32 = 8.0;
+pub const BOMB_PAUSE_DURATION: f32 = 0.8;
