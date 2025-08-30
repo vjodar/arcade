@@ -40,13 +40,30 @@ pub enum Blink {
     Active(Timer),
 }
 
+#[derive(Copy, Clone)]
+pub enum ExplosionSize {
+    Small,
+    Big,
+}
+
+impl ExplosionSize {
+    pub fn get_rect(&self, pos: Vec2) -> Rect {
+        let rect = match self {
+            Self::Small => EXPLOSION_RECT_SMALL,
+            Self::Big => EXPLOSION_RECT_BIG,
+        };
+        
+        rect.offset(pos)
+    }
+}
+
 pub enum Bomb {
     Inactive,
     Active {
         countdown: f32,
         pause_timer: Timer,
     },
-    Explode,
+    Explode(ExplosionSize),
 }
 
 #[derive(Copy, Clone)]

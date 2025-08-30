@@ -129,6 +129,15 @@ impl<I: Eq + Hash + Copy, F: CollisionFilter> PhysicsWorld<I, F> {
         self.get_item_mut(id).filter = filter;
     }
     
+    pub fn query_rect(&self, rect: Rect) -> impl Iterator<Item=I> + use<'_, I, F> {
+        self.array
+            .iter()
+            .filter_map(move |item| match rect.overlaps(&item.rect) {
+                true => Some(item.id),
+                false => None,
+            })
+    }
+    
     fn get_item(&self, id: I) -> &Item<I, F> {
         &self.array[self.map[&id]]
     }

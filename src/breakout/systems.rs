@@ -45,7 +45,8 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             launch_balls(ctx);
             move_and_resolve_balls(ctx, phys, *ball_spd_mod);
             handle_ball_collisions(ctx, phys);
-            despawn_bricks_spawn_powerups(ctx, phys, drop_rate);
+            let explosions = &despawn_bricks_spawn_powerups(ctx, phys, drop_rate);
+            handle_explosions(explosions, ctx, phys);
             despawn_dead_barrier(ctx, phys);
             lower_pickups(ctx);
             despawn_offscreen_pickups(ctx);
@@ -79,7 +80,6 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             run_active_blink_timers(ctx);
             run_bomb_fuses(ctx);
             blink_bomb_bricks(ctx);
-            explode_bombs(ctx, phys);
             
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
                 match update_lives_counter(ctx, -1) {
@@ -130,6 +130,14 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                     entities::spawn_enemy(ctx, phys, HeldItem::Balloon);
                 } else if is_key_pressed(KeyCode::W) {
                     entities::spawn_balloon_balls(ctx, phys, PLAY_AREA.center());
+                } else if is_key_pressed(KeyCode::E) {
+                    use macroquad::prelude::Rect;
+                    let Vec2 { x, y } = get_virtual_mouse();
+                    if let Some(id) = phys.query_rect(Rect::new(x, y, 1.0, 1.0)).next() {
+                        if let Ok(bomb) = ctx.world.query_one_mut::<&mut Bomb>(id) {
+                            bomb.light();
+                        }
+                    };
                 }
                 
                 if is_key_pressed(KeyCode::F) {
@@ -348,19 +356,27 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
                 return;
             }
             
-            // Damage Bricks if breakable, update sprite
-            let query = ctx.world.query_one_mut::<(&mut Brick, &mut Sprite, &mut Blink)>(trgt);
-            if let Ok((brick, spr, blink)) = query {
+            // Damage Bricks if breakable, update sprite, explode active bombs
+            let q = ctx.world.query_one_mut::<(&mut Brick, &mut Sprite, &mut Blink, &mut Bomb)>(trgt);
+            if let Ok((brick, spr, blink, bomb)) = q {
                 match brick {
                     Brick::Breakable(hp) => {
-                        *hp -= 1;
-                        let new_spr = match *hp {
-                            3 => Some("breakout_brick_03"),
-                            2 => Some("breakout_brick_02"),
-                            1 => Some("breakout_brick_01"),
-                            _ => None,
-                        };
-                        new_spr.map(|s| *spr = ctx.assets.get_sprite(s));
+                        match bomb {
+                            Bomb::Inactive => {
+                                *hp -= 1;
+                                let new_spr = match *hp {
+                                    3 => Some("breakout_brick_03"),
+                                    2 => Some("breakout_brick_02"),
+                                    1 => Some("breakout_brick_01"),
+                                    _ => None,
+                                };
+                                new_spr.map(|s| *spr = ctx.assets.get_sprite(s));                            
+                            },
+                            _ => {
+                                *hp = 0;
+                                *bomb = Bomb::Explode(ExplosionSize::Big);
+                            },
+                        }
                         return;                        
                     },
                     Brick::Unbreakable => {
@@ -432,26 +448,51 @@ fn despawn_bricks_spawn_powerups(
     ctx: &mut Context, 
     phys: &mut PhysicsWorld,
     drop_rate: &mut DropRate,
-) {
+) -> Vec<(ExplosionSize, Vec2)> {
     let Context { world, command_buffer: cmd, assets, .. } = ctx;
     
-    world 
-        .query_mut::<(&Brick, &Position)>()
+    let explosions = world 
+        .query_mut::<(&Brick, &Position, &Bomb)>()
         .into_iter()
-        .filter_map(|(id, (brick, Position(pos)))| match brick {
-            &Brick::Breakable(hp) if hp <= 0 => Some((id, *pos)),
+        .filter_map(|(id, (brick, Position(pos), bomb))| match brick {
+            &Brick::Breakable(hp) if hp <= 0 => Some((id, *pos, bomb)),
             _ => None,
         })
-        .for_each(|(id, pos)| {
+        .filter_map(|(id, pos, bomb)| {
             if let Some(powerup) = drop_rate.roll_brick() {
                 entities::spawn_powerup_pickup(cmd, assets, powerup, pos);                
             }
             entities::spawn_shrinking_brick(cmd, pos);
             cmd.despawn(id);
             phys.despawn_item(id);
-        });
+            
+            match bomb {
+                &Bomb::Explode(size) => Some((size, pos)),
+                _ => None,
+            }
+        })
+        .collect::<Vec<_>>();
 
     cmd.run_on(world);
+    
+    explosions
+}
+
+fn handle_explosions(explosions: &[(ExplosionSize, Vec2)], ctx: &mut Context, phys: &PhysicsWorld) {
+    explosions
+        .into_iter()
+        .flat_map(|(size, pos)| phys.query_rect(size.get_rect(*pos)))
+        .for_each(|id| {
+            let query = ctx.world.query_one_mut::<(&mut Brick, &mut Bomb)>(id);
+            let Ok((brick, bomb)) = query else { return };
+            
+            if let Brick::Breakable(hp) = brick {
+                *hp = 0;
+                if let Bomb::Active { .. } = bomb {
+                    *bomb = Bomb::Explode(ExplosionSize::Big)
+                }
+            }
+        });
 }
 
 fn lower_pickups(ctx: &mut Context) {    
@@ -1058,19 +1099,18 @@ fn run_bomb_fuses(ctx: &mut Context) {
     let dt = get_frame_time();
     
     ctx.world
-        .query_mut::<&mut Bomb>()
+        .query_mut::<(&mut Bomb, &mut Brick)>()
         .into_iter()
-        .filter_map(|(_, bomb)| match bomb {
-            Bomb::Active { countdown, .. } => {
-                *countdown -= dt;
-                match *countdown < 0.0 {
-                    true => Some(bomb),
-                    false => None,
-                }
-            },
-            _ => None,
+        .for_each(|(_, (bomb, brick))| {
+            let Bomb::Active { countdown, .. } = bomb else { return };
+            let Brick::Breakable(hp) = brick else { return };
+            
+            *countdown -= dt;
+            if *countdown < 0.0 {
+                *bomb = Bomb::Explode(ExplosionSize::Small);
+                *hp = 0;
+            }
         })
-        .for_each(|bomb| *bomb = Bomb::Explode);
 }
 
 fn blink_bomb_bricks(ctx: &mut Context) {
@@ -1086,22 +1126,6 @@ fn blink_bomb_bricks(ctx: &mut Context) {
                 }
             }
         });
-}
-
-fn explode_bombs(ctx: &mut Context, phys: &mut PhysicsWorld) {
-    ctx.world   
-        .query_mut::<&Bomb>()
-        .into_iter()
-        .filter_map(|(id, bomb)| match bomb {
-            Bomb::Explode => Some(id),
-            _ => None,
-        })
-        .for_each(|id| {
-            ctx.command_buffer.despawn(id);
-            phys.despawn_item(id);
-        });
-        
-    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 #[derive(Default)]

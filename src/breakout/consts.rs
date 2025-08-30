@@ -94,3 +94,17 @@ pub const BRICK_SHRINK_RATE: Vec2 = Vec2::new(-1.0 * 60.0, -0.5 * 60.0);
 pub const BLINK_DURATION: f32 = 0.15;
 pub const BOMB_FUSE_DURATION: f32 = 8.0;
 pub const BOMB_PAUSE_DURATION: f32 = 0.8;
+pub const EXP_RECT_SMALL_SIZE: Vec2 = Vec2::new(BRICK_W * 3.0, BRICK_H * 3.0);
+pub const EXP_RECT_BIG_SIZE: Vec2 = Vec2::new(BRICK_W * 5.0, BRICK_H * 5.0);
+pub const EXPLOSION_RECT_SMALL: Rect = Rect {
+    x: EXP_RECT_SMALL_SIZE.x * -0.5,
+    y: EXP_RECT_SMALL_SIZE.y * -0.5,
+    w: EXP_RECT_SMALL_SIZE.x,
+    h: EXP_RECT_SMALL_SIZE.y,
+};
+pub const EXPLOSION_RECT_BIG: Rect = Rect {
+    x: EXP_RECT_BIG_SIZE.x * -0.5,
+    y: EXP_RECT_BIG_SIZE.y * -0.5,
+    w: EXP_RECT_BIG_SIZE.x,
+    h: EXP_RECT_BIG_SIZE.y,
+};
