@@ -49,12 +49,20 @@ pub struct ParticleMovement {
     pub angle: Value<f32>,
 }
 
+pub enum ParticleSize {    
+    Fixed(Value<f32>),
+    Delta {
+        start: Value<f32>,
+        end: Value<f32>,
+    },
+}
+
 pub struct EmitterConfig {
     pub emission_area: EmissionArea,
     pub emission_count: Value<u8>,
     pub particle_lifespan: Value<f32>,
     pub particle_drawtype: ParticleDrawtype,
-    pub particle_size: Value<f32>,
+    pub particle_size: ParticleSize,
     pub particle_movement: Option<ParticleMovement>,
 }
 
@@ -62,11 +70,25 @@ impl EmitterConfig {
     pub fn emit(&self, pos: Vec2, cmd: &mut CommandBuffer) {
         (0..self.emission_count.get())
             .map(|_| {
+                let lifespan = self.particle_lifespan.get();
+                let (size, size_delta) = match &self.particle_size {
+                    ParticleSize::Fixed(val) => (Size(val.get()), None),
+                    ParticleSize::Delta { start, end } => {
+                        let (s0, s1) = (start.get(), end.get());
+                        let size_delta = match (s1 - s0) / lifespan {
+                            0.0 => None,
+                            d => Some(SizeDelta(d)),
+                        };
+                        (Size(s0), size_delta)
+                    }
+                };
+                
                 (
                     self.particle_drawtype,
-                    Lifespan(self.particle_lifespan.get()),
+                    Lifespan(lifespan),
                     Position(self.emission_area.rnd(pos)),
-                    Size(self.particle_size.get()),
+                    size, 
+                    size_delta,
                     self.particle_movement.as_ref().map(|m| {
                         Movement(m.speed.get(), Vec2::from_angle(m.angle.get()))
                     }),
@@ -80,13 +102,10 @@ impl EmitterConfig {
 mod components {
     use macroquad::prelude::Vec2;
     
-    #[derive(Debug)]
-    pub struct Lifespan(pub f32);    
-    #[derive(Debug)]
+    pub struct Lifespan(pub f32);
     pub struct Position(pub Vec2);
-    #[derive(Debug)]
     pub struct Size(pub f32);
-    #[derive(Debug)]
+    pub struct SizeDelta(pub f32);
     pub struct Movement(pub f32, pub Vec2);
     
     #[derive(Copy, Clone, Debug)]
@@ -110,6 +129,7 @@ mod systems {
     pub fn update_particles(ctx: &mut Context) {
         reduce_lifespan(ctx);
         move_particles(ctx);
+        apply_size_delta(ctx);
         despawn_expired_particles(ctx);
     }
     
@@ -146,6 +166,16 @@ mod systems {
             .for_each(|(pos, &Movement(spd, dir))| *pos += spd * dir * dt);
     }
     
+    fn apply_size_delta(ctx: &mut Context) {
+        let dt = get_frame_time();
+        
+        ctx.world 
+            .query_mut::<(&mut Size, &Option<SizeDelta>)>()
+            .into_iter()
+            .filter_map(|(_, (Size(s), o))| o.as_ref().map(|&SizeDelta(ds)| (s, ds)))
+            .for_each(|(s, ds)| *s += ds * dt);
+    }
+    
     fn despawn_expired_particles(ctx: &mut Context) {
         ctx.world 
             .query_mut::<&Lifespan>()
@@ -175,18 +205,34 @@ pub mod test {
                 emitters: &[
                     EmitterConfig {
                         emission_area: EmissionArea::Point,
-                        emission_count: Value::Static(1),
+                        emission_count: Value::Static(u8::MAX),
                         particle_lifespan: Value::Static(3.0),
                         particle_drawtype: ParticleDrawtype::Circle,
-                        particle_size: Value::Static(5.0),
-                        particle_movement: None,
+                        particle_size: ParticleSize::Fixed(Value::Static(5.0)),
+                        particle_movement: Some(
+                            ParticleMovement {
+                                speed: Value::Range(50.0, 60.0),
+                                angle: Value::Range(0.0, TAU),
+                            }
+                        ),
                     },
                     EmitterConfig {
                         emission_area: EmissionArea::Rect(10.0, 8.0),
                         emission_count: Value::Static(u8::MAX),
                         particle_lifespan: Value::Static(3.0),
                         particle_drawtype: ParticleDrawtype::Rect,
-                        particle_size: Value::Static(0.5),
+                        particle_size: ParticleSize::Fixed(Value::Static(0.5)),
+                        particle_movement: None,
+                    },
+                    EmitterConfig {
+                        emission_area: EmissionArea::Point,
+                        emission_count: Value::Static(1),
+                        particle_lifespan: Value::Static(3.0),
+                        particle_drawtype: ParticleDrawtype::Circle,
+                        particle_size: ParticleSize::Delta {
+                            start: Value::Range(5.0, 10.0),
+                            end: Value::Range(0.0, 5.0),
+                        },
                         particle_movement: None,
                     },
                 ]
@@ -198,13 +244,14 @@ pub mod test {
             let mapping = [
                 KeyCode::Key1,
                 KeyCode::Key2,
+                KeyCode::Key3,
             ];
             
-            mapping
+            self.emitters
                 .iter()
-                .enumerate()
+                .zip(mapping.iter())
                 .find(|(_, k)| is_key_pressed(**k))
-                .map(|(i, _)| self.emitters[i].emit(mouse, &mut ctx.command_buffer));
+                .map(|(e, _)| e.emit(mouse, &mut ctx.command_buffer));
 
             ctx.command_buffer.run_on(&mut ctx.world);
             
