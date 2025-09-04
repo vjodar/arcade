@@ -7,6 +7,7 @@ use macroquad::prelude::{
     rand::{ RandomRange, gen_range },
 };
 use hecs::CommandBuffer;
+use crate::FRAMERATE;
 use components::*;
 
 pub enum Value<T> {
@@ -74,22 +75,18 @@ pub struct EmitterConfig {
     pub particle_acceleration: Option<Vector>,
 }
 
-impl Default for EmitterConfig {
-    fn default() -> Self {
-        Self {
-            emission_area: EmissionArea::Point,
-            emission_count: Value::Static(1),
-            particle_lifespan: Value::Static(1.0),
-            particle_drawtype: ParticleDrawtype::Rect,
-            particle_size: ParticleSize::Fixed(Value::Static(1.0)),
-            particle_velocity: None,
-            particle_linear_damping: None,
-            particle_acceleration: None,
-        }        
-    }
-}
+impl EmitterConfig {   
+    const DEFAULT: Self = Self {
+        emission_area: EmissionArea::Point,
+        emission_count: Value::Static(1),
+        particle_lifespan: Value::Static(1.0),
+        particle_drawtype: ParticleDrawtype::Rect,
+        particle_size: ParticleSize::Fixed(Value::Static(1.0)),
+        particle_velocity: None,
+        particle_linear_damping: None,
+        particle_acceleration: None,
+    };
 
-impl EmitterConfig {
     pub fn emit(&self, pos: Vec2, cmd: &mut CommandBuffer) {        
         (0..self.emission_count.get())
             .map(|_| {
@@ -102,18 +99,9 @@ impl EmitterConfig {
                         (s0, size_delta)
                     }
                 };
-                let vel = match &self.particle_velocity {
-                    Some(val) => val.get(),
-                    None => Vec2::ZERO,
-                };
-                let linear_damping = match &self.particle_linear_damping {
-                    Some(val) => val.get() * crate::FRAMERATE,
-                    None => 0.0,
-                };
-                let acceleration = match &self.particle_acceleration {
-                    Some(val) => val.get(),
-                    None => Vec2::ZERO,
-                };
+                let vel = self.particle_velocity.as_ref().map_or(Vec2::ZERO, |v| v.get());
+                let acc = self.particle_acceleration.as_ref().map_or(Vec2::ZERO, |v| v.get());
+                let ld = self.particle_linear_damping.as_ref().map_or(0.0, |v| v.get() * FRAMERATE);
                 
                 (
                     self.particle_drawtype,
@@ -122,8 +110,8 @@ impl EmitterConfig {
                     Size(size), 
                     SizeDelta(size_delta),
                     Velocity(vel),
-                    LinearDamping(linear_damping),
-                    Acceleration(acceleration),
+                    Acceleration(acc),
+                    LinearDamping(ld),
                 )
             })
             .for_each(|p| cmd.spawn(p));
@@ -239,13 +227,13 @@ pub mod test {
     use super::*;
     
     pub struct ParticleTest {
-        emitters: Vec<EmitterConfig>,
+        emitters: &'static [EmitterConfig],
     }
 
     impl ParticleTest {
         pub fn new() -> Self {
             Self {
-                emitters: vec![
+                emitters: &[
                     EmitterConfig {
                         emission_area: EmissionArea::Circle(1.0),
                         emission_count: Value::Static(u8::MAX),
@@ -258,14 +246,14 @@ pub mod test {
                                 direction: Value::Range(0.0, TAU),
                             }
                         ),
-                        ..Default::default()
+                        ..EmitterConfig::DEFAULT
                     },
                     EmitterConfig {
                         emission_area: EmissionArea::Rect(10.0, 8.0),
                         emission_count: Value::Static(u8::MAX),
                         particle_lifespan: Value::Static(3.0),
                         particle_size: ParticleSize::Fixed(Value::Static(0.5)),
-                        ..Default::default()
+                        ..EmitterConfig::DEFAULT
                     },
                     EmitterConfig {
                         particle_lifespan: Value::Static(3.0),
@@ -274,7 +262,7 @@ pub mod test {
                             start: Value::Range(5.0, 10.0),
                             end: Value::Range(0.0, 5.0),
                         },
-                        ..Default::default()
+                        ..EmitterConfig::DEFAULT
                     },
                     EmitterConfig {
                         particle_lifespan: Value::Static(10.0),
@@ -286,7 +274,7 @@ pub mod test {
                             }
                         ),
                         particle_linear_damping: Some(Value::Static(0.01)),
-                        ..Default::default()
+                        ..EmitterConfig::DEFAULT
                     },
                     EmitterConfig {
                         particle_lifespan: Value::Static(10.0),
@@ -299,7 +287,7 @@ pub mod test {
                             magnitude: Value::Static(60.0),
                             direction: Value::Static(TAU * 0.25),
                         }),
-                        ..Default::default()
+                        ..EmitterConfig::DEFAULT
                     },
                 ]
             }
