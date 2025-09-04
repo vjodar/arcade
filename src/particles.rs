@@ -51,7 +51,7 @@ pub struct Vector {
 
 impl Vector {
     pub fn get(&self) -> Vec2 {
-        self.magnitude.get() * Vec2::from(self.direction.get())
+        self.magnitude.get() * Vec2::from_angle(self.direction.get())
     }
 }
 
@@ -113,7 +113,7 @@ impl EmitterConfig {
                 let acceleration = match &self.particle_acceleration {
                     Some(val) => val.get(),
                     None => Vec2::ZERO,
-                }
+                };
                 
                 (
                     self.particle_drawtype,
@@ -164,6 +164,7 @@ mod systems {
         let dt = get_frame_time();
         apply_velocity(ctx, dt);
         apply_size_delta(ctx, dt);
+        apply_acceleration(ctx, dt);
         apply_linear_damping(ctx, dt);
         reduce_lifespan(ctx, dt);
         despawn_expired_particles(ctx);
@@ -188,6 +189,13 @@ mod systems {
             .query_mut::<(&mut Position, &Velocity)>()
             .into_iter()
             .for_each(|(_, (Position(pos), &Velocity(vel)))| *pos += vel * dt);
+    }
+    
+    fn apply_acceleration(ctx: &mut Context, dt: f32) {
+        ctx.world 
+            .query_mut::<(&mut Velocity, &Acceleration)>()
+            .into_iter()
+            .for_each(|(_, (Velocity(vel), &Acceleration(acc)))| *vel += acc * dt);
     }
     
     fn apply_linear_damping(ctx: &mut Context, dt: f32) {
@@ -245,9 +253,9 @@ pub mod test {
                         particle_drawtype: ParticleDrawtype::Circle,
                         particle_size: ParticleSize::Fixed(Value::Static(5.0)),
                         particle_velocity: Some(
-                            ParticleVelocity {
-                                speed: Value::Range(50.0, 60.0),
-                                angle: Value::Range(0.0, TAU),
+                            Vector {
+                                magnitude: Value::Range(50.0, 60.0),
+                                direction: Value::Range(0.0, TAU),
                             }
                         ),
                         ..Default::default()
@@ -272,12 +280,25 @@ pub mod test {
                         particle_lifespan: Value::Static(10.0),
                         particle_size: ParticleSize::Fixed(Value::Static(5.0)),
                         particle_velocity: Some(
-                            ParticleVelocity {
-                                speed: Value::Static(100.0),
-                                angle: Value::Static(0.0),
+                            Vector {
+                                magnitude: Value::Static(100.0),
+                                direction: Value::Static(0.0),
                             }
                         ),
                         particle_linear_damping: Some(Value::Static(0.01)),
+                        ..Default::default()
+                    },
+                    EmitterConfig {
+                        particle_lifespan: Value::Static(10.0),
+                        particle_size: ParticleSize::Fixed(Value::Static(5.0)),
+                        particle_velocity: Some(Vector {
+                            magnitude: Value::Static(60.0),
+                            direction: Value::Static(0.0),
+                        }),
+                        particle_acceleration: Some(Vector {
+                            magnitude: Value::Static(60.0),
+                            direction: Value::Static(TAU * 0.25),
+                        }),
                         ..Default::default()
                     },
                 ]
@@ -291,6 +312,7 @@ pub mod test {
                 KeyCode::Key2,
                 KeyCode::Key3,
                 KeyCode::Key4,
+                KeyCode::Key5,
             ];
             
             self.emitters
