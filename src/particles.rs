@@ -32,7 +32,7 @@ pub enum EmissionArea {
     Rect(f32, f32),
 }
 
-impl EmissionArea {
+impl EmissionArea {    
     pub fn rnd(&self, center: Vec2) -> Vec2 {
         let offset = match *self {
             Self::Point => Vec2::ZERO,
@@ -44,9 +44,15 @@ impl EmissionArea {
     }
 }
 
-pub struct ParticleMovement {
-    pub speed: Value<f32>,
-    pub angle: Value<f32>,
+pub struct Vector {
+    pub magnitude: Value<f32>,
+    pub direction: Value<f32>,
+}
+
+impl Vector {
+    pub fn get(&self) -> Vec2 {
+        self.magnitude.get() * Vec2::from(self.direction.get())
+    }
 }
 
 pub enum ParticleSize {    
@@ -63,35 +69,61 @@ pub struct EmitterConfig {
     pub particle_lifespan: Value<f32>,
     pub particle_drawtype: ParticleDrawtype,
     pub particle_size: ParticleSize,
-    pub particle_movement: Option<ParticleMovement>,
+    pub particle_velocity: Option<Vector>,
+    pub particle_linear_damping: Option<Value<f32>>,
+    pub particle_acceleration: Option<Vector>,
+}
+
+impl Default for EmitterConfig {
+    fn default() -> Self {
+        Self {
+            emission_area: EmissionArea::Point,
+            emission_count: Value::Static(1),
+            particle_lifespan: Value::Static(1.0),
+            particle_drawtype: ParticleDrawtype::Rect,
+            particle_size: ParticleSize::Fixed(Value::Static(1.0)),
+            particle_velocity: None,
+            particle_linear_damping: None,
+            particle_acceleration: None,
+        }        
+    }
 }
 
 impl EmitterConfig {
-    pub fn emit(&self, pos: Vec2, cmd: &mut CommandBuffer) {
+    pub fn emit(&self, pos: Vec2, cmd: &mut CommandBuffer) {        
         (0..self.emission_count.get())
             .map(|_| {
                 let lifespan = self.particle_lifespan.get();
                 let (size, size_delta) = match &self.particle_size {
-                    ParticleSize::Fixed(val) => (Size(val.get()), None),
+                    ParticleSize::Fixed(val) => (val.get(), 0.0),
                     ParticleSize::Delta { start, end } => {
                         let (s0, s1) = (start.get(), end.get());
-                        let size_delta = match (s1 - s0) / lifespan {
-                            0.0 => None,
-                            d => Some(SizeDelta(d)),
-                        };
-                        (Size(s0), size_delta)
+                        let size_delta = (s1 - s0) / lifespan;
+                        (s0, size_delta)
                     }
                 };
+                let vel = match &self.particle_velocity {
+                    Some(val) => val.get(),
+                    None => Vec2::ZERO,
+                };
+                let linear_damping = match &self.particle_linear_damping {
+                    Some(val) => val.get() * crate::FRAMERATE,
+                    None => 0.0,
+                };
+                let acceleration = match &self.particle_acceleration {
+                    Some(val) => val.get(),
+                    None => Vec2::ZERO,
+                }
                 
                 (
                     self.particle_drawtype,
                     Lifespan(lifespan),
                     Position(self.emission_area.rnd(pos)),
-                    size, 
-                    size_delta,
-                    self.particle_movement.as_ref().map(|m| {
-                        Movement(m.speed.get(), Vec2::from_angle(m.angle.get()))
-                    }),
+                    Size(size), 
+                    SizeDelta(size_delta),
+                    Velocity(vel),
+                    LinearDamping(linear_damping),
+                    Acceleration(acceleration),
                 )
             })
             .for_each(|p| cmd.spawn(p));
@@ -106,7 +138,9 @@ mod components {
     pub struct Position(pub Vec2);
     pub struct Size(pub f32);
     pub struct SizeDelta(pub f32);
-    pub struct Movement(pub f32, pub Vec2);
+    pub struct Velocity(pub Vec2);
+    pub struct LinearDamping(pub f32);
+    pub struct Acceleration(pub Vec2);
     
     #[derive(Copy, Clone, Debug)]
     pub enum ParticleDrawtype {
@@ -127,9 +161,11 @@ mod systems {
     use super::components::*;
     
     pub fn update_particles(ctx: &mut Context) {
-        reduce_lifespan(ctx);
-        move_particles(ctx);
-        apply_size_delta(ctx);
+        let dt = get_frame_time();
+        apply_velocity(ctx, dt);
+        apply_size_delta(ctx, dt);
+        apply_linear_damping(ctx, dt);
+        reduce_lifespan(ctx, dt);
         despawn_expired_particles(ctx);
     }
     
@@ -147,33 +183,32 @@ mod systems {
             })
     }
     
-    fn reduce_lifespan(ctx: &mut Context) {
-        let dt = get_frame_time();
-        
+    fn apply_velocity(ctx: &mut Context, dt: f32) {
+        ctx.world 
+            .query_mut::<(&mut Position, &Velocity)>()
+            .into_iter()
+            .for_each(|(_, (Position(pos), &Velocity(vel)))| *pos += vel * dt);
+    }
+    
+    fn apply_linear_damping(ctx: &mut Context, dt: f32) {
+        ctx.world 
+            .query_mut::<(&mut Velocity, &LinearDamping)>()
+            .into_iter()
+            .for_each(|(_, (Velocity(vel), &LinearDamping(ld)))| *vel -= *vel * ld * dt);
+    }
+    
+    fn apply_size_delta(ctx: &mut Context, dt: f32) {
+        ctx.world 
+            .query_mut::<(&mut Size, &SizeDelta)>()
+            .into_iter()
+            .for_each(|(_, (Size(s), &SizeDelta(ds)))| *s += ds * dt);
+    }
+    
+    fn reduce_lifespan(ctx: &mut Context, dt: f32) {
         ctx.world 
             .query_mut::<&mut Lifespan>()
             .into_iter()
             .for_each(|(_, Lifespan(duration))| *duration -= dt);
-    }
-    
-    fn move_particles(ctx: &mut Context) {
-        let dt = get_frame_time();
-        
-        ctx.world 
-            .query_mut::<(&mut Position, &Option<Movement>)>()
-            .into_iter()
-            .filter_map(|(_, (Position(pos), o))| o.as_ref().map(|mov| (pos, mov)))
-            .for_each(|(pos, &Movement(spd, dir))| *pos += spd * dir * dt);
-    }
-    
-    fn apply_size_delta(ctx: &mut Context) {
-        let dt = get_frame_time();
-        
-        ctx.world 
-            .query_mut::<(&mut Size, &Option<SizeDelta>)>()
-            .into_iter()
-            .filter_map(|(_, (Size(s), o))| o.as_ref().map(|&SizeDelta(ds)| (s, ds)))
-            .for_each(|(s, ds)| *s += ds * dt);
     }
     
     fn despawn_expired_particles(ctx: &mut Context) {
@@ -196,55 +231,66 @@ pub mod test {
     use super::*;
     
     pub struct ParticleTest {
-        emitters: &'static [EmitterConfig],
+        emitters: Vec<EmitterConfig>,
     }
 
     impl ParticleTest {
         pub fn new() -> Self {
             Self {
-                emitters: &[
+                emitters: vec![
                     EmitterConfig {
-                        emission_area: EmissionArea::Point,
+                        emission_area: EmissionArea::Circle(1.0),
                         emission_count: Value::Static(u8::MAX),
                         particle_lifespan: Value::Static(3.0),
                         particle_drawtype: ParticleDrawtype::Circle,
                         particle_size: ParticleSize::Fixed(Value::Static(5.0)),
-                        particle_movement: Some(
-                            ParticleMovement {
+                        particle_velocity: Some(
+                            ParticleVelocity {
                                 speed: Value::Range(50.0, 60.0),
                                 angle: Value::Range(0.0, TAU),
                             }
                         ),
+                        ..Default::default()
                     },
                     EmitterConfig {
                         emission_area: EmissionArea::Rect(10.0, 8.0),
                         emission_count: Value::Static(u8::MAX),
                         particle_lifespan: Value::Static(3.0),
-                        particle_drawtype: ParticleDrawtype::Rect,
                         particle_size: ParticleSize::Fixed(Value::Static(0.5)),
-                        particle_movement: None,
+                        ..Default::default()
                     },
                     EmitterConfig {
-                        emission_area: EmissionArea::Point,
-                        emission_count: Value::Static(1),
                         particle_lifespan: Value::Static(3.0),
                         particle_drawtype: ParticleDrawtype::Circle,
                         particle_size: ParticleSize::Delta {
                             start: Value::Range(5.0, 10.0),
                             end: Value::Range(0.0, 5.0),
                         },
-                        particle_movement: None,
+                        ..Default::default()
+                    },
+                    EmitterConfig {
+                        particle_lifespan: Value::Static(10.0),
+                        particle_size: ParticleSize::Fixed(Value::Static(5.0)),
+                        particle_velocity: Some(
+                            ParticleVelocity {
+                                speed: Value::Static(100.0),
+                                angle: Value::Static(0.0),
+                            }
+                        ),
+                        particle_linear_damping: Some(Value::Static(0.01)),
+                        ..Default::default()
                     },
                 ]
             }
         }
         
         pub fn update(&self, ctx: &mut Context) -> Option<&'static str> {
-            let mouse = get_virtual_mouse();            
+            let mouse = get_virtual_mouse();
             let mapping = [
                 KeyCode::Key1,
                 KeyCode::Key2,
                 KeyCode::Key3,
+                KeyCode::Key4,
             ];
             
             self.emitters
