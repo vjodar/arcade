@@ -1,3 +1,6 @@
+pub mod emitters;
+pub mod editor;
+
 use std::{
     cmp::PartialOrd,
     f32::consts::TAU,
@@ -64,7 +67,7 @@ pub enum ParticleSize {
     },
 }
 
-pub struct EmitterConfig {
+pub struct Emitter {
     pub emission_area: EmissionArea,
     pub emission_count: Value<u8>,
     pub particle_lifespan: Value<f32>,
@@ -75,7 +78,7 @@ pub struct EmitterConfig {
     pub particle_acceleration: Option<Vector>,
 }
 
-impl EmitterConfig {   
+impl Emitter {   
     const DEFAULT: Self = Self {
         emission_area: EmissionArea::Point,
         emission_count: Value::Static(1),
@@ -114,8 +117,7 @@ impl EmitterConfig {
                     LinearDamping(ld),
                 )
             })
-            .for_each(|p| cmd.spawn(p));
-        
+            .for_each(|p| cmd.spawn(p));        
     }
 }
 
@@ -219,105 +221,4 @@ mod systems {
             
         ctx.command_buffer.run_on(&mut ctx.world);
     }
-}
-
-pub mod test {
-    use macroquad::prelude::{ is_key_pressed, KeyCode };
-    use crate::{ Context, get_virtual_mouse };
-    use super::*;
-    
-    pub struct ParticleTest {
-        emitters: &'static [EmitterConfig],
-    }
-
-    impl ParticleTest {
-        pub fn new() -> Self {
-            Self {
-                emitters: &[
-                    EmitterConfig {
-                        emission_area: EmissionArea::Circle(1.0),
-                        emission_count: Value::Static(u8::MAX),
-                        particle_lifespan: Value::Static(3.0),
-                        particle_drawtype: ParticleDrawtype::Circle,
-                        particle_size: ParticleSize::Fixed(Value::Static(5.0)),
-                        particle_velocity: Some(
-                            Vector {
-                                magnitude: Value::Range(50.0, 60.0),
-                                direction: Value::Range(0.0, TAU),
-                            }
-                        ),
-                        ..EmitterConfig::DEFAULT
-                    },
-                    EmitterConfig {
-                        emission_area: EmissionArea::Rect(10.0, 8.0),
-                        emission_count: Value::Static(u8::MAX),
-                        particle_lifespan: Value::Static(3.0),
-                        particle_size: ParticleSize::Fixed(Value::Static(0.5)),
-                        ..EmitterConfig::DEFAULT
-                    },
-                    EmitterConfig {
-                        particle_lifespan: Value::Static(3.0),
-                        particle_drawtype: ParticleDrawtype::Circle,
-                        particle_size: ParticleSize::Delta {
-                            start: Value::Range(5.0, 10.0),
-                            end: Value::Range(0.0, 5.0),
-                        },
-                        ..EmitterConfig::DEFAULT
-                    },
-                    EmitterConfig {
-                        particle_lifespan: Value::Static(10.0),
-                        particle_size: ParticleSize::Fixed(Value::Static(5.0)),
-                        particle_velocity: Some(
-                            Vector {
-                                magnitude: Value::Static(100.0),
-                                direction: Value::Static(0.0),
-                            }
-                        ),
-                        particle_linear_damping: Some(Value::Static(0.01)),
-                        ..EmitterConfig::DEFAULT
-                    },
-                    EmitterConfig {
-                        particle_lifespan: Value::Static(10.0),
-                        particle_size: ParticleSize::Fixed(Value::Static(5.0)),
-                        particle_velocity: Some(Vector {
-                            magnitude: Value::Static(60.0),
-                            direction: Value::Static(0.0),
-                        }),
-                        particle_acceleration: Some(Vector {
-                            magnitude: Value::Static(60.0),
-                            direction: Value::Static(TAU * 0.25),
-                        }),
-                        ..EmitterConfig::DEFAULT
-                    },
-                ]
-            }
-        }
-        
-        pub fn update(&self, ctx: &mut Context) -> Option<&'static str> {
-            let mouse = get_virtual_mouse();
-            let mapping = [
-                KeyCode::Key1,
-                KeyCode::Key2,
-                KeyCode::Key3,
-                KeyCode::Key4,
-                KeyCode::Key5,
-            ];
-            
-            self.emitters
-                .iter()
-                .zip(mapping.iter())
-                .find(|(_, k)| is_key_pressed(**k))
-                .map(|(e, _)| e.emit(mouse, &mut ctx.command_buffer));
-
-            ctx.command_buffer.run_on(&mut ctx.world);
-            
-            systems::update_particles(ctx);            
-            systems::draw_particles(ctx);
-            
-            match is_key_pressed(KeyCode::Backspace) {
-                true => Some("MainMenu"),
-                false => None,
-            }
-        }
-    }    
 }

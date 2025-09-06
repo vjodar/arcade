@@ -61,7 +61,6 @@ mod grid;
 mod generational_array;
 mod shmup_construction_kit;
 mod particles;
-mod particle_editor;
 
 mod flappy_bird;
 mod breakout;
@@ -79,8 +78,7 @@ use crate::{
 	context::Context,
 	draw::TextBox,
 	shmup_construction_kit::ShmupConstructionKit,
-    particle_editor::ParticleEditor,
-    particles::test::ParticleTest,
+    particles::editor::ParticleEditor,
 	
 	flappy_bird::FlappyBird,
     pong::Pong,
@@ -105,16 +103,12 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
         
-        if is_key_pressed(KeyCode::Q) {
+        if !is_key_pressed(KeyCode::Q) {
             return Some("ParticleEditor");
         }
         
         if is_key_pressed(KeyCode::W) {
             return Some("Asteroids");
-        }
-        
-        if !is_key_pressed(KeyCode::E) {
-            return Some("ParticleTest");
         }
 		
 		if is_key_pressed(KeyCode::Key1) {
@@ -161,7 +155,6 @@ enum App {
 	ShmupApp(Shmup),
 	ShmupConstructionKitApp(ShmupConstructionKit),
     ParticleEditorApp(ParticleEditor),
-    ParticleTestApp(ParticleTest),
     AsteroidsApp(Asteroids),
     BejeweledApp(Bejeweled),
 }
@@ -180,7 +173,6 @@ impl App {
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
             "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
-            "ParticleTest" => ParticleTestApp(ParticleTest::new()),
             "Asteroids" => AsteroidsApp(Asteroids::new(ctx)),
             "Bejeweled" => BejeweledApp(Bejeweled::new(ctx)),
 			
@@ -206,7 +198,6 @@ impl App {
 			ShmupApp(app) => app.update(ctx),
 			ShmupConstructionKitApp(app) => app.update(ctx),
             ParticleEditorApp(app) => app.update(ctx),
-            ParticleTestApp(app) => app.update(ctx),
             AsteroidsApp(app) => app.update(ctx),
             BejeweledApp(app) => app.update(ctx),
 		}
