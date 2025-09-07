@@ -1,59 +1,167 @@
-use super::*;
+use super::{
+    *,
+    EmissionArea::*,
+    Value::*,
+    ParticleDrawtype::*,
+    ParticleSize::*,
+};
 
-pub const EMITTERS: [Emitter; 5] = [
-    Emitter {
-        emission_area: EmissionArea::Circle(1.0),
-        emission_count: Value::Static(u8::MAX),
-        particle_lifespan: Value::Static(3.0),
-        particle_drawtype: ParticleDrawtype::Circle,
-        particle_size: ParticleSize::Fixed(Value::Static(5.0)),
-        particle_velocity: Some(
-            Vector {
-                magnitude: Value::Range(50.0, 60.0),
-                direction: Value::Range(0.0, 3.1415 * 2.0),
-            }
-        ),
-        ..Emitter::DEFAULT
-    },
-    Emitter {
-        emission_area: EmissionArea::Rect(10.0, 8.0),
-        emission_count: Value::Static(u8::MAX),
-        particle_lifespan: Value::Static(3.0),
-        particle_size: ParticleSize::Fixed(Value::Static(0.5)),
-        ..Emitter::DEFAULT
-    },
-    Emitter {
-        particle_lifespan: Value::Static(3.0),
-        particle_drawtype: ParticleDrawtype::Circle,
-        particle_size: ParticleSize::Delta {
-            start: Value::Range(5.0, 10.0),
-            end: Value::Range(0.0, 5.0),
+pub const EMITTERS: [(&'static str, Emitter); 5] = [
+    (
+        "test_emitter_0",
+        Emitter {
+            emission_area: Circle(
+                1.0,
+            ),
+            emission_count: Single(
+                255,
+            ),
+            particle_lifespan: Single(
+                3.0,
+            ),
+            particle_drawtype: DrawCircle,
+            particle_size: Fixed(
+                Single(
+                    5.0,
+                ),
+            ),
+            particle_velocity: Some(
+                Vector {
+                    magnitude: Range(
+                        50.0,
+                        60.0,
+                    ),
+                    direction: Range(
+                        0.0,
+                        6.283,
+                    ),
+                },
+            ),
+            particle_linear_damping: None,
+            particle_acceleration: None,
         },
-        ..Emitter::DEFAULT
-    },
-    Emitter {
-        particle_lifespan: Value::Static(10.0),
-        particle_size: ParticleSize::Fixed(Value::Static(5.0)),
-        particle_velocity: Some(
-            Vector {
-                magnitude: Value::Static(100.0),
-                direction: Value::Static(0.0),
-            }
-        ),
-        particle_linear_damping: Some(Value::Static(0.01)),
-        ..Emitter::DEFAULT
-    },
-    Emitter {
-        particle_lifespan: Value::Static(10.0),
-        particle_size: ParticleSize::Fixed(Value::Static(5.0)),
-        particle_velocity: Some(Vector {
-            magnitude: Value::Static(60.0),
-            direction: Value::Static(0.0),
-        }),
-        particle_acceleration: Some(Vector {
-            magnitude: Value::Static(60.0),
-            direction: Value::Static(3.1415 * 0.5),
-        }),
-        ..Emitter::DEFAULT
-    },
+    ),
+    (
+        "test_emitter_1",
+        Emitter {
+            emission_area: Rect(
+                10.0,
+                8.0,
+            ),
+            emission_count: Single(
+                255,
+            ),
+            particle_lifespan: Single(
+                3.0,
+            ),
+            particle_drawtype: DrawRect,
+            particle_size: Fixed(
+                Single(
+                    0.5,
+                ),
+            ),
+            particle_velocity: None,
+            particle_linear_damping: None,
+            particle_acceleration: None,
+        },
+    ),
+    (
+        "test_emitter_2",
+        Emitter {
+            emission_area: Point,
+            emission_count: Single(
+                1,
+            ),
+            particle_lifespan: Single(
+                3.0,
+            ),
+            particle_drawtype: DrawCircle,
+            particle_size: Delta {
+                start: Range(
+                    5.0,
+                    10.0,
+                ),
+                end: Range(
+                    0.0,
+                    5.0,
+                ),
+            },
+            particle_velocity: None,
+            particle_linear_damping: None,
+            particle_acceleration: None,
+        },
+    ),
+    (
+        "test_emitter_3",
+        Emitter {
+            emission_area: Point,
+            emission_count: Single(
+                1,
+            ),
+            particle_lifespan: Single(
+                10.0,
+            ),
+            particle_drawtype: DrawRect,
+            particle_size: Fixed(
+                Single(
+                    5.0,
+                ),
+            ),
+            particle_velocity: Some(
+                Vector {
+                    magnitude: Single(
+                        100.0,
+                    ),
+                    direction: Single(
+                        0.0,
+                    ),
+                },
+            ),
+            particle_linear_damping: Some(
+                Single(
+                    0.01,
+                ),
+            ),
+            particle_acceleration: None,
+        },
+    ),
+    (
+        "test_emitter_4",
+        Emitter {
+            emission_area: Point,
+            emission_count: Single(
+                1,
+            ),
+            particle_lifespan: Single(
+                10.0,
+            ),
+            particle_drawtype: DrawRect,
+            particle_size: Fixed(
+                Single(
+                    5.0,
+                ),
+            ),
+            particle_velocity: Some(
+                Vector {
+                    magnitude: Single(
+                        60.0,
+                    ),
+                    direction: Single(
+                        0.0,
+                    ),
+                },
+            ),
+            particle_linear_damping: None,
+            particle_acceleration: Some(
+                Vector {
+                    magnitude: Single(
+                        60.0,
+                    ),
+                    direction: Single(
+                        1.57075,
+                    ),
+                },
+            ),
+        },
+    ),
 ];

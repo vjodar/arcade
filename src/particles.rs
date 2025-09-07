@@ -13,15 +13,16 @@ use hecs::CommandBuffer;
 use crate::FRAMERATE;
 use components::*;
 
+#[derive(Debug)]
 pub enum Value<T> {
-    Static(T),
+    Single(T),
     Range(T, T),
 }
 
 impl<T: Copy + RandomRange + PartialOrd> Value<T> {
     fn get(&self) -> T {
         match *self {
-            Self::Static(n) => n,
+            Self::Single(n) => n,
             Self::Range(min, max) => match min >= max {
                 true => min,
                 false => gen_range(min, max),
@@ -30,6 +31,7 @@ impl<T: Copy + RandomRange + PartialOrd> Value<T> {
     }
 }
 
+#[derive(Debug)]
 pub enum EmissionArea {
     Point,
     Circle(f32),
@@ -48,6 +50,7 @@ impl EmissionArea {
     }
 }
 
+#[derive(Debug)]
 pub struct Vector {
     pub magnitude: Value<f32>,
     pub direction: Value<f32>,
@@ -59,6 +62,7 @@ impl Vector {
     }
 }
 
+#[derive(Debug)]
 pub enum ParticleSize {    
     Fixed(Value<f32>),
     Delta {
@@ -67,6 +71,7 @@ pub enum ParticleSize {
     },
 }
 
+#[derive(Debug)]
 pub struct Emitter {
     pub emission_area: EmissionArea,
     pub emission_count: Value<u8>,
@@ -78,17 +83,19 @@ pub struct Emitter {
     pub particle_acceleration: Option<Vector>,
 }
 
-impl Emitter {   
-    const DEFAULT: Self = Self {
-        emission_area: EmissionArea::Point,
-        emission_count: Value::Static(1),
-        particle_lifespan: Value::Static(1.0),
-        particle_drawtype: ParticleDrawtype::Rect,
-        particle_size: ParticleSize::Fixed(Value::Static(1.0)),
-        particle_velocity: None,
-        particle_linear_damping: None,
-        particle_acceleration: None,
-    };
+impl Emitter {
+    pub const fn new() -> Self {
+        Self {
+            emission_area: EmissionArea::Point,
+            emission_count: Value::Single(1),
+            particle_lifespan: Value::Single(1.0),
+            particle_drawtype: ParticleDrawtype::DrawRect,
+            particle_size: ParticleSize::Fixed(Value::Single(1.0)),
+            particle_velocity: None,
+            particle_linear_damping: None,
+            particle_acceleration: None,
+        }
+    }
 
     pub fn emit(&self, pos: Vec2, cmd: &mut CommandBuffer) {        
         (0..self.emission_count.get())
@@ -134,8 +141,8 @@ mod components {
     
     #[derive(Copy, Clone, Debug)]
     pub enum ParticleDrawtype {
-        Circle,
-        Rect,
+        DrawCircle,
+        DrawRect,
     }
 }
 
@@ -165,12 +172,12 @@ mod systems {
             .query_mut::<(&ParticleDrawtype, &Position, &Size)>()
             .into_iter()
             .for_each(|(_, (draw_type, &Position(pos), &Size(r)))| match draw_type {
-                ParticleDrawtype::Rect => {
+                ParticleDrawtype::DrawRect => {
                     let s = r * 2.0;
                     let Vec2 { x, y } = pos + s * -0.5;
                     draw_rectangle(x, y, s, s, WHITE, None);
                 },
-                ParticleDrawtype::Circle => draw_poly(pos.x, pos.y, 10, r, 0.0, WHITE, None),
+                ParticleDrawtype::DrawCircle => draw_poly(pos.x, pos.y, 10, r, 0.0, WHITE, None),
             })
     }
     
