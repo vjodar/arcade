@@ -4,6 +4,7 @@ pub mod editor;
 use std::{
     cmp::PartialOrd,
     f32::consts::TAU,
+    collections::HashMap,
 };
 use macroquad::prelude::{ 
     Vec2, 
@@ -13,7 +14,7 @@ use hecs::CommandBuffer;
 use crate::FRAMERATE;
 use components::*;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Value<T> {
     Single(T),
     Range(T, T),
@@ -31,7 +32,7 @@ impl<T: Copy + RandomRange + PartialOrd> Value<T> {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum EmissionArea {
     Point,
     Circle(f32),
@@ -50,7 +51,7 @@ impl EmissionArea {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Vector {
     pub magnitude: Value<f32>,
     pub direction: Value<f32>,
@@ -62,7 +63,7 @@ impl Vector {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum ParticleSize {    
     Fixed(Value<f32>),
     Delta {
@@ -71,7 +72,7 @@ pub enum ParticleSize {
     },
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Emitter {
     pub emission_area: EmissionArea,
     pub emission_count: Value<u8>,
@@ -125,6 +126,20 @@ impl Emitter {
                 )
             })
             .for_each(|p| cmd.spawn(p));        
+    }
+}
+
+// Wrapper around HashMap for safe use in Context
+pub struct EmitterMap(HashMap<&'static str, Emitter>);
+
+impl EmitterMap {
+    pub fn new() -> Self {
+        Self(HashMap::from(emitters::EMITTERS))
+    }
+    
+    pub fn get(&self, name: &'static str) -> Emitter {
+        let Self(map) = self;
+        map.get(name).expect("Emitter not found: {name}").clone()
     }
 }
 

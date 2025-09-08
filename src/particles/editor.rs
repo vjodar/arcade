@@ -11,6 +11,7 @@ use crate::{
 };
 use super::{
     Emitter,
+    EmissionArea,
     // components::*,
     systems,
     emitters::EMITTERS,
@@ -18,6 +19,7 @@ use super::{
 
 enum State {
     SelectEmitter,
+    EditEmissionArea,
 }
 
 pub struct ParticleEditor {
@@ -50,7 +52,7 @@ impl ParticleEditor {
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         let ui = &mut self.ui;
-        let (emitter_name, emitter) = &self.emitters[self.current_i];
+        let (emitter_name, emitter) = &mut self.emitters[self.current_i];
 
         if is_key_pressed(K::Space) {
             emitter.emit(vec2(100.0, 100.0), &mut ctx.command_buffer);
@@ -60,10 +62,12 @@ impl ParticleEditor {
         systems::draw_particles(ctx);
         ui.reset();
         
-        match &mut self.state {
+        match self.state {
             State::SelectEmitter => {
                 ui.tree(&format!("{}", emitter_name), |ui| {
-                    if ui.btn_press(K::Q, "Edit emission_area") {}
+                    if ui.btn_press(K::Q, "Edit emission_area") {
+                        self.state = State::EditEmissionArea;
+                    }
                     if ui.btn_press(K::W, "Edit emission_count") {}
                     if ui.btn_press(K::E, "Edit particle_lifespan") {}                                
                     if ui.btn_press(K::R, "Edit particle_drawtype") {}                                
@@ -82,6 +86,19 @@ impl ParticleEditor {
                     self.current_i += 1;
                 }
             },
+            
+            State::EditEmissionArea => {
+                let emission_area = &mut emitter.emission_area;
+                
+                ui.tree(&format!("EmissionArea::{emission_area:?}"), |ui| {
+                    cycle_emission_area(ui, emission_area);
+                    adjust_emission_area(ui, emission_area);
+                });
+                
+                if back_btn(ui) {
+                    self.state = State::SelectEmitter;
+                }
+            }
         }
         
         if is_key_pressed(K::S) && is_key_down(K::LeftControl) {
@@ -93,6 +110,43 @@ impl ParticleEditor {
             false => None,
         }
     }
+}
+
+fn adjust_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
+    let inc = |ui: &mut Ui| ui.btn_press(K::Up, "Increase Area");
+    let dec = |ui: &mut Ui| ui.btn_press(K::Down, "Decrease Area");
+    match emission_area {
+        EmissionArea::Point => (),
+        EmissionArea::Circle(r) => match (inc(ui), dec(ui)) {
+            (true, false) => *r += 1.0,
+            (false, true) => *r -= 1.0,
+            _ => (),
+        },
+        EmissionArea::Rect(w, h) => {
+            // TODO: Be able to adjust w or h only
+            match (inc(ui), dec(ui)) {            
+                (true, false) => { *w += 1.0; *h += 1.0; },
+                (false, true) => { *w -= 1.0; *h -= 1.0; },
+                _ => (),
+            }
+        },
+    }
+}
+
+fn cycle_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
+    match (ui.btn_press(K::Left, "prev"), ui.btn_press(K::Right, "next"), &emission_area) {
+        (false, false, _) => None,
+        (true, _, EmissionArea::Point) => None,
+        (true, _, EmissionArea::Circle(..)) => Some(EmissionArea::Point),
+        (true, _, EmissionArea::Rect(..)) => Some(EmissionArea::Circle(1.0)),
+        (_, true, EmissionArea::Point) => Some(EmissionArea::Circle(1.0)),
+        (_, true, EmissionArea::Circle(..)) => Some(EmissionArea::Rect(1.0, 1.0)),
+        (_, true, EmissionArea::Rect(..)) => None,
+    }.map(|new| *emission_area = new);
+}
+
+fn back_btn(ui: &mut Ui) -> bool {
+    ui.btn_press(K::LeftAlt, "Back")
 }
 
 fn save(emitters: &[(String, Emitter)]) {
