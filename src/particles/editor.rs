@@ -12,6 +12,7 @@ use crate::{
 use super::{
     Emitter,
     EmissionArea,
+    ParticleDrawtype,
     // components::*,
     systems,
     emitters::EMITTERS,
@@ -20,6 +21,7 @@ use super::{
 enum State {
     SelectEmitter,
     EditEmissionArea,
+    EditParticleDrawType,
 }
 
 pub struct ParticleEditor {
@@ -70,7 +72,9 @@ impl ParticleEditor {
                     }
                     if ui.btn_press(K::W, "Edit emission_count") {}
                     if ui.btn_press(K::E, "Edit particle_lifespan") {}                                
-                    if ui.btn_press(K::R, "Edit particle_drawtype") {}                                
+                    if ui.btn_press(K::R, "Edit particle_drawtype") {
+                        self.state = State::EditParticleDrawType;
+                    }                                
                     if ui.btn_press(K::A, "Edit particle_size") {}                                
                     if ui.btn_press(K::S, "Edit particle_velocity") {} 
                     if ui.btn_press(K::D, "Edit particle_linear_damping") {}
@@ -98,7 +102,19 @@ impl ParticleEditor {
                 if back_btn(ui) {
                     self.state = State::SelectEmitter;
                 }
-            }
+            },
+            
+            State::EditParticleDrawType => {
+                let drawtype = &mut emitter.particle_drawtype;
+                
+                ui.tree(&format!("ParticleDrawtype::{drawtype:?}"), |ui| {
+                    cycle_drawtype(ui, drawtype);
+                });
+                
+                if back_btn(ui) {
+                    self.state = State::SelectEmitter;
+                }
+            },
         }
         
         if is_key_pressed(K::S) && is_key_down(K::LeftControl) {
@@ -115,6 +131,8 @@ impl ParticleEditor {
 fn adjust_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
     let inc = |ui: &mut Ui| ui.btn_press(K::Up, "Increase Area");
     let dec = |ui: &mut Ui| ui.btn_press(K::Down, "Decrease Area");
+    let (only_w, only_h) = (is_key_down(K::Q), is_key_down(K::W));
+    
     match emission_area {
         EmissionArea::Point => (),
         EmissionArea::Circle(r) => match (inc(ui), dec(ui)) {
@@ -123,9 +141,12 @@ fn adjust_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
             _ => (),
         },
         EmissionArea::Rect(w, h) => {
-            // TODO: Be able to adjust w or h only
-            match (inc(ui), dec(ui)) {            
-                (true, false) => { *w += 1.0; *h += 1.0; },
+            match (inc(ui), dec(ui)) {
+                (true, false) => match (only_w, only_h) { 
+                    (true, false) => *w += 1.0,
+                    (false, true) => *w += 1.0,
+                    _ => { *w += 1.0; *h += 1.0; },
+                } 
                 (false, true) => { *w -= 1.0; *h -= 1.0; },
                 _ => (),
             }
@@ -133,15 +154,24 @@ fn adjust_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
     }
 }
 
+fn cycle_drawtype(ui: &mut Ui, drawtype: &mut ParticleDrawtype) {
+    if ui.btn_press(K::Left, "prev") || ui.btn_press(K::Right, "next") {
+        *drawtype = match &drawtype {
+            ParticleDrawtype::DrawRect => ParticleDrawtype::DrawCircle,
+            ParticleDrawtype::DrawCircle => ParticleDrawtype::DrawRect,
+        };
+    }
+}
+
 fn cycle_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
     match (ui.btn_press(K::Left, "prev"), ui.btn_press(K::Right, "next"), &emission_area) {
         (false, false, _) => None,
-        (true, _, EmissionArea::Point) => None,
+        (true, _, EmissionArea::Point) => Some(EmissionArea::Rect(1.0, 1.0)),
         (true, _, EmissionArea::Circle(..)) => Some(EmissionArea::Point),
         (true, _, EmissionArea::Rect(..)) => Some(EmissionArea::Circle(1.0)),
         (_, true, EmissionArea::Point) => Some(EmissionArea::Circle(1.0)),
         (_, true, EmissionArea::Circle(..)) => Some(EmissionArea::Rect(1.0, 1.0)),
-        (_, true, EmissionArea::Rect(..)) => None,
+        (_, true, EmissionArea::Rect(..)) => Some(EmissionArea::Point),
     }.map(|new| *emission_area = new);
 }
 
