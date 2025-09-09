@@ -14,6 +14,8 @@ use hecs::CommandBuffer;
 use crate::FRAMERATE;
 use components::*;
 
+const DAMPING_FACTOR: f32 = 0.005 * FRAMERATE; // 100% damping at 150.0
+
 #[derive(Debug, Clone)]
 pub enum Value<T> {
     Single(T),
@@ -58,8 +60,18 @@ pub struct Vector {
 }
 
 impl Vector {
+    pub const fn new() -> Self {
+        Self {
+            magnitude: Value::Single(0.0),
+            direction: Value::Single(0.0),
+        }
+    }
+    
     pub fn get(&self) -> Vec2 {
-        self.magnitude.get() * Vec2::from_angle(self.direction.get())
+        match self.magnitude.get() {
+            0.0 => Vec2::ZERO,
+            magnitude => magnitude * Vec2::from_angle(self.direction.get()),
+        }
     }
 }
 
@@ -79,9 +91,9 @@ pub struct Emitter {
     pub particle_lifespan: Value<f32>,
     pub particle_drawtype: ParticleDrawtype,
     pub particle_size: ParticleSize,
-    pub particle_velocity: Option<Vector>,
-    pub particle_linear_damping: Option<Value<f32>>,
-    pub particle_acceleration: Option<Vector>,
+    pub particle_velocity: Vector,
+    pub particle_acceleration: Vector,
+    pub particle_linear_damping: Value<f32>,
 }
 
 impl Emitter {
@@ -92,9 +104,9 @@ impl Emitter {
             particle_lifespan: Value::Single(1.0),
             particle_drawtype: ParticleDrawtype::DrawRect,
             particle_size: ParticleSize::Fixed(Value::Single(1.0)),
-            particle_velocity: None,
-            particle_linear_damping: None,
-            particle_acceleration: None,
+            particle_velocity: Vector::new(),
+            particle_acceleration: Vector::new(),
+            particle_linear_damping: Value::Single(0.0),
         }
     }
 
@@ -110,9 +122,6 @@ impl Emitter {
                         (s0, size_delta)
                     }
                 };
-                let vel = self.particle_velocity.as_ref().map_or(Vec2::ZERO, |v| v.get());
-                let acc = self.particle_acceleration.as_ref().map_or(Vec2::ZERO, |v| v.get());
-                let ld = self.particle_linear_damping.as_ref().map_or(0.0, |v| v.get() * FRAMERATE);
                 
                 (
                     self.particle_drawtype,
@@ -120,9 +129,9 @@ impl Emitter {
                     Position(self.emission_area.rnd(pos)),
                     Size(size), 
                     SizeDelta(size_delta),
-                    Velocity(vel),
-                    Acceleration(acc),
-                    LinearDamping(ld),
+                    Velocity(self.particle_velocity.get()),
+                    Acceleration(self.particle_acceleration.get()),
+                    LinearDamping(self.particle_linear_damping.get() * DAMPING_FACTOR),
                 )
             })
             .for_each(|p| cmd.spawn(p));        

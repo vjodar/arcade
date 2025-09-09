@@ -12,6 +12,7 @@ use crate::{
 use super::{
     Emitter,
     EmissionArea,
+    Value,
     ParticleDrawtype,
     // components::*,
     systems,
@@ -21,7 +22,10 @@ use super::{
 enum State {
     SelectEmitter,
     EditEmissionArea,
+    EditEmissionCount,
+    EditParticleLifespan,
     EditParticleDrawType,
+    EditParticleLinearDamping,
 }
 
 pub struct ParticleEditor {
@@ -70,15 +74,21 @@ impl ParticleEditor {
                     if ui.btn_press(K::Q, "Edit emission_area") {
                         self.state = State::EditEmissionArea;
                     }
-                    if ui.btn_press(K::W, "Edit emission_count") {}
-                    if ui.btn_press(K::E, "Edit particle_lifespan") {}                                
+                    if ui.btn_press(K::W, "Edit emission_count") {
+                        self.state = State::EditEmissionCount;
+                    }
+                    if ui.btn_press(K::E, "Edit particle_lifespan") {
+                        self.state = State::EditParticleLifespan;
+                    }                                
                     if ui.btn_press(K::R, "Edit particle_drawtype") {
                         self.state = State::EditParticleDrawType;
                     }                                
                     if ui.btn_press(K::A, "Edit particle_size") {}                                
                     if ui.btn_press(K::S, "Edit particle_velocity") {} 
-                    if ui.btn_press(K::D, "Edit particle_linear_damping") {}
-                    if ui.btn_press(K::F, "Edit particle_acceleration") {}
+                    if ui.btn_press(K::D, "Edit particle_acceleration") {}
+                    if ui.btn_press(K::F, "Edit particle_linear_damping") {
+                        self.state = State::EditParticleLinearDamping;
+                    }
                 });
                 if ui.btn_press(K::N, "Create New Emitter") {
                     self.emitters.insert(self.current_i, new_emitter_entry(self.current_i));
@@ -92,28 +102,50 @@ impl ParticleEditor {
             },
             
             State::EditEmissionArea => {
-                let emission_area = &mut emitter.emission_area;
-                
+                let emission_area = &mut emitter.emission_area;                
                 ui.tree(&format!("EmissionArea::{emission_area:?}"), |ui| {
                     cycle_emission_area(ui, emission_area);
                     adjust_emission_area(ui, emission_area);
-                });
-                
-                if back_btn(ui) {
-                    self.state = State::SelectEmitter;
-                }
+                });                
+                if back_btn(ui) { self.state = State::SelectEmitter }
+            },
+            
+            State::EditEmissionCount => {
+                let emission_count = &mut emitter.emission_count;                
+                ui.tree("EmissionCount", |ui| {
+                    ui.label(&format!("Value::{emission_count:?}"));
+                    cycle_value(ui, emission_count);
+                    adjust_value(ui, emission_count);
+                });                
+                if back_btn(ui) { self.state = State::SelectEmitter }
+            },
+            
+            State::EditParticleLifespan => {
+                let particle_lifespan = &mut emitter.particle_lifespan;                
+                ui.tree("ParticleLifespan", |ui| {
+                    ui.label(&format!("Value::{particle_lifespan:?}"));
+                    cycle_value(ui, particle_lifespan);
+                    adjust_value(ui, particle_lifespan);
+                });                
+                if back_btn(ui) { self.state = State::SelectEmitter }
             },
             
             State::EditParticleDrawType => {
-                let drawtype = &mut emitter.particle_drawtype;
-                
+                let drawtype = &mut emitter.particle_drawtype;                
                 ui.tree(&format!("ParticleDrawtype::{drawtype:?}"), |ui| {
                     cycle_drawtype(ui, drawtype);
-                });
-                
-                if back_btn(ui) {
-                    self.state = State::SelectEmitter;
-                }
+                });                
+                if back_btn(ui) { self.state = State::SelectEmitter }
+            },
+            
+            State::EditParticleLinearDamping => {
+                let particle_linear_damping = &mut emitter.particle_linear_damping;                
+                ui.tree("ParticleLinearDamping (100% at 150.0)", |ui| {
+                    ui.label(&format!("Value::{particle_linear_damping:?}"));
+                    cycle_value(ui, particle_linear_damping);
+                    adjust_value(ui, particle_linear_damping);
+                });                
+                if back_btn(ui) { self.state = State::SelectEmitter }
             },
         }
         
@@ -128,26 +160,89 @@ impl ParticleEditor {
     }
 }
 
+trait Adjust {
+    fn inc(&mut self);
+    fn dec(&mut self);
+}
+
+impl Adjust for u8 {
+    fn inc(&mut self) {
+        if *self < u8::MAX {
+            *self += 1;
+        }
+    }
+    
+    fn dec(&mut self) {
+        if *self > 1 {
+            *self -= 1;            
+        }
+    }
+}
+
+impl Adjust for f32 {
+    fn inc(&mut self) {
+        if *self < f32::MAX - 1.0 {
+            *self += 1.0;
+        }
+    }
+    
+    fn dec(&mut self) {
+        if *self > 1.0 {
+            *self -= 1.0;
+        }
+    }
+}
+
+fn adjust_value<T: Adjust>(ui: &mut Ui, value: &mut Value<T>) {
+    let (inc, dec) = (ui.btn_press(K::Up, "Increase"), ui.btn_press(K::Down, "Decrease"));
+    let (l_only, r_only) = (is_key_down(K::Q), is_key_down(K::W));
+    match (value, inc, dec) {
+        (Value::Single(n), true, _) => n.inc(),
+        (Value::Single(n), _, true) => n.dec(),
+        (Value::Range(min, max), true, _) => match (l_only, r_only) {
+            (true, _) => min.inc(),
+            (_, true) => max.inc(),
+            _ => { min.inc(); max.inc(); }
+        },
+        (Value::Range(min, max), _, true) => match (l_only, r_only) {
+            (true, _) => min.dec(),
+            (_, true) => max.dec(),
+            _ => { min.dec(); max.dec(); }
+        },
+        _ => (),
+    }
+}
+
+fn cycle_value<T: Default>(ui: &mut Ui, value: &mut Value<T>) {
+    let (prev, next) = (ui.btn_press(K::Left, "prev"), ui.btn_press(K::Right, "next"));
+    if prev || next {
+        *value = match &value {
+            Value::Single(..) => Value::Range(T::default(), T::default()),
+            Value::Range(..) => Value::Single(T::default()),
+        };
+    }
+}
+
 fn adjust_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
-    let inc = |ui: &mut Ui| ui.btn_press(K::Up, "Increase Area");
-    let dec = |ui: &mut Ui| ui.btn_press(K::Down, "Decrease Area");
+    let inc = ui.btn_press(K::Up, "Increase Area");
+    let dec = ui.btn_press(K::Down, "Decrease Area");
     let (only_w, only_h) = (is_key_down(K::Q), is_key_down(K::W));
     
     match emission_area {
         EmissionArea::Point => (),
-        EmissionArea::Circle(r) => match (inc(ui), dec(ui)) {
-            (true, false) => *r += 1.0,
-            (false, true) => *r -= 1.0,
+        EmissionArea::Circle(r) => match (inc, dec) {
+            (true, false) => r.inc(),
+            (false, true) => r.dec(),
             _ => (),
         },
         EmissionArea::Rect(w, h) => {
-            match (inc(ui), dec(ui)) {
-                (true, false) => match (only_w, only_h) { 
-                    (true, false) => *w += 1.0,
-                    (false, true) => *w += 1.0,
-                    _ => { *w += 1.0; *h += 1.0; },
-                } 
-                (false, true) => { *w -= 1.0; *h -= 1.0; },
+            match (inc, dec, only_w, only_h) {
+                (true, _, false, false) => { w.inc(); h.inc(); },
+                (_, true, false, false) => { w.dec(); h.dec(); },
+                (true, _, true, _) => w.inc(),
+                (_, true, true, _) => w.dec(),
+                (true, _, _, true) => h.inc(),
+                (_, true, _, true) => h.dec(),
                 _ => (),
             }
         },
@@ -155,7 +250,8 @@ fn adjust_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
 }
 
 fn cycle_drawtype(ui: &mut Ui, drawtype: &mut ParticleDrawtype) {
-    if ui.btn_press(K::Left, "prev") || ui.btn_press(K::Right, "next") {
+    let (prev, next) = (ui.btn_press(K::Left, "prev"), ui.btn_press(K::Right, "next"));
+    if prev || next {
         *drawtype = match &drawtype {
             ParticleDrawtype::DrawRect => ParticleDrawtype::DrawCircle,
             ParticleDrawtype::DrawCircle => ParticleDrawtype::DrawRect,

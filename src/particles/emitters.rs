@@ -16,8 +16,9 @@ pub const EMITTERS: [(&'static str, Emitter); 5] = [
             emission_count: Single(
                 255,
             ),
-            particle_lifespan: Single(
-                3.0,
+            particle_lifespan: Range(
+                1.0,
+                2.0,
             ),
             particle_drawtype: DrawCircle,
             particle_size: Fixed(
@@ -25,20 +26,27 @@ pub const EMITTERS: [(&'static str, Emitter); 5] = [
                     5.0,
                 ),
             ),
-            particle_velocity: Some(
-                Vector {
-                    magnitude: Range(
-                        50.0,
-                        60.0,
-                    ),
-                    direction: Range(
-                        0.0,
-                        6.283,
-                    ),
-                },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    50.0,
+                    60.0,
+                ),
+                direction: Range(
+                    0.0,
+                    6.283,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Single(
+                    0.0,
+                ),
+                direction: Single(
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Single(
+                0.0,
             ),
-            particle_linear_damping: None,
-            particle_acceleration: None,
         },
     ),
     (
@@ -60,9 +68,25 @@ pub const EMITTERS: [(&'static str, Emitter); 5] = [
                     0.5,
                 ),
             ),
-            particle_velocity: None,
-            particle_linear_damping: None,
-            particle_acceleration: None,
+            particle_velocity: Vector {
+                magnitude: Single(
+                    0.0,
+                ),
+                direction: Single(
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Single(
+                    0.0,
+                ),
+                direction: Single(
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Single(
+                0.0,
+            ),
         },
     ),
     (
@@ -86,9 +110,25 @@ pub const EMITTERS: [(&'static str, Emitter); 5] = [
                     5.0,
                 ),
             },
-            particle_velocity: None,
-            particle_linear_damping: None,
-            particle_acceleration: None,
+            particle_velocity: Vector {
+                magnitude: Single(
+                    0.0,
+                ),
+                direction: Single(
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Single(
+                    0.0,
+                ),
+                direction: Single(
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Single(
+                0.0,
+            ),
         },
     ),
     (
@@ -107,22 +147,25 @@ pub const EMITTERS: [(&'static str, Emitter); 5] = [
                     5.0,
                 ),
             ),
-            particle_velocity: Some(
-                Vector {
-                    magnitude: Single(
-                        100.0,
-                    ),
-                    direction: Single(
-                        0.0,
-                    ),
-                },
-            ),
-            particle_linear_damping: Some(
-                Single(
-                    0.01,
+            particle_velocity: Vector {
+                magnitude: Single(
+                    100.0,
                 ),
+                direction: Single(
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Single(
+                    0.0,
+                ),
+                direction: Single(
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Single(
+                3.0,
             ),
-            particle_acceleration: None,
         },
     ),
     (
@@ -141,26 +184,24 @@ pub const EMITTERS: [(&'static str, Emitter); 5] = [
                     5.0,
                 ),
             ),
-            particle_velocity: Some(
-                Vector {
-                    magnitude: Single(
-                        60.0,
-                    ),
-                    direction: Single(
-                        0.0,
-                    ),
-                },
-            ),
-            particle_linear_damping: None,
-            particle_acceleration: Some(
-                Vector {
-                    magnitude: Single(
-                        60.0,
-                    ),
-                    direction: Single(
-                        1.57075,
-                    ),
-                },
+            particle_velocity: Vector {
+                magnitude: Single(
+                    60.0,
+                ),
+                direction: Single(
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Single(
+                    60.0,
+                ),
+                direction: Single(
+                    1.57075,
+                ),
+            },
+            particle_linear_damping: Single(
+                0.0,
             ),
         },
     ),
