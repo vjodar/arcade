@@ -1,7 +1,7 @@
 use super::{ *, EmissionArea::*, ParticleDrawtype::*, };
 pub const EMITTERS: [(&'static str, Emitter); 5] = [
     (
-        "test_emitter_0",
+        "my_test_emitter",
         Emitter {
             emission_area: Circle(
                 1.0,

@@ -2,6 +2,7 @@ use macroquad::prelude::{
     request_new_screen_size,
     is_key_pressed, 
     is_key_down,
+    get_last_key_pressed,
     vec2,
     KeyCode as K,
 };
@@ -16,7 +17,6 @@ use super::{
     Vector,
     ParticleDrawtype,
     ParticleSize,
-    // components::*,
     systems,
     emitters::EMITTERS,
 };
@@ -43,6 +43,7 @@ enum State {
     EditParticleVelocity(EditVectorState),
     EditParticleAcceleration(EditVectorState),
     EditParticleLinearDamping,
+    RenameEmitter(String),
 }
 
 pub struct ParticleEditor {
@@ -88,7 +89,29 @@ impl ParticleEditor {
         match &mut self.state {
             State::SelectEmitter => {
                 ui.tree(&format!("{emitter_name}"), |ui| {
-                    select_next_state(ui).map(|s| self.state = s);
+                    let next_state = if ui.btn_press(K::Q, "Edit emission_area") { 
+                        Some(State::EditEmissionArea)
+                    } else if ui.btn_press(K::W, "Edit emission_count") { 
+                        Some(State::EditEmissionCount)
+                    } else if ui.btn_press(K::E, "Edit particle_lifespan") { 
+                        Some(State::EditParticleLifespan)
+                    } else if ui.btn_press(K::R, "Edit particle_drawtype") { 
+                        Some(State::EditParticleDrawType)
+                    } else if ui.btn_press(K::A, "Edit particle_size") { 
+                        Some(State::EditParticleSize(EditSizeState::Main))
+                    } else if ui.btn_press(K::S, "Edit particle_velocity") { 
+                        Some(State::EditParticleVelocity(EditVectorState::Main))
+                    } else if ui.btn_press(K::D, "Edit particle_acceleration") { 
+                        Some(State::EditParticleAcceleration(EditVectorState::Main))
+                    } else if ui.btn_press(K::F, "Edit particle_linear_damping") { 
+                        Some(State::EditParticleLinearDamping)
+                    } else if ui.btn_press(K::Z, "Rename Emitter") { 
+                        Some(State::RenameEmitter(emitter_name.clone()))
+                    } else { 
+                        None
+                    };
+                    
+                    next_state.map(|s| self.state = s);
                 });
                 if ui.btn_press(K::N, "Create New Emitter") {
                     self.emitters.insert(self.current_i, new_emitter_entry(self.current_i));
@@ -161,13 +184,56 @@ impl ParticleEditor {
                 });                
                 if back_btn(ui) { self.state = State::SelectEmitter }
             },
+            
+            State::RenameEmitter(name) => {
+                let mut back = back_btn(ui);
+                ui.tree("Rename Emitter", |ui| {
+                    ui.label(&format!("New Name: {name}"));                    
+                    match get_last_key_pressed() {
+                        Some(K::A) => name.push('a'),
+                        Some(K::B) => name.push('b'),
+                        Some(K::C) => name.push('c'),
+                        Some(K::D) => name.push('d'),
+                        Some(K::E) => name.push('e'),
+                        Some(K::F) => name.push('f'),
+                        Some(K::G) => name.push('g'),
+                        Some(K::H) => name.push('h'),
+                        Some(K::I) => name.push('i'),
+                        Some(K::J) => name.push('j'),
+                        Some(K::K) => name.push('k'),
+                        Some(K::L) => name.push('l'),
+                        Some(K::M) => name.push('m'),
+                        Some(K::N) => name.push('n'),
+                        Some(K::O) => name.push('o'),
+                        Some(K::P) => name.push('p'),
+                        Some(K::Q) => name.push('q'),
+                        Some(K::R) => name.push('r'),
+                        Some(K::S) => name.push('s'),
+                        Some(K::T) => name.push('t'),
+                        Some(K::U) => name.push('u'),
+                        Some(K::V) => name.push('v'),
+                        Some(K::W) => name.push('q'),
+                        Some(K::X) => name.push('x'),
+                        Some(K::Y) => name.push('y'),
+                        Some(K::Z) => name.push('z'),
+                        Some(K::Minus) if is_key_down(K::LeftShift) => name.push('_'),
+                        Some(K::Backspace) => { name.pop(); },
+                        Some(K::Enter) => {
+                            *emitter_name = name.to_string();
+                            back = true;
+                        },
+                        _ => (),
+                    }
+                });
+                if back { self.state = State::SelectEmitter }
+            }
         }
         
         if is_key_pressed(K::S) && is_key_down(K::LeftControl) {
             save(&self.emitters);
         }
         
-        match is_key_pressed(K::Backspace) {
+        match is_key_pressed(K::Delete) {
             true => Some("MainMenu"),
             false => None,
         }
@@ -241,7 +307,7 @@ fn edit_vector(
     back_to_select
 }
 
-fn adjust_range<T: Adjust>(ui: &mut Ui, range: &mut Range<T>) {
+fn adjust_range<T: Adjust + Default>(ui: &mut Ui, range: &mut Range<T>) {
     let Range(min, max) = range;
     let (inc, dec) = (ui.btn_press(K::Up, "Increase"), ui.btn_press(K::Down, "Decrease"));
     let (only_l, only_r) = (is_key_down(K::Q), is_key_down(K::W));
@@ -253,6 +319,16 @@ fn adjust_range<T: Adjust>(ui: &mut Ui, range: &mut Range<T>) {
         (true, _, _, true) => max.inc(),
         (_, true, true, _) => min.dec(),
         (_, true, _, true) => max.dec(),
+        _ => (),
+    }
+    
+    match (ui.btn_press(K::R, "Reset"), only_l, only_r) {
+        (true, true, _) => *min = T::default(),
+        (true, _, true) => *max = T::default(),
+        (true, ..) => {
+            *min = T::default();
+            *max = T::default();            
+        },
         _ => (),
     }
 }
@@ -303,28 +379,6 @@ fn cycle_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
         (_, true, EmissionArea::Circle(..)) => Some(EmissionArea::Rect(1.0, 1.0)),
         (_, true, EmissionArea::Rect(..)) => Some(EmissionArea::Point),
     }.map(|new| *emission_area = new);
-}
-
-fn select_next_state(ui: &mut Ui) -> Option<State> {
-    if ui.btn_press(K::Q, "Edit emission_area") { 
-        Some(State::EditEmissionArea)
-    } else if ui.btn_press(K::W, "Edit emission_count") { 
-        Some(State::EditEmissionCount)
-    } else if ui.btn_press(K::E, "Edit particle_lifespan") { 
-        Some(State::EditParticleLifespan)
-    } else if ui.btn_press(K::R, "Edit particle_drawtype") { 
-        Some(State::EditParticleDrawType)
-    } else if ui.btn_press(K::A, "Edit particle_size") { 
-        Some(State::EditParticleSize(EditSizeState::Main))
-    } else if ui.btn_press(K::S, "Edit particle_velocity") { 
-        Some(State::EditParticleVelocity(EditVectorState::Main))
-    } else if ui.btn_press(K::D, "Edit particle_acceleration") { 
-        Some(State::EditParticleAcceleration(EditVectorState::Main))
-    } else if ui.btn_press(K::F, "Edit particle_linear_damping") { 
-        Some(State::EditParticleLinearDamping)
-    } else { 
-        None
-    }
 }
 
 fn back_btn(ui: &mut Ui) -> bool {
@@ -379,15 +433,10 @@ impl Adjust for u8 {
 
 impl Adjust for f32 {
     fn inc(&mut self) {
-        let n = match is_key_down(K::LeftShift) {
+        *self += match is_key_down(K::LeftShift) {
             true => 10.0,
             false => 1.0,
         };
-        
-        *self = match *self < f32::MAX - n {
-            true => *self + n,
-            false => f32::MAX,
-        }
     }
     
     fn dec(&mut self) {
@@ -395,10 +444,6 @@ impl Adjust for f32 {
             true => 10.0,
             false => 1.0,
         };
-        
-        *self = match *self > n {
-            true => *self - n,
-            false => 0.0
-        }
+        *self = f32::max(*self - n, 0.0);
     }
 }
