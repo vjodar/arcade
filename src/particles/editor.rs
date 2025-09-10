@@ -12,9 +12,10 @@ use crate::{
 use super::{
     Emitter,
     EmissionArea,
-    Value,
+    Range,
     Vector,
     ParticleDrawtype,
+    ParticleSize,
     // components::*,
     systems,
     emitters::EMITTERS,
@@ -26,13 +27,19 @@ enum EditVectorState {
     Direction,
 }
 
+enum EditSizeState {
+    Main,
+    Start,
+    End,
+}
+
 enum State {
     SelectEmitter,
     EditEmissionArea,
     EditEmissionCount,
     EditParticleLifespan,
     EditParticleDrawType,
-    EditParticleSize,
+    EditParticleSize(EditSizeState),
     EditParticleVelocity(EditVectorState),
     EditParticleAcceleration(EditVectorState),
     EditParticleLinearDamping,
@@ -106,9 +113,8 @@ impl ParticleEditor {
             State::EditEmissionCount => {
                 let emission_count = &mut emitter.emission_count;                
                 ui.tree("EmissionCount", |ui| {
-                    ui.label(&format!("Value::{emission_count:?}"));
-                    cycle_value(ui, emission_count);
-                    adjust_value(ui, emission_count);
+                    ui.label(&format!("{emission_count:?}"));
+                    adjust_range(ui, emission_count);
                 });                
                 if back_btn(ui) { self.state = State::SelectEmitter }
             },
@@ -116,9 +122,8 @@ impl ParticleEditor {
             State::EditParticleLifespan => {
                 let particle_lifespan = &mut emitter.particle_lifespan;                
                 ui.tree("ParticleLifespan", |ui| {
-                    ui.label(&format!("Value::{particle_lifespan:?}"));
-                    cycle_value(ui, particle_lifespan);
-                    adjust_value(ui, particle_lifespan);
+                    ui.label(&format!("{particle_lifespan:?}"));
+                    adjust_range(ui, particle_lifespan);
                 });                
                 if back_btn(ui) { self.state = State::SelectEmitter }
             },
@@ -131,24 +136,28 @@ impl ParticleEditor {
                 if back_btn(ui) { self.state = State::SelectEmitter }
             },
             
-            State::EditParticleSize => {},
+            State::EditParticleSize(substate) => {
+                let back = edit_particle_size(&mut emitter.particle_size, ui, substate);
+                if back { self.state = State::SelectEmitter }
+            },
             
             State::EditParticleVelocity(substate) => {
-                let back = edit_vector(&mut emitter.particle_velocity, ui, substate);
+                let vector = &mut emitter.particle_velocity;
+                let back = edit_vector("ParticleVelocity", vector, ui, substate);
                 if back { self.state = State::SelectEmitter }
             },
             
             State::EditParticleAcceleration(substate) => {
-                let back = edit_vector(&mut emitter.particle_acceleration, ui, substate);
+                let vector = &mut emitter.particle_acceleration;
+                let back = edit_vector("ParticleAcceleration", vector, ui, substate);
                 if back { self.state = State::SelectEmitter }
             },
             
             State::EditParticleLinearDamping => {
                 let particle_linear_damping = &mut emitter.particle_linear_damping;                
                 ui.tree("ParticleLinearDamping (100% at 150.0)", |ui| {
-                    ui.label(&format!("Value::{particle_linear_damping:?}"));
-                    cycle_value(ui, particle_linear_damping);
-                    adjust_value(ui, particle_linear_damping);
+                    ui.label(&format!("{particle_linear_damping:?}"));
+                    adjust_range(ui, particle_linear_damping);
                 });                
                 if back_btn(ui) { self.state = State::SelectEmitter }
             },
@@ -165,11 +174,47 @@ impl ParticleEditor {
     }
 }
 
-fn edit_vector(vector: &mut Vector, ui: &mut Ui, substate: &mut EditVectorState) -> bool {
+fn edit_particle_size(size: &mut ParticleSize, ui: &mut Ui, substate: &mut EditSizeState) -> bool {
+    let ParticleSize { start, end } = size;
+    let mut back_to_select = false;
+    
+    ui.tree("ParticleSize", |ui| match substate {
+        EditSizeState::Main => if ui.btn_press(K::Q, "Edit Start Size") {
+            *substate = EditSizeState::Start;
+        } else if ui.btn_press(K::W, "Edit End Size") {
+            *substate = EditSizeState::End;
+        } else if back_btn(ui) {
+            back_to_select = true;
+        },
+        
+        EditSizeState::Start => {
+            ui.tree(&format!("Start Size: {start:?}"), |ui| {
+                adjust_range(ui, start);
+            });
+            if back_btn(ui) { *substate = EditSizeState::Main }
+        },
+        
+        EditSizeState::End => {
+            ui.tree(&format!("End Size: {end:?}"), |ui| {
+                adjust_range(ui, end);
+            });
+            if back_btn(ui) { *substate = EditSizeState::Main }
+        },
+    });
+    
+    back_to_select
+}
+
+fn edit_vector(
+    name: &str, 
+    vector: &mut Vector, 
+    ui: &mut Ui, 
+    substate: &mut EditVectorState,
+) -> bool {
     let Vector { magnitude, direction } = vector;
     let mut back_to_select = false;
     
-    ui.tree("ParticleAcceleration", |ui| match substate {
+    ui.tree(name, |ui| match substate {
         EditVectorState::Main => if ui.btn_press(K::Q, "Edit Magnitude") {
             *substate = EditVectorState::Magnitude;
         } else if ui.btn_press(K::W, "Edit Direction") {
@@ -180,16 +225,14 @@ fn edit_vector(vector: &mut Vector, ui: &mut Ui, substate: &mut EditVectorState)
         
         EditVectorState::Magnitude => {
             ui.tree(&format!("Magnitude: {magnitude:?}"), |ui| {
-                cycle_value(ui, magnitude);
-                adjust_value(ui, magnitude);
+                adjust_range(ui, magnitude);
             });
             if back_btn(ui) { *substate = EditVectorState::Main }
         },
         
         EditVectorState::Direction => {
             ui.tree(&format!("Direction: {direction:?}"), |ui| {
-                cycle_value(ui, direction);
-                adjust_value(ui, direction);
+                adjust_range(ui, direction);
             });
             if back_btn(ui) { *substate = EditVectorState::Main }
         },
@@ -198,33 +241,19 @@ fn edit_vector(vector: &mut Vector, ui: &mut Ui, substate: &mut EditVectorState)
     back_to_select
 }
 
-fn adjust_value<T: Adjust>(ui: &mut Ui, value: &mut Value<T>) {
+fn adjust_range<T: Adjust>(ui: &mut Ui, range: &mut Range<T>) {
+    let Range(min, max) = range;
     let (inc, dec) = (ui.btn_press(K::Up, "Increase"), ui.btn_press(K::Down, "Decrease"));
-    let (l_only, r_only) = (is_key_down(K::Q), is_key_down(K::W));
-    match (value, inc, dec) {
-        (Value::Single(n), true, _) => n.inc(),
-        (Value::Single(n), _, true) => n.dec(),
-        (Value::Range(min, max), true, _) => match (l_only, r_only) {
-            (true, _) => min.inc(),
-            (_, true) => max.inc(),
-            _ => { min.inc(); max.inc(); }
-        },
-        (Value::Range(min, max), _, true) => match (l_only, r_only) {
-            (true, _) => min.dec(),
-            (_, true) => max.dec(),
-            _ => { min.dec(); max.dec(); }
-        },
+    let (only_l, only_r) = (is_key_down(K::Q), is_key_down(K::W));
+    
+    match (inc, dec, only_l, only_r) {
+        (true, _, false, false) => { min.inc(); max.inc(); },
+        (_, true, false, false) => { min.dec(); max.dec(); },
+        (true, _, true, _) => min.inc(),
+        (true, _, _, true) => max.inc(),
+        (_, true, true, _) => min.dec(),
+        (_, true, _, true) => max.dec(),
         _ => (),
-    }
-}
-
-fn cycle_value<T: Default>(ui: &mut Ui, value: &mut Value<T>) {
-    let (prev, next) = (ui.btn_press(K::Left, "prev"), ui.btn_press(K::Right, "next"));
-    if prev || next {
-        *value = match &value {
-            Value::Single(..) => Value::Range(T::default(), T::default()),
-            Value::Range(..) => Value::Single(T::default()),
-        };
     }
 }
 
@@ -286,7 +315,7 @@ fn select_next_state(ui: &mut Ui) -> Option<State> {
     } else if ui.btn_press(K::R, "Edit particle_drawtype") { 
         Some(State::EditParticleDrawType)
     } else if ui.btn_press(K::A, "Edit particle_size") { 
-        Some(State::EditParticleSize)
+        Some(State::EditParticleSize(EditSizeState::Main))
     } else if ui.btn_press(K::S, "Edit particle_velocity") { 
         Some(State::EditParticleVelocity(EditVectorState::Main))
     } else if ui.btn_press(K::D, "Edit particle_acceleration") { 
@@ -305,14 +334,7 @@ fn back_btn(ui: &mut Ui) -> bool {
 fn save(emitters: &[(String, Emitter)]) {
     let len = emitters.len();
     let contents = format!(
-"use super::{{
-    *,
-    EmissionArea::*,
-    Value::*,
-    ParticleDrawtype::*,
-    ParticleSize::*,
-}};
-
+"use super::{{ *, EmissionArea::*, ParticleDrawtype::*, }};
 pub const EMITTERS: [(&'static str, Emitter); {len}] = {emitters:#?};"
     );
     let path = "src/particles/emitters.rs";
@@ -331,15 +353,25 @@ trait Adjust {
 
 impl Adjust for u8 {
     fn inc(&mut self) {
-        *self = match *self < u8::MAX {
-            true => *self + 1,
+        let n = match is_key_down(K::LeftShift) {
+            true => 10,
+            false => 1,
+        };
+        
+        *self = match *self < u8::MAX - n {
+            true => *self + n,
             false => u8::MAX,
         }
     }
     
     fn dec(&mut self) {
-        *self = match *self > 0 {
-            true => *self - 1,
+        let n = match is_key_down(K::LeftShift) {
+            true => 10,
+            false => 1,
+        };
+        
+        *self = match *self > n {
+            true => *self - n,
             false => 0
         }
     }
@@ -347,15 +379,25 @@ impl Adjust for u8 {
 
 impl Adjust for f32 {
     fn inc(&mut self) {
-        *self = match *self < f32::MAX - 1.0 {
-            true => *self + 1.0,
+        let n = match is_key_down(K::LeftShift) {
+            true => 10.0,
+            false => 1.0,
+        };
+        
+        *self = match *self < f32::MAX - n {
+            true => *self + n,
             false => f32::MAX,
         }
     }
     
     fn dec(&mut self) {
-        *self = match *self > 1.0 {
-            true => *self - 1.0,
+        let n = match is_key_down(K::LeftShift) {
+            true => 10.0,
+            false => 1.0,
+        };
+        
+        *self = match *self > n {
+            true => *self - n,
             false => 0.0
         }
     }

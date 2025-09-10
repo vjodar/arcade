@@ -16,20 +16,15 @@ use components::*;
 
 const DAMPING_FACTOR: f32 = 0.005 * FRAMERATE; // 100% damping at 150.0
 
-#[derive(Debug, Clone)]
-pub enum Value<T> {
-    Single(T),
-    Range(T, T),
-}
+#[derive(Debug, Clone, PartialEq)]
+pub struct Range<T>(T, T);
 
-impl<T: Copy + RandomRange + PartialOrd> Value<T> {
+impl<T: Copy + RandomRange + PartialOrd> Range<T> {
     fn get(&self) -> T {
-        match *self {
-            Self::Single(n) => n,
-            Self::Range(min, max) => match min >= max {
-                true => min,
-                false => gen_range(min, max),
-            },
+        let Self(min, max) = *self;
+        match min >= max {
+            true => min,
+            false => gen_range(min, max),
         }
     }
 }
@@ -55,15 +50,15 @@ impl EmissionArea {
 
 #[derive(Debug, Clone)]
 pub struct Vector {
-    pub magnitude: Value<f32>,
-    pub direction: Value<f32>,
+    magnitude: Range<f32>,
+    direction: Range<f32>,
 }
 
 impl Vector {
     pub const fn new() -> Self {
         Self {
-            magnitude: Value::Single(0.0),
-            direction: Value::Single(0.0),
+            magnitude: Range(0.0, 0.0),
+            direction: Range(0.0, 0.0),
         }
     }
     
@@ -76,52 +71,53 @@ impl Vector {
 }
 
 #[derive(Debug, Clone)]
-pub enum ParticleSize {    
-    Fixed(Value<f32>),
-    Delta {
-        start: Value<f32>,
-        end: Value<f32>,
-    },
+pub struct ParticleSize {    
+    start: Range<f32>,
+    end: Range<f32>,
 }
 
 #[derive(Debug, Clone)]
 pub struct Emitter {
     pub emission_area: EmissionArea,
-    pub emission_count: Value<u8>,
-    pub particle_lifespan: Value<f32>,
+    pub emission_count: Range<u8>,
+    pub particle_lifespan: Range<f32>,
     pub particle_drawtype: ParticleDrawtype,
     pub particle_size: ParticleSize,
     pub particle_velocity: Vector,
     pub particle_acceleration: Vector,
-    pub particle_linear_damping: Value<f32>,
+    pub particle_linear_damping: Range<f32>,
 }
 
 impl Emitter {
     pub const fn new() -> Self {
         Self {
             emission_area: EmissionArea::Point,
-            emission_count: Value::Single(1),
-            particle_lifespan: Value::Single(1.0),
+            emission_count: Range(1, 1),
+            particle_lifespan: Range(1.0, 1.0),
             particle_drawtype: ParticleDrawtype::DrawRect,
-            particle_size: ParticleSize::Fixed(Value::Single(1.0)),
+            particle_size: ParticleSize { start: Range(1.0, 1.0), end: Range(1.0, 1.0) },
             particle_velocity: Vector::new(),
             particle_acceleration: Vector::new(),
-            particle_linear_damping: Value::Single(0.0),
+            particle_linear_damping: Range(0.0, 0.0),
         }
     }
 
     pub fn emit(&self, pos: Vec2, cmd: &mut CommandBuffer) {        
         (0..self.emission_count.get())
             .map(|_| {
-                let lifespan = self.particle_lifespan.get();
-                let (size, size_delta) = match &self.particle_size {
-                    ParticleSize::Fixed(val) => (val.get(), 0.0),
-                    ParticleSize::Delta { start, end } => {
-                        let (s0, s1) = (start.get(), end.get());
-                        let size_delta = (s1 - s0) / lifespan;
-                        (s0, size_delta)
+                let lifespan = self.particle_lifespan.get();                
+                let (size, size_delta) = {
+                    let ParticleSize { start, end } = &self.particle_size;
+                    match start == end {
+                        true => (start.get(), 0.0),
+                        false => {
+                            let (s0, s1) = (start.get(), end.get());
+                            let size_delta = (s1 - s0) / lifespan;
+                            (s0, size_delta)                            
+                        }
                     }
                 };
+                
                 
                 (
                     self.particle_drawtype,
