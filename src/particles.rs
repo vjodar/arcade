@@ -70,7 +70,7 @@ impl Vector {
     pub fn get(&self) -> Vec2 {
         match self.magnitude.get() {
             0.0 => Vec2::ZERO,
-            magnitude => magnitude * Vec2::from_angle(self.direction.get()),
+            magnitude => magnitude * Vec2::from_angle(self.direction.get().to_radians()),
         }
     }
 }

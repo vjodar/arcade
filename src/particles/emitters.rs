@@ -33,7 +33,7 @@ pub const EMITTERS: [(&'static str, Emitter); 5] = [
                 ),
                 direction: Range(
                     0.0,
-                    6.283,
+                    360.0,
                 ),
             },
             particle_acceleration: Vector {
@@ -152,7 +152,7 @@ pub const EMITTERS: [(&'static str, Emitter); 5] = [
                     100.0,
                 ),
                 direction: Single(
-                    0.0,
+                    45.0,
                 ),
             },
             particle_acceleration: Vector {
@@ -197,7 +197,7 @@ pub const EMITTERS: [(&'static str, Emitter); 5] = [
                     60.0,
                 ),
                 direction: Single(
-                    1.57075,
+                    90.0,
                 ),
             },
             particle_linear_damping: Single(

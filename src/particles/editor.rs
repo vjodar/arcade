@@ -13,11 +13,18 @@ use super::{
     Emitter,
     EmissionArea,
     Value,
+    Vector,
     ParticleDrawtype,
     // components::*,
     systems,
     emitters::EMITTERS,
 };
+
+enum EditVectorState {
+    Main,
+    Magnitude,
+    Direction,
+}
 
 enum State {
     SelectEmitter,
@@ -25,6 +32,9 @@ enum State {
     EditEmissionCount,
     EditParticleLifespan,
     EditParticleDrawType,
+    EditParticleSize,
+    EditParticleVelocity(EditVectorState),
+    EditParticleAcceleration(EditVectorState),
     EditParticleLinearDamping,
 }
 
@@ -68,27 +78,10 @@ impl ParticleEditor {
         systems::draw_particles(ctx);
         ui.reset();
         
-        match self.state {
+        match &mut self.state {
             State::SelectEmitter => {
-                ui.tree(&format!("{}", emitter_name), |ui| {
-                    if ui.btn_press(K::Q, "Edit emission_area") {
-                        self.state = State::EditEmissionArea;
-                    }
-                    if ui.btn_press(K::W, "Edit emission_count") {
-                        self.state = State::EditEmissionCount;
-                    }
-                    if ui.btn_press(K::E, "Edit particle_lifespan") {
-                        self.state = State::EditParticleLifespan;
-                    }                                
-                    if ui.btn_press(K::R, "Edit particle_drawtype") {
-                        self.state = State::EditParticleDrawType;
-                    }                                
-                    if ui.btn_press(K::A, "Edit particle_size") {}                                
-                    if ui.btn_press(K::S, "Edit particle_velocity") {} 
-                    if ui.btn_press(K::D, "Edit particle_acceleration") {}
-                    if ui.btn_press(K::F, "Edit particle_linear_damping") {
-                        self.state = State::EditParticleLinearDamping;
-                    }
+                ui.tree(&format!("{emitter_name}"), |ui| {
+                    select_next_state(ui).map(|s| self.state = s);
                 });
                 if ui.btn_press(K::N, "Create New Emitter") {
                     self.emitters.insert(self.current_i, new_emitter_entry(self.current_i));
@@ -138,6 +131,18 @@ impl ParticleEditor {
                 if back_btn(ui) { self.state = State::SelectEmitter }
             },
             
+            State::EditParticleSize => {},
+            
+            State::EditParticleVelocity(substate) => {
+                let back = edit_vector(&mut emitter.particle_velocity, ui, substate);
+                if back { self.state = State::SelectEmitter }
+            },
+            
+            State::EditParticleAcceleration(substate) => {
+                let back = edit_vector(&mut emitter.particle_acceleration, ui, substate);
+                if back { self.state = State::SelectEmitter }
+            },
+            
             State::EditParticleLinearDamping => {
                 let particle_linear_damping = &mut emitter.particle_linear_damping;                
                 ui.tree("ParticleLinearDamping (100% at 150.0)", |ui| {
@@ -160,37 +165,37 @@ impl ParticleEditor {
     }
 }
 
-trait Adjust {
-    fn inc(&mut self);
-    fn dec(&mut self);
-}
-
-impl Adjust for u8 {
-    fn inc(&mut self) {
-        if *self < u8::MAX {
-            *self += 1;
-        }
-    }
+fn edit_vector(vector: &mut Vector, ui: &mut Ui, substate: &mut EditVectorState) -> bool {
+    let Vector { magnitude, direction } = vector;
+    let mut back_to_select = false;
     
-    fn dec(&mut self) {
-        if *self > 1 {
-            *self -= 1;            
-        }
-    }
-}
-
-impl Adjust for f32 {
-    fn inc(&mut self) {
-        if *self < f32::MAX - 1.0 {
-            *self += 1.0;
-        }
-    }
+    ui.tree("ParticleAcceleration", |ui| match substate {
+        EditVectorState::Main => if ui.btn_press(K::Q, "Edit Magnitude") {
+            *substate = EditVectorState::Magnitude;
+        } else if ui.btn_press(K::W, "Edit Direction") {
+            *substate = EditVectorState::Direction;
+        } else if back_btn(ui) {
+            back_to_select = true;
+        },
+        
+        EditVectorState::Magnitude => {
+            ui.tree(&format!("Magnitude: {magnitude:?}"), |ui| {
+                cycle_value(ui, magnitude);
+                adjust_value(ui, magnitude);
+            });
+            if back_btn(ui) { *substate = EditVectorState::Main }
+        },
+        
+        EditVectorState::Direction => {
+            ui.tree(&format!("Direction: {direction:?}"), |ui| {
+                cycle_value(ui, direction);
+                adjust_value(ui, direction);
+            });
+            if back_btn(ui) { *substate = EditVectorState::Main }
+        },
+    });
     
-    fn dec(&mut self) {
-        if *self > 1.0 {
-            *self -= 1.0;
-        }
-    }
+    back_to_select
 }
 
 fn adjust_value<T: Adjust>(ui: &mut Ui, value: &mut Value<T>) {
@@ -271,6 +276,28 @@ fn cycle_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
     }.map(|new| *emission_area = new);
 }
 
+fn select_next_state(ui: &mut Ui) -> Option<State> {
+    if ui.btn_press(K::Q, "Edit emission_area") { 
+        Some(State::EditEmissionArea)
+    } else if ui.btn_press(K::W, "Edit emission_count") { 
+        Some(State::EditEmissionCount)
+    } else if ui.btn_press(K::E, "Edit particle_lifespan") { 
+        Some(State::EditParticleLifespan)
+    } else if ui.btn_press(K::R, "Edit particle_drawtype") { 
+        Some(State::EditParticleDrawType)
+    } else if ui.btn_press(K::A, "Edit particle_size") { 
+        Some(State::EditParticleSize)
+    } else if ui.btn_press(K::S, "Edit particle_velocity") { 
+        Some(State::EditParticleVelocity(EditVectorState::Main))
+    } else if ui.btn_press(K::D, "Edit particle_acceleration") { 
+        Some(State::EditParticleAcceleration(EditVectorState::Main))
+    } else if ui.btn_press(K::F, "Edit particle_linear_damping") { 
+        Some(State::EditParticleLinearDamping)
+    } else { 
+        None
+    }
+}
+
 fn back_btn(ui: &mut Ui) -> bool {
     ui.btn_press(K::LeftAlt, "Back")
 }
@@ -295,4 +322,41 @@ pub const EMITTERS: [(&'static str, Emitter); {len}] = {emitters:#?};"
 
 fn new_emitter_entry(i: usize) -> (String, Emitter) {
     (format!("emitter_{i}"), Emitter::new())
+}
+
+trait Adjust {
+    fn inc(&mut self);
+    fn dec(&mut self);
+}
+
+impl Adjust for u8 {
+    fn inc(&mut self) {
+        *self = match *self < u8::MAX {
+            true => *self + 1,
+            false => u8::MAX,
+        }
+    }
+    
+    fn dec(&mut self) {
+        *self = match *self > 0 {
+            true => *self - 1,
+            false => 0
+        }
+    }
+}
+
+impl Adjust for f32 {
+    fn inc(&mut self) {
+        *self = match *self < f32::MAX - 1.0 {
+            true => *self + 1.0,
+            false => f32::MAX,
+        }
+    }
+    
+    fn dec(&mut self) {
+        *self = match *self > 1.0 {
+            true => *self - 1.0,
+            false => 0.0
+        }
+    }
 }
