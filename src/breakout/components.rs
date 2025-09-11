@@ -55,6 +55,13 @@ impl ExplosionSize {
         
         rect.offset(pos)
     }
+    
+    pub fn get_emitter_name(&self) -> &'static str {
+        match self {
+            Self::Small => "breakout_bomb_small",
+            Self::Big => "breakout_bomb_big",
+        }
+    }
 }
 
 pub enum Bomb {

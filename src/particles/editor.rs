@@ -129,7 +129,7 @@ impl ParticleEditor {
                     self.current_i = self.emitters.len();
                     self.emitters.push(new_emitter_entry(self.current_i));
                 }
-                if self.emitters.len() > 1 && ui.btn_press(K::M, "Delete Emitter") {
+                if self.emitters.len() > 1 && ui.btn_press(K::Comma, "Delete Emitter") {
                     self.emitters.remove(self.current_i);
                     if self.current_i > 0 {
                         self.current_i -= 1;
@@ -257,7 +257,7 @@ impl ParticleEditor {
         }
         
         match is_key_pressed(K::Delete) {
-            true => Some("MainMenu"),
+            true => Some("Breakout"),
             false => None,
         }
     }

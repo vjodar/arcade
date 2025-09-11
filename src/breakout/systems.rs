@@ -452,16 +452,16 @@ fn despawn_bricks_spawn_powerups(
     phys: &mut PhysicsWorld,
     drop_rate: &mut DropRate,
 ) -> Vec<(ExplosionSize, Vec2)> {
-    let Context { world, command_buffer: cmd, assets, .. } = ctx;
+    let Context { world, command_buffer: cmd, assets, particle_emitters, .. } = ctx;
     
     let explosions = world 
-        .query_mut::<(&Brick, &Position, &Bomb, &Emitter)>()
+        .query_mut::<(&Brick, &Position, &Bomb)>()
         .into_iter()
-        .filter_map(|(id, (brick, Position(pos), bomb, emitter))| match brick {
-            &Brick::Breakable(hp) if hp <= 0 => Some((id, *pos, bomb, emitter)),
+        .filter_map(|(id, (brick, Position(pos), bomb))| match brick {
+            &Brick::Breakable(hp) if hp <= 0 => Some((id, *pos, bomb)),
             _ => None,
         })
-        .filter_map(|(id, pos, bomb, emitter)| {
+        .filter_map(|(id, pos, bomb)| {
             if let Some(powerup) = drop_rate.roll_brick() {
                 entities::spawn_powerup_pickup(cmd, assets, powerup, pos);                
             }
@@ -471,7 +471,7 @@ fn despawn_bricks_spawn_powerups(
             
             match bomb {
                 &Bomb::Explode(size) => {
-                    emitter.emit(pos, cmd); 
+                    particle_emitters.get(size.get_emitter_name()).emit(pos, cmd); 
                     Some((size, pos))
                 },
                 _ => None,

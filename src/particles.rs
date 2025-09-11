@@ -142,9 +142,9 @@ impl EmitterMap {
         Self(HashMap::from(emitters::EMITTERS))
     }
     
-    pub fn get(&self, name: &'static str) -> Emitter {
+    pub fn get<'a>(&'a self, name: &'static str) -> &'a Emitter {
         let Self(map) = self;
-        map.get(name).expect("Emitter not found: {name}").clone()
+        map.get(name).expect("Emitter not found: {name}")
     }
 }
 
