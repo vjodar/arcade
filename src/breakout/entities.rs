@@ -60,6 +60,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'sta
                 Position(pos),
                 Blink::Inactive,
                 Bomb::Inactive,
+                ctx.particle_emitters.get("breakout_bomb"),
                 DespawnOnLevelComplete,
             );
             let id = ctx.world.spawn(brick);

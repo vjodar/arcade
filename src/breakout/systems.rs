@@ -13,6 +13,7 @@ use crate::{
     Context,
     utils::{ TimerResult, shuffle },
     get_virtual_mouse,
+    particles::{ Emitter, systems::{ update_particles, draw_particles } },
 };
 use super::{
     Breakout,
@@ -80,6 +81,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             run_active_blink_timers(ctx);
             run_bomb_fuses(ctx);
             blink_bomb_bricks(ctx);
+            update_particles(ctx);
             
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
                 match update_lives_counter(ctx, -1) {
@@ -159,6 +161,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             draw_walls(ctx, phys);
             draw_particles(ctx);
             draw_shrinking_bricks(ctx);
+            draw_particles_old(ctx);
             draw_sprites(ctx);
             draw_blinking_bricks(ctx);
             draw_item_sprites(ctx);
@@ -206,7 +209,7 @@ fn draw_walls(ctx: &mut Context, phys: &PhysicsWorld) {
         .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
 }
 
-fn draw_particles(ctx: &mut Context) {
+fn draw_particles_old(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Particle, &Position)>()
         .into_iter()
@@ -452,13 +455,13 @@ fn despawn_bricks_spawn_powerups(
     let Context { world, command_buffer: cmd, assets, .. } = ctx;
     
     let explosions = world 
-        .query_mut::<(&Brick, &Position, &Bomb)>()
+        .query_mut::<(&Brick, &Position, &Bomb, &Emitter)>()
         .into_iter()
-        .filter_map(|(id, (brick, Position(pos), bomb))| match brick {
-            &Brick::Breakable(hp) if hp <= 0 => Some((id, *pos, bomb)),
+        .filter_map(|(id, (brick, Position(pos), bomb, emitter))| match brick {
+            &Brick::Breakable(hp) if hp <= 0 => Some((id, *pos, bomb, emitter)),
             _ => None,
         })
-        .filter_map(|(id, pos, bomb)| {
+        .filter_map(|(id, pos, bomb, emitter)| {
             if let Some(powerup) = drop_rate.roll_brick() {
                 entities::spawn_powerup_pickup(cmd, assets, powerup, pos);                
             }
@@ -467,7 +470,10 @@ fn despawn_bricks_spawn_powerups(
             phys.despawn_item(id);
             
             match bomb {
-                &Bomb::Explode(size) => Some((size, pos)),
+                &Bomb::Explode(size) => {
+                    emitter.emit(pos, cmd); 
+                    Some((size, pos))
+                },
                 _ => None,
             }
         })

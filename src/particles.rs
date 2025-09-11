@@ -166,7 +166,7 @@ mod components {
     }
 }
 
-mod systems {
+pub mod systems {
     use macroquad::prelude::{
         draw_rectangle,
         draw_poly,

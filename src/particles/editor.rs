@@ -55,7 +55,7 @@ pub struct ParticleEditor {
 
 impl ParticleEditor {
     pub fn new(ctx: &mut Context) -> Self {
-        request_new_screen_size(800.0, 800.0);
+        request_new_screen_size(600.0, 600.0);
         
         let custom_font = (
             ctx.assets.get_font("small"),
@@ -113,14 +113,27 @@ impl ParticleEditor {
                     
                     next_state.map(|s| self.state = s);
                 });
+                if ui.btn_press(K::Left, "Prev Emitter") {
+                    self.current_i = match self.current_i > 0 {
+                        true => self.current_i - 1,
+                        false => self.emitters.len() - 1,
+                    };
+                }
+                if ui.btn_press(K::Right, "Next Emitter") {
+                    self.current_i = match self.current_i < self.emitters.len() - 1 {
+                        true => self.current_i + 1,
+                        false => 0,
+                    };
+                }
                 if ui.btn_press(K::N, "Create New Emitter") {
-                    self.emitters.insert(self.current_i, new_emitter_entry(self.current_i));
+                    self.current_i = self.emitters.len();
+                    self.emitters.push(new_emitter_entry(self.current_i));
                 }
-                if is_key_pressed(K::Left) && self.current_i > 0 {
-                    self.current_i -= 1;
-                }
-                if is_key_pressed(K::Right) && self.current_i < self.emitters.len() - 1 {
-                    self.current_i += 1;
+                if self.emitters.len() > 1 && ui.btn_press(K::M, "Delete Emitter") {
+                    self.emitters.remove(self.current_i);
+                    if self.current_i > 0 {
+                        self.current_i -= 1;
+                    }
                 }
             },
             
@@ -216,6 +229,16 @@ impl ParticleEditor {
                         Some(K::X) => name.push('x'),
                         Some(K::Y) => name.push('y'),
                         Some(K::Z) => name.push('z'),
+                        Some(K::Key1) => name.push('1'),
+                        Some(K::Key2) => name.push('2'),
+                        Some(K::Key3) => name.push('3'),
+                        Some(K::Key4) => name.push('4'),
+                        Some(K::Key5) => name.push('5'),
+                        Some(K::Key6) => name.push('6'),
+                        Some(K::Key7) => name.push('7'),
+                        Some(K::Key8) => name.push('8'),
+                        Some(K::Key9) => name.push('9'),
+                        Some(K::Key0) => name.push('0'),
                         Some(K::Minus) if is_key_down(K::LeftShift) => name.push('_'),
                         Some(K::Backspace) => { name.pop(); },
                         Some(K::Enter) => {
