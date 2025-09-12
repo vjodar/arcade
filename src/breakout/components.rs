@@ -25,14 +25,11 @@ pub struct UiBar(pub f32);
 pub struct StateChangeTimer(pub Timer);
 pub struct HeldItemSprite(pub Sprite);
 pub struct Lives(pub i32);
-pub struct Particle(pub f32);
-pub struct ShrinkRate(pub f32);
 pub struct ShrinkingBrick(pub Rect);
 
-pub struct ParticleEmitter {
+pub struct EmissionTimer {
     pub timer: Timer,
-    pub radius: f32,
-    pub shrink_rate: f32,
+    pub emitter_name: &'static str,
 }
 
 pub enum Blink {

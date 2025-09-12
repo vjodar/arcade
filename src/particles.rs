@@ -120,6 +120,7 @@ impl Emitter {
                 
                 
                 (
+                    Particle,
                     self.particle_drawtype,
                     Lifespan(lifespan),
                     Position(self.emission_area.rnd(pos)),
@@ -144,13 +145,14 @@ impl EmitterMap {
     
     pub fn get<'a>(&'a self, name: &'static str) -> &'a Emitter {
         let Self(map) = self;
-        map.get(name).expect("Emitter not found: {name}")
+        map.get(name).expect(&format!("Emitter not found: {name}"))
     }
 }
 
 mod components {
     use macroquad::prelude::Vec2;
     
+    pub struct Particle;
     pub struct Lifespan(pub f32);
     pub struct Position(pub Vec2);
     pub struct Size(pub f32);
@@ -199,6 +201,15 @@ pub mod systems {
                 },
                 ParticleDrawtype::DrawCircle => draw_poly(pos.x, pos.y, 10, r, 0.0, WHITE, None),
             })
+    }
+    
+    pub fn clear_particles(ctx: &mut Context) {
+        ctx.world
+            .query_mut::<&Particle>()
+            .into_iter()
+            .for_each(|(id, _)| ctx.command_buffer.despawn(id));
+        
+        ctx.command_buffer.run_on(&mut ctx.world);
     }
     
     fn apply_velocity(ctx: &mut Context, dt: f32) {

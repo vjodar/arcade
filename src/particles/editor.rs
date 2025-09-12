@@ -55,7 +55,7 @@ pub struct ParticleEditor {
 
 impl ParticleEditor {
     pub fn new(ctx: &mut Context) -> Self {
-        request_new_screen_size(600.0, 600.0);
+        request_new_screen_size(400.0, 400.0);
         
         let custom_font = (
             ctx.assets.get_font("small"),
@@ -76,6 +76,7 @@ impl ParticleEditor {
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         let ui = &mut self.ui;
+        let emitters_len = self.emitters.len();
         let (emitter_name, emitter) = &mut self.emitters[self.current_i];
 
         if is_key_pressed(K::Space) {
@@ -113,23 +114,34 @@ impl ParticleEditor {
                     
                     next_state.map(|s| self.state = s);
                 });
-                if ui.btn_press(K::Left, "Prev Emitter") {
+                
+                let left = ui.btn_press(K::Left, "Prev Emitter");
+                let right = ui.btn_press(K::Right, "Next Emitter");
+                let new = ui.btn_press(K::N, "Create New Emitter");
+                let duplicate = ui.btn_press(K::M, "Duplicate Emitter");
+                let delete = ui.btn_press(K::Comma, "Delete Emitter");
+                
+                if left {
                     self.current_i = match self.current_i > 0 {
                         true => self.current_i - 1,
-                        false => self.emitters.len() - 1,
+                        false => emitters_len - 1,
                     };
-                }
-                if ui.btn_press(K::Right, "Next Emitter") {
-                    self.current_i = match self.current_i < self.emitters.len() - 1 {
+                    
+                } else if right {
+                    self.current_i = match self.current_i < emitters_len - 1 {
                         true => self.current_i + 1,
                         false => 0,
                     };
-                }
-                if ui.btn_press(K::N, "Create New Emitter") {
-                    self.current_i = self.emitters.len();
+                } else if new {
+                    self.current_i = emitters_len;
                     self.emitters.push(new_emitter_entry(self.current_i));
-                }
-                if self.emitters.len() > 1 && ui.btn_press(K::Comma, "Delete Emitter") {
+                    
+                } else if duplicate {
+                    self.current_i += 1;
+                    let duplicate = (format!("{emitter_name}_copy"), emitter.clone());
+                    self.emitters.insert(self.current_i, duplicate);
+                    
+                } else if emitters_len > 1 && delete {
                     self.emitters.remove(self.current_i);
                     if self.current_i > 0 {
                         self.current_i -= 1;
@@ -438,7 +450,7 @@ impl Adjust for u8 {
         *self = match *self < u8::MAX - n {
             true => *self + n,
             false => u8::MAX,
-        }
+        };
     }
     
     fn dec(&mut self) {
@@ -450,22 +462,24 @@ impl Adjust for u8 {
         *self = match *self > n {
             true => *self - n,
             false => 0
-        }
+        };
     }
 }
 
 impl Adjust for f32 {
     fn inc(&mut self) {
-        *self += match is_key_down(K::LeftShift) {
-            true => 10.0,
-            false => 1.0,
+        *self += match (is_key_down(K::LeftShift), is_key_down(K::LeftControl)) {
+            (true, false) => 10.0,
+            (false, true) => 0.1,
+            _ => 1.0,
         };
     }
     
     fn dec(&mut self) {
-        let n = match is_key_down(K::LeftShift) {
-            true => 10.0,
-            false => 1.0,
+        let n = match (is_key_down(K::LeftShift), is_key_down(K::LeftControl)) {
+            (true, false) => 10.0,
+            (false, true) => 0.1,
+            _ => 1.0,
         };
         *self = f32::max(*self - n, 0.0);
     }

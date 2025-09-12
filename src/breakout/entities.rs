@@ -94,7 +94,7 @@ pub fn spawn_main_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
         BallState::Launch { angle_degrees: -50.0 },
         spr,
         Position(Vec2::ZERO),
-        PARTICLE_EMITTER_MAIN,
+        EMISSION_TIMER_BALL_MAIN,
         DespawnOnDeath,
         DespawnOnLevelComplete,
     );
@@ -115,7 +115,7 @@ pub fn spawn_balloon_balls(ctx: &mut Context, phys: &mut PhysicsWorld, pos: Vec2
             ball_state,
             spr.clone_sprite(),
             Position(pos),
-            PARTICLE_EMITTER_BALLOON,
+            EMISSION_TIMER_BALL_BALLOON,
             DespawnOnDeath,
             DespawnOnLevelComplete,
         );
@@ -142,7 +142,7 @@ pub fn split_main_ball(
             ball_state,
             spr.clone_sprite(),
             Position(position),
-            PARTICLE_EMITTER_MINI,
+            EMISSION_TIMER_BALL_MINI,
             DespawnOnDeath,
             DespawnOnLevelComplete,
         );
@@ -325,18 +325,4 @@ pub fn spawn_lives_counter(ctx: &mut Context) {
     );
     
     ctx.world.spawn(lives);
-}
-
-pub fn spawn_particle(cmd: &mut CommandBuffer, emitter: &ParticleEmitter, pos: Vec2) {
-    let &ParticleEmitter { radius, shrink_rate, .. } = emitter;
-    
-    let particle = (
-        Particle(radius),
-        ShrinkRate(shrink_rate),
-        Position(pos),
-        DespawnOnDeath,
-        DespawnOnLevelComplete,
-    );
-    
-    cmd.spawn(particle);
 }

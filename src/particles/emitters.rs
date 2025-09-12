@@ -1,5 +1,5 @@
 use super::{ *, EmissionArea::*, ParticleDrawtype::*, };
-pub const EMITTERS: [(&'static str, Emitter); 7] = [
+pub const EMITTERS: [(&'static str, Emitter); 10] = [
     (
         "my_test_emitter_1",
         Emitter {
@@ -260,7 +260,7 @@ pub const EMITTERS: [(&'static str, Emitter); 7] = [
             ),
             particle_lifespan: Range(
                 0.0,
-                2.0,
+                1.0,
             ),
             particle_drawtype: DrawCircle,
             particle_size: ParticleSize {
@@ -275,8 +275,8 @@ pub const EMITTERS: [(&'static str, Emitter); 7] = [
             },
             particle_velocity: Vector {
                 magnitude: Range(
-                    50.0,
-                    300.0,
+                    100.0,
+                    200.0,
                 ),
                 direction: Range(
                     0.0,
@@ -285,16 +285,16 @@ pub const EMITTERS: [(&'static str, Emitter); 7] = [
             },
             particle_acceleration: Vector {
                 magnitude: Range(
-                    0.0,
-                    0.0,
+                    60.0,
+                    180.0,
                 ),
                 direction: Range(
-                    0.0,
-                    0.0,
+                    240.0,
+                    300.0,
                 ),
             },
             particle_linear_damping: Range(
-                20.0,
+                15.0,
                 40.0,
             ),
         },
@@ -304,12 +304,12 @@ pub const EMITTERS: [(&'static str, Emitter); 7] = [
         Emitter {
             emission_area: Point,
             emission_count: Range(
-                5,
-                20,
+                8,
+                13,
             ),
             particle_lifespan: Range(
                 0.0,
-                2.0,
+                1.0,
             ),
             particle_drawtype: DrawCircle,
             particle_size: ParticleSize {
@@ -324,12 +324,61 @@ pub const EMITTERS: [(&'static str, Emitter); 7] = [
             },
             particle_velocity: Vector {
                 magnitude: Range(
-                    50.0,
+                    40.0,
                     150.0,
                 ),
                 direction: Range(
                     0.0,
                     360.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    100.0,
+                    140.0,
+                ),
+                direction: Range(
+                    270.0,
+                    270.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                20.0,
+                40.0,
+            ),
+        },
+    ),
+    (
+        "breakout_ball_main",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                1,
+                1,
+            ),
+            particle_lifespan: Range(
+                0.5999999,
+                0.5999999,
+            ),
+            particle_drawtype: DrawCircle,
+            particle_size: ParticleSize {
+                start: Range(
+                    2.4999995,
+                    2.4999995,
+                ),
+                end: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
                 ),
             },
             particle_acceleration: Vector {
@@ -343,8 +392,106 @@ pub const EMITTERS: [(&'static str, Emitter); 7] = [
                 ),
             },
             particle_linear_damping: Range(
-                20.0,
-                40.0,
+                0.0,
+                0.0,
+            ),
+        },
+    ),
+    (
+        "breakout_ball_mini",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                1,
+                1,
+            ),
+            particle_lifespan: Range(
+                0.2,
+                0.2,
+            ),
+            particle_drawtype: DrawRect,
+            particle_size: ParticleSize {
+                start: Range(
+                    1.0,
+                    1.0,
+                ),
+                end: Range(
+                    1.0,
+                    1.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                0.0,
+                0.0,
+            ),
+        },
+    ),
+    (
+        "breakout_ball_balloon",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                1,
+                1,
+            ),
+            particle_lifespan: Range(
+                0.3,
+                0.3,
+            ),
+            particle_drawtype: DrawCircle,
+            particle_size: ParticleSize {
+                start: Range(
+                    3.0,
+                    3.0,
+                ),
+                end: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                0.0,
+                0.0,
             ),
         },
     ),

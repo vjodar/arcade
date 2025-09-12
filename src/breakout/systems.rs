@@ -3,7 +3,6 @@ use macroquad::prelude::{
     Vec2,
     KeyCode,
     draw_rectangle, draw_rectangle_lines,
-    draw_poly,
     is_key_down, is_key_pressed,
     get_frame_time,
 };
@@ -13,7 +12,7 @@ use crate::{
     Context,
     utils::{ TimerResult, shuffle },
     get_virtual_mouse,
-    particles::{ Emitter, systems::{ update_particles, draw_particles } },
+    particles::systems as particle_systems,
 };
 use super::{
     Breakout,
@@ -73,15 +72,13 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, drop_rate);
             despawn_dead_enemies_spawn_items(ctx, phys);
             despawn_offscreen_balls(ctx, phys);
-            emit_ball_particles(ctx);
-            shrink_particles(ctx);
-            despawn_particles(ctx);
+            run_emission_timers(ctx);
             shrink_bricks(ctx);
             despawn_shrunk_bricks(ctx);
             run_active_blink_timers(ctx);
             run_bomb_fuses(ctx);
             blink_bomb_bricks(ctx);
-            update_particles(ctx);
+            particle_systems::update_particles(ctx);
             
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
                 match update_lives_counter(ctx, -1) {
@@ -100,6 +97,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                     None => *state = State::GameOver,
                     Some(lvl) => {
                         despawn_entities::<DespawnOnLevelComplete>(ctx, phys);
+                        particle_systems::clear_particles(ctx);
                         *ball_spd_mod = 1.0;
                         *drop_rate = DropRate::default();
                         entities::spawn_brick_grid(ctx, phys, lvl);
@@ -159,9 +157,8 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     match &game.state {
         State::Play => {
             draw_walls(ctx, phys);
-            draw_particles(ctx);
+            particle_systems::draw_particles(ctx);
             draw_shrinking_bricks(ctx);
-            draw_particles_old(ctx);
             draw_sprites(ctx);
             draw_blinking_bricks(ctx);
             draw_item_sprites(ctx);
@@ -207,15 +204,6 @@ fn draw_walls(ctx: &mut Context, phys: &PhysicsWorld) {
         .into_iter()
         .map(|(id, _)| phys.get_rect(id))
         .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
-}
-
-fn draw_particles_old(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<(&Particle, &Position)>()
-        .into_iter()
-        .for_each(|(_, (&Particle(radius), &Position(pos)))| {
-            draw_poly(pos.x, pos.y, 8, radius, 0.0, WHITE, None);
-        });
 }
 
 fn draw_sprites(ctx: &mut Context) {
@@ -312,9 +300,12 @@ fn launch_balls(ctx: &mut Context) {
     if !is_key_pressed(KeyCode::Space) { return }
     
     ctx.world 
-        .query_mut::<(&mut BallState, &BallType)>()
+        .query_mut::<(&mut BallState, &BallType, &mut EmissionTimer)>()
         .into_iter()
-        .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
+        .for_each(|(_, (state, ball_type, emission_timer))| {
+            emission_timer.timer.start();
+            state.to_move(ball_type);
+        });
 }
 
 fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld, ball_spd_mod: f32) {
@@ -426,6 +417,7 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
                     EnemyState::Dead => return,
                     _ => *enemy_state = EnemyState::Dead,
                 }
+                return;
             }
         });
 }
@@ -463,9 +455,8 @@ fn despawn_bricks_spawn_powerups(
         })
         .filter_map(|(id, pos, bomb)| {
             if let Some(powerup) = drop_rate.roll_brick() {
-                entities::spawn_powerup_pickup(cmd, assets, powerup, pos);                
+                entities::spawn_powerup_pickup(cmd, assets, powerup, pos);
             }
-            entities::spawn_shrinking_brick(cmd, pos);
             cmd.despawn(id);
             phys.despawn_item(id);
             
@@ -474,7 +465,10 @@ fn despawn_bricks_spawn_powerups(
                     particle_emitters.get(size.get_emitter_name()).emit(pos, cmd); 
                     Some((size, pos))
                 },
-                _ => None,
+                _ => {
+                    entities::spawn_shrinking_brick(cmd, pos);
+                    None
+                },
             }
         })
         .collect::<Vec<_>>();
@@ -1023,42 +1017,19 @@ fn no_remaining_main_balls(ctx: &mut Context) -> bool {
         .any(|(_, b_type)| matches!(b_type, &BallType::Main))
 }
 
-fn emit_ball_particles(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<(&mut ParticleEmitter, &Position, &BallState)>()
-        .into_iter()
-        .filter_map(|(_, (emitter, &Position(pos), state))| match state {
-            BallState::Move { .. } => match emitter.timer.update() {
-                TimerResult::Elapsed => Some((emitter, pos)),
-                _ => None,
-            }
-            _ => None,
-        })
-        .for_each(|(e, p)| entities::spawn_particle(&mut ctx.command_buffer, e, p));
-        
-    ctx.command_buffer.run_on(&mut ctx.world);
-}
-
-fn shrink_particles(ctx: &mut Context) {
-    let dt = get_frame_time();
+fn run_emission_timers(ctx: &mut Context) {
+    let Context { world, command_buffer: cmd, particle_emitters, .. } = ctx;
     
-    ctx.world 
-        .query_mut::<(&mut Particle, &ShrinkRate)>()
+    world
+        .query_mut::<(&mut EmissionTimer, &Position)>()
         .into_iter()
-        .for_each(|(_, (Particle(r), &ShrinkRate(shrink)))| *r -= shrink * dt);
-}
-
-fn despawn_particles(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<&Particle>()
-        .into_iter()
-        .filter_map(|(id, &Particle(radius))| match radius {
-            ..0.0 => Some(id),
+        .filter_map(|(_, (emission_timer, &Position(pos)))| match emission_timer.timer.update() {
+            TimerResult::Elapsed => Some((emission_timer.emitter_name, pos)),
             _ => None,
         })
-        .for_each(|id| ctx.command_buffer.despawn(id));
+        .for_each(|(name, pos)| particle_emitters.get(name).emit(pos, cmd));
         
-    ctx.command_buffer.run_on(&mut ctx.world);
+    cmd.run_on(world);
 }
 
 fn shrink_bricks(ctx: &mut Context) {
