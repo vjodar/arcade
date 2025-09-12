@@ -541,9 +541,12 @@ fn activate_ball_powerup(
         0 => (),
         count => (0..count).for_each(|_| {
             ctx.world
-                .query_mut::<(&mut BallState, &BallType)>()
+                .query_mut::<(&mut BallState, &BallType, &mut EmissionTimer)>()
                 .into_iter()
-                .for_each(|(_, (state, ball_type))| state.to_move(ball_type));
+                .for_each(|(_, (state, ball_type, emission_timer))| {
+                    emission_timer.timer.start();
+                    state.to_move(ball_type);
+                });
             entities::spawn_main_ball(ctx, phys);
         }),
     }

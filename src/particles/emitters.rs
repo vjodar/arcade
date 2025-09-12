@@ -357,14 +357,14 @@ pub const EMITTERS: [(&'static str, Emitter); 10] = [
                 1,
             ),
             particle_lifespan: Range(
-                0.5999999,
-                0.5999999,
+                0.5,
+                0.5,
             ),
             particle_drawtype: DrawCircle,
             particle_size: ParticleSize {
                 start: Range(
-                    2.4999995,
-                    2.4999995,
+                    2.8,
+                    2.8,
                 ),
                 end: Range(
                     0.0,
@@ -406,8 +406,8 @@ pub const EMITTERS: [(&'static str, Emitter); 10] = [
                 1,
             ),
             particle_lifespan: Range(
-                0.2,
-                0.2,
+                0.1,
+                0.1,
             ),
             particle_drawtype: DrawRect,
             particle_size: ParticleSize {

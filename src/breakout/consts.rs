@@ -76,7 +76,7 @@ pub const LIVES_POSITION: Vec2 = Vec2 {
     y: PLAY_AREA.y + PLAY_AREA.h - 4.0,
 };
 pub const EMISSION_TIMER_BALL_MAIN: EmissionTimer = EmissionTimer {
-    timer: Timer::new(0.03, false),
+    timer: Timer::new(0.02, false),
     emitter_name: "breakout_ball_main",
 };
 pub const EMISSION_TIMER_BALL_MINI: EmissionTimer = EmissionTimer {
