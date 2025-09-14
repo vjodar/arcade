@@ -11,7 +11,7 @@ mod context {
             shmup_definitions,
         },
         assets::Assets,
-        particles::EmitterMap,
+        particles::ParticleEmitter,
     };
     
     // Used to get unique, incrementing values (for DrawOrder by spawn order)
@@ -35,7 +35,7 @@ mod context {
         pub entity_builder: EntityBuilder,
         pub command_buffer: CommandBuffer,
         pub counter: Counter,
-        pub particle_emitters: EmitterMap,
+        pub particle_emitter: ParticleEmitter,
     }
     
     impl Context {
@@ -47,7 +47,7 @@ mod context {
                 entity_builder: EntityBuilder::new(),
                 command_buffer: CommandBuffer::new(),
                 counter: Counter::new(),
-                particle_emitters: EmitterMap::new(),
+                particle_emitter: ParticleEmitter::new(),
             }
         }
         

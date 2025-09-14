@@ -49,6 +49,7 @@ impl Iterator for Levels {
 pub const BRICK_GRIDS: &[&'static str] = &[
     "
         ...........
+        ...........
         .111111111.
         .111111111.
         .11.....11.

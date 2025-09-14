@@ -10,7 +10,7 @@ use macroquad::prelude::{
     Vec2, 
     rand::{ RandomRange, gen_range },
 };
-use hecs::CommandBuffer;
+use hecs::{ World, Bundle };
 use crate::FRAMERATE;
 use components::*;
 
@@ -102,50 +102,65 @@ impl Emitter {
         }
     }
 
-    pub fn emit(&self, pos: Vec2, cmd: &mut CommandBuffer) {        
-        (0..self.emission_count.get())
-            .map(|_| {
-                let lifespan = self.particle_lifespan.get();                
-                let (size, size_delta) = {
-                    let ParticleSize { start, end } = &self.particle_size;
-                    match start == end {
-                        true => (start.get(), 0.0),
-                        false => {
-                            let (s0, s1) = (start.get(), end.get());
-                            let size_delta = (s1 - s0) / lifespan;
-                            (s0, size_delta)                            
-                        }
+    pub fn emit(&self, pos: Vec2) -> impl Iterator<Item = impl Bundle> + use<'_> {
+        (0..self.emission_count.get()).map(move |_| {
+            let lifespan = self.particle_lifespan.get();                
+            let (size, size_delta) = {
+                let ParticleSize { start, end } = &self.particle_size;
+                match start == end {
+                    true => (start.get(), 0.0),
+                    false => {
+                        let (s0, s1) = (start.get(), end.get());
+                        let size_delta = (s1 - s0) / lifespan;
+                        (s0, size_delta)                            
                     }
-                };
-                
-                
-                (
-                    Particle,
-                    self.particle_drawtype,
-                    Lifespan(lifespan),
-                    Position(self.emission_area.rnd(pos)),
-                    Size(size), 
-                    SizeDelta(size_delta),
-                    Velocity(self.particle_velocity.get()),
-                    Acceleration(self.particle_acceleration.get()),
-                    LinearDamping(self.particle_linear_damping.get() * DAMPING_FACTOR),
-                )
-            })
-            .for_each(|p| cmd.spawn(p));        
+                }
+            };            
+            
+            (
+                Particle,
+                self.particle_drawtype,
+                Lifespan(lifespan),
+                Position(self.emission_area.rnd(pos)),
+                Size(size), 
+                SizeDelta(size_delta),
+                Velocity(self.particle_velocity.get()),
+                Acceleration(self.particle_acceleration.get()),
+                LinearDamping(self.particle_linear_damping.get() * DAMPING_FACTOR),
+            )
+        }) 
     }
 }
 
-// Wrapper around HashMap for safe use in Context
-pub struct EmitterMap(HashMap<&'static str, Emitter>);
+// Struct to manage particle emission for use in Context
+pub struct ParticleEmitter {
+    emitter_map: HashMap<&'static str, Emitter>,
+    spawn_queue: Vec<(&'static str, Vec2)>,
+}
 
-impl EmitterMap {
+impl ParticleEmitter {
     pub fn new() -> Self {
-        Self(HashMap::from(emitters::EMITTERS))
+        Self {
+            emitter_map: HashMap::from(emitters::EMITTERS),
+            spawn_queue: Vec::new(),            
+        }
     }
     
-    pub fn get<'a>(&'a self, name: &'static str) -> &'a Emitter {
-        let Self(map) = self;
-        map.get(name).expect(&format!("Emitter not found: {name}"))
+    pub fn emit(&mut self, emitter_name: &'static str, pos: Vec2) {
+        self.spawn_queue.push((emitter_name, pos));
+    }
+    
+    pub fn run_on(&mut self, world: &mut World) {
+        let spawn_iter = self.spawn_queue
+            .drain(..)
+            .flat_map(|(name, pos)| {
+                self.emitter_map
+                    .get(name)
+                    .expect(&format!("Emitter not found: {name}"))
+                    .emit(pos)
+            });
+            
+        world.spawn_batch(spawn_iter);
     }
 }
 

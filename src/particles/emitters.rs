@@ -259,7 +259,7 @@ pub const EMITTERS: [(&'static str, Emitter); 10] = [
                 30,
             ),
             particle_lifespan: Range(
-                0.0,
+                0.2,
                 1.0,
             ),
             particle_drawtype: DrawCircle,
@@ -308,14 +308,14 @@ pub const EMITTERS: [(&'static str, Emitter); 10] = [
                 13,
             ),
             particle_lifespan: Range(
-                0.0,
+                0.39999992,
                 1.0,
             ),
             particle_drawtype: DrawCircle,
             particle_size: ParticleSize {
                 start: Range(
-                    3.0,
-                    6.0,
+                    5.0,
+                    7.0,
                 ),
                 end: Range(
                     0.0,
@@ -324,7 +324,7 @@ pub const EMITTERS: [(&'static str, Emitter); 10] = [
             },
             particle_velocity: Vector {
                 magnitude: Range(
-                    40.0,
+                    50.0,
                     150.0,
                 ),
                 direction: Range(

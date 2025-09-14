@@ -80,6 +80,8 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             blink_bomb_bricks(ctx);
             particle_systems::update_particles(ctx);
             
+            ctx.particle_emitter.run_on(&mut ctx.world);
+            
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
                 match update_lives_counter(ctx, -1) {
                     ..0 => *state = State::GameOver,
@@ -444,7 +446,7 @@ fn despawn_bricks_spawn_powerups(
     phys: &mut PhysicsWorld,
     drop_rate: &mut DropRate,
 ) -> Vec<(ExplosionSize, Vec2)> {
-    let Context { world, command_buffer: cmd, assets, particle_emitters, .. } = ctx;
+    let Context { world, command_buffer: cmd, assets, particle_emitter, .. } = ctx;
     
     let explosions = world 
         .query_mut::<(&Brick, &Position, &Bomb)>()
@@ -462,7 +464,7 @@ fn despawn_bricks_spawn_powerups(
             
             match bomb {
                 &Bomb::Explode(size) => {
-                    particle_emitters.get(size.get_emitter_name()).emit(pos, cmd); 
+                    particle_emitter.emit(size.get_emitter_name(), pos);
                     Some((size, pos))
                 },
                 _ => {
@@ -1021,18 +1023,14 @@ fn no_remaining_main_balls(ctx: &mut Context) -> bool {
 }
 
 fn run_emission_timers(ctx: &mut Context) {
-    let Context { world, command_buffer: cmd, particle_emitters, .. } = ctx;
-    
-    world
+    ctx.world
         .query_mut::<(&mut EmissionTimer, &Position)>()
         .into_iter()
         .filter_map(|(_, (emission_timer, &Position(pos)))| match emission_timer.timer.update() {
             TimerResult::Elapsed => Some((emission_timer.emitter_name, pos)),
             _ => None,
         })
-        .for_each(|(name, pos)| particle_emitters.get(name).emit(pos, cmd));
-        
-    cmd.run_on(world);
+        .for_each(|(name, pos)| ctx.particle_emitter.emit(name, pos));
 }
 
 fn shrink_bricks(ctx: &mut Context) {
