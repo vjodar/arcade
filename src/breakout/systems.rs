@@ -402,7 +402,8 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
                     match ball_type {
                         &BallType::Main | &BallType::Mini => if ball_pos.y < pos.y {
                             let delta = (ball_pos - pos) * PADDLE_BOUNCE_ANGLE_INFLUENCE;
-                            *direction = delta.normalize();
+                            *direction += delta.normalize();
+                            *direction = direction.normalize();
                         },
                         &BallType::Balloon => {
                             let _ = ctx.world.despawn(ball);

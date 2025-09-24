@@ -43,9 +43,9 @@ impl Breakout {
         let phys = &mut physics_world;        
         let mut levels = {
             Levels::new()
-                .shuffle(5)
+                // .shuffle(10)
                 // .nth(25)
-                // .last()
+                .last()
         };
         
         entities::spawn_brick_grid(ctx, phys, levels.next().unwrap());
