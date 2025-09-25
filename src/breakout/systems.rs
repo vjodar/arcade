@@ -395,15 +395,16 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
                 return;
             }
             
-            // Adjust angle of Ball if hit top of a Paddle
+            // Adjust angle of Ball if hit top of a Paddle.
+            // Ball's direction will rotate left or right depending on the distance from the ball
+            // to the center of the paddle.
             if let Ok((_, &Position(pos))) = ctx.world.query_one_mut::<(&Paddle, &Position)>(trgt) {
                 let q = ctx.world.query_one_mut::<(&mut BallState, &BallType, &Position)>(ball);
                 if let Ok((BallState::Move { direction, .. }, ball_type, &Position(ball_pos))) = q {
                     match ball_type {
                         &BallType::Main | &BallType::Mini => if ball_pos.y < pos.y {
-                            let delta = (ball_pos - pos) * PADDLE_BOUNCE_ANGLE_INFLUENCE;
-                            *direction += delta.normalize();
-                            *direction = direction.normalize();
+                            let dx = (ball_pos.x - pos.x) / (PADDLE_RECT.x * 0.5);
+                            *direction = Vec2::normalize(*direction + Vec2::X * dx);
                         },
                         &BallType::Balloon => {
                             let _ = ctx.world.despawn(ball);

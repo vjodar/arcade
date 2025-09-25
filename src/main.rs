@@ -106,7 +106,7 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
         
-        if !is_key_pressed(KeyCode::Q) {
+        if is_key_pressed(KeyCode::Q) {
             return Some("ParticleEditor");
         }
         
