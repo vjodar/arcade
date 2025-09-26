@@ -43,9 +43,9 @@ impl Breakout {
         let phys = &mut physics_world;        
         let mut levels = {
             Levels::new()
-                // .shuffle(10)
+                .shuffle(10)
                 // .nth(25)
-                .last()
+                // .last()
         };
         
         entities::spawn_brick_grid(ctx, phys, levels.next().unwrap());
@@ -55,6 +55,7 @@ impl Breakout {
         entities::spawn_enemy_wall(ctx, phys);
         entities::spawn_balloon_floor(ctx, phys);
         entities::spawn_lives_counter(ctx);
+        entities::spawn_score_counter(ctx);
         
 		Self { 
             levels,

@@ -15,6 +15,26 @@ pub const PLAY_AREA: Rect = Rect {
     w: 150.0,
     h: SCREEN_RECT.h,
 };
+pub const UI_AREA: Rect = {
+    let x = PLAY_AREA.x + PLAY_AREA.w;
+    let w = SCREEN_RECT.w - x;
+    let h = SCREEN_RECT.h;
+    Rect { x, y: 0.0, w, h }
+};
+pub const SCORE_UI_AREA: Rect = Rect {
+    h: 20.0,
+    ..UI_AREA
+};
+pub const POWERUP_UI_AREA: Rect = {
+    let y = UI_AREA.y + SCORE_UI_AREA.h - 1.0;
+    let h = UI_AREA.h - y - 20.0;
+    Rect { y, h, ..UI_AREA }
+};
+pub const LIVES_UI_AREA: Rect = {
+    let y = POWERUP_UI_AREA.y + POWERUP_UI_AREA.h - 1.0;
+    let h = UI_AREA.h - y;
+    Rect { y, h, ..UI_AREA }
+};
 pub const BRICK_COLLIDER: Rect = Rect { 
     x: BRICK_W * -0.5,
     y: BRICK_H * -0.5,
@@ -49,8 +69,8 @@ pub const SPEED_MOD_SLOW: f32 = 0.5;
 pub const POWERUP_TEXT_BOX: TextBox = TextBox::new().align(Vec2::ZERO).font_size(4);
 pub const UI_BAR_OFFSET: Vec2 = Vec2::new(0.0, 8.0);
 pub const UI_BAR_SIZE: Vec2 = Vec2::new(40.0, 8.0);
-pub const POWERUP_UI_X_POS: f32 = PLAY_AREA.x + PLAY_AREA.w + 2.0;
-pub const POWERUP_UI_Y_POS_START: f32 = 2.0;
+pub const POWERUP_UI_X_POS: f32 = POWERUP_UI_AREA.x + 2.0;
+pub const POWERUP_UI_Y_POS_START: f32 = POWERUP_UI_AREA.y + 4.0;
 pub const POWERUP_UI_Y_POS_INC_FACTOR: f32 = 20.0;
 pub const BARRIER_COLLIDER: Rect = Rect { x: 1.0, y: 186.0, w: 148.0, h: 1.0 };
 pub const MAIN_BALL_BARRIER_DAMAGE: f32 = 0.33;
@@ -69,11 +89,9 @@ pub const ENEMY_FLOAT_MOVESPEED: f32 = 0.6 * 60.0;
 pub const ENEMY_STATE_CHANGE_DURATION: f32 = 1.0;
 pub const ENEMY_STATE_CHANGE_FLOAT_CHANCE: f32 = 66.0;
 pub const ENEMY_SPAWN_TIMER_INTERVAL: f32 = 5.0;
-pub const LIVES_TEXT_BOX: TextBox = TextBox::new().align(Vec2::Y).font_size(4);
-pub const LIVES_POSITION: Vec2 = Vec2 {
-    x: POWERUP_UI_X_POS, 
-    y: PLAY_AREA.y + PLAY_AREA.h - 4.0,
-};
+pub const LIVES_TEXT_BOX: TextBox = TextBox::new().font_size(4);
+pub const SCORE_TEXT_BOX: TextBox = LIVES_TEXT_BOX;
+pub const SCORE_INCREMENT: i32 = 10;
 pub const EMISSION_TIMER_BALL_MAIN: EmissionTimer = EmissionTimer {
     timer: Timer::new(0.02, false),
     emitter_name: "breakout_ball_main",

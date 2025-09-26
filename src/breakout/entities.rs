@@ -321,8 +321,20 @@ pub fn spawn_lives_counter(ctx: &mut Context) {
     let lives = (
         Lives(count),
         Text(format!("Lives: {count}"), LIVES_TEXT_BOX),
-        Position(LIVES_POSITION),
+        Position(LIVES_UI_AREA.center()),
     );
     
     ctx.world.spawn(lives);
+}
+
+pub fn spawn_score_counter(ctx: &mut Context) {
+    let score = Default::default();
+    
+    let score = (
+        Score(score),
+        Text(format!("Score: {score}"), SCORE_TEXT_BOX),
+        Position(SCORE_UI_AREA.center()),
+    );
+    
+    ctx.world.spawn(score);
 }

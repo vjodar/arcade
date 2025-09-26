@@ -25,6 +25,7 @@ pub struct UiBar(pub f32);
 pub struct StateChangeTimer(pub Timer);
 pub struct HeldItemSprite(pub Sprite);
 pub struct Lives(pub i32);
+pub struct Score(pub i32);
 pub struct ShrinkingBrick(pub Rect);
 
 pub struct EmissionTimer {

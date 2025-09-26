@@ -36,6 +36,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
         drop_rate,
     } = game;
     let pwrup_stck_len = pwrup_stck.len();
+    let mut score_inc = 0;
     
     match state {     
         State::Play => {
@@ -44,9 +45,9 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             update_launch_ball_position(ctx, phys);
             launch_balls(ctx);
             move_and_resolve_balls(ctx, phys, *ball_spd_mod);
-            handle_ball_collisions(ctx, phys);
+            handle_ball_collisions(ctx, phys, &mut score_inc);
             let explosions = &despawn_bricks_spawn_powerups(ctx, phys, drop_rate);
-            handle_explosions(explosions, ctx, phys);
+            handle_explosions(explosions, ctx, phys, &mut score_inc);
             despawn_dead_barrier(ctx, phys);
             lower_pickups(ctx);
             despawn_offscreen_pickups(ctx);
@@ -79,6 +80,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             run_bomb_fuses(ctx);
             blink_bomb_bricks(ctx);
             particle_systems::update_particles(ctx);
+            update_score_counter(ctx, score_inc);
             
             ctx.particle_emitter.run_on(&mut ctx.world);
             
@@ -158,6 +160,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     
     match &game.state {
         State::Play => {
+            draw_ui_rects();
             draw_walls(ctx, phys);
             particle_systems::draw_particles(ctx);
             draw_shrinking_bricks(ctx);
@@ -235,6 +238,14 @@ fn draw_paddle(ctx: &mut Context, phys: &PhysicsWorld) {
         .query_mut::<&Paddle>()
         .into_iter()
         .map(|(id, _)| phys.get_rect(id))
+        .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
+}
+
+fn draw_ui_rects() {
+    let rects = [SCORE_UI_AREA, POWERUP_UI_AREA, LIVES_UI_AREA];
+    
+    rects
+        .into_iter()
         .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
 }
 
@@ -334,7 +345,7 @@ fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld, ball_spd_m
         });
 }
 
-fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
+fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut i32) {
     ctx.world 
         .query_mut::<&mut BallState>()
         .into_iter()
@@ -359,6 +370,7 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
                     Brick::Breakable(hp) => {
                         match bomb {
                             Bomb::Inactive => {
+                                *score_inc += SCORE_INCREMENT;
                                 *hp -= 1;
                                 let new_spr = match *hp {
                                     3 => Some("breakout_brick_03"),
@@ -366,9 +378,10 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld) {
                                     1 => Some("breakout_brick_01"),
                                     _ => None,
                                 };
-                                new_spr.map(|s| *spr = ctx.assets.get_sprite(s));                            
+                                new_spr.map(|s| *spr = ctx.assets.get_sprite(s));
                             },
                             _ => {
+                                *score_inc += *hp * SCORE_INCREMENT;
                                 *hp = 0;
                                 *bomb = Bomb::Explode(ExplosionSize::Big);
                             },
@@ -446,7 +459,7 @@ fn despawn_dead_barrier(ctx: &mut Context, phys: &mut PhysicsWorld) {
 fn despawn_bricks_spawn_powerups(
     ctx: &mut Context, 
     phys: &mut PhysicsWorld,
-    drop_rate: &mut DropRate,
+    drop_rate: &mut DropRate,    
 ) -> Vec<(ExplosionSize, Vec2)> {
     let Context { world, command_buffer: cmd, assets, particle_emitter, .. } = ctx;
     
@@ -482,7 +495,12 @@ fn despawn_bricks_spawn_powerups(
     explosions
 }
 
-fn handle_explosions(explosions: &[(ExplosionSize, Vec2)], ctx: &mut Context, phys: &PhysicsWorld) {
+fn handle_explosions(
+    explosions: &[(ExplosionSize, Vec2)], 
+    ctx: &mut Context, 
+    phys: &PhysicsWorld,
+    score_inc: &mut i32,
+) {
     explosions
         .into_iter()
         .flat_map(|(size, pos)| phys.query_rect(size.get_rect(*pos)))
@@ -491,6 +509,7 @@ fn handle_explosions(explosions: &[(ExplosionSize, Vec2)], ctx: &mut Context, ph
             let Ok((brick, bomb)) = query else { return };
             
             if let Brick::Breakable(hp) = brick {
+                *score_inc += *hp * SCORE_INCREMENT;
                 *hp = 0;
                 if let Bomb::Active { .. } = bomb {
                     *bomb = Bomb::Explode(ExplosionSize::Big)
@@ -1106,6 +1125,19 @@ fn blink_bomb_bricks(ctx: &mut Context) {
                 }
             }
         });
+}
+
+fn update_score_counter(ctx: &mut Context, score_inc: i32) {
+    if score_inc == 0 { return }
+    
+    let (score, text) = ctx.world 
+        .query_mut::<(&mut Score, &mut Text)>()
+        .into_iter()
+        .find_map(|(_, (Score(score), Text(text, _)))| Some((score, text)))
+        .unwrap();
+        
+    *score += score_inc;
+    *text = format!("Score: {score}");
 }
 
 #[derive(Default)]
