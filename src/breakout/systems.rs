@@ -35,11 +35,19 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
         enemy_spawn_timer,
         drop_rate,
     } = game;
-    let pwrup_stck_len = pwrup_stck.len();
-    let mut score_inc = 0;
     
-    match state {     
+    match state {
+        State::SpawnPaddle(timer) => if let TimerResult::Elapsed = timer.update() {
+            entities::spawn_paddle(ctx, phys);
+            entities::spawn_main_ball(ctx, phys);
+            *state = State::Play;
+        },
+        
         State::Play => {
+            let pwrup_stck_len = pwrup_stck.len();
+            let mut score_inc = 0;
+            let mut despawn_queue = DespawnQueue::default();
+            
             drop_rate.update();
             move_paddle(ctx, phys);
             update_launch_ball_position(ctx, phys);
@@ -88,10 +96,9 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 match update_lives_counter(ctx, -1) {
                     ..0 => *state = State::GameOver,
                     0.. => {
+                        despawn_queue.extend::<DespawnOnDeath>(ctx);
                         *ball_spd_mod = 1.0;
-                        despawn_entities::<DespawnOnDeath>(ctx, phys);
-                        entities::spawn_paddle(ctx, phys);   
-                        entities::spawn_main_ball(ctx, phys);                     
+                        *state = State::death_pause();
                     },
                 }
             }
@@ -100,16 +107,15 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 match levels.next() {
                     None => *state = State::GameOver,
                     Some(lvl) => {
-                        despawn_entities::<DespawnOnLevelComplete>(ctx, phys);
-                        particle_systems::clear_particles(ctx);
+                        despawn_queue.extend::<DespawnOnLevelComplete>(ctx);
                         *ball_spd_mod = 1.0;
                         *drop_rate = DropRate::default();
-                        entities::spawn_brick_grid(ctx, phys, lvl);
-                        entities::spawn_main_ball(ctx, phys);
-                        entities::spawn_paddle(ctx, phys);                        
+                        *state = State::level_transition(lvl);
                     }
                 }
             }
+            
+            despawn_queue.flush(ctx, phys);
             
             #[cfg(debug_assertions)]
             {
@@ -148,10 +154,29 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                     macroquad::window::set_fullscreen(true);
                 }
             }
-        },        
+        },
+
+        State::DeathPause(timer) => {
+            particle_systems::update_particles(ctx);          
+            
+            if let TimerResult::Elapsed = timer.update() {
+                *state = State::spawn_paddle();
+            }
+        },
+        
+        State::LevelTransition(timer, lvl) => {
+            particle_systems::update_particles(ctx); 
+            
+            if let TimerResult::Elapsed = timer.update() {
+                particle_systems::clear_particles(ctx);
+                entities::spawn_brick_grid(ctx, phys, lvl);
+                *state = State::spawn_paddle();
+            }
+        }
+        
         State::GameOver => {
             
-        }
+        },
     }    
 }
 
@@ -159,7 +184,21 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     let phys = &game.physics_world;
     
     match &game.state {
-        State::Play => {
+        &State::SpawnPaddle(timer) => {
+            draw_ui_rects();
+            draw_walls(ctx, phys);
+            particle_systems::draw_particles(ctx);
+            draw_shrinking_bricks(ctx);
+            draw_sprites(ctx);
+            draw_blinking_bricks(ctx);
+            draw_item_sprites(ctx);
+            draw_barrier(ctx, phys);
+            draw_spawning_paddle(timer.ratio());
+            draw_text(ctx);
+            draw_ui_bars(ctx);
+        }
+        
+        State::Play | State::DeathPause(..) | State::LevelTransition(..) => {
             draw_ui_rects();
             draw_walls(ctx, phys);
             particle_systems::draw_particles(ctx);
@@ -178,8 +217,16 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
                 phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
             }            
         },
+        
         State::GameOver => (),
     }    
+}
+
+fn draw_spawning_paddle(progress: f32) {
+    let h = PADDLE_RECT.h;
+    let w = PADDLE_RECT.w * progress;
+    let Vec2 { x, y } = PADDLE_RECT.center() - Vec2::new(w, h) * 0.5;
+    draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
 }
 
 fn draw_blinking_bricks(ctx: &mut Context) {
@@ -1016,17 +1063,38 @@ fn despawn_offscreen_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-fn despawn_entities<T: Component>(ctx: &mut Context, phys: &mut PhysicsWorld) {
-    ctx.world
-        .query_mut::<&T>()
-        .into_iter()
-        .for_each(|(id, _)| {
-            ctx.command_buffer.despawn(id);
-            if phys.contains_item(id) {
-                phys.despawn_item(id);
-            }
-        });
-    ctx.command_buffer.run_on(&mut ctx.world);
+#[derive(Default)]
+struct DespawnQueue {
+    queue: Vec<Entity>,
+}
+
+impl DespawnQueue {    
+    fn extend<T: Component>(&mut self, ctx: &mut Context) {
+        let entities = ctx.world    
+            .query_mut::<&T>()
+            .into_iter()
+            .map(|(id, _)| id);
+            
+        self.queue.extend(entities);
+    }
+    
+    fn flush(self, ctx: &mut Context, phys: &mut PhysicsWorld) {
+        self.queue
+            .into_iter()
+            .for_each(|id| {                
+                ctx.world 
+                    .query_one_mut::<&OnDespawn>(id)
+                    .ok()
+                    .map(|trigger| match trigger {
+                        OnDespawn::SpawnParticles => (), 
+                    });
+                    
+                ctx.world.despawn(id).unwrap();                
+                if phys.contains_item(id) { 
+                    phys.despawn_item(id) 
+                }
+            });
+    }
 }
 
 fn level_complete(ctx: &mut Context) -> bool {

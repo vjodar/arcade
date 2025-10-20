@@ -33,6 +33,11 @@ pub struct EmissionTimer {
     pub emitter_name: &'static str,
 }
 
+// TODO: Death Particles for balls (main, mini, balloon), paddle, explosive bricks
+pub enum OnDespawn { 
+    SpawnParticles, 
+}
+
 pub enum Blink {
     Inactive,
     Active(Timer),

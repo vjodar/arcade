@@ -1,5 +1,5 @@
 use super::{ *, EmissionArea::*, ParticleDrawtype::*, };
-pub const EMITTERS: [(&'static str, Emitter); 10] = [
+pub const EMITTERS: [(&'static str, Emitter); 11] = [
     (
         "my_test_emitter_1",
         Emitter {
@@ -345,6 +345,55 @@ pub const EMITTERS: [(&'static str, Emitter); 10] = [
             particle_linear_damping: Range(
                 20.0,
                 40.0,
+            ),
+        },
+    ),
+    (
+        "breakout_death_main",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                10,
+                10,
+            ),
+            particle_lifespan: Range(
+                2.0,
+                4.0,
+            ),
+            particle_drawtype: DrawCircle,
+            particle_size: ParticleSize {
+                start: Range(
+                    2.0,
+                    3.0,
+                ),
+                end: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    50.0,
+                    200.0,
+                ),
+                direction: Range(
+                    200.0,
+                    340.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    400.0,
+                    600.0,
+                ),
+                direction: Range(
+                    90.0,
+                    90.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                0.0,
+                0.0,
             ),
         },
     ),

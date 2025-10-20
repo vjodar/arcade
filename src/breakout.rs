@@ -23,8 +23,25 @@ use levels::Levels;
 pub type PhysicsWorld = physics::PhysicsWorld<Entity, collision::CollisionType>;
 
 enum State {
+    SpawnPaddle(Timer),
     Play,
+    DeathPause(Timer),
+    LevelTransition(Timer, &'static str),
     GameOver,
+}
+
+impl State {
+    fn spawn_paddle() -> Self {
+        Self::SpawnPaddle(Timer::new(SPAWN_PADDLE_DURATION, true))
+    }
+    
+    fn death_pause() -> Self {
+        Self::DeathPause(Timer::new(DEATH_PAUSE_DURATION, true))
+    }
+    
+    fn level_transition(lvl: &'static str) -> Self {
+        Self::LevelTransition(Timer::new(1.0, true), lvl)
+    }
 }
 
 pub struct Breakout {
@@ -44,13 +61,11 @@ impl Breakout {
         let mut levels = {
             Levels::new()
                 .shuffle(10)
-                // .nth(25)
+                // .nth(50)
                 // .last()
         };
         
         entities::spawn_brick_grid(ctx, phys, levels.next().unwrap());
-        entities::spawn_main_ball(ctx, phys);
-        entities::spawn_paddle(ctx, phys);
         entities::spawn_walls(ctx, phys);
         entities::spawn_enemy_wall(ctx, phys);
         entities::spawn_balloon_floor(ctx, phys);
@@ -59,7 +74,7 @@ impl Breakout {
         
 		Self { 
             levels,
-            state: State::Play,
+            state: State::spawn_paddle(),
             physics_world, 
             ball_speed_modifier: 1.0,
             powerup_display_stack: Vec::new(),

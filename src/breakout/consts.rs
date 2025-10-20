@@ -122,3 +122,5 @@ pub const EXPLOSION_RECT_BIG: Rect = Rect {
     w: EXP_RECT_BIG_SIZE.x,
     h: EXP_RECT_BIG_SIZE.y,
 };
+pub const SPAWN_PADDLE_DURATION: f32 = 0.3;
+pub const DEATH_PAUSE_DURATION: f32 = 1.3 - SPAWN_PADDLE_DURATION;

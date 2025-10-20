@@ -86,10 +86,10 @@ impl Timer {
 		self.start();
 	}
     
-    // pub fn ratio(&self) -> f32 {
-        // match self.limit {
-            // 0.0 => 0.0,
-            // limit => self.current / limit,
-        // }
-    // }
+    pub fn ratio(&self) -> f32 {
+        match self.limit {
+            0.0 => 0.0,
+            limit => self.current / limit,
+        }
+    }
 }
