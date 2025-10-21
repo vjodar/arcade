@@ -28,9 +28,23 @@ pub struct Lives(pub i32);
 pub struct Score(pub i32);
 pub struct ShrinkingBrick(pub Rect);
 #[derive(Default)]
-pub struct DespawnQueue(pub bool);
+pub struct DespawnQueue(pub bool, pub DespawnActivity);
+
+#[derive(Default, Copy, Clone)]
+pub enum DespawnActivity {
+    #[default]
+    Nothing,
+    Ball,
+    Brick,
+    Enemy,
+    Paddle,
+}
 
 impl DespawnQueue {
+    pub fn new(activity: DespawnActivity) -> Self {
+        Self(false, activity)
+    }
+    
     pub fn on(&mut self) {
         self.0 = true;
     }

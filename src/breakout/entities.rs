@@ -61,7 +61,7 @@ pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'sta
                 Blink::Inactive,
                 Bomb::Inactive,
                 DespawnOnLevelComplete,
-                DespawnQueue::default(),
+                DespawnQueue::new(DespawnActivity::Brick),
             );
             let id = ctx.world.spawn(brick);
             phys.spawn_item(id, BRICK_COLLIDER.offset(pos), CollisionType::Brick);
@@ -99,7 +99,7 @@ pub fn spawn_main_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
         EMISSION_TIMER_BALL_MAIN,
         DespawnOnDeath,
         DespawnOnLevelComplete,
-        DespawnQueue::default(),
+        DespawnQueue::new(DespawnActivity::Ball),
     );
     
     let id = ctx.world.spawn(ball);
@@ -121,7 +121,7 @@ pub fn spawn_balloon_balls(ctx: &mut Context, phys: &mut PhysicsWorld, pos: Vec2
             EMISSION_TIMER_BALL_BALLOON,
             DespawnOnDeath,
             DespawnOnLevelComplete,
-            DespawnQueue::default(),
+            DespawnQueue::new(DespawnActivity::Ball),
         );
         
         let id = ctx.world.spawn(ball);
@@ -149,7 +149,7 @@ pub fn split_main_ball(
             EMISSION_TIMER_BALL_MINI,
             DespawnOnDeath,
             DespawnOnLevelComplete,
-            DespawnQueue::default(),
+            DespawnQueue::new(DespawnActivity::Ball),
         );
         
         let id = ctx.world.spawn(ball);
@@ -169,7 +169,7 @@ pub fn spawn_paddle(ctx: &mut Context, phys: &mut PhysicsWorld) {
         Position(pos),
         DespawnOnDeath,
         DespawnOnLevelComplete,
-        DespawnQueue::default(),
+        DespawnQueue::new(DespawnActivity::Paddle),
     );
     
     let id = ctx.world.spawn(paddle);
@@ -319,7 +319,7 @@ pub fn spawn_enemy(ctx: &mut Context, phys: &mut PhysicsWorld, held_item: HeldIt
         item_sprite,
         Position(pos),
         DespawnOnLevelComplete,
-        DespawnQueue::default(),
+        DespawnQueue::new(DespawnActivity::Enemy),
     );
     
     let id = ctx.world.spawn(enemy);

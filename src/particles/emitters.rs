@@ -363,8 +363,8 @@ pub const EMITTERS: [(&'static str, Emitter); 11] = [
             particle_drawtype: DrawCircle,
             particle_size: ParticleSize {
                 start: Range(
+                    1.0,
                     2.0,
-                    3.0,
                 ),
                 end: Range(
                     0.0,

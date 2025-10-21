@@ -6,7 +6,7 @@ use macroquad::prelude::{
     is_key_down, is_key_pressed,
     get_frame_time,
 };
-use hecs::{ Entity, Component };
+use hecs::Entity;
 use crate::{ 
     SCREEN_RECT, 
     Context,
@@ -37,10 +37,14 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
     } = game;
     
     match state {
-        State::SpawnPaddle(timer) => if let TimerResult::Elapsed = timer.update() {
-            entities::spawn_paddle(ctx, phys);
-            entities::spawn_main_ball(ctx, phys);
-            *state = State::Play;
+        State::SpawnPaddle(timer) => {
+            particle_systems::update_particles(ctx);
+            
+            if let TimerResult::Elapsed = timer.update() {
+                entities::spawn_paddle(ctx, phys);
+                entities::spawn_main_ball(ctx, phys);
+                *state = State::Play;
+            }
         },
         
         State::Play => {
@@ -89,13 +93,11 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             particle_systems::update_particles(ctx);
             update_score_counter(ctx, score_inc);
             
-            ctx.particle_emitter.run_on(&mut ctx.world);
-            
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
                 match update_lives_counter(ctx, -1) {
                     ..0 => *state = State::GameOver,
                     0.. => {
-                        despawn_queue_by_component::<DespawnOnDeath>(ctx);
+                        despawn_on_death(ctx);
                         *ball_spd_mod = 1.0;
                         *state = State::death_pause();
                     },
@@ -106,7 +108,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 match levels.next() {
                     None => *state = State::GameOver,
                     Some(lvl) => {
-                        despawn_queue_by_component::<DespawnOnLevelComplete>(ctx);
+                        despawn_on_level_complete(ctx);
                         *ball_spd_mod = 1.0;
                         *drop_rate = DropRate::default();
                         *state = State::level_transition(lvl);
@@ -115,6 +117,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             }
             
             run_despawn_queue(ctx, phys);
+            ctx.particle_emitter.run_on(&mut ctx.world);
             
             #[cfg(debug_assertions)]
             {
@@ -156,7 +159,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
         },
 
         State::DeathPause(timer) => {
-            particle_systems::update_particles(ctx);          
+            particle_systems::update_particles(ctx);
             
             if let TimerResult::Elapsed = timer.update() {
                 *state = State::spawn_paddle();
@@ -1129,11 +1132,21 @@ fn update_score_counter(ctx: &mut Context, score_inc: i32) {
     *text = format!("Score: {score}");
 }
 
-fn despawn_queue_by_component<T: Component>(ctx: &mut Context) {
+fn despawn_on_death(ctx: &mut Context) {
     ctx.world    
-        .query_mut::<(&T, &mut DespawnQueue)>()
+        .query_mut::<(&DespawnOnDeath, &mut DespawnQueue)>()
         .into_iter()
         .for_each(|(_, (_, despawn))| despawn.on());
+}
+
+fn despawn_on_level_complete(ctx: &mut Context) {
+    ctx.world    
+        .query_mut::<(&DespawnOnLevelComplete, &mut DespawnQueue)>()
+        .into_iter()
+        .for_each(|(_, (_, despawn))| {
+            *despawn = DespawnQueue::default(); // Skip any despawn activity
+            despawn.on();
+        });
 }
 
 fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld) {
@@ -1141,21 +1154,38 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld) {
         .query_mut::<&DespawnQueue>()
         .into_iter()
         .filter_map(|(id, despawn)| match despawn {
-            DespawnQueue(true) => Some(id),
-            DespawnQueue(false) => None,
+            &DespawnQueue(true, activity) => Some((id, activity)),
+            &DespawnQueue(false, _) => None,
         })
         .collect::<Vec<_>>();
         
-    ids.into_iter().for_each(|id| {
-        let query = ctx.world.query_one_mut::<(&HeldItem, &Position)>(id);
-        if let Ok((item, &Position(pos))) = query {
-            match item {
-                HeldItem::Balloon => entities::spawn_balloon_balls(ctx, phys, pos),
-                HeldItem::Powerup(pwrup) => {
-                    let Context { command_buffer: cmd, assets, .. } = ctx;
-                    entities::spawn_powerup_pickup(cmd, assets, *pwrup, pos);
-                }, 
-            }
+    ids.into_iter().for_each(|(id, despawn_activity)| {
+        match despawn_activity {
+            DespawnActivity::Nothing => (),
+            DespawnActivity::Ball => {
+                let query = ctx.world.query_one_mut::<(&BallType, &Position)>(id);
+                if let Ok((ball_type, &Position(pos))) = query {
+                    let emitter_name = match ball_type {
+                        _ => "breakout_death_main",
+                    };
+                    
+                    ctx.particle_emitter.emit(emitter_name, pos);
+                }
+            },
+            DespawnActivity::Brick => (),
+            DespawnActivity::Enemy => {
+                let query = ctx.world.query_one_mut::<(&HeldItem, &Position)>(id);
+                if let Ok((item, &Position(pos))) = query {
+                    match item {
+                        HeldItem::Balloon => entities::spawn_balloon_balls(ctx, phys, pos),
+                        HeldItem::Powerup(pwrup) => {
+                            let Context { command_buffer: cmd, assets, .. } = ctx;
+                            entities::spawn_powerup_pickup(cmd, assets, *pwrup, pos);
+                        }, 
+                    }
+                }
+            },
+            DespawnActivity::Paddle => (),
         }
         
         // TODO: Don't need buffer, update spawns to go directly to world.                
