@@ -53,13 +53,13 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             update_launch_ball_position(ctx, phys);
             launch_balls(ctx);
             move_and_resolve_balls(ctx, phys, *ball_spd_mod);
-            handle_ball_collisions(ctx, phys, &mut score_inc);
-            let explosions = &despawn_bricks_spawn_powerups(ctx, phys, drop_rate);
+            handle_ball_collisions(ctx, &mut score_inc, &mut despawn_queue);
+            let explosions = &despawn_bricks_spawn_powerups(ctx, drop_rate, &mut despawn_queue);
             handle_explosions(explosions, ctx, phys, &mut score_inc);
-            despawn_dead_barrier(ctx, phys);
+            despawn_dead_barrier(ctx, &mut despawn_queue);
             lower_pickups(ctx);
-            despawn_offscreen_pickups(ctx);
-            let powerup_counter = &collect_powerups(ctx, phys);
+            despawn_offscreen_pickups(ctx, &mut despawn_queue);
+            let powerup_counter = &collect_powerups(ctx, phys, &mut despawn_queue);
             activate_ball_powerup(powerup_counter, ctx, phys);
             activate_barrier_powerup(powerup_counter, ctx, phys, pwrup_stck);
             activate_expand_powerup(powerup_counter, ctx, pwrup_stck);
@@ -70,20 +70,20 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             update_powerup_display_stack(ctx, pwrup_stck, pwrup_stck_len);
             update_enter_speed_mod_powerups(ctx, ball_spd_mod);
             update_hold_speed_mod_powerups(ctx);
-            update_exit_speed_mod_powerups(ctx, ball_spd_mod);   
+            update_exit_speed_mod_powerups(ctx, ball_spd_mod, &mut despawn_queue);   
             update_grow_expand_powerups(ctx, phys);
             update_hold_expand_powerups(ctx);
-            update_shrink_expand_powerups(ctx, phys);
+            update_shrink_expand_powerups(ctx, phys, &mut despawn_queue);
             move_enter_enemies(ctx, phys);
             transition_enter_enemies(ctx, phys);
             move_float_enemies(ctx, phys);
             run_enemy_state_change_timers(ctx);
             run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, drop_rate);
-            despawn_dead_enemies_spawn_items(ctx, phys);
-            despawn_offscreen_balls(ctx, phys);
+            despawn_dead_enemies_spawn_items(ctx, phys, &mut despawn_queue);
+            despawn_offscreen_balls(ctx, phys, &mut despawn_queue);
             run_emission_timers(ctx);
             shrink_bricks(ctx);
-            despawn_shrunk_bricks(ctx);
+            despawn_shrunk_bricks(ctx, &mut despawn_queue);
             run_active_blink_timers(ctx);
             run_bomb_fuses(ctx);
             blink_bomb_bricks(ctx);
@@ -96,7 +96,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 match update_lives_counter(ctx, -1) {
                     ..0 => *state = State::GameOver,
                     0.. => {
-                        despawn_queue.extend::<DespawnOnDeath>(ctx);
+                        despawn_queue.add_with_component::<DespawnOnDeath>(ctx);
                         *ball_spd_mod = 1.0;
                         *state = State::death_pause();
                     },
@@ -107,7 +107,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 match levels.next() {
                     None => *state = State::GameOver,
                     Some(lvl) => {
-                        despawn_queue.extend::<DespawnOnLevelComplete>(ctx);
+                        despawn_queue.add_with_component::<DespawnOnLevelComplete>(ctx);
                         *ball_spd_mod = 1.0;
                         *drop_rate = DropRate::default();
                         *state = State::level_transition(lvl);
@@ -392,7 +392,11 @@ fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld, ball_spd_m
         });
 }
 
-fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut i32) {
+fn handle_ball_collisions(
+    ctx: &mut Context, 
+    score_inc: &mut i32,
+    despawn_queue: &mut DespawnQueue,
+) {
     ctx.world 
         .query_mut::<&mut BallState>()
         .into_iter()
@@ -466,10 +470,7 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc:
                             let dx = (ball_pos.x - pos.x) / (PADDLE_RECT.x * 0.5);
                             *direction = Vec2::normalize(*direction + Vec2::X * dx);
                         },
-                        &BallType::Balloon => {
-                            let _ = ctx.world.despawn(ball);
-                            phys.despawn_item(ball);
-                        },
+                        &BallType::Balloon => despawn_queue.push(ball),
                     }
                     
                 }                
@@ -486,31 +487,27 @@ fn handle_ball_collisions(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc:
         });
 }
 
-fn despawn_dead_barrier(ctx: &mut Context, phys: &mut PhysicsWorld) {
-    ctx.world 
+fn despawn_dead_barrier(ctx: &mut Context, despawn_queue: &mut DespawnQueue) {
+    let ids = ctx.world 
         .query_mut::<&UiBar>()
         .with::<&Barrier>()
         .into_iter()
         .filter_map(|(id, &UiBar(hp))| match hp {
             0.0 => Some(id),
             _ => None,
-        })
-        .for_each(|id| {
-            ctx.command_buffer.despawn(id);
-            phys.despawn_item(id);
         });
         
-    ctx.command_buffer.run_on(&mut ctx.world);
+    despawn_queue.extend(ids);
 }
 
 fn despawn_bricks_spawn_powerups(
     ctx: &mut Context, 
-    phys: &mut PhysicsWorld,
-    drop_rate: &mut DropRate,    
+    drop_rate: &mut DropRate,   
+    despawn_queue: &mut DespawnQueue,
 ) -> Vec<(ExplosionSize, Vec2)> {
     let Context { world, command_buffer: cmd, assets, particle_emitter, .. } = ctx;
     
-    let explosions = world 
+    world 
         .query_mut::<(&Brick, &Position, &Bomb)>()
         .into_iter()
         .filter_map(|(id, (brick, Position(pos), bomb))| match brick {
@@ -521,8 +518,7 @@ fn despawn_bricks_spawn_powerups(
             if let Some(powerup) = drop_rate.roll_brick() {
                 entities::spawn_powerup_pickup(cmd, assets, powerup, pos);
             }
-            cmd.despawn(id);
-            phys.despawn_item(id);
+            despawn_queue.push(id);
             
             match bomb {
                 &Bomb::Explode(size) => {
@@ -535,11 +531,7 @@ fn despawn_bricks_spawn_powerups(
                 },
             }
         })
-        .collect::<Vec<_>>();
-
-    cmd.run_on(world);
-    
-    explosions
+        .collect::<Vec<_>>()
 }
 
 fn handle_explosions(
@@ -575,7 +567,11 @@ fn lower_pickups(ctx: &mut Context) {
         .for_each(|(_, Position(pos))| pos.y += PICKUP_GRAVITY * dt);
 }
 
-fn collect_powerups(ctx: &mut Context, phys: &PhysicsWorld) -> PowerupCounter {
+fn collect_powerups(
+    ctx: &mut Context, 
+    phys: &PhysicsWorld, 
+    despawn_queue: &mut DespawnQueue,
+) -> PowerupCounter {
     let paddle = ctx.world 
         .query_mut::<&Paddle>()
         .into_iter()
@@ -583,23 +579,19 @@ fn collect_powerups(ctx: &mut Context, phys: &PhysicsWorld) -> PowerupCounter {
         .next()
         .unwrap();
     
-    let collected_powerups = ctx.world 
+    ctx.world 
         .query_mut::<(&Pickup, &Position, &PowerupType)>()
         .into_iter()
         .filter_map(|(id, (&Pickup(rect), &Position(pos), powerup))| {
             match rect.offset(pos).overlaps(&paddle) {
                 true => {
-                    ctx.command_buffer.despawn(id);                    
+                    despawn_queue.push(id);
                     Some(*powerup)
                 },
                 false => None,
             }
         })
-        .collect::<PowerupCounter>();
-    
-    ctx.command_buffer.run_on(&mut ctx.world);
-    
-    collected_powerups
+        .collect::<PowerupCounter>()
 }
 
 fn activate_ball_powerup(
@@ -825,18 +817,20 @@ fn update_hold_speed_mod_powerups(ctx: &mut Context) {
         });
 }
 
-fn update_exit_speed_mod_powerups(ctx: &mut Context, ball_spd_mod: &mut f32) {
+fn update_exit_speed_mod_powerups(
+    ctx: &mut Context, 
+    ball_spd_mod: &mut f32, 
+    despawn_queue: &mut DespawnQueue,
+) {
     ctx.world
         .query_mut::<&mut SpeedMod>()
         .into_iter()
         .for_each(|(id, spd_mod)| if let SpeedModState::Exit = spd_mod.state {
             match *ball_spd_mod == spd_mod.target {
-                true => ctx.command_buffer.despawn(id),
+                true => despawn_queue.push(id),
                 false => spd_mod.increment(ball_spd_mod, get_frame_time()),
             }
         });
-        
-    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 fn update_grow_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
@@ -898,7 +892,11 @@ fn update_hold_expand_powerups(ctx: &mut Context) {
         });
 }
 
-fn update_shrink_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
+fn update_shrink_expand_powerups(
+    ctx: &mut Context, 
+    phys: &mut PhysicsWorld,
+    despawn_queue: &mut DespawnQueue,
+) {
     let Some(expand_id) = ctx.world 
         .query_mut::<&ExpandState>()
         .into_iter()
@@ -917,7 +915,7 @@ fn update_shrink_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let paddle_rect = phys.get_rect_mut(paddle_id);
     
     match paddle_rect.w == PADDLE_RECT.w {
-        true => ctx.world.despawn(expand_id).unwrap(),
+        true => despawn_queue.push(expand_id),
         false => {
             let dw_frame = paddle_rect.w - EXPAND_GROW_RATE * get_frame_time();
             let next_w = PADDLE_RECT.w.max(dw_frame);
@@ -994,18 +992,21 @@ fn run_enemy_state_change_timers(ctx: &mut Context) {
         .for_each(|state| state.to_rnd_state());
 }
 
-fn despawn_dead_enemies_spawn_items(ctx: &mut Context, phys: &mut PhysicsWorld) {
+fn despawn_dead_enemies_spawn_items(
+    ctx: &mut Context, 
+    phys: &mut PhysicsWorld,
+    despawn_queue: &mut DespawnQueue,
+) {
     ctx.world
         .query_mut::<(&EnemyState, &HeldItem, &Position)>()
         .into_iter()
         .filter_map(|(id, (state, item, &Position(pos)))| match state {
-            EnemyState::Dead => {
-                let Context { command_buffer: cmd, assets, .. } = ctx;
-                cmd.despawn(id);
-                phys.despawn_item(id);
+            EnemyState::Dead => {                
+                despawn_queue.push(id);
                 match item {
                     HeldItem::Balloon => Some(pos),
                     HeldItem::Powerup(pwrup) => {
+                        let Context { command_buffer: cmd, assets, .. } = ctx;
                         entities::spawn_powerup_pickup(cmd, assets, *pwrup, pos);
                         None
                     },
@@ -1038,63 +1039,32 @@ fn run_enemy_spawn_timer(
     entities::spawn_enemy(ctx, phys, held_item);
 }
 
-fn despawn_offscreen_pickups(ctx: &mut Context) {
-    ctx.world 
+fn despawn_offscreen_pickups(ctx: &mut Context, despawn_queue: &mut DespawnQueue) {
+    let ids = ctx.world 
         .query_mut::<(&Pickup, &Position)>()
         .into_iter()
         .filter_map(|(id, (&Pickup(r), &Position(p)))| match r.offset(p).overlaps(&SCREEN_RECT) {
             true => None,
             false => Some(id),
-        })
-        .for_each(|id| ctx.command_buffer.despawn(id));
-        
-    ctx.command_buffer.run_on(&mut ctx.world);
-}
-
-fn despawn_offscreen_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {
-    ctx.world 
-        .query_mut::<&BallType>()
-        .into_iter()
-        .for_each(|(id, _)| if phys.get_rect(id).overlaps(&PLAY_AREA) == false {
-            ctx.command_buffer.despawn(id);
-            phys.despawn_item(id);
         });
         
-    ctx.command_buffer.run_on(&mut ctx.world);
+    despawn_queue.extend(ids);
 }
 
-#[derive(Default)]
-struct DespawnQueue {
-    queue: Vec<Entity>,
-}
-
-impl DespawnQueue {    
-    fn extend<T: Component>(&mut self, ctx: &mut Context) {
-        let entities = ctx.world    
-            .query_mut::<&T>()
-            .into_iter()
-            .map(|(id, _)| id);
-            
-        self.queue.extend(entities);
-    }
-    
-    fn flush(self, ctx: &mut Context, phys: &mut PhysicsWorld) {
-        self.queue
-            .into_iter()
-            .for_each(|id| {                
-                ctx.world 
-                    .query_one_mut::<&OnDespawn>(id)
-                    .ok()
-                    .map(|trigger| match trigger {
-                        OnDespawn::SpawnParticles => (), 
-                    });
-                    
-                ctx.world.despawn(id).unwrap();                
-                if phys.contains_item(id) { 
-                    phys.despawn_item(id) 
-                }
-            });
-    }
+fn despawn_offscreen_balls(
+    ctx: &mut Context, 
+    phys: &mut PhysicsWorld, 
+    despawn_queue: &mut DespawnQueue,
+) {
+    let ids = ctx.world 
+        .query_mut::<&BallType>()
+        .into_iter()
+        .filter_map(|(id, _)| match phys.get_rect(id).overlaps(&PLAY_AREA) {
+            false => Some(id),
+            true => None,
+        });
+        
+    despawn_queue.extend(ids);
 }
 
 fn level_complete(ctx: &mut Context) -> bool {
@@ -1138,17 +1108,16 @@ fn shrink_bricks(ctx: &mut Context) {
         });
 }
 
-fn despawn_shrunk_bricks(ctx: &mut Context) {
-    ctx.world 
+fn despawn_shrunk_bricks(ctx: &mut Context, despawn_queue: &mut DespawnQueue) {
+    let ids = ctx.world 
         .query_mut::<&ShrinkingBrick>()
         .into_iter()
         .filter_map(|(id, ShrinkingBrick(rect))| match rect.size() == Vec2::ZERO {
             true => Some(id),
             false => None,
-        })
-        .for_each(|id| ctx.command_buffer.despawn(id));
+        });
         
-    ctx.command_buffer.run_on(&mut ctx.world);
+    despawn_queue.extend(ids);
 }
 
 fn run_active_blink_timers(ctx: &mut Context) {
@@ -1238,5 +1207,47 @@ impl FromIterator<PowerupType> for PowerupCounter {
         });
         
         powerups
+    }
+}
+
+#[derive(Default)]
+struct DespawnQueue {
+    queue: Vec<Entity>,
+}
+
+impl DespawnQueue {
+    fn push(&mut self, id: Entity) {
+        self.queue.push(id);
+    }
+    
+    fn extend(&mut self, iter: impl IntoIterator<Item=Entity>) {
+        self.queue.extend(iter);
+    }
+    
+    fn add_with_component<T: Component>(&mut self, ctx: &mut Context) {
+        let entities = ctx.world    
+            .query_mut::<&T>()
+            .into_iter()
+            .map(|(id, _)| id);
+            
+        self.extend(entities);
+    }
+    
+    fn flush(self, ctx: &mut Context, phys: &mut PhysicsWorld) {
+        self.queue
+            .into_iter()
+            .for_each(|id| {                
+                ctx.world 
+                    .query_one_mut::<&OnDespawn>(id)
+                    .ok()
+                    .map(|trigger| match trigger {
+                        OnDespawn::SpawnParticles => (), 
+                    });
+                    
+                ctx.world.despawn(id).unwrap();                
+                if phys.contains_item(id) { 
+                    phys.despawn_item(id) 
+                }
+            });
     }
 }
