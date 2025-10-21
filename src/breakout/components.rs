@@ -27,15 +27,18 @@ pub struct HeldItemSprite(pub Sprite);
 pub struct Lives(pub i32);
 pub struct Score(pub i32);
 pub struct ShrinkingBrick(pub Rect);
+#[derive(Default)]
+pub struct DespawnQueue(pub bool);
+
+impl DespawnQueue {
+    pub fn on(&mut self) {
+        self.0 = true;
+    }
+}
 
 pub struct EmissionTimer {
     pub timer: Timer,
     pub emitter_name: &'static str,
-}
-
-// TODO: Death Particles for balls (main, mini, balloon), paddle, explosive bricks
-pub enum OnDespawn { 
-    SpawnParticles, 
 }
 
 pub enum Blink {
