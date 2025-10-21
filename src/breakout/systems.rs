@@ -79,7 +79,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             move_float_enemies(ctx, phys);
             run_enemy_state_change_timers(ctx);
             run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, drop_rate);
-            despawn_dead_enemies_spawn_items(ctx, phys, &mut despawn_queue);
+            despawn_dead_enemies_spawn_items(ctx, &mut despawn_queue);
             despawn_offscreen_balls(ctx, phys, &mut despawn_queue);
             run_emission_timers(ctx);
             shrink_bricks(ctx);
@@ -477,6 +477,7 @@ fn handle_ball_collisions(
                 return;
             }
             
+            // Kill enemy
             if let Ok(enemy_state) = ctx.world.query_one_mut::<&mut EnemyState>(trgt) {
                 match enemy_state {
                     EnemyState::Dead => return,
@@ -994,31 +995,40 @@ fn run_enemy_state_change_timers(ctx: &mut Context) {
 
 fn despawn_dead_enemies_spawn_items(
     ctx: &mut Context, 
-    phys: &mut PhysicsWorld,
     despawn_queue: &mut DespawnQueue,
 ) {
-    ctx.world
-        .query_mut::<(&EnemyState, &HeldItem, &Position)>()
-        .into_iter()
-        .filter_map(|(id, (state, item, &Position(pos)))| match state {
-            EnemyState::Dead => {                
-                despawn_queue.push(id);
-                match item {
-                    HeldItem::Balloon => Some(pos),
-                    HeldItem::Powerup(pwrup) => {
-                        let Context { command_buffer: cmd, assets, .. } = ctx;
-                        entities::spawn_powerup_pickup(cmd, assets, *pwrup, pos);
-                        None
-                    },
-                }                
-            },
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .for_each(|pos| entities::spawn_balloon_balls(ctx, phys, pos));
+    // ctx.world
+        // .query_mut::<(&EnemyState, &HeldItem, &Position)>()
+        // .into_iter()
+        // .filter_map(|(id, (state, item, &Position(pos)))| match state {
+            // EnemyState::Dead => {                
+                // despawn_queue.push(id);
+                // match item {
+                    // HeldItem::Balloon => Some(pos),
+                    // HeldItem::Powerup(pwrup) => {
+                        // let Context { command_buffer: cmd, assets, .. } = ctx;
+                        // entities::spawn_powerup_pickup(cmd, assets, *pwrup, pos);
+                        // None
+                    // },
+                // }                
+            // },
+            // _ => None,
+        // })
+        // .collect::<Vec<_>>()
+        // .into_iter()
+        // .for_each(|pos| entities::spawn_balloon_balls(ctx, phys, pos));
         
-    ctx.command_buffer.run_on(&mut ctx.world);
+    // ctx.command_buffer.run_on(&mut ctx.world);
+    
+    let ids = ctx.world 
+        .query_mut::<&EnemyState>()
+        .into_iter()
+        .filter_map(|(id, state)| match state {
+            EnemyState::Dead => Some(id),
+            _ => None,
+        });
+        
+    despawn_queue.extend(ids);
 }
 
 fn run_enemy_spawn_timer(
@@ -1234,20 +1244,34 @@ impl DespawnQueue {
     }
     
     fn flush(self, ctx: &mut Context, phys: &mut PhysicsWorld) {
-        self.queue
-            .into_iter()
-            .for_each(|id| {                
-                ctx.world 
-                    .query_one_mut::<&OnDespawn>(id)
-                    .ok()
-                    .map(|trigger| match trigger {
-                        OnDespawn::SpawnParticles => (), 
-                    });
-                    
-                ctx.world.despawn(id).unwrap();                
-                if phys.contains_item(id) { 
-                    phys.despawn_item(id) 
+        self.queue.into_iter().for_each(|id| {                
+            ctx.world 
+                .query_one_mut::<&OnDespawn>(id)
+                .ok()
+                .map(|trigger| match trigger {
+                    OnDespawn::SpawnParticles => (), 
+                });
+                
+            let query = ctx.world.query_one_mut::<(&EnemyState, &HeldItem, &Position)>(id);
+            if let Ok((_, item, &Position(pos))) = query {
+                match item {
+                    HeldItem::Balloon => entities::spawn_balloon_balls(ctx, phys, pos),
+                    HeldItem::Powerup(pwrup) => {
+                        let Context { command_buffer: cmd, assets, .. } = ctx;
+                        entities::spawn_powerup_pickup(cmd, assets, *pwrup, pos);
+                    }, 
                 }
-            });
+                
+                return 
+            }
+            
+            // TODO: Don't need buffer, update spawns to go directly to world.                
+            ctx.command_buffer.run_on(&mut ctx.world); 
+            
+            ctx.world.despawn(id).unwrap();                
+            if phys.contains_item(id) { 
+                phys.despawn_item(id) 
+            }
+        });
     }
 }
