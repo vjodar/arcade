@@ -1,5 +1,5 @@
 use super::{ *, EmissionArea::*, ParticleDrawtype::*, };
-pub const EMITTERS: [(&'static str, Emitter); 11] = [
+pub const EMITTERS: [(&'static str, Emitter); 13] = [
     (
         "my_test_emitter_1",
         Emitter {
@@ -349,6 +349,55 @@ pub const EMITTERS: [(&'static str, Emitter); 11] = [
         },
     ),
     (
+        "breakout_death_paddle",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                30,
+                30,
+            ),
+            particle_lifespan: Range(
+                0.3,
+                0.79999995,
+            ),
+            particle_drawtype: DrawRect,
+            particle_size: ParticleSize {
+                start: Range(
+                    1.0,
+                    3.0,
+                ),
+                end: Range(
+                    0.0,
+                    1.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    50.0,
+                    200.0,
+                ),
+                direction: Range(
+                    0.0,
+                    360.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    90.0,
+                    90.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                5.0,
+                15.0,
+            ),
+        },
+    ),
+    (
         "breakout_death_main",
         Emitter {
             emission_area: Point,
@@ -377,8 +426,57 @@ pub const EMITTERS: [(&'static str, Emitter); 11] = [
                     200.0,
                 ),
                 direction: Range(
-                    200.0,
-                    340.0,
+                    220.0,
+                    320.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    400.0,
+                    600.0,
+                ),
+                direction: Range(
+                    90.0,
+                    90.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                0.0,
+                0.0,
+            ),
+        },
+    ),
+    (
+        "breakout_death_mini",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                6,
+                6,
+            ),
+            particle_lifespan: Range(
+                2.0,
+                4.0,
+            ),
+            particle_drawtype: DrawCircle,
+            particle_size: ParticleSize {
+                start: Range(
+                    1.0,
+                    1.0,
+                ),
+                end: Range(
+                    0.0,
+                    1.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    50.0,
+                    150.0,
+                ),
+                direction: Range(
+                    230.0,
+                    310.0,
                 ),
             },
             particle_acceleration: Vector {

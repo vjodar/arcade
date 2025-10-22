@@ -57,8 +57,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             launch_balls(ctx);
             move_and_resolve_balls(ctx, phys, *ball_spd_mod);
             handle_ball_collisions(ctx, &mut score_inc);
-            let explosions = &despawn_bricks_spawn_powerups(ctx, drop_rate);
-            handle_explosions(explosions, ctx, phys, &mut score_inc);
+            despawn_dead_bricks(ctx);
             despawn_dead_barrier(ctx);
             lower_pickups(ctx);
             despawn_offscreen_pickups(ctx);
@@ -116,7 +115,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 }
             }
             
-            run_despawn_queue(ctx, phys);
+            run_despawn_queue(ctx, phys, &mut score_inc, drop_rate);
             ctx.particle_emitter.run_on(&mut ctx.world);
             
             #[cfg(debug_assertions)]
@@ -494,61 +493,13 @@ fn despawn_dead_barrier(ctx: &mut Context) {
         });
 }
 
-fn despawn_bricks_spawn_powerups(
-    ctx: &mut Context, 
-    drop_rate: &mut DropRate,
-) -> Vec<(ExplosionSize, Vec2)> {
-    let Context { world, command_buffer: cmd, assets, particle_emitter, .. } = ctx;
-    
-    world 
-        .query_mut::<(&Brick, &Position, &Bomb, &mut DespawnQueue)>()
+fn despawn_dead_bricks(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Brick, &mut DespawnQueue)>()
         .into_iter()
-        .filter_map(|(_, (brick, Position(pos), bomb, despawn))| match brick {
-            &Brick::Breakable(hp) if hp <= 0 => {
-                despawn.on();
-                Some((*pos, bomb))
-            },
-            _ => None,
-        })
-        .filter_map(|(pos, bomb)| {
-            if let Some(powerup) = drop_rate.roll_brick() {
-                entities::spawn_powerup_pickup(cmd, assets, powerup, pos);
-            }
-            
-            match bomb {
-                &Bomb::Explode(size) => {
-                    particle_emitter.emit(size.get_emitter_name(), pos);
-                    Some((size, pos))
-                },
-                _ => {
-                    entities::spawn_shrinking_brick(cmd, pos);
-                    None
-                },
-            }
-        })
-        .collect::<Vec<_>>()
-}
-
-fn handle_explosions(
-    explosions: &[(ExplosionSize, Vec2)], 
-    ctx: &mut Context, 
-    phys: &PhysicsWorld,
-    score_inc: &mut i32,
-) {
-    explosions
-        .into_iter()
-        .flat_map(|(size, pos)| phys.query_rect(size.get_rect(*pos)))
-        .for_each(|id| {
-            let query = ctx.world.query_one_mut::<(&mut Brick, &mut Bomb)>(id);
-            let Ok((brick, bomb)) = query else { return };
-            
-            if let Brick::Breakable(hp) = brick {
-                *score_inc += *hp * SCORE_INCREMENT;
-                *hp = 0;
-                if let Bomb::Active { .. } = bomb {
-                    *bomb = Bomb::Explode(ExplosionSize::Big)
-                }
-            }
+        .for_each(|(_, (brick, despawn))| match brick {
+            &Brick::Breakable(hp) if hp <= 0 => despawn.on(),
+            _ => (),
         });
 }
 
@@ -1149,7 +1100,7 @@ fn despawn_on_level_complete(ctx: &mut Context) {
         });
 }
 
-fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld) {
+fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut i32, drop_rate: &mut DropRate) {
     let ids = ctx.world 
         .query_mut::<&DespawnQueue>()
         .into_iter()
@@ -1162,17 +1113,53 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld) {
     ids.into_iter().for_each(|(id, despawn_activity)| {
         match despawn_activity {
             DespawnActivity::Nothing => (),
+            
             DespawnActivity::Ball => {
                 let query = ctx.world.query_one_mut::<(&BallType, &Position)>(id);
                 if let Ok((ball_type, &Position(pos))) = query {
                     let emitter_name = match ball_type {
-                        _ => "breakout_death_main",
+                        BallType::Main => "breakout_death_main",
+                        BallType::Mini => "breakout_death_mini",
+                        BallType::Balloon => "breakout_death_main", // TODO: breakout_death_balloon
                     };
                     
                     ctx.particle_emitter.emit(emitter_name, pos);
                 }
             },
-            DespawnActivity::Brick => (),
+            
+            DespawnActivity::Brick => {
+                let Context { world, command_buffer: cmd, assets, particle_emitter, .. } = ctx;
+                
+                if let Ok((&Position(pos), bomb)) = world.query_one_mut::<(&Position, &Bomb)>(id) {
+                    if let Some(powerup) = drop_rate.roll_brick() {
+                        entities::spawn_powerup_pickup(cmd, assets, powerup, pos);
+                    }
+                    
+                    match bomb {
+                        &Bomb::Explode(size) => {
+                            particle_emitter.emit(size.get_emitter_name(), pos);
+                            phys.query_rect(size.get_rect(pos))
+                                .filter(|&other| other != id)
+                                .for_each(|id| {
+                                    let query = world.query_one_mut::<(&mut Brick, &mut Bomb)>(id);
+                                    let Ok((brick, bomb)) = query else { return };
+                                    
+                                    if let Brick::Breakable(hp) = brick {
+                                        *score_inc += *hp * SCORE_INCREMENT;
+                                        *hp = 0;
+                                        if let Bomb::Active { .. } = bomb {
+                                            *bomb = Bomb::Explode(ExplosionSize::Big)
+                                        }
+                                    }
+                                })
+                        },
+                        _ => {
+                            entities::spawn_shrinking_brick(cmd, pos);
+                        },
+                    }                    
+                }
+            },
+            
             DespawnActivity::Enemy => {
                 let query = ctx.world.query_one_mut::<(&HeldItem, &Position)>(id);
                 if let Ok((item, &Position(pos))) = query {
@@ -1185,7 +1172,12 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld) {
                     }
                 }
             },
-            DespawnActivity::Paddle => (),
+            
+            DespawnActivity::Paddle => {
+                if let Ok(&Position(pos)) = ctx.world.query_one_mut::<&Position>(id) {
+                    ctx.particle_emitter.emit("breakout_death_paddle", pos);
+                }
+            },
         }
         
         // TODO: Don't need buffer, update spawns to go directly to world.                
