@@ -124,3 +124,4 @@ pub const EXPLOSION_RECT_BIG: Rect = Rect {
 };
 pub const SPAWN_PADDLE_DURATION: f32 = 0.3;
 pub const DEATH_PAUSE_DURATION: f32 = 1.3 - SPAWN_PADDLE_DURATION;
+pub const BOUNCE_DIRECTION_INFLUENCE: Vec2 = Vec2::new(1.5, 0.0);

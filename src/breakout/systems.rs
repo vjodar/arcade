@@ -82,7 +82,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             run_enemy_state_change_timers(ctx);
             run_enemy_spawn_timer(ctx, phys, enemy_spawn_timer, drop_rate);
             queue_dead_enemies_despawn(ctx);
-            despawn_offscreen_balls(ctx, phys);
+            despawn_offscreen_balls(ctx);
             run_emission_timers(ctx);
             shrink_bricks(ctx);
             despawn_shrunk_bricks(ctx);
@@ -465,7 +465,8 @@ fn handle_ball_collisions(ctx: &mut Context, score_inc: &mut i32) {
                     match ball_type {
                         &BallType::Main | &BallType::Mini => if ball_pos.y < pos.y {
                             let dx = (ball_pos.x - pos.x) / (PADDLE_RECT.x * 0.5);
-                            *direction = Vec2::normalize(*direction + Vec2::X * dx);
+                            let dir = *direction + BOUNCE_DIRECTION_INFLUENCE * dx;
+                            *direction = dir.normalize();
                         },
                         &BallType::Balloon => despawn.on(),
                     }
@@ -964,15 +965,16 @@ fn despawn_offscreen_pickups(ctx: &mut Context) {
         });
 }
 
-fn despawn_offscreen_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {
+fn despawn_offscreen_balls(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<&mut DespawnQueue>()
+        .query_mut::<(&Position, &mut DespawnQueue)>()
         .with::<&BallType>()
         .into_iter()
-        .for_each(|(id, despawn)| match phys.get_rect(id).overlaps(&PLAY_AREA) {
-            true => (),
-            false => despawn.on(),
-        });
+        .filter_map(|(_, (&Position(pos), despawn))| match PLAY_AREA.contains(pos) {
+            true => None,
+            false => Some(despawn),
+        })
+        .for_each(|despawn| despawn.on());
 }
 
 fn level_complete(ctx: &mut Context) -> bool {
@@ -1120,7 +1122,7 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
                     let emitter_name = match ball_type {
                         BallType::Main => "breakout_death_main",
                         BallType::Mini => "breakout_death_mini",
-                        BallType::Balloon => "breakout_death_main", // TODO: breakout_death_balloon
+                        BallType::Balloon => "breakout_death_balloon",
                     };
                     
                     ctx.particle_emitter.emit(emitter_name, pos);
