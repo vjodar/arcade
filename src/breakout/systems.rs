@@ -466,7 +466,9 @@ fn handle_ball_collisions(ctx: &mut Context, score_inc: &mut i32) {
                         &BallType::Main | &BallType::Mini => if ball_pos.y < pos.y {
                             let dx = (ball_pos.x - pos.x) / (PADDLE_RECT.x * 0.5);
                             let dir = *direction + BOUNCE_DIRECTION_INFLUENCE * dx;
-                            *direction = dir.normalize();
+                            let (min, max) = (BOUNCE_DIRECTION_MIN_RAD, BOUNCE_DIRECTION_MAX_RAD);
+                            let dir_ang = dir.normalize().to_angle().clamp(min, max);
+                            *direction = Vec2::from_angle(dir_ang);
                         },
                         &BallType::Balloon => despawn.on(),
                     }
@@ -659,13 +661,11 @@ fn activate_split_powerup(
     match split {
         0 => (),
         count => {
-            let main_ball_dirs = ctx.world
+            let main_balls = ctx.world
                 .query_mut::<(&BallType, &BallState, &Position)>()
                 .into_iter()
                 .filter_map(|(_, (ball, state, Position(pos)))| match (ball, state) {
-                    (&BallType::Main, &BallState::Move { direction, .. }) => Some(
-                        (direction, *pos)
-                    ),
+                    (&BallType::Main, &BallState::Move { .. }) => Some(*pos),
                     _ => None,
                 })
                 .collect::<Vec<_>>();
@@ -673,9 +673,8 @@ fn activate_split_powerup(
             // Adjust angle of direction for each powerup to avoid multiple Split activations
             // resulting in overlapping mini balls with the same velocity (they'll never diverge).
             (0..count)
-                .flat_map(|i| main_ball_dirs.iter().map(move |&(d, p)| (i as f32, d, p)))
-                .map(|(rot_deg, dir, pos)| (pos, rot_deg + dir.to_angle().to_degrees()))
-                .for_each(|(pos, ang_deg)| entities::split_main_ball(ctx, phys, pos, ang_deg));
+                .flat_map(|i| main_balls.iter().map(move |&p| (i as f32, p)))
+                .for_each(|(ang_deg, pos)| entities::split_main_ball(ctx, phys, pos, ang_deg));
         }
     }
 }
