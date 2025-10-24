@@ -232,6 +232,45 @@ fn get_virtual_mouse() -> Vec2 {
 	return vec2(mouse_x, mouse_y);
 }
 
+mod pause_menu {
+    use macroquad::prelude::{ is_key_pressed, KeyCode };
+    use crate::draw::TextBox;
+    use super::SCREEN_RECT;
+    
+    pub struct PauseMenu {
+        is_active: bool,
+    }
+
+    impl PauseMenu {
+        pub fn new() -> Self {
+            Self { is_active: false }
+        }
+        
+        pub fn is_active(&self) -> bool {
+            self.is_active
+        }
+        
+        pub fn toggle(&mut self) {
+            self.is_active = !self.is_active;
+        }
+        
+        pub fn update(&mut self) -> Option<&'static str> {
+            if is_key_pressed(KeyCode::Key1) { 
+                self.toggle();
+                return Some("MainMenu");
+            }
+            
+            self.draw();
+            
+            None
+        }
+        
+        pub fn draw(&self) {
+            TextBox::new().draw("Pause", SCREEN_RECT.center(), None);
+        }
+    }    
+}
+
 #[macroquad::main(window_conf)]
 async fn main() {
 	// Seed RNG
@@ -249,13 +288,11 @@ async fn main() {
     
     let mut ctx = Context::new().await;
 	let mut app = App::new("MainMenu", &mut ctx);
+    let mut pause_menu = pause_menu::PauseMenu::new();
     
 	loop {
 		// Close program
 		if is_key_pressed(KeyCode::Escape) { return }
-		
-		// Get required scaling value
-        let scale = get_scale();
 
         // ------------------------------------------------------------------------
         // Begin drawing the virtual screen to 'render_target'
@@ -264,11 +301,17 @@ async fn main() {
 		
 		clear_background(BLACK);
 		
-		// Run app. If update returns Some(app_name), switch to that app 
-		if let Some(app_name) = app.update(&mut ctx) {
+        if is_key_pressed(KeyCode::GraveAccent) { pause_menu.toggle() }
+        
+        let update_result = match pause_menu.is_active() {
+            true => pause_menu.update(),
+            false => app.update(&mut ctx),
+        };
+        
+        if let Some(app_name) = update_result {
             ctx.reset();
-			app = App::new(app_name, &mut ctx);
-		}
+            app = App::new(app_name, &mut ctx);            
+        }
 
         // ------------------------------------------------------------------------
         // Begin drawing the window screen
@@ -276,6 +319,9 @@ async fn main() {
         set_default_camera();
 
         clear_background(DARKGRAY); // Will be the letterbox color
+		
+		// Get required scaling value
+        let scale = get_scale();
 
         // Draw 'render_target' to window screen, properly scaled and letterboxed
         draw_texture_ex(
