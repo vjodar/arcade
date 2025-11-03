@@ -94,7 +94,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
                 match update_lives_counter(ctx, -1) {
-                    ..0 => *state = State::GameOver,
+                    ..0 => *state = State::game_over(get_current_score(ctx), levels),
                     0.. => {
                         despawn_on_death(ctx);
                         *ball_spd_mod = 1.0;
@@ -105,7 +105,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             
             if level_complete(ctx) {
                 match levels.next() {
-                    None => *state = State::GameOver,
+                    None => *state = State::game_over(get_current_score(ctx), levels),
                     Some(lvl) => {
                         despawn_on_level_complete(ctx);
                         *ball_spd_mod = 1.0;
@@ -175,7 +175,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             }
         }
         
-        State::GameOver => {
+        State::GameOver { .. } => {
             
         },
     }    
@@ -219,7 +219,15 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             }            
         },
         
-        State::GameOver => (),
+        State::GameOver { final_score, levels_completed } => {
+            let text_box = TextBox::new();
+            let x = SCREEN_RECT.center().x;
+            let h = SCREEN_RECT.h;
+            let font = Some(ctx.assets.font_big());
+            text_box.draw2("Game Over", Vec2::new(x, h * 0.4), font);
+            text_box.draw2(levels_completed, Vec2::new(x, h * 0.5), font);
+            text_box.draw2(final_score, Vec2::new(x, h * 0.6), font);
+        },
     }    
 }
 
@@ -298,12 +306,12 @@ fn draw_ui_rects() {
 }
 
 fn draw_text(ctx: &mut Context) {
-    let font = Some(ctx.assets.get_font("small"));
+    let font = Some(ctx.assets.font_small());
     
     ctx.world 
         .query_mut::<(&Text, &Position)>()
         .into_iter()
-        .for_each(|(_, (Text(txt, txt_box), &Position(pos)))| txt_box.draw(txt, pos, font));
+        .for_each(|(_, (Text(txt, txt_box), &Position(pos)))| txt_box.draw2(txt, pos, font));
 }
 
 fn draw_ui_bars(ctx: &mut Context) {
@@ -1082,6 +1090,14 @@ fn update_score_counter(ctx: &mut Context, score_inc: i32) {
         
     *score += score_inc;
     *text = format!("Score: {score}");
+}
+
+fn get_current_score(ctx: &mut Context) -> i32 {
+    ctx.world 
+        .query_mut::<&Score>()
+        .into_iter()
+        .find_map(|(_, &Score(score))| Some(score))
+        .unwrap()
 }
 
 fn despawn_on_death(ctx: &mut Context) {

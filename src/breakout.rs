@@ -27,7 +27,10 @@ enum State {
     Play,
     DeathPause(Timer),
     LevelTransition(Timer, &'static str),
-    GameOver,
+    GameOver {
+        final_score: String,
+        levels_completed: String,
+    },
 }
 
 impl State {
@@ -41,6 +44,15 @@ impl State {
     
     fn level_transition(lvl: &'static str) -> Self {
         Self::LevelTransition(Timer::new(1.0, true), lvl)
+    }
+    
+    fn game_over(final_score: i32, levels: &Levels) -> Self {
+        let lvls = levels.levels_completed();
+        
+        Self::GameOver {
+            final_score: format!("Score: {final_score}"),
+            levels_completed: format!("Levels Completed: {lvls}"),
+        }
     }
 }
 

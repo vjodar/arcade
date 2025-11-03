@@ -207,4 +207,20 @@ impl TextBox {
         }        
         draw_text_ex(text, text_pos.x, text_pos.y.ceil(), params, draw_order);
     }
+    
+    pub fn draw2(&self, text: &str, pos: Vec2, font: Option<&(Font, u16)>) {
+        let &Self { align, text_color, draw_order, padding, background, border, .. } = self;
+        let (font, font_size) = font.map(|(f, s)| (Some(f), *s)).unwrap_or((None, 16));
+        let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, 1.0);
+        let text_rect = Rect::new(0.0, -offset_y, width, height);
+        let text_size = vec2(width, height);
+        let box_size = text_size + padding * 2.0;
+        let text_box = Rect::new(0.0, 0.0, box_size.x, box_size.y).offset(box_size * -align);
+        let text_pos = pos + (text_box.center() - text_rect.center());
+        let bg = text_box.offset(pos);        
+        let params = TextParams { font, font_size, color: text_color, ..Default::default() };        
+        background.map(|c| draw_rectangle(bg.x, bg.y, bg.w, bg.h, c, draw_order));
+        border.map(|c| draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 1.0, c, draw_order));
+        draw_text_ex(text, text_pos.x, text_pos.y.ceil(), params, draw_order);
+    }
 }

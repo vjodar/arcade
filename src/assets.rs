@@ -5,6 +5,7 @@ use crate::draw::Sprite;
 
 struct Fonts {
     small: (Font, u16),
+    big: (Font, u16),
 }
 
 type SpriteNames = HashMap<&'static str, Vec<&'static str>>;
@@ -152,7 +153,11 @@ async fn create_fonts() -> Fonts {
     Fonts {
         small: (
             load_ttf_font("assets/pico-8-mono.ttf").await.unwrap(),
-            4
+            4,
+        ),
+        big: (
+            load_ttf_font("assets/MinecraftStandard.otf").await.unwrap(),
+            6,
         ),
     }
 }
@@ -164,8 +169,6 @@ pub struct Assets {
     fonts: Fonts,    
 	// sounds: HashMap<&'static str, Sound>,
 }
-
-
 
 impl Assets {    
     pub async fn new() -> Self {    
@@ -193,7 +196,7 @@ impl Assets {
     }
     
     /// Returns a &Font. Clone when owned Font is needed.
-    pub fn get_font<'a>(&'a self, name: &'static str) -> &'a Font {
+    pub fn get_font(&self, name: &'static str) -> &Font {
         match name {
             "small" => &self.fonts.small.0,
             _ => panic!(),
@@ -206,5 +209,13 @@ impl Assets {
             "small" => self.fonts.small.1,
             _ => panic!(),
         }
+    }
+    
+    pub fn font_big(&self) -> &(Font, u16) {
+        &self.fonts.big
+    }
+    
+    pub fn font_small(&self) -> &(Font, u16) {
+        &self.fonts.small
     }
 }
