@@ -142,7 +142,7 @@ impl MainMenu {
             return Some("Bejeweled");
         }
 		
-        TextBox::new().font_size(32).draw("MainMenu", SCREEN_RECT.center(), None);
+        TextBox::new().font_scale(2).draw("MainMenu", SCREEN_RECT.center());
 		
 		None
 	}
@@ -175,7 +175,7 @@ impl App {
 			"Match3" => Match3App(Match3::new(ctx)),
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
-            "ParticleEditor" => ParticleEditorApp(ParticleEditor::new(ctx)),
+            "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
             "Asteroids" => AsteroidsApp(Asteroids::new(ctx)),
             "Bejeweled" => BejeweledApp(Bejeweled::new(ctx)),
 			
@@ -266,7 +266,13 @@ mod pause_menu {
         }
         
         pub fn draw(&self) {
-            TextBox::new().draw("Pause", SCREEN_RECT.center(), None);
+            use macroquad::prelude::vec2;
+            let t = TextBox::new().font_size(crate::draw::FontSize::Big).font_scale(2);
+            t.draw("Pause", SCREEN_RECT.center());
+            t.align(vec2(0.0, 0.0)).draw("Pause", vec2(SCREEN_RECT.left(), 0.0));
+            t.align(vec2(1.0, 0.0)).draw("Pause", vec2(SCREEN_RECT.right(), 0.0));
+            t.align(vec2(0.0, 1.0)).draw("Pause", vec2(0.0, SCREEN_RECT.bottom()));
+            t.align(vec2(1.0, 1.0)).draw("Pause", SCREEN_RECT.point() + SCREEN_RECT.size());
         }
     }    
 }
@@ -275,17 +281,17 @@ mod pause_menu {
 async fn main() {
 	// Seed RNG
 	rand::srand(miniquad::date::now() as u64);
+    set_default_filter_mode(FilterMode::Nearest);
 	
 	// Setup 'render_target', used to hold the rendering result so we can resize it
     let render_target = render_target(WINDOW_WIDTH as u32, WINDOW_HEIGHT as u32);
     render_target.texture.set_filter(FilterMode::Nearest);
 
     // Setup camera for the virtual screen, that will render to 'render_target'
-    let mut render_target_cam = Camera2D::from_display_rect(
-		Rect::new(0., 0., WINDOW_WIDTH, WINDOW_HEIGHT)
-	);
+    let mut render_target_cam = Camera2D::from_display_rect(SCREEN_RECT);
     render_target_cam.render_target = Some(render_target);
     
+    assets::init_fonts().await;
     let mut ctx = Context::new().await;
 	let mut app = App::new("MainMenu", &mut ctx);
     let mut pause_menu = pause_menu::PauseMenu::new();

@@ -474,7 +474,7 @@ fn spawn_ai_paddle(ctx: &mut Context, phys: &mut PhysicsWorld, side: Side) {
 fn spawn_scoreboards(ctx: &mut Context) {
     let start_score = 0;
     let y = SCREEN_RECT.h * 0.25;
-    let params = TextBox::new().font_size(32).draw_order(SCOREBOARD_DRAW_ORDER);
+    let params = TextBox::new().font_scale(2).draw_order(SCOREBOARD_DRAW_ORDER);
     let text = || Text { text: start_score.to_string(), params };
     
     let left_scoreboard = (
@@ -530,7 +530,7 @@ fn spawn_title_screen_entities(ctx: &mut Context) {
         Position(vec2(x, y * 0.5)),
         Text {
             text: "Pong".into(),
-            params: params.font_size(32),
+            params: params.font_scale(2),
         },
     );
     

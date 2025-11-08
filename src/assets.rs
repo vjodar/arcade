@@ -1,15 +1,19 @@
-use std::collections::HashMap;
+use std::{ collections::HashMap, sync::OnceLock };
 use macroquad::prelude::*;
 use macroquad::experimental::animation::{ Animation, AnimatedSprite };
 use crate::draw::Sprite;
 
-struct Fonts {
-    small: (Font, u16),
-    big: (Font, u16),
-}
-
 type SpriteNames = HashMap<&'static str, Vec<&'static str>>;
 type SpriteMap = HashMap<&'static str, Sprite>;
+
+// Global Font Storage. Accessed through crate::draw::FontSize::get.
+pub static FONT_SMALL: OnceLock<(Font, u16)> = OnceLock::new();
+pub static FONT_BIG: OnceLock<(Font, u16)> = OnceLock::new();
+
+pub async fn init_fonts() {
+    FONT_SMALL.set((load_ttf_font("assets/pico-8-mono.ttf").await.unwrap(), 4)).ok().unwrap();
+    FONT_BIG.set((load_ttf_font("assets/MinecraftStandard.otf").await.unwrap(), 6)).ok().unwrap();
+}
 
 // Sprite Definitions. Organized into categories so that, in addition to the HashMap of sprites,
 // users can also get lists of names within categories. 
@@ -149,38 +153,20 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     (sprites, names)
 }
 
-async fn create_fonts() -> Fonts {    
-    Fonts {
-        small: (
-            load_ttf_font("assets/pico-8-mono.ttf").await.unwrap(),
-            4,
-        ),
-        big: (
-            load_ttf_font("assets/MinecraftStandard.otf").await.unwrap(),
-            6,
-        ),
-    }
-}
-
 pub struct Assets {
     sprite_names: SpriteNames,
     
-    sprites: SpriteMap,    
-    fonts: Fonts,    
+    sprites: SpriteMap,
 	// sounds: HashMap<&'static str, Sound>,
 }
 
 impl Assets {    
-    pub async fn new() -> Self {    
-        set_default_filter_mode(FilterMode::Nearest);
-        
+    pub async fn new() -> Self {            
         let (sprites, sprite_names) = create_sprites().await;
-        let fonts = create_fonts().await;
         
         Self {
             sprites,
             sprite_names,
-            fonts,
         }
     }
     
@@ -193,29 +179,5 @@ impl Assets {
             Some(ref spr) => spr.clone_sprite(),
             None => panic!("No entry found for key {name}"),
         }
-    }
-    
-    /// Returns a &Font. Clone when owned Font is needed.
-    pub fn get_font(&self, name: &'static str) -> &Font {
-        match name {
-            "small" => &self.fonts.small.0,
-            _ => panic!(),
-        }
-    }
-    
-    /// Returns the smallest size the font can be without getting blurry.
-    pub fn get_font_base_size(&self, name: &'static str) -> u16 {
-        match name {
-            "small" => self.fonts.small.1,
-            _ => panic!(),
-        }
-    }
-    
-    pub fn font_big(&self) -> &(Font, u16) {
-        &self.fonts.big
-    }
-    
-    pub fn font_small(&self) -> &(Font, u16) {
-        &self.fonts.small
     }
 }

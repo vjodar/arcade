@@ -120,7 +120,7 @@ impl Match3 {
                 systems::move_falling_bubbles(ctx);
                 systems::remove_fallen_bubbles(ctx);
                 
-                TextBox::new().draw("Game Over!", SCREEN_RECT.center(), None);
+                TextBox::new().draw("Game Over!", SCREEN_RECT.center());
                 if is_key_pressed(KeyCode::Space) {
                     return Some("Match3");
                 }

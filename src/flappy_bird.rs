@@ -136,7 +136,7 @@ fn spawn_gameover_text(ctx: &mut Context) {
         Position(SCREEN_RECT.center()),
         Text {
             text: "Game Over".into(),
-            params: text_params().font_size(32),
+            params: text_params().font_scale(2),
         },
     );
     ctx.world.spawn(t);
@@ -176,7 +176,7 @@ fn spawn_title_text(ctx: &mut Context) {
         Position(SCREEN_RECT.center()),
         Text {
             text: "Flappy Bird".into(),
-            params: text_params().font_size(32),
+            params: text_params().font_scale(2),
         },
     );
     ctx.world.spawn(title_text);

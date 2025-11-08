@@ -66,14 +66,10 @@ pub struct ShmupConstructionKit {
 impl ShmupConstructionKit {
 	pub fn new(ctx: &mut Context) -> Self {
         request_new_screen_size(800.0, 800.0);
-        let custom_font = (
-            ctx.assets.get_font("small"),
-            ctx.assets.get_font_base_size("small"),
-        );
         
 		Self {
 			state: State::SelectEditor,
-            ui: Ui::new(Some(custom_font)),
+            ui: Ui::new(),
             cache: Cache {
                 emitter: 0,
                 pattern: 0,
@@ -102,7 +98,7 @@ impl ShmupConstructionKit {
 		match self.state {	
             State::SelectEditor => {
                 let ui = &mut self.ui;
-                TextBox::new().draw("Select Editor", SCREEN_RECT.center(), None);
+                TextBox::new().draw("Select Editor", SCREEN_RECT.center());
                 
                 if ui.btn_press(K::Q, "Edit Emitters") {
                     let i = self.cache.emitter;

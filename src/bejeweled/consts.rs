@@ -1,7 +1,7 @@
 use macroquad::prelude::{ Vec2, Rect, BLACK, WHITE };
 use crate::{
     SCREEN_RECT,
-    draw::TextBox,
+    draw::{ TextBox, FontSize },
 };
 
 pub const GRID_W: i32 = 8;
@@ -98,7 +98,7 @@ pub const SCORE_TEXT_MOVE_TARGET_OFFSET: Vec2 = Vec2::new(0.0, -PIECE_RECT.h * 0
 pub const SCORE_TEXT_MOVESPEED: f32 = 1.0 * 60.0;
 pub const SCORE_TEXT_HANG_TIME: f32 = 0.5;
 pub const SCORE_TEXT_BOX: TextBox = TextBox::new()
-    .font_size(4)
+    .font_size(FontSize::Small)
     .padding(Vec2::splat(2.0))
     .background(Some(BLACK))
     .border(Some(WHITE));

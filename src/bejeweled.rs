@@ -208,7 +208,7 @@ impl Bejeweled {
             },
             
             State::GameOver => {
-                TextBox::new().draw("Game Over!", SCREEN_RECT.center(), None);
+                TextBox::new().draw("Game Over!", SCREEN_RECT.center());
             },
         }
         

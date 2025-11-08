@@ -1,7 +1,7 @@
 //! Mininal, stateless, text-only Immediate Mode UI module because macroquad::ui is buggy
 
 use macroquad::prelude::*;
-use crate::draw::TextBox;
+use crate::draw::{ TextBox, FontSize };
 
 enum ButtonAction {
     Down,
@@ -11,27 +11,22 @@ enum ButtonAction {
 pub struct Ui {
     cursor: Vec2,
     counter: i32,
-    font: Option<Font>,
     text_params: TextBox,
     height_increment: f32,
     tab_width: f32,
 }
 
 impl Ui {    
-    pub fn new(custom_font: Option<(&Font, u16)>) -> Self {
-        let (font, size) = match custom_font {
-            Some((f, s)) => (Some(f.clone()), s),
-            None => (None, 16),
-        };
-        let text_params = TextBox::new().font_size(size).align(Vec2::ZERO);
-        let TextDimensions { height, .. } = measure_text("H", font.as_ref(), size, 1.0);
+    pub fn new() -> Self {
+        let text_params = TextBox::new().font_size(FontSize::Small).align(Vec2::ZERO);
+        let (font, font_size) = text_params.font_size.get();
+        let TextDimensions { height, .. } = measure_text("H", font, font_size, text_params.font_scale.into());
         let height_increment = height + 1.0;
         let tab_width = height_increment;
         
         Self {
             cursor: Vec2::ZERO,
             counter: 0,
-            font,
             text_params,
             height_increment,
             tab_width,
@@ -47,7 +42,7 @@ impl Ui {
         self.text_params
             .text_color(color)
             .draw_order(Some(DrawOrder(i32::MAX, self.counter)))
-            .draw(&text, self.cursor, self.font.as_ref());
+            .draw(&text, self.cursor);
         self.counter += 1;
         self.cursor.y += self.height_increment;
     }
@@ -73,7 +68,8 @@ impl Ui {
     
     fn button(&mut self, key: KeyCode, text: &str, action: ButtonAction) -> bool {
         let key_str = &format!("[{key:?}]");
-        let measure = measure_text(key_str, self.font.as_ref(), self.text_params.font_size, 1.0);
+        let (font, font_size) = self.text_params.font_size.get();
+        let measure = measure_text(key_str, font, font_size, self.text_params.font_scale.into());
         self.colored_label(key_str, ORANGE);
         self.cursor.y -= self.height_increment;
         self.indent(measure.width, |ui| { ui.label(text) });

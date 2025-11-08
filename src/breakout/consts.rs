@@ -1,5 +1,5 @@
 use macroquad::prelude::{ Vec2, Rect };
-use crate::{ SCREEN_RECT, draw::TextBox };
+use crate::{ SCREEN_RECT, draw::{ TextBox, FontSize } };
 use super::{ components::EmissionTimer, Timer };
 
 pub const GRID_W: usize = 11;
@@ -66,7 +66,7 @@ pub const SPEED_MOD_DURATION: f32 = 4.0;
 pub const SPEED_MOD_DECAY_RATE: f32 = 1.0 / SPEED_MOD_DURATION;
 pub const SPEED_MOD_FAST: f32 = 1.5;
 pub const SPEED_MOD_SLOW: f32 = 0.5;
-pub const POWERUP_TEXT_BOX: TextBox = TextBox::new().align(Vec2::ZERO).font_size(4);
+pub const POWERUP_TEXT_BOX: TextBox = TextBox::new().align(Vec2::ZERO).font_size(FontSize::Small);
 pub const UI_BAR_OFFSET: Vec2 = Vec2::new(0.0, 8.0);
 pub const UI_BAR_SIZE: Vec2 = Vec2::new(40.0, 8.0);
 pub const POWERUP_UI_X_POS: f32 = POWERUP_UI_AREA.x + 2.0;
@@ -89,7 +89,7 @@ pub const ENEMY_FLOAT_MOVESPEED: f32 = 0.6 * 60.0;
 pub const ENEMY_STATE_CHANGE_DURATION: f32 = 1.0;
 pub const ENEMY_STATE_CHANGE_FLOAT_CHANCE: f32 = 66.0;
 pub const ENEMY_SPAWN_TIMER_INTERVAL: f32 = 5.0;
-pub const LIVES_TEXT_BOX: TextBox = TextBox::new().font_size(4);
+pub const LIVES_TEXT_BOX: TextBox = TextBox::new().font_size(FontSize::Small);
 pub const SCORE_TEXT_BOX: TextBox = LIVES_TEXT_BOX;
 pub const SCORE_INCREMENT: i32 = 10;
 pub const EMISSION_TIMER_BALL_MAIN: EmissionTimer = EmissionTimer {

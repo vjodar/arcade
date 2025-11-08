@@ -45,12 +45,10 @@ pub fn draw_sprites(ctx: &mut Context) {
 }
 
 pub fn draw_score_text(ctx: &mut Context) {
-    let font = Some(ctx.assets.get_font("small"));
-    
     ctx.world 
         .query_mut::<(&Score, &TextBox, &Position)>()
         .into_iter()
-        .for_each(|(_, (score , text, &Position(pos)))| text.draw(&score.text, pos, font));
+        .for_each(|(_, (score , text, &Position(pos)))| text.draw(&score.text, pos));
 }
 
 pub fn draw_special_piece_effect(ctx: &mut Context) {
@@ -1002,7 +1000,7 @@ pub fn draw_text_bar(ctx: &mut Context) {
         .for_each(|(_, (&TextBar(Rect { x, y, w, h }), Text { text, pos, .. }))| {
             draw_rectangle(x, y, w, h, BLACK, None);
             draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
-            TEXT_BAR_TEXT.draw(text, *pos, None)
+            TEXT_BAR_TEXT.draw(text, *pos)
         });
 }
 

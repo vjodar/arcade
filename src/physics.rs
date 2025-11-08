@@ -303,7 +303,7 @@ pub mod test {
             })
             .count();
             
-        TextBox::new().align(Vec2::ZERO).draw(&format!("{collision_count:?}"), Vec2::ZERO, None);
+        TextBox::new().align(Vec2::ZERO).draw(&format!("{collision_count:?}"), Vec2::ZERO);
         
         ['0', 'l', 'r', 'u', 'd'].iter().for_each(|&id| world.despawn_item(id));
     }

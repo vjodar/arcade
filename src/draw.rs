@@ -29,7 +29,7 @@ pub enum ShapeType {
 pub fn draw_text(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Position, &Text)>();
     for (_, (Position(ref pos), Text { ref text, ref params })) in query {
-        params.draw(text, *pos, None);
+        params.draw(text, *pos);
     }
 }
 
@@ -138,8 +138,28 @@ impl Sprite {
 }
 
 #[derive(Copy, Clone)]
+pub enum FontSize {
+    Default,
+    Small,
+    Big,
+}
+
+impl FontSize {
+    pub fn get(&self) -> (Option<&Font>, u16) {
+        let f = match self {
+            Self::Default => None,
+            Self::Small => crate::assets::FONT_SMALL.get(),
+            Self::Big => crate::assets::FONT_BIG.get(),
+        };
+        
+        f.map(|(f, s)| (Some(f), *s)).unwrap_or((None, 16))
+    }
+}
+
+#[derive(Copy, Clone)]
 pub struct TextBox {
-    pub font_size: u16,
+    pub font_size: FontSize,
+    pub font_scale: u16,
 	pub align: Vec2,
 	pub text_color: Color,
     pub padding: Vec2,
@@ -151,7 +171,8 @@ pub struct TextBox {
 impl TextBox {
     pub const fn new() -> Self {
         Self {
-            font_size: 16,
+            font_size: FontSize::Default,
+            font_scale: 1,
             align: Vec2::new(0.5, 0.5),
             text_color: WHITE,
             padding: Vec2::ZERO,
@@ -161,8 +182,12 @@ impl TextBox {
         }
     }
     
-    pub const fn font_size(self, font_size: u16) -> Self {
+    pub const fn font_size(self, font_size: FontSize) -> Self {
         Self { font_size, ..self }
+    }
+    
+    pub const fn font_scale(self, font_scale: u16) -> Self {
+        Self { font_scale, ..self }
     }
     
     pub const fn align(self, align: Vec2) -> Self {
@@ -189,36 +214,18 @@ impl TextBox {
         Self { draw_order, ..self }
     }
     
-    pub fn draw(&self, text: &str, position: Vec2, font: Option<&Font>) {
-        let &Self { font_size, align, text_color, draw_order, padding, background, border } = self;
-        let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, 1.0);
-        let text_rect = Rect::new(0.0, -offset_y, width, height);
-        let text_size = vec2(width, height);
-        let box_size = text_size + padding * 2.0;
-        let text_box = Rect::new(0.0, 0.0, box_size.x, box_size.y).offset(box_size * -align);
-        let text_pos = position + (text_box.center() - text_rect.center());
-        let bg = text_box.offset(position);        
-        let params = TextParams { font, font_size, color: text_color, ..Default::default() };        
-        if let Some(color) = background {
-            draw_rectangle(bg.x, bg.y, bg.w, bg.h, color, draw_order);
-        }
-        if let Some(color) = border {
-            draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 1.0, color, draw_order);
-        }        
-        draw_text_ex(text, text_pos.x, text_pos.y.ceil(), params, draw_order);
-    }
-    
-    pub fn draw2(&self, text: &str, pos: Vec2, font: Option<&(Font, u16)>) {
-        let &Self { align, text_color, draw_order, padding, background, border, .. } = self;
-        let (font, font_size) = font.map(|(f, s)| (Some(f), *s)).unwrap_or((None, 16));
-        let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, 1.0);
+    pub fn draw(&self, text: &str, pos: Vec2) {
+        let &Self { align, text_color, draw_order, padding, background, border, font_size, font_scale } = self;
+        let (font, font_size) = font_size.get();
+        let font_scale = font_scale as f32;
+        let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, font_scale);
         let text_rect = Rect::new(0.0, -offset_y, width, height);
         let text_size = vec2(width, height);
         let box_size = text_size + padding * 2.0;
         let text_box = Rect::new(0.0, 0.0, box_size.x, box_size.y).offset(box_size * -align);
         let text_pos = pos + (text_box.center() - text_rect.center());
         let bg = text_box.offset(pos);        
-        let params = TextParams { font, font_size, color: text_color, ..Default::default() };        
+        let params = TextParams { font, font_size, color: text_color, font_scale, ..Default::default() };
         background.map(|c| draw_rectangle(bg.x, bg.y, bg.w, bg.h, c, draw_order));
         border.map(|c| draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 1.0, c, draw_order));
         draw_text_ex(text, text_pos.x, text_pos.y.ceil(), params, draw_order);

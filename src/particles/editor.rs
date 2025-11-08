@@ -54,13 +54,9 @@ pub struct ParticleEditor {
 }
 
 impl ParticleEditor {
-    pub fn new(ctx: &mut Context) -> Self {
+    pub fn new() -> Self {
         request_new_screen_size(400.0, 400.0);
-        
-        let custom_font = (
-            ctx.assets.get_font("small"),
-            ctx.assets.get_font_base_size("small"),
-        );        
+    
         let emitters = match EMITTERS.len() {
             0 => Vec::from([new_emitter_entry(0)]),
             _ => Vec::from(EMITTERS).into_iter().map(|(n, e)| (n.into(), e)).collect(),
@@ -68,7 +64,7 @@ impl ParticleEditor {
         
         Self {
             state: State::SelectEmitter,
-            ui: Ui::new(Some(custom_font)),
+            ui: Ui::new(),
             current_i: 0,
             emitters,
         }

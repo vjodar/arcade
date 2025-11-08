@@ -216,7 +216,9 @@ impl<T: Copy> HexGrid<T> {
     }
     
     /// Draws the Hexagon Grid
-    pub fn _debug_draw(&self) {        
+    pub fn _debug_draw(&self) {    
+        use crate::draw::{ TextBox, FontSize };
+    
         let Color { r, g, b, .. } = GREEN;
         let c = Color::new(r, g, b, 0.5);
         for i in 0..GRID_SIZE {
@@ -224,7 +226,7 @@ impl<T: Copy> HexGrid<T> {
             let pos = g_pos.to_screen_position();
             draw_poly_lines(pos.x, pos.y, 6, HEXAGON_SIZE, 90.0_f32.to_radians(), 1.0, c, None);
             let GridPosition(gx, gy) = g_pos;
-            crate::draw::TextBox::new().font_size(8).draw(&format!("{gx},{gy}"), pos, None);
+            TextBox::new().font_size(FontSize::Small).draw(&format!("{gx},{gy}"), pos);
         }
     }
 }

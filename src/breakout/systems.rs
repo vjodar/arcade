@@ -220,13 +220,12 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
         },
         
         State::GameOver { final_score, levels_completed } => {
-            let text_box = TextBox::new();
+            let text_box = TextBox::new().font_size(crate::draw::FontSize::Big);
             let x = SCREEN_RECT.center().x;
             let h = SCREEN_RECT.h;
-            let font = Some(ctx.assets.font_big());
-            text_box.draw2("Game Over", Vec2::new(x, h * 0.4), font);
-            text_box.draw2(levels_completed, Vec2::new(x, h * 0.5), font);
-            text_box.draw2(final_score, Vec2::new(x, h * 0.6), font);
+            text_box.draw("Game Over", Vec2::new(x, h * 0.4));
+            text_box.draw(levels_completed, Vec2::new(x, h * 0.5));
+            text_box.draw(final_score, Vec2::new(x, h * 0.6));
         },
     }    
 }
@@ -306,12 +305,10 @@ fn draw_ui_rects() {
 }
 
 fn draw_text(ctx: &mut Context) {
-    let font = Some(ctx.assets.font_small());
-    
     ctx.world 
         .query_mut::<(&Text, &Position)>()
         .into_iter()
-        .for_each(|(_, (Text(txt, txt_box), &Position(pos)))| txt_box.draw2(txt, pos, font));
+        .for_each(|(_, (Text(txt, txt_box), &Position(pos)))| txt_box.draw(txt, pos));
 }
 
 fn draw_ui_bars(ctx: &mut Context) {
