@@ -495,7 +495,6 @@ pub const EMITTERS: [(&'static str, Emitter); 14] = [
             ),
         },
     ),
-    
     (
         "breakout_death_balloon",
         Emitter {
@@ -508,7 +507,7 @@ pub const EMITTERS: [(&'static str, Emitter); 14] = [
                 0.29999992,
                 0.4999999,
             ),
-            particle_drawtype: DrawCircle,
+            particle_drawtype: DrawCircleOutline,
             particle_size: ParticleSize {
                 start: Range(
                     5.0,
@@ -652,14 +651,14 @@ pub const EMITTERS: [(&'static str, Emitter); 14] = [
                 1,
             ),
             particle_lifespan: Range(
-                0.3,
-                0.3,
+                0.4,
+                0.4,
             ),
-            particle_drawtype: DrawCircle,
+            particle_drawtype: DrawCircleOutline,
             particle_size: ParticleSize {
                 start: Range(
-                    3.0,
-                    3.0,
+                    2.0,
+                    2.0,
                 ),
                 end: Range(
                     0.0,

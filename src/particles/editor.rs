@@ -260,7 +260,7 @@ impl ParticleEditor {
             }
         }
         
-        if is_key_pressed(K::S) && is_key_down(K::LeftControl) {
+        if is_key_pressed(K::S) && is_control_down() {
             save(&self.emitters);
         }
         
@@ -392,10 +392,17 @@ fn adjust_emission_area(ui: &mut Ui, emission_area: &mut EmissionArea) {
 
 fn cycle_drawtype(ui: &mut Ui, drawtype: &mut ParticleDrawtype) {
     let (prev, next) = (ui.btn_press(K::Left, "prev"), ui.btn_press(K::Right, "next"));
-    if prev || next {
+    if next {
         *drawtype = match &drawtype {
             ParticleDrawtype::DrawRect => ParticleDrawtype::DrawCircle,
+            ParticleDrawtype::DrawCircle => ParticleDrawtype::DrawCircleOutline,
+            ParticleDrawtype::DrawCircleOutline => ParticleDrawtype::DrawRect,
+        };
+    } else if prev {
+        *drawtype = match &drawtype {
+            ParticleDrawtype::DrawRect => ParticleDrawtype::DrawCircleOutline,
             ParticleDrawtype::DrawCircle => ParticleDrawtype::DrawRect,
+            ParticleDrawtype::DrawCircleOutline => ParticleDrawtype::DrawCircle,
         };
     }
 }
@@ -464,7 +471,7 @@ impl Adjust for u8 {
 
 impl Adjust for f32 {
     fn inc(&mut self) {
-        *self += match (is_key_down(K::LeftShift), is_key_down(K::LeftControl)) {
+        *self += match (is_key_down(K::LeftShift), is_control_down()) {
             (true, false) => 10.0,
             (false, true) => 0.1,
             _ => 1.0,
@@ -472,11 +479,17 @@ impl Adjust for f32 {
     }
     
     fn dec(&mut self) {
-        let n = match (is_key_down(K::LeftShift), is_key_down(K::LeftControl)) {
+        let n = match (is_key_down(K::LeftShift), is_control_down()) {
             (true, false) => 10.0,
             (false, true) => 0.1,
             _ => 1.0,
         };
         *self = f32::max(*self - n, 0.0);
     }
+}
+
+// KeyCode::LeftControl on Windows is KeyCode::LeftSuper on Mac
+fn is_control_down() -> bool {
+    use macroquad::prelude::KeyCode::{ LeftControl, LeftSuper };
+    is_key_down(LeftControl) || is_key_down(LeftSuper)
 }

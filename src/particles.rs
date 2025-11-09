@@ -179,6 +179,7 @@ mod components {
     #[derive(Copy, Clone, Debug)]
     pub enum ParticleDrawtype {
         DrawCircle,
+        DrawCircleOutline,
         DrawRect,
     }
 }
@@ -187,6 +188,7 @@ pub mod systems {
     use macroquad::prelude::{
         draw_rectangle,
         draw_poly,
+        draw_poly_lines,
         get_frame_time,
         WHITE,
         Vec2,
@@ -215,6 +217,9 @@ pub mod systems {
                     draw_rectangle(x, y, s, s, WHITE, None);
                 },
                 ParticleDrawtype::DrawCircle => draw_poly(pos.x, pos.y, 10, r, 0.0, WHITE, None),
+                ParticleDrawtype::DrawCircleOutline => {
+                    draw_poly_lines(pos.x, pos.y, 10, r, 0.0, 1.0, WHITE, None);
+                },
             })
     }
     

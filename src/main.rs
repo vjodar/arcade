@@ -106,7 +106,7 @@ impl MainMenu {
 			return Some("ShmupConstructionKit");
 		}
         
-        if is_key_pressed(KeyCode::Q) {
+        if !is_key_pressed(KeyCode::Q) {
             return Some("ParticleEditor");
         }
         
@@ -307,7 +307,8 @@ async fn main() {
 		
 		clear_background(BLACK);
 		
-        if is_key_pressed(KeyCode::GraveAccent) { pause_menu.toggle() }
+        if is_key_pressed(KeyCode::GraveAccent) || is_key_pressed(KeyCode::Backslash) { pause_menu.toggle() }
+        // get_last_key_pressed().map(|k| TextBox::new().draw(&format!("{k:?}"), SCREEN_RECT.center()));
         
         let update_result = match pause_menu.is_active() {
             true => pause_menu.update(),
