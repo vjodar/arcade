@@ -55,7 +55,7 @@ pub struct ParticleEditor {
 
 impl ParticleEditor {
     pub fn new() -> Self {
-        request_new_screen_size(400.0, 400.0);
+        request_new_screen_size(600.0, 600.0);
     
         let emitters = match EMITTERS.len() {
             0 => Vec::from([new_emitter_entry(0)]),
@@ -233,7 +233,7 @@ impl ParticleEditor {
                         Some(K::T) => name.push('t'),
                         Some(K::U) => name.push('u'),
                         Some(K::V) => name.push('v'),
-                        Some(K::W) => name.push('q'),
+                        Some(K::W) => name.push('w'),
                         Some(K::X) => name.push('x'),
                         Some(K::Y) => name.push('y'),
                         Some(K::Z) => name.push('z'),

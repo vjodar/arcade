@@ -56,9 +56,8 @@ pub fn draw_special_piece_effect(ctx: &mut Context) {
         .query_mut::<(&Position, &SpecialPiece)>()
         .into_iter()
         .filter_map(|(_, (&Position(pos), special))| match special {
-            &SpecialPiece::Bomb => Some((pos, macroquad::prelude::RED)),
             &SpecialPiece::Star => Some((pos, macroquad::prelude::BLUE)),
-            &SpecialPiece::Adapt(_) => None,
+            _ => None,
         })
         .for_each(|(pos, col)| {
             let Rect { x, y, w, h } = PIECE_RECT.offset(pos);

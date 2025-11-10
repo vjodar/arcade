@@ -1,9 +1,9 @@
-use macroquad::prelude::{ Vec2, Rect };
+use macroquad::prelude::{ Vec2, Rect, get_frame_time };
 use hecs::Entity;
 pub use crate::{
     draw::Sprite,
     common::{ Position, Velocity },
-    utils::Timer,
+    utils::{ Timer, TimerResult },
 };
 pub use super::{
     consts::*,
@@ -61,9 +61,41 @@ pub enum BombExplosionState {
     Despawn,
 }
 
+struct BombParticleEmitter {
+    emission_timer: Timer,
+    perimeter_progress: f32,
+}
+
+pub const BOMB_PARTICLE_EMIITER_TIMER: f32 = 60.0 * 0.2;
+pub const BOMB_PARTICLE_EMIITER_PERIOD: f32 = 1.0; // 1sec/revolution
+pub const BOMB_PARTICLE_EMITTER_RADIUS: f32 = 10.0;
+
+impl BombParticleEmitter {
+    pub fn new() -> Self {
+        Self {
+            emission_timer: Timer::new(BOMB_PARTICLE_EMIITER_TIMER, true),
+            perimeter_progress:
+        }
+    }
+    
+    pub fn update(&mut self) -> Option<Vec2> {
+        self.perimeter_progress += match self.perimeter_progress {
+            ..1.0 => get_frame_time(),
+            1.0.. => -self.perimeter_progress,
+        };
+        
+        match self.emission_timer.update() {
+            TimerResult::Elapsed => {
+                // TODO: Return position offset based on perimeter_progress
+            },
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum SpecialPiece {
-    Bomb,
+    Bomb(BombParticleEmitter),
     Star,
     Adapt(Option<Entity>),
 }
