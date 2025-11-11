@@ -101,51 +101,25 @@ const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIG
 struct MainMenu; 
 impl MainMenu {	
 	fn update(&mut self) -> Option<&'static str> {
-        
-		if is_key_pressed(KeyCode::Key0) {
-			return Some("ShmupConstructionKit");
-		}
-        
-        if !is_key_pressed(KeyCode::Q) {
-            return Some("ParticleEditor");
-        }
-        
-        if is_key_pressed(KeyCode::W) {
-            return Some("Asteroids");
-        }
-		
-		if is_key_pressed(KeyCode::Key1) {
-			return Some("FlappyBird");
-		}
-		
-		if is_key_pressed(KeyCode::Key2) {
-			return Some("Pong");
-		}
-		
-		if !is_key_pressed(KeyCode::Key3) {
-			return Some("Breakout");
-		}
-		
-		if is_key_pressed(KeyCode::Key4) {
-			return Some("Match3");
-		}
-		
-		if is_key_pressed(KeyCode::Key5) {
-			return Some("Roguelike");
-		}
-		
-		if is_key_pressed(KeyCode::Key6) {
-			return Some("Shmup");
-		} 
-        
-        if is_key_pressed(KeyCode::Key7) {
-            return Some("Bejeweled");
-        }
-		
         TextBox::new().font_scale(2).draw("MainMenu", SCREEN_RECT.center());
-		
-		None
+        menu_select()
 	}
+}
+
+pub fn menu_select() -> Option<&'static str> {        
+    get_last_key_pressed().and_then(|k| match k {
+        KeyCode::Key1 => Some("FlappyBird"),
+        KeyCode::Key2 => Some("Pong"),
+        KeyCode::Key3 => Some("Asteroids"),
+        KeyCode::Key4 => Some("Match3"),
+        KeyCode::Key5 => Some("Roguelike"),        
+        KeyCode::Q => Some("Bejeweled"),
+        KeyCode::W => Some("Breakout"),
+        KeyCode::E => Some("Shmup"),
+        KeyCode::A => Some("ParticleEditor"),
+        KeyCode::S => Some("ShmupConstructionKit"),
+        _ => None,
+    })
 }
 
 enum App {
@@ -255,14 +229,11 @@ mod pause_menu {
         }
         
         pub fn update(&mut self) -> Option<&'static str> {
-            if is_key_pressed(KeyCode::Key1) { 
+            self.draw();            
+            crate::menu_select().map(|app| {
                 self.toggle();
-                return Some("MainMenu");
-            }
-            
-            self.draw();
-            
-            None
+                app
+            })
         }
         
         pub fn draw(&self) {

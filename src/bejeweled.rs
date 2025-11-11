@@ -17,6 +17,7 @@ use crate::{
     SCREEN_RECT,
     utils::Timer,
     draw::{ Sprite, TextBox },
+    particles::systems as particle_systems,
 };
 use consts::*;
 use grid::{ Grid, GridPosition };
@@ -129,6 +130,9 @@ impl Bejeweled {
                 systems::update_missile_move_targets(ctx);
                 systems::activate_missile_impacted_pieces(ctx, score_board);
                 systems::despawn_score_text(ctx);
+                systems::update_bomb_particle_emitters(ctx);
+                particle_systems::update_particles(ctx);
+                ctx.particle_emitter.run_on(&mut ctx.world);
                 score_board.decay_multiplier();
                 match score_board.score_reached() {
                     true => {
@@ -194,17 +198,20 @@ impl Bejeweled {
                 systems::draw_bomb_explosions(ctx);
                 systems::draw_adapt_missiles(ctx);
                 systems::draw_score_text(ctx);
+                particle_systems::draw_particles(ctx);
                 // grid._debug_draw();                
             },
             
             State::LevelTransition(_) => {
                 systems::draw_sprites(ctx);  
                 systems::draw_text_bar(ctx);
+                particle_systems::draw_particles(ctx);
             },
             
             State::GameOverTransition => {
                 systems::draw_sprites(ctx);  
                 systems::draw_text_bar(ctx);
+                particle_systems::draw_particles(ctx);
             },
             
             State::GameOver => {

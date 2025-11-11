@@ -61,12 +61,13 @@ pub enum BombExplosionState {
     Despawn,
 }
 
-struct BombParticleEmitter {
+#[derive(Debug, Clone, Copy)]
+pub struct BombParticleEmitter {
     emission_timer: Timer,
-    perimeter_progress: f32,
+    t: f32,
 }
 
-pub const BOMB_PARTICLE_EMIITER_TIMER: f32 = 60.0 * 0.2;
+pub const BOMB_PARTICLE_EMIITER_TIMER: f32 = 0.2 / 60.0;
 pub const BOMB_PARTICLE_EMIITER_PERIOD: f32 = 1.0; // 1sec/revolution
 pub const BOMB_PARTICLE_EMITTER_RADIUS: f32 = 10.0;
 
@@ -74,19 +75,18 @@ impl BombParticleEmitter {
     pub fn new() -> Self {
         Self {
             emission_timer: Timer::new(BOMB_PARTICLE_EMIITER_TIMER, true),
-            perimeter_progress:
+            t: 0.0,
         }
     }
     
     pub fn update(&mut self) -> Option<Vec2> {
-        self.perimeter_progress += match self.perimeter_progress {
-            ..1.0 => get_frame_time(),
-            1.0.. => -self.perimeter_progress,
-        };
+        self.t += get_frame_time() / BOMB_PARTICLE_EMIITER_PERIOD;
         
         match self.emission_timer.update() {
             TimerResult::Elapsed => {
-                // TODO: Return position offset based on perimeter_progress
+                let theta = std::f32::consts::TAU * self.t;
+                let r = BOMB_PARTICLE_EMITTER_RADIUS;
+                Some(Vec2::new(theta.cos() * r, theta.sin() * r))
             },
             _ => None,
         }

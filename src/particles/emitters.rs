@@ -700,7 +700,7 @@ pub const EMITTERS: [(&'static str, Emitter); 15] = [
             ),
             emission_count: Range(
                 1,
-                5,
+                4,
             ),
             particle_lifespan: Range(
                 0.3,
@@ -719,8 +719,8 @@ pub const EMITTERS: [(&'static str, Emitter); 15] = [
             },
             particle_velocity: Vector {
                 magnitude: Range(
-                    40.0,
-                    100.0,
+                    0.0,
+                    60.0,
                 ),
                 direction: Range(
                     270.0,
