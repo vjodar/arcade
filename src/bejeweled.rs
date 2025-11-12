@@ -166,6 +166,7 @@ impl Bejeweled {
                 systems::move_text_bar_text_offscreen(ctx);
                 systems::cover_screen_with_text_bar(ctx);
                 if systems::text_bar_cleared(ctx) {
+                    particle_systems::clear_particles(ctx);
                     let (new_grid, valid_move) = new_level(ctx, None);
                     *grid = new_grid;
                     self.state = State::play(valid_move, *prev_level_max * 1.1);
