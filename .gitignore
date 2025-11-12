@@ -1,3 +1,5 @@
 /target
 
 /assets/*.aseprite
+
+.DS_Store

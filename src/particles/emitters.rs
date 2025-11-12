@@ -377,8 +377,8 @@ pub const EMITTERS: [(&'static str, Emitter); 15] = [
                     200.0,
                 ),
                 direction: Range(
-                    0.0,
-                    360.0,
+                    160.0,
+                    400.0,
                 ),
             },
             particle_acceleration: Vector {
@@ -694,13 +694,10 @@ pub const EMITTERS: [(&'static str, Emitter); 15] = [
     (
         "bejeweled_effect_bomb",
         Emitter {
-            emission_area: Rect(
-                2.0,
-                2.0,
-            ),
+            emission_area: Point,
             emission_count: Range(
                 1,
-                4,
+                1,
             ),
             particle_lifespan: Range(
                 0.3,
@@ -720,26 +717,26 @@ pub const EMITTERS: [(&'static str, Emitter); 15] = [
             particle_velocity: Vector {
                 magnitude: Range(
                     0.0,
-                    60.0,
+                    0.0,
                 ),
                 direction: Range(
-                    270.0,
-                    270.0,
+                    0.0,
+                    0.0,
                 ),
             },
             particle_acceleration: Vector {
                 magnitude: Range(
-                    0.0,
-                    0.0,
+                    100.0,
+                    100.0,
                 ),
                 direction: Range(
-                    0.0,
-                    0.0,
+                    270.0,
+                    270.0,
                 ),
             },
             particle_linear_damping: Range(
-                20.0,
-                30.0,
+                0.0,
+                0.0,
             ),
         },
     ),

@@ -9,6 +9,7 @@ use std::{
 use macroquad::prelude::{ 
     Vec2, 
     rand::{ RandomRange, gen_range },
+    DrawOrder,
 };
 use hecs::{ World, Bundle };
 use crate::FRAMERATE;
@@ -102,7 +103,7 @@ impl Emitter {
         }
     }
 
-    pub fn emit(&self, pos: Vec2) -> impl Iterator<Item = impl Bundle> + use<'_> {
+    pub fn emit(&self, pos: Vec2, draw_order: Option<DrawOrder>) -> impl Iterator<Item = impl Bundle> + use<'_> {
         (0..self.emission_count.get()).map(move |_| {
             let lifespan = self.particle_lifespan.get();                
             let (size, size_delta) = {
@@ -120,13 +121,14 @@ impl Emitter {
             (
                 Particle,
                 self.particle_drawtype,
+                draw_order,
                 Lifespan(lifespan),
                 Position(self.emission_area.rnd(pos)),
                 Size(size), 
                 SizeDelta(size_delta),
                 Velocity(self.particle_velocity.get()),
                 Acceleration(self.particle_acceleration.get()),
-                LinearDamping(self.particle_linear_damping.get() * DAMPING_FACTOR),
+                LinearDamping(self.particle_linear_damping.get() * DAMPING_FACTOR),                
             )
         }) 
     }
@@ -135,7 +137,7 @@ impl Emitter {
 // Struct to manage particle emission for use in Context
 pub struct ParticleEmitter {
     emitter_map: HashMap<&'static str, Emitter>,
-    spawn_queue: Vec<(&'static str, Vec2)>,
+    spawn_queue: Vec<(&'static str, Vec2, Option<DrawOrder>)>,
 }
 
 impl ParticleEmitter {
@@ -146,18 +148,18 @@ impl ParticleEmitter {
         }
     }
     
-    pub fn emit(&mut self, emitter_name: &'static str, pos: Vec2) {
-        self.spawn_queue.push((emitter_name, pos));
+    pub fn emit(&mut self, emitter_name: &'static str, pos: Vec2, draw_order: Option<DrawOrder>) {
+        self.spawn_queue.push((emitter_name, pos, draw_order));
     }
     
     pub fn run_on(&mut self, world: &mut World) {
         let spawn_iter = self.spawn_queue
             .drain(..)
-            .flat_map(|(name, pos)| {
+            .flat_map(|(name, pos, draw_order)| {
                 self.emitter_map
                     .get(name)
                     .expect(&format!("Emitter not found: {name}"))
-                    .emit(pos)
+                    .emit(pos, draw_order)
             });
             
         world.spawn_batch(spawn_iter);
@@ -192,6 +194,7 @@ pub mod systems {
         get_frame_time,
         WHITE,
         Vec2,
+        DrawOrder,
     };
     use crate::Context;
     use super::components::*;
@@ -208,17 +211,18 @@ pub mod systems {
     
     pub fn draw_particles(ctx: &mut Context) {
         ctx.world
-            .query_mut::<(&ParticleDrawtype, &Position, &Size)>()
+            .query_mut::<(&ParticleDrawtype, &Position, &Size, &Option<DrawOrder>)>()
+            .with::<&Particle>()
             .into_iter()
-            .for_each(|(_, (draw_type, &Position(pos), &Size(r)))| match draw_type {
+            .for_each(|(_, (draw_type, &Position(pos), &Size(r), &draw_order))| match draw_type {
                 ParticleDrawtype::DrawRect => {
                     let s = r * 2.0;
                     let Vec2 { x, y } = pos + s * -0.5;
-                    draw_rectangle(x, y, s, s, WHITE, None);
+                    draw_rectangle(x, y, s, s, WHITE, draw_order);
                 },
-                ParticleDrawtype::DrawCircle => draw_poly(pos.x, pos.y, 10, r, 0.0, WHITE, None),
+                ParticleDrawtype::DrawCircle => draw_poly(pos.x, pos.y, 10, r, 0.0, WHITE, draw_order),
                 ParticleDrawtype::DrawCircleOutline => {
-                    draw_poly_lines(pos.x, pos.y, 10, r, 0.0, 1.0, WHITE, None);
+                    draw_poly_lines(pos.x, pos.y, 10, r, 0.0, 1.0, WHITE, draw_order);
                 },
             })
     }

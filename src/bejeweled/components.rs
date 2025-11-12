@@ -67,10 +67,6 @@ pub struct BombParticleEmitter {
     t: f32,
 }
 
-pub const BOMB_PARTICLE_EMIITER_TIMER: f32 = 0.2 / 60.0;
-pub const BOMB_PARTICLE_EMIITER_PERIOD: f32 = 1.0; // 1sec/revolution
-pub const BOMB_PARTICLE_EMITTER_RADIUS: f32 = 10.0;
-
 impl BombParticleEmitter {
     pub fn new() -> Self {
         Self {

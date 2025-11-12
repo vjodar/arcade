@@ -207,7 +207,6 @@ fn get_virtual_mouse() -> Vec2 {
 }
 
 mod pause_menu {
-    use macroquad::prelude::{ is_key_pressed, KeyCode };
     use crate::draw::TextBox;
     use super::SCREEN_RECT;
     
@@ -261,6 +260,8 @@ async fn main() {
     // Setup camera for the virtual screen, that will render to 'render_target'
     let mut render_target_cam = Camera2D::from_display_rect(SCREEN_RECT);
     render_target_cam.render_target = Some(render_target);
+
+    request_new_screen_size(800.0, 800.0);
     
     assets::init_fonts().await;
     let mut ctx = Context::new().await;

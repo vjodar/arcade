@@ -38,10 +38,12 @@ pub fn update_sprites(ctx: &mut Context) {
 }
 
 pub fn draw_sprites(ctx: &mut Context) {
+    let ord = DrawOrders::Sprite.order();
+
     ctx.world
         .query_mut::<(&Position, &Sprite)>()
         .into_iter()
-        .for_each(|(_, (&Position(pos), spr))| spr.draw(pos, None))
+        .for_each(|(_, (&Position(pos), spr))| spr.draw(pos, ord));
 }
 
 pub fn draw_score_text(ctx: &mut Context) {
@@ -61,7 +63,7 @@ pub fn draw_special_piece_effect(ctx: &mut Context) {
         })
         .for_each(|(pos, col)| {
             let Rect { x, y, w, h } = PIECE_RECT.offset(pos);
-            draw_rectangle_lines(x, y, w, h, 1.0, col, None);
+            draw_rectangle_lines(x, y, w, h, 1.0, col, DrawOrders::ParticleForeground.order());
         });
 }
 
@@ -73,7 +75,7 @@ pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
             &PieceState::Selected => Some(pos),
             _ => None,
         })
-        .for_each(|pos| select_icon.draw(pos, None));
+        .for_each(|pos| select_icon.draw(pos, DrawOrders::Text.order()));
 }
 
 pub fn handle_player_input(
@@ -534,8 +536,9 @@ pub fn draw_adapt_missiles(ctx: &mut Context) {
         .with::<&MissileTargets>()
         .into_iter()
         .for_each(|(_, &Position(pos))| {
-            macroquad::prelude::draw_circle(pos.x, pos.y, 6.0, BLACK, None);
-            macroquad::prelude::draw_circle(pos.x, pos.y, 5.0, WHITE, None);
+            let ord = DrawOrders::ParticleForeground.order();
+            macroquad::prelude::draw_circle(pos.x, pos.y, 6.0, BLACK, ord);
+            macroquad::prelude::draw_circle(pos.x, pos.y, 5.0, WHITE, ord);
         });
 }
 
@@ -793,8 +796,9 @@ pub fn draw_star_rays(ctx: &mut Context) {
         .query_mut::<&Ray>()
         .into_iter()
         .for_each(|(_, &Ray(p1, p2, th))| {
-            draw_line(p1.x, p1.y, p2.x, p2.y, th + 2.0, BLACK, None);
-            draw_line(p1.x, p1.y, p2.x, p2.y, th, WHITE, None);
+            let ord = DrawOrders::ParticleForeground.order();
+            draw_line(p1.x, p1.y, p2.x, p2.y, th + 2.0, BLACK, ord);
+            draw_line(p1.x, p1.y, p2.x, p2.y, th, WHITE, ord);
         })
 }
 
@@ -803,8 +807,9 @@ pub fn draw_bomb_explosions(ctx: &mut Context) {
         .query_mut::<&BombExplosion>()
         .into_iter()
         .for_each(|(_, &BombExplosion(r))| {
-            draw_rectangle_lines(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, 3.0, BLACK, None);
-            draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None);
+            let ord = DrawOrders::ParticleForeground.order();
+            draw_rectangle_lines(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, 3.0, BLACK, ord);
+            draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, ord);
         })
 }
 
@@ -997,8 +1002,8 @@ pub fn draw_text_bar(ctx: &mut Context) {
         .query_mut::<(&TextBar, &Text)>()
         .into_iter()
         .for_each(|(_, (&TextBar(Rect { x, y, w, h }), Text { text, pos, .. }))| {
-            draw_rectangle(x, y, w, h, BLACK, None);
-            draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+            draw_rectangle(x, y, w, h, BLACK, DrawOrders::Text.order());
+            draw_rectangle_lines(x, y, w, h, 1.0, WHITE, DrawOrders::Text.order());
             TEXT_BAR_TEXT.draw(text, *pos)
         });
 }
@@ -1134,6 +1139,8 @@ pub fn despawn_all_pieces(ctx: &mut Context) {
 }
 
 pub fn update_bomb_particle_emitters(ctx: &mut Context) {
+    let ord = DrawOrders::ParticleBackground.order();
+
     ctx.world 
         .query_mut::<(&Position, &mut SpecialPiece)>()
         .into_iter()
@@ -1141,7 +1148,7 @@ pub fn update_bomb_particle_emitters(ctx: &mut Context) {
             SpecialPiece::Bomb(emitter) => emitter.update().map(|offset| pos + offset),
             _ => None,
         })
-        .for_each(|pos| ctx.particle_emitter.emit("bejeweled_effect_bomb", pos));
+        .for_each(|pos| ctx.particle_emitter.emit("bejeweled_effect_bomb", pos, ord));
 }
 
 fn transition_match3_pieces(

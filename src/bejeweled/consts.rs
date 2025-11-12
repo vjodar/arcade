@@ -1,4 +1,4 @@
-use macroquad::prelude::{ Vec2, Rect, BLACK, WHITE };
+use macroquad::prelude::{ Vec2, Rect, BLACK, WHITE, DrawOrder };
 use crate::{
     SCREEN_RECT,
     draw::{ TextBox, FontSize },
@@ -94,18 +94,35 @@ pub const SCOREBOARD_MULTIPLIER_BAR: Rect = {
     Rect { x: 2.0, y: 2.0, w: 30.0, h }
 };
 
+pub const TEXT_BOX: TextBox = TextBox::new().draw_order(DrawOrders::Text.order());
 pub const SCORE_TEXT_MOVE_TARGET_OFFSET: Vec2 = Vec2::new(0.0, -PIECE_RECT.h * 0.8);
 pub const SCORE_TEXT_MOVESPEED: f32 = 1.0 * 60.0;
 pub const SCORE_TEXT_HANG_TIME: f32 = 0.5;
-pub const SCORE_TEXT_BOX: TextBox = TextBox::new()
+pub const SCORE_TEXT_BOX: TextBox = TEXT_BOX
     .font_size(FontSize::Small)
     .padding(Vec2::splat(2.0))
     .background(Some(BLACK))
     .border(Some(WHITE));
 
-pub const TEXT_BAR_TEXT: TextBox = TextBox::new();
+pub const TEXT_BAR_TEXT: TextBox = TEXT_BOX.font_size(FontSize::Big);
 pub const TEXT_BAR_GROW_RATE_SPAWN: f32 = 60.0;
 pub const TEXT_BAR_GROW_RATE_COVER: f32 = TEXT_BAR_GROW_RATE_SPAWN * 6.0;
 pub const TEXT_BAR_MAX_HEIGHT: f32 = 20.0;
 pub const TEXT_BAR_TEXT_MOVESPEED: f32 = 60.0 * 4.0;
 pub const TEXT_BAR_TEXT_PAUSE_DURATION: f32 = 0.5;
+pub const BOMB_PARTICLE_EMIITER_TIMER: f32 = 0.005;
+pub const BOMB_PARTICLE_EMIITER_PERIOD: f32 = 0.2;
+pub const BOMB_PARTICLE_EMITTER_RADIUS: f32 = 12.0;
+
+pub enum DrawOrders {
+    ParticleBackground,
+    Sprite,
+    Text,
+    ParticleForeground,
+}
+
+impl DrawOrders {
+    pub const fn order(self) -> Option<DrawOrder> {
+        Some(DrawOrder(self as i32, 0))
+    }
+}

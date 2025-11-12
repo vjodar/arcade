@@ -76,7 +76,7 @@ impl ParticleEditor {
         let (emitter_name, emitter) = &mut self.emitters[self.current_i];
 
         if is_key_pressed(K::Space) {
-            ctx.world.spawn_batch(emitter.emit(vec2(100.0, 100.0)));
+            ctx.world.spawn_batch(emitter.emit(vec2(100.0, 100.0), None));
         }
         ctx.command_buffer.run_on(&mut ctx.world);        
         systems::update_particles(ctx);            

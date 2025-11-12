@@ -1003,7 +1003,7 @@ fn run_emission_timers(ctx: &mut Context) {
             TimerResult::Elapsed => Some((emission_timer.emitter_name, pos)),
             _ => None,
         })
-        .for_each(|(name, pos)| ctx.particle_emitter.emit(name, pos));
+        .for_each(|(name, pos)| ctx.particle_emitter.emit(name, pos, None));
 }
 
 fn shrink_bricks(ctx: &mut Context) {
@@ -1137,7 +1137,7 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
                         BallType::Balloon => "breakout_death_balloon",
                     };
                     
-                    ctx.particle_emitter.emit(emitter_name, pos);
+                    ctx.particle_emitter.emit(emitter_name, pos, None);
                 }
             },
             
@@ -1151,7 +1151,7 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
                     
                     match bomb {
                         &Bomb::Explode(size) => {
-                            particle_emitter.emit(size.get_emitter_name(), pos);
+                            particle_emitter.emit(size.get_emitter_name(), pos, None);
                             phys.query_rect(size.get_rect(pos))
                                 .filter(|&other| other != id)
                                 .for_each(|id| {
@@ -1189,7 +1189,7 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
             
             DespawnActivity::Paddle => {
                 if let Ok(&Position(pos)) = ctx.world.query_one_mut::<&Position>(id) {
-                    ctx.particle_emitter.emit("breakout_death_paddle", pos);
+                    ctx.particle_emitter.emit("breakout_death_paddle", pos, None);
                 }
             },
         }
