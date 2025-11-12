@@ -110,9 +110,7 @@ pub const TEXT_BAR_GROW_RATE_COVER: f32 = TEXT_BAR_GROW_RATE_SPAWN * 6.0;
 pub const TEXT_BAR_MAX_HEIGHT: f32 = 20.0;
 pub const TEXT_BAR_TEXT_MOVESPEED: f32 = 60.0 * 4.0;
 pub const TEXT_BAR_TEXT_PAUSE_DURATION: f32 = 0.5;
-pub const BOMB_PARTICLE_EMIITER_TIMER: f32 = 0.005;
-pub const BOMB_PARTICLE_EMIITER_PERIOD: f32 = 0.2;
-pub const BOMB_PARTICLE_EMITTER_RADIUS: f32 = 12.0;
+pub const BOMB_PARTICLE_EMIITER_TIMER: f32 = 0.2;
 
 pub enum DrawOrders {
     ParticleBackground,

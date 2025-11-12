@@ -261,7 +261,7 @@ async fn main() {
     let mut render_target_cam = Camera2D::from_display_rect(SCREEN_RECT);
     render_target_cam.render_target = Some(render_target);
 
-    request_new_screen_size(800.0, 800.0);
+    request_new_screen_size(600.0, 600.0);
     
     assets::init_fonts().await;
     let mut ctx = Context::new().await;

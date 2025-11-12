@@ -1,9 +1,9 @@
-use macroquad::prelude::{ Vec2, Rect, get_frame_time };
+use macroquad::prelude::{ Vec2, Rect };
 use hecs::Entity;
 pub use crate::{
     draw::Sprite,
     common::{ Position, Velocity },
-    utils::{ Timer, TimerResult },
+    utils::Timer,
 };
 pub use super::{
     consts::*,
@@ -62,38 +62,24 @@ pub enum BombExplosionState {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct BombParticleEmitter {
-    emission_timer: Timer,
-    t: f32,
-}
-
-impl BombParticleEmitter {
-    pub fn new() -> Self {
-        Self {
-            emission_timer: Timer::new(BOMB_PARTICLE_EMIITER_TIMER, true),
-            t: 0.0,
-        }
-    }
-    
-    pub fn update(&mut self) -> Option<Vec2> {
-        self.t += get_frame_time() / BOMB_PARTICLE_EMIITER_PERIOD;
-        
-        match self.emission_timer.update() {
-            TimerResult::Elapsed => {
-                let theta = std::f32::consts::TAU * self.t;
-                let r = BOMB_PARTICLE_EMITTER_RADIUS;
-                Some(Vec2::new(theta.cos() * r, theta.sin() * r))
-            },
-            _ => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
 pub enum SpecialPiece {
-    Bomb(BombParticleEmitter),
+    Bomb { emission_timer: Timer },
     Star,
     Adapt(Option<Entity>),
+}
+
+impl SpecialPiece {
+    pub fn bomb() -> Self {
+        Self::Bomb { emission_timer: Timer::new(BOMB_PARTICLE_EMIITER_TIMER, true) }
+    }
+
+    pub fn star() -> Self {
+        Self::Star
+    }
+
+    pub fn adapt() -> Self {
+        Self::Adapt(None)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

@@ -483,7 +483,7 @@ pub fn activate_bomb_pieces(ctx: &mut Context) {
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
         .filter_map(|(_, (state, special, g_pos))| match (&state, special) {
-            (&&mut PieceState::Activated(_), &SpecialPiece::Bomb(..)) => Some((state, *g_pos)),
+            (&&mut PieceState::Activated(_), &SpecialPiece::Bomb { .. }) => Some((state, *g_pos)),
             _ => None,
         })
         .for_each(|(state, g_pos)| {
@@ -1145,7 +1145,10 @@ pub fn update_bomb_particle_emitters(ctx: &mut Context) {
         .query_mut::<(&Position, &mut SpecialPiece)>()
         .into_iter()
         .filter_map(|(_, (&Position(pos), special_piece))| match special_piece {
-            SpecialPiece::Bomb(emitter) => emitter.update().map(|offset| pos + offset),
+            SpecialPiece::Bomb { emission_timer } => match emission_timer.update() {
+                TimerResult::Elapsed => Some(pos),
+                _ => None,
+            },
             _ => None,
         })
         .for_each(|pos| ctx.particle_emitter.emit("bejeweled_effect_bomb", pos, ord));
@@ -1168,12 +1171,12 @@ fn transition_match3_pieces(
                 });
             return;
         },
-        MatchShape::FourLine => SpecialPiece::Bomb(BombParticleEmitter::new()),
-        MatchShape::FiveLine => SpecialPiece::Adapt(None),
-        MatchShape::FiveCross => SpecialPiece::Star,
-        MatchShape::FiveL => SpecialPiece::Adapt(None),
-        MatchShape::SixCross => SpecialPiece::Star,
-        MatchShape::SevenCross => SpecialPiece::Adapt(None),
+        MatchShape::FourLine => SpecialPiece::bomb(),
+        MatchShape::FiveLine => SpecialPiece::adapt(),
+        MatchShape::FiveCross => SpecialPiece::star(),
+        MatchShape::FiveL => SpecialPiece::adapt(),
+        MatchShape::SixCross => SpecialPiece::star(),
+        MatchShape::SevenCross => SpecialPiece::adapt(),
     };
     
     let (&origin, rest) = match3.split_at_origin();
@@ -1258,11 +1261,11 @@ pub fn _debug_piece(ctx: &mut Context, score_board: &mut ScoreBoard) {
             let movement = Move { target: Vec2::ZERO, speed: PIECE_SWAP_SPEED * 2.0 };
             activate(state, Some(ActivationBehavior::Combine(movement)), cmd, pos, score_board);
         } else if is_key_pressed(KeyCode::Key3) {
-            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Bomb(BombParticleEmitter::new()))), cmd, pos, score_board);
+            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::bomb())), cmd, pos, score_board);
         } else if is_key_pressed(KeyCode::Key4) {
-            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Star)), cmd, pos, score_board);
+            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::star())), cmd, pos, score_board);
         } else if is_key_pressed(KeyCode::Key5) {
-            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::Adapt(None))), cmd, pos, score_board);
+            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::adapt())), cmd, pos, score_board);
         } else if is_mouse_button_pressed(MouseButton::Right) {
             dbg!(state);
         });
