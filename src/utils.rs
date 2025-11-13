@@ -60,6 +60,13 @@ impl Timer {
             false => TimerResult::Running,
 		}
 	} 
+
+	pub fn elapsed(&mut self) -> bool {
+		match self.update() {
+			TimerResult::Elapsed => true,
+			_ => false
+		}
+	}
 	
 	pub fn start(&mut self) {
 		self.is_running = true;

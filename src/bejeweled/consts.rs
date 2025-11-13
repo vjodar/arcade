@@ -110,7 +110,18 @@ pub const TEXT_BAR_GROW_RATE_COVER: f32 = TEXT_BAR_GROW_RATE_SPAWN * 6.0;
 pub const TEXT_BAR_MAX_HEIGHT: f32 = 20.0;
 pub const TEXT_BAR_TEXT_MOVESPEED: f32 = 60.0 * 4.0;
 pub const TEXT_BAR_TEXT_PAUSE_DURATION: f32 = 0.5;
-pub const BOMB_PARTICLE_EMIITER_TIMER: f32 = 0.2;
+
+pub const PARTICLE_EMIITER_TIMER_BOMB: f32 = 0.2;
+pub const PARTICLE_EMIITER_TIMER_STAR: f32 = 0.1;
+pub const PARTICLE_EMIITER_TIMER_ADAPT: f32 = 0.5;
+pub const PARTICLE_EMITTER_NAME_BOMB: &'static str = "bejeweled_effect_bomb";
+pub const PARTICLE_EMITTER_NAME_STAR: &[&'static str] = &[
+    "bejeweled_effect_star_1",
+    "bejeweled_effect_star_2",
+    "bejeweled_effect_star_3",
+    "bejeweled_effect_star_4",
+];
+pub const PARTICLE_EMITTER_NAME_ADAPT: &'static str = "bejeweled_effect_adapt";
 
 pub enum DrawOrders {
     ParticleBackground,

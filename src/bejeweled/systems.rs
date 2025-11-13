@@ -1,26 +1,31 @@
 use std::collections::HashSet;
 use macroquad::prelude::{
-    is_mouse_button_pressed,
+    BLACK, 
+    WHITE, 
+    MouseButton, 
+    Rect, 
+    Vec2, 
+    draw_line, 
+    draw_rectangle, 
+    draw_rectangle_lines, 
+    get_frame_time, 
     is_mouse_button_down,
-    MouseButton,
-    get_frame_time,
-    Vec2,
+    is_mouse_button_pressed, 
     rand::gen_range,
-    WHITE,
-    BLACK,
-    Rect,
-    draw_rectangle_lines,
-    draw_rectangle,
-    draw_line,
 };
-use hecs::{ Entity, World, CommandBuffer, QueryOneError };
+use hecs::{
+    CommandBuffer, 
+    Entity, 
+    QueryOneError, 
+    World,
+};
 use crate::{
-    SCREEN_RECT,
-    Context,
-    get_virtual_mouse,
+    SCREEN_RECT, 
+    draw::TextBox, 
     utils::TimerResult,
-    draw::TextBox,
+    get_virtual_mouse, 
 };
+use crate::Context;
 use super::{
     consts::*,
     components::*,
@@ -1130,19 +1135,18 @@ pub fn update_bomb_particle_emitters(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Position, &mut SpecialPiece)>()
         .into_iter()
-        .filter_map(|(_, (&Position(pos), special_piece))| {
-            let (emission_timer, emitter_name) = match special_piece {
-                SpecialPiece::Bomb { emission_timer } => (emission_timer, "bejeweled_effect_bomb"),
-                SpecialPiece::Star { emission_timer } => (emission_timer, "bejeweled_effect_bomb"),
-                SpecialPiece::Adapt { emission_timer, .. } => (emission_timer, "bejeweled_effect_bomb"),
-            };
-            
-            match emission_timer.update() {
-                TimerResult::Elapsed => Some((emitter_name, pos)),
-                _ => None,
-            }
-        })
-        .for_each(|(name, pos)| ctx.particle_emitter.emit(name, pos, ord));
+        .for_each(|(_, (&Position(pos), special_piece))| match special_piece {
+            SpecialPiece::Bomb { emission_timer } => if emission_timer.elapsed() {
+                ctx.particle_emitter.emit(PARTICLE_EMITTER_NAME_BOMB, pos, ord);
+            },
+            SpecialPiece::Star { emission_timer } => if emission_timer.elapsed() {
+                let emit_iter = PARTICLE_EMITTER_NAME_STAR.into_iter().map(|&n| (n, pos, ord));
+                ctx.particle_emitter.emit_batch(emit_iter);
+            },
+            SpecialPiece::Adapt { emission_timer, .. } => if emission_timer.elapsed() {
+                ctx.particle_emitter.emit(PARTICLE_EMITTER_NAME_ADAPT, pos, ord);
+            },
+        });
 }
 
 fn transition_match3_pieces(

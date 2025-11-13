@@ -1,5 +1,5 @@
 use super::{ *, EmissionArea::*, ParticleDrawtype::*, };
-pub const EMITTERS: [(&'static str, Emitter); 15] = [
+pub const EMITTERS: [(&'static str, Emitter); 20] = [
     (
         "my_test_emitter_1",
         Emitter {
@@ -739,6 +739,262 @@ pub const EMITTERS: [(&'static str, Emitter); 15] = [
             particle_linear_damping: Range(
                 15.0,
                 40.0,
+            ),
+        },
+    ),
+    (
+        "bejeweled_effect_adapt",
+        Emitter {
+            emission_area: Rect(
+                20.0,
+                20.0,
+            ),
+            emission_count: Range(
+                2,
+                5,
+            ),
+            particle_lifespan: Range(
+                0.3,
+                0.6,
+            ),
+            particle_drawtype: DrawCircle,
+            particle_size: ParticleSize {
+                start: Range(
+                    2.0,
+                    4.0,
+                ),
+                end: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                0.0,
+                0.0,
+            ),
+        },
+    ),
+    (
+        "bejeweled_effect_star_1",
+        Emitter {
+            emission_area: Circle(
+                3.0,
+            ),
+            emission_count: Range(
+                1,
+                5,
+            ),
+            particle_lifespan: Range(
+                0.5,
+                0.8,
+            ),
+            particle_drawtype: DrawRect,
+            particle_size: ParticleSize {
+                start: Range(
+                    2.0,
+                    3.0,
+                ),
+                end: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    150.0,
+                    200.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                40.0,
+                50.0,
+            ),
+        },
+    ),
+    (
+        "bejeweled_effect_star_2",
+        Emitter {
+            emission_area: Circle(
+                3.0,
+            ),
+            emission_count: Range(
+                1,
+                5,
+            ),
+            particle_lifespan: Range(
+                0.5,
+                0.8,
+            ),
+            particle_drawtype: DrawRect,
+            particle_size: ParticleSize {
+                start: Range(
+                    2.0,
+                    3.0,
+                ),
+                end: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    150.0,
+                    200.0,
+                ),
+                direction: Range(
+                    180.0,
+                    180.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                40.0,
+                50.0,
+            ),
+        },
+    ),
+    (
+        "bejeweled_effect_star_3",
+        Emitter {
+            emission_area: Circle(
+                3.0,
+            ),
+            emission_count: Range(
+                1,
+                5,
+            ),
+            particle_lifespan: Range(
+                0.5,
+                0.8,
+            ),
+            particle_drawtype: DrawRect,
+            particle_size: ParticleSize {
+                start: Range(
+                    2.0,
+                    3.0,
+                ),
+                end: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    150.0,
+                    200.0,
+                ),
+                direction: Range(
+                    90.0,
+                    90.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                40.0,
+                50.0,
+            ),
+        },
+    ),
+    (
+        "bejeweled_effect_star_4",
+        Emitter {
+            emission_area: Circle(
+                3.0,
+            ),
+            emission_count: Range(
+                1,
+                5,
+            ),
+            particle_lifespan: Range(
+                0.5,
+                0.8,
+            ),
+            particle_drawtype: DrawRect,
+            particle_size: ParticleSize {
+                start: Range(
+                    2.0,
+                    3.0,
+                ),
+                end: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    150.0,
+                    200.0,
+                ),
+                direction: Range(
+                    270.0,
+                    270.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                40.0,
+                50.0,
             ),
         },
     ),

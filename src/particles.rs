@@ -103,7 +103,11 @@ impl Emitter {
         }
     }
 
-    pub fn emit(&self, pos: Vec2, draw_order: Option<DrawOrder>) -> impl Iterator<Item = impl Bundle> + use<'_> {
+    pub fn emit(
+        &self,
+        pos: Vec2, 
+        draw_order: Option<DrawOrder>,
+    ) -> impl Iterator<Item = impl Bundle> + use<'_> {
         (0..self.emission_count.get()).map(move |_| {
             let lifespan = self.particle_lifespan.get();                
             let (size, size_delta) = {
@@ -147,9 +151,21 @@ impl ParticleEmitter {
             spawn_queue: Vec::new(),            
         }
     }
-    
-    pub fn emit(&mut self, emitter_name: &'static str, pos: Vec2, draw_order: Option<DrawOrder>) {
+
+    pub fn emit(
+        &mut self, 
+        emitter_name: &'static str,
+        pos: Vec2, 
+        draw_order: Option<DrawOrder>,
+    ) {
         self.spawn_queue.push((emitter_name, pos, draw_order));
+    }
+
+    pub fn emit_batch(
+        &mut self,
+        iter: impl Iterator<Item=(&'static str, Vec2, Option<DrawOrder>)>,
+    ) {
+        self.spawn_queue.extend(iter);
     }
     
     pub fn run_on(&mut self, world: &mut World) {
