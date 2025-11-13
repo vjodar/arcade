@@ -64,8 +64,8 @@ pub enum BombExplosionState {
 #[derive(Debug, Clone, Copy)]
 pub enum SpecialPiece {
     Bomb { emission_timer: Timer },
-    Star,
-    Adapt(Option<Entity>),
+    Star { emission_timer: Timer },
+    Adapt { emission_timer: Timer, target: Option<Entity> },
 }
 
 impl SpecialPiece {
@@ -74,11 +74,14 @@ impl SpecialPiece {
     }
 
     pub fn star() -> Self {
-        Self::Star
+        Self::Star { emission_timer: Timer::new(BOMB_PARTICLE_EMIITER_TIMER, true) }
     }
 
-    pub fn adapt() -> Self {
-        Self::Adapt(None)
+    pub fn adapt(target: Option<Entity>) -> Self {
+        Self::Adapt { 
+            emission_timer: Timer::new(BOMB_PARTICLE_EMIITER_TIMER, true),
+            target,
+        }
     }
 }
 

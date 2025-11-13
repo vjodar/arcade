@@ -193,7 +193,6 @@ impl Bejeweled {
             State::Play { score_board, .. } => {
                 score_board.draw();
                 systems::draw_sprites(ctx);
-                systems::draw_special_piece_effect(ctx);
                 systems::draw_select_icon(ctx, &self.select_icon);
                 systems::draw_star_rays(ctx);
                 systems::draw_bomb_explosions(ctx);
@@ -295,7 +294,7 @@ fn new_level(ctx: &mut Context, debug: Option<&[usize]>) -> (Grid<Entity>, Optio
         None => {
             let rnd_pos = GridPosition::from(gen_range(0, GRID_SIZE));
             let selected_id = grid.get(rnd_pos).unwrap();
-            let components = (SpecialPiece::Adapt(None), ctx.assets.get_sprite("bejeweled_adapt"));
+            let components = (SpecialPiece::adapt(None), ctx.assets.get_sprite("bejeweled_adapt"));
             ctx.world.insert(selected_id, components).unwrap();
             Some(rnd_pos)
         },

@@ -51,21 +51,7 @@ pub fn draw_score_text(ctx: &mut Context) {
         .query_mut::<(&Score, &TextBox, &Position)>()
         .into_iter()
         .for_each(|(_, (score , text, &Position(pos)))| text.draw(&score.text, pos));
-}
-
-pub fn draw_special_piece_effect(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<(&Position, &SpecialPiece)>()
-        .into_iter()
-        .filter_map(|(_, (&Position(pos), special))| match special {
-            &SpecialPiece::Star => Some((pos, macroquad::prelude::BLUE)),
-            _ => None,
-        })
-        .for_each(|(pos, col)| {
-            let Rect { x, y, w, h } = PIECE_RECT.offset(pos);
-            draw_rectangle_lines(x, y, w, h, 1.0, col, DrawOrders::ParticleForeground.order());
-        });
-}
+} 
 
 pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
     ctx.world 
@@ -102,7 +88,7 @@ pub fn handle_player_input(
         // Set Adapt piece's target to new piece
         (true, false) => {
             activate(world.get_state_mut(id_a), None, cmd, pos_a.into(), score_board);
-            world.insert_one(id_a, SpecialPiece::Adapt(Some(id_b))).unwrap();
+            world.insert_one(id_a, SpecialPiece::adapt(Some(id_b))).unwrap();
             world.get_state_mut(id_b).to_idle();
         },
         // Swap adjacent pieces
@@ -499,7 +485,7 @@ pub fn activate_star_pieces(ctx: &mut Context) {
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
         .filter_map(|(_, (state, special, g_pos))| match (&state, special) {
-            (&&mut PieceState::Activated(_), &SpecialPiece::Star) => Some((state, *g_pos)),
+            (&&mut PieceState::Activated(_), &SpecialPiece::Star {..}) => Some((state, *g_pos)),
             _ => None,
         })
         .for_each(|(state, g_pos)| {
@@ -517,7 +503,7 @@ pub fn activate_adapt_piece(ctx: &mut Context, grid: &Grid<Entity>) {
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
         .filter_map(|(_, (state, special, g_pos))| match (&state, special) {
-            (&&mut PieceState::Activated(_), &SpecialPiece::Adapt(t)) => Some((*g_pos, t)),
+            (PieceState::Activated(_), &SpecialPiece::Adapt { target: t, .. }) => Some((*g_pos, t)),
             _ => None,
         })
         .collect::<Vec<_>>()
@@ -658,7 +644,7 @@ pub fn convert_pieces(ctx: &mut Context) {
         .into_iter()
         .for_each(|(id, state)| if let &mut PieceState::Convert(special_piece) = state {
             state.to_idle();
-            if let SpecialPiece::Adapt(_) = special_piece {
+            if let SpecialPiece::Adapt {..} = special_piece {
                 ctx.command_buffer.insert_one(id, ctx.assets.get_sprite("bejeweled_adapt"));
                 ctx.command_buffer.remove_one::<PieceId>(id);
             }
@@ -741,7 +727,7 @@ pub fn get_valid_move(ctx: &mut Context, grid: &Grid<Entity>) -> Result<Option<G
         .query_mut::<(&SpecialPiece, &GridPosition)>()
         .into_iter()
         .find_map(|(_, (special, &g_pos))| match special {
-            &SpecialPiece::Adapt(_) => Some(g_pos),
+            &SpecialPiece::Adapt {..} => Some(g_pos),
             _ => None,
         });
         
@@ -1121,7 +1107,7 @@ pub fn convert_random_pieces_to_specials(ctx: &mut Context, mut specials: Vec<Sp
         .drain(..)
         .zip(normal_pieces.into_iter())
         .for_each(|(special_piece, id)| {
-            if let SpecialPiece::Adapt(_) = special_piece {
+            if let SpecialPiece::Adapt {..} = special_piece {
                 ctx.world.insert_one(id, ctx.assets.get_sprite("bejeweled_adapt")).unwrap();
                 ctx.world.remove_one::<PieceId>(id).unwrap();
             }
@@ -1144,14 +1130,19 @@ pub fn update_bomb_particle_emitters(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Position, &mut SpecialPiece)>()
         .into_iter()
-        .filter_map(|(_, (&Position(pos), special_piece))| match special_piece {
-            SpecialPiece::Bomb { emission_timer } => match emission_timer.update() {
-                TimerResult::Elapsed => Some(pos),
+        .filter_map(|(_, (&Position(pos), special_piece))| {
+            let (emission_timer, emitter_name) = match special_piece {
+                SpecialPiece::Bomb { emission_timer } => (emission_timer, "bejeweled_effect_bomb"),
+                SpecialPiece::Star { emission_timer } => (emission_timer, "bejeweled_effect_bomb"),
+                SpecialPiece::Adapt { emission_timer, .. } => (emission_timer, "bejeweled_effect_bomb"),
+            };
+            
+            match emission_timer.update() {
+                TimerResult::Elapsed => Some((emitter_name, pos)),
                 _ => None,
-            },
-            _ => None,
+            }
         })
-        .for_each(|pos| ctx.particle_emitter.emit("bejeweled_effect_bomb", pos, ord));
+        .for_each(|(name, pos)| ctx.particle_emitter.emit(name, pos, ord));
 }
 
 fn transition_match3_pieces(
@@ -1172,11 +1163,11 @@ fn transition_match3_pieces(
             return;
         },
         MatchShape::FourLine => SpecialPiece::bomb(),
-        MatchShape::FiveLine => SpecialPiece::adapt(),
+        MatchShape::FiveLine => SpecialPiece::adapt(None),
         MatchShape::FiveCross => SpecialPiece::star(),
-        MatchShape::FiveL => SpecialPiece::adapt(),
+        MatchShape::FiveL => SpecialPiece::adapt(None),
         MatchShape::SixCross => SpecialPiece::star(),
-        MatchShape::SevenCross => SpecialPiece::adapt(),
+        MatchShape::SevenCross => SpecialPiece::adapt(None),
     };
     
     let (&origin, rest) = match3.split_at_origin();
@@ -1232,7 +1223,7 @@ impl PieceContainer for World {
     
     fn is_adapt_piece(&mut self, id: Entity) -> bool {
         match self.query_one_mut::<&SpecialPiece>(id) {
-            Ok(&SpecialPiece::Adapt(_)) => true, 
+            Ok(&SpecialPiece::Adapt {..}) => true, 
             _ => false,
         }
     }
@@ -1265,7 +1256,7 @@ pub fn _debug_piece(ctx: &mut Context, score_board: &mut ScoreBoard) {
         } else if is_key_pressed(KeyCode::Key4) {
             activate(state, Some(ActivationBehavior::Convert(SpecialPiece::star())), cmd, pos, score_board);
         } else if is_key_pressed(KeyCode::Key5) {
-            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::adapt())), cmd, pos, score_board);
+            activate(state, Some(ActivationBehavior::Convert(SpecialPiece::adapt(None))), cmd, pos, score_board);
         } else if is_mouse_button_pressed(MouseButton::Right) {
             dbg!(state);
         });
