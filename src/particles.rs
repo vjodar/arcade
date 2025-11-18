@@ -42,7 +42,7 @@ impl EmissionArea {
         let offset = match *self {
             Self::Point => Vec2::ZERO,
             Self::Circle(r) => Vec2::from_angle(gen_range(0.0, TAU)) * gen_range(0.0, r),
-            Self::Rect(w, h) => Vec2::new(gen_range(-w, w), gen_range(-h, h))
+            Self::Rect(w, h) => Vec2::new(gen_range(-w, w), gen_range(-h, h)) * 0.5,
         };
         
         center + offset
@@ -63,10 +63,10 @@ impl Vector {
         }
     }
     
-    pub fn get(&self) -> Vec2 {
+    pub fn get(&self, direction_offset: f32) -> Vec2 {
         match self.magnitude.get() {
             0.0 => Vec2::ZERO,
-            magnitude => magnitude * Vec2::from_angle(self.direction.get().to_radians()),
+            m => m * Vec2::from_angle(self.direction.get().to_radians() + direction_offset),
         }
     }
 }
@@ -108,6 +108,15 @@ impl Emitter {
         pos: Vec2, 
         draw_order: Option<DrawOrder>,
     ) -> impl Iterator<Item = impl Bundle> + use<'_> {
+        self.emit_ex(pos, draw_order, EmitParams::default())
+    }
+
+    pub fn emit_ex(
+        &self,
+        pos: Vec2, 
+        draw_order: Option<DrawOrder>,
+        params: EmitParams,
+    ) -> impl Iterator<Item = impl Bundle> + use<'_> {
         (0..self.emission_count.get()).map(move |_| {
             let lifespan = self.particle_lifespan.get();                
             let (size, size_delta) = {
@@ -130,18 +139,23 @@ impl Emitter {
                 Position(self.emission_area.rnd(pos)),
                 Size(size), 
                 SizeDelta(size_delta),
-                Velocity(self.particle_velocity.get()),
-                Acceleration(self.particle_acceleration.get()),
+                Velocity(self.particle_velocity.get(params.direction_offset)),
+                Acceleration(self.particle_acceleration.get(0.0)),
                 LinearDamping(self.particle_linear_damping.get() * DAMPING_FACTOR),                
             )
         }) 
     }
 }
 
+#[derive(Default, Debug)]
+pub struct EmitParams {
+    pub direction_offset: f32,
+}
+
 // Struct to manage particle emission for use in Context
 pub struct ParticleEmitter {
     emitter_map: HashMap<&'static str, Emitter>,
-    spawn_queue: Vec<(&'static str, Vec2, Option<DrawOrder>)>,
+    spawn_queue: Vec<(&'static str, Vec2, Option<DrawOrder>, EmitParams)>,
 }
 
 impl ParticleEmitter {
@@ -158,12 +172,22 @@ impl ParticleEmitter {
         pos: Vec2, 
         draw_order: Option<DrawOrder>,
     ) {
-        self.spawn_queue.push((emitter_name, pos, draw_order));
+        self.emit_ex(emitter_name, pos, draw_order, EmitParams::default());
     }
 
-    pub fn emit_batch(
+    pub fn emit_ex(
+        &mut self, 
+        emitter_name: &'static str,
+        pos: Vec2, 
+        draw_order: Option<DrawOrder>,
+        params: EmitParams,
+    ) {
+        self.spawn_queue.push((emitter_name, pos, draw_order, params));
+    }
+
+    pub fn emit_batch_ex(
         &mut self,
-        iter: impl Iterator<Item=(&'static str, Vec2, Option<DrawOrder>)>,
+        iter: impl Iterator<Item=(&'static str, Vec2, Option<DrawOrder>, EmitParams)>,
     ) {
         self.spawn_queue.extend(iter);
     }
@@ -171,11 +195,11 @@ impl ParticleEmitter {
     pub fn run_on(&mut self, world: &mut World) {
         let spawn_iter = self.spawn_queue
             .drain(..)
-            .flat_map(|(name, pos, draw_order)| {
+            .flat_map(|(name, pos, draw_order, params)| {
                 self.emitter_map
                     .get(name)
                     .expect(&format!("Emitter not found: {name}"))
-                    .emit(pos, draw_order)
+                    .emit_ex(pos, draw_order, params)
             });
             
         world.spawn_batch(spawn_iter);

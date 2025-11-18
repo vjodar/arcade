@@ -24,6 +24,7 @@ use crate::{
     draw::TextBox, 
     utils::TimerResult,
     get_virtual_mouse, 
+    particles::EmitParams,
 };
 use crate::Context;
 use super::{
@@ -1140,8 +1141,11 @@ pub fn update_bomb_particle_emitters(ctx: &mut Context) {
                 ctx.particle_emitter.emit(PARTICLE_EMITTER_NAME_BOMB, pos, ord);
             },
             SpecialPiece::Star { emission_timer } => if emission_timer.elapsed() {
-                let emit_iter = PARTICLE_EMITTER_NAME_STAR.into_iter().map(|&n| (n, pos, ord));
-                ctx.particle_emitter.emit_batch(emit_iter);
+                let name = PARTICLE_EMITTER_NAME_STAR;
+                let emit_iter = STAR_EMITTER_DIRS
+                    .iter()
+                    .map(|&d| (name, pos, ord, EmitParams { direction_offset: d }));
+                ctx.particle_emitter.emit_batch_ex(emit_iter);
             },
             SpecialPiece::Adapt { emission_timer, .. } => if emission_timer.elapsed() {
                 ctx.particle_emitter.emit(PARTICLE_EMITTER_NAME_ADAPT, pos, ord);

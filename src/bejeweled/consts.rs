@@ -1,3 +1,4 @@
+use std::f32::consts::PI;
 use macroquad::prelude::{ Vec2, Rect, BLACK, WHITE, DrawOrder };
 use crate::{
     SCREEN_RECT,
@@ -115,13 +116,9 @@ pub const PARTICLE_EMIITER_TIMER_BOMB: f32 = 0.2;
 pub const PARTICLE_EMIITER_TIMER_STAR: f32 = 0.1;
 pub const PARTICLE_EMIITER_TIMER_ADAPT: f32 = 0.5;
 pub const PARTICLE_EMITTER_NAME_BOMB: &'static str = "bejeweled_effect_bomb";
-pub const PARTICLE_EMITTER_NAME_STAR: &[&'static str] = &[
-    "bejeweled_effect_star_1",
-    "bejeweled_effect_star_2",
-    "bejeweled_effect_star_3",
-    "bejeweled_effect_star_4",
-];
 pub const PARTICLE_EMITTER_NAME_ADAPT: &'static str = "bejeweled_effect_adapt";
+pub const PARTICLE_EMITTER_NAME_STAR: &'static str = "bejeweled_effect_star";
+pub const STAR_EMITTER_DIRS: [f32; 4] = [0.0, 0.5 * PI, PI, 1.5 * PI];
 
 pub enum DrawOrders {
     ParticleBackground,
