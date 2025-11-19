@@ -702,8 +702,8 @@ pub const EMITTERS: [(&'static str, Emitter); 17] = [
                 11,
             ),
             particle_lifespan: Range(
-                0.39999992,
-                1.0,
+                0.19999993,
+                0.79999995,
             ),
             particle_drawtype: DrawCircle,
             particle_size: ParticleSize {
@@ -719,7 +719,7 @@ pub const EMITTERS: [(&'static str, Emitter); 17] = [
             particle_velocity: Vector {
                 magnitude: Range(
                     10.0,
-                    100.0,
+                    80.0,
                 ),
                 direction: Range(
                     0.0,
@@ -743,25 +743,25 @@ pub const EMITTERS: [(&'static str, Emitter); 17] = [
         },
     ),
     (
-        "bejeweled_effect_adapt",
+        "bejeweled_effect_star",
         Emitter {
             emission_area: Rect(
-                20.0,
-                20.0,
+                8.0,
+                8.0,
             ),
             emission_count: Range(
-                2,
-                5,
+                4,
+                10,
             ),
             particle_lifespan: Range(
-                0.3,
-                0.6,
+                0.5,
+                1.0,
             ),
-            particle_drawtype: DrawCircle,
+            particle_drawtype: DrawRect,
             particle_size: ParticleSize {
                 start: Range(
+                    1.0,
                     2.0,
-                    4.0,
                 ),
                 end: Range(
                     0.0,
@@ -770,8 +770,8 @@ pub const EMITTERS: [(&'static str, Emitter); 17] = [
             },
             particle_velocity: Vector {
                 magnitude: Range(
-                    0.0,
-                    0.0,
+                    120.0,
+                    170.0,
                 ),
                 direction: Range(
                     0.0,
@@ -789,40 +789,38 @@ pub const EMITTERS: [(&'static str, Emitter); 17] = [
                 ),
             },
             particle_linear_damping: Range(
-                0.0,
-                0.0,
+                25.0,
+                40.0,
             ),
         },
     ),
     (
-        "bejeweled_effect_star",
+        "bejeweled_effect_adapt",
         Emitter {
-            emission_area: Circle(
-                3.0,
-            ),
+            emission_area: Point,
             emission_count: Range(
                 1,
-                5,
+                1,
             ),
             particle_lifespan: Range(
-                0.5,
-                0.8,
+                0.39999992,
+                0.39999992,
             ),
             particle_drawtype: DrawRect,
             particle_size: ParticleSize {
                 start: Range(
                     2.0,
-                    3.0,
+                    2.0,
                 ),
                 end: Range(
-                    0.0,
-                    0.0,
+                    0.3,
+                    0.3,
                 ),
             },
             particle_velocity: Vector {
                 magnitude: Range(
-                    150.0,
-                    200.0,
+                    140.0,
+                    140.0,
                 ),
                 direction: Range(
                     0.0,
@@ -840,8 +838,8 @@ pub const EMITTERS: [(&'static str, Emitter); 17] = [
                 ),
             },
             particle_linear_damping: Range(
-                40.0,
-                50.0,
+                30.0,
+                30.0,
             ),
         },
     ),

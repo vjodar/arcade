@@ -70,18 +70,15 @@ pub enum SpecialPiece {
 
 impl SpecialPiece {
     pub fn bomb() -> Self {
-        Self::Bomb { emission_timer: Timer::new(PARTICLE_EMIITER_TIMER_BOMB, true) }
+        Self::Bomb { emission_timer: PARTICLE_EMIITER_TIMER_BOMB }
     }
 
     pub fn star() -> Self {
-        Self::Star { emission_timer: Timer::new(PARTICLE_EMIITER_TIMER_STAR, true) }
+        Self::Star { emission_timer: PARTICLE_EMIITER_TIMER_STAR }
     }
 
     pub fn adapt(target: Option<Entity>) -> Self {
-        Self::Adapt { 
-            emission_timer: Timer::new(PARTICLE_EMIITER_TIMER_ADAPT, true),
-            target,
-        }
+        Self::Adapt { emission_timer: PARTICLE_EMIITER_TIMER_ADAPT, target }
     }
 }
 

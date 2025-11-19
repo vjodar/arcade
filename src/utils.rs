@@ -100,3 +100,34 @@ impl Timer {
         }
     }
 }
+
+pub struct TimerBuilder {
+	time_limit: f32,	// Time limit
+	elapse: bool,		// Timer will start off elapsed
+	stopped: bool,		// Timer will be turned off
+}
+
+impl TimerBuilder {
+	pub const fn new(time_limit: f32) -> Self {
+		Self { 
+			time_limit,
+			elapse: false,
+			stopped: false,
+		}
+	}
+
+	pub const fn elapse(self) -> Self {
+		Self { elapse: true, ..self }
+	}
+
+	pub const fn build(&self) -> Timer {
+		let limit = self.time_limit;
+		let current = match self.elapse {
+			true => limit,
+			false => 0.0,
+		};
+		let is_running = !self.stopped;
+
+		Timer { limit, current, is_running }
+	}
+}

@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::f32::consts::TAU;
 use macroquad::prelude::{
     BLACK, 
     WHITE, 
@@ -1142,13 +1143,19 @@ pub fn update_bomb_particle_emitters(ctx: &mut Context) {
             },
             SpecialPiece::Star { emission_timer } => if emission_timer.elapsed() {
                 let name = PARTICLE_EMITTER_NAME_STAR;
-                let emit_iter = STAR_EMITTER_DIRS
-                    .iter()
-                    .map(|&d| (name, pos, ord, EmitParams { direction_offset: d }));
+                let count = 4;
+                let emit_iter = (0..count)
+                    .map(|n| n as f32 / count as f32 * TAU)
+                    .map(|dir| (name, pos, ord, EmitParams { direction_offset: dir }));
                 ctx.particle_emitter.emit_batch_ex(emit_iter);
             },
             SpecialPiece::Adapt { emission_timer, .. } => if emission_timer.elapsed() {
-                ctx.particle_emitter.emit(PARTICLE_EMITTER_NAME_ADAPT, pos, ord);
+                let name = PARTICLE_EMITTER_NAME_ADAPT;
+                let count = 14;
+                let emit_iter = (0..count)
+                    .map(|n| n as f32 / count as f32 * TAU)
+                    .map(|dir| (name, pos, ord, EmitParams { direction_offset: dir }));
+                ctx.particle_emitter.emit_batch_ex(emit_iter);
             },
         });
 }

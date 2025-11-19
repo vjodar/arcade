@@ -1,7 +1,7 @@
-use std::f32::consts::PI;
 use macroquad::prelude::{ Vec2, Rect, BLACK, WHITE, DrawOrder };
 use crate::{
     SCREEN_RECT,
+    utils::{ Timer, TimerBuilder },
     draw::{ TextBox, FontSize },
 };
 
@@ -112,13 +112,12 @@ pub const TEXT_BAR_MAX_HEIGHT: f32 = 20.0;
 pub const TEXT_BAR_TEXT_MOVESPEED: f32 = 60.0 * 4.0;
 pub const TEXT_BAR_TEXT_PAUSE_DURATION: f32 = 0.5;
 
-pub const PARTICLE_EMIITER_TIMER_BOMB: f32 = 0.2;
-pub const PARTICLE_EMIITER_TIMER_STAR: f32 = 0.1;
-pub const PARTICLE_EMIITER_TIMER_ADAPT: f32 = 0.5;
+pub const PARTICLE_EMIITER_TIMER_BOMB: Timer = TimerBuilder::new(0.2).elapse().build();
+pub const PARTICLE_EMIITER_TIMER_STAR: Timer = TimerBuilder::new(0.1).elapse().build();
+pub const PARTICLE_EMIITER_TIMER_ADAPT: Timer = TimerBuilder::new(0.35).elapse().build();
 pub const PARTICLE_EMITTER_NAME_BOMB: &'static str = "bejeweled_effect_bomb";
 pub const PARTICLE_EMITTER_NAME_ADAPT: &'static str = "bejeweled_effect_adapt";
 pub const PARTICLE_EMITTER_NAME_STAR: &'static str = "bejeweled_effect_star";
-pub const STAR_EMITTER_DIRS: [f32; 4] = [0.0, 0.5 * PI, PI, 1.5 * PI];
 
 pub enum DrawOrders {
     ParticleBackground,
