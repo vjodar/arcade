@@ -18,6 +18,7 @@ pub struct ConvertTimer(pub Timer);
 pub struct Ray(pub Vec2, pub Vec2, pub f32);
 pub struct BombExplosion(pub Rect);
 pub struct TextBar(pub Rect);
+pub struct EmitterTimer(pub Timer);
 
 pub struct Text {
     pub text: &'static str,

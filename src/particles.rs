@@ -222,6 +222,7 @@ mod components {
     pub enum ParticleDrawtype {
         DrawCircle,
         DrawCircleOutline,
+        DrawCircleBordered,
         DrawRect,
     }
 }
@@ -233,6 +234,7 @@ pub mod systems {
         draw_poly_lines,
         get_frame_time,
         WHITE,
+        BLACK,
         Vec2,
         DrawOrder,
     };
@@ -250,9 +252,21 @@ pub mod systems {
     }
     
     pub fn draw_particles(ctx: &mut Context) {
+        type Q<'a> = hecs::With<(&'a ParticleDrawtype, &'a Position, &'a Size, &'a Option<DrawOrder>), &'a Particle>;
+        const CIRCLE_SIDES: u8 = 10;
+
+        ctx.world 
+            .query_mut::<Q>()
+            .into_iter()
+            .for_each(|(_, (draw_type, &Position(pos), &Size(r), &draw_order))| match draw_type {
+                ParticleDrawtype::DrawCircleBordered => {
+                    draw_poly(pos.x, pos.y, CIRCLE_SIDES, r + 1.0, 0.0, BLACK, draw_order);
+                },
+                _ => (),
+            });
+
         ctx.world
-            .query_mut::<(&ParticleDrawtype, &Position, &Size, &Option<DrawOrder>)>()
-            .with::<&Particle>()
+            .query_mut::<Q>()
             .into_iter()
             .for_each(|(_, (draw_type, &Position(pos), &Size(r), &draw_order))| match draw_type {
                 ParticleDrawtype::DrawRect => {
@@ -260,11 +274,13 @@ pub mod systems {
                     let Vec2 { x, y } = pos + s * -0.5;
                     draw_rectangle(x, y, s, s, WHITE, draw_order);
                 },
-                ParticleDrawtype::DrawCircle => draw_poly(pos.x, pos.y, 10, r, 0.0, WHITE, draw_order),
-                ParticleDrawtype::DrawCircleOutline => {
-                    draw_poly_lines(pos.x, pos.y, 10, r, 0.0, 1.0, WHITE, draw_order);
+                ParticleDrawtype::DrawCircle | ParticleDrawtype::DrawCircleBordered => {
+                    draw_poly(pos.x, pos.y, CIRCLE_SIDES, r, 0.0, WHITE, draw_order);
                 },
-            })
+                ParticleDrawtype::DrawCircleOutline => {
+                    draw_poly_lines(pos.x, pos.y, CIRCLE_SIDES, r, 0.0, 1.0, WHITE, draw_order);
+                },
+            });
     }
     
     pub fn clear_particles(ctx: &mut Context) {

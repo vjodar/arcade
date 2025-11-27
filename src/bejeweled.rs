@@ -130,6 +130,7 @@ impl Bejeweled {
                 systems::update_missile_move_targets(ctx);
                 systems::activate_missile_impacted_pieces(ctx, score_board);
                 systems::despawn_score_text(ctx);
+                systems::update_adapt_missile_emitter_timers(ctx);
                 systems::update_bomb_particle_emitters(ctx);
                 particle_systems::update_particles(ctx);
                 ctx.particle_emitter.run_on(&mut ctx.world);
@@ -196,7 +197,6 @@ impl Bejeweled {
                 systems::draw_select_icon(ctx, &self.select_icon);
                 systems::draw_star_rays(ctx);
                 systems::draw_bomb_explosions(ctx);
-                systems::draw_adapt_missiles(ctx);
                 systems::draw_score_text(ctx);
                 particle_systems::draw_particles(ctx);
                 // grid._debug_draw();                

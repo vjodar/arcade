@@ -110,6 +110,7 @@ pub fn spawn_adapt_missile(world: &mut World, g_pos: GridPosition, target_id: En
         },
         Position(g_pos.into()),
         Move { target: target_pos, speed: ADAPT_MISSILE_SPEED },
+        EmitterTimer(ADAPT_MISSILE_EMITTER_TIMER),
     );
     
     world.spawn(missile);

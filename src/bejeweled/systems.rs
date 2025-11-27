@@ -523,18 +523,6 @@ pub fn activate_adapt_piece(ctx: &mut Context, grid: &Grid<Entity>) {
         });
 }
 
-pub fn draw_adapt_missiles(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<&Position>()
-        .with::<&MissileTargets>()
-        .into_iter()
-        .for_each(|(_, &Position(pos))| {
-            let ord = DrawOrders::ParticleForeground.order();
-            macroquad::prelude::draw_circle(pos.x, pos.y, 6.0, BLACK, ord);
-            macroquad::prelude::draw_circle(pos.x, pos.y, 5.0, WHITE, ord);
-        });
-}
-
 pub fn update_missile_current_targets(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&mut MissileTargets>()
@@ -1158,6 +1146,22 @@ pub fn update_bomb_particle_emitters(ctx: &mut Context) {
                 ctx.particle_emitter.emit_batch_ex(emit_iter);
             },
         });
+}
+
+pub fn update_adapt_missile_emitter_timers(ctx: &mut Context) {
+    let name = ADAPT_MISSILE_EMITTER_NAME;
+    let ord = DrawOrders::ParticleForeground.order();
+
+    let emit_iter = ctx.world
+        .query_mut::<(&mut EmitterTimer, &Position)>()
+        .with::<&MissileTargets>()
+        .into_iter()
+        .filter_map(|(_, (EmitterTimer(timer), &Position(pos)))| match timer.update() {
+            TimerResult::Elapsed => Some((name, pos, ord, EmitParams::default())),
+            _ => None,
+        });
+
+    ctx.particle_emitter.emit_batch_ex(emit_iter);
 }
 
 fn transition_match3_pieces(

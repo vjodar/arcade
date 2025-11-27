@@ -396,13 +396,15 @@ fn cycle_drawtype(ui: &mut Ui, drawtype: &mut ParticleDrawtype) {
         *drawtype = match &drawtype {
             ParticleDrawtype::DrawRect => ParticleDrawtype::DrawCircle,
             ParticleDrawtype::DrawCircle => ParticleDrawtype::DrawCircleOutline,
-            ParticleDrawtype::DrawCircleOutline => ParticleDrawtype::DrawRect,
+            ParticleDrawtype::DrawCircleOutline => ParticleDrawtype::DrawCircleBordered,
+            ParticleDrawtype::DrawCircleBordered => ParticleDrawtype::DrawRect,
         };
     } else if prev {
         *drawtype = match &drawtype {
-            ParticleDrawtype::DrawRect => ParticleDrawtype::DrawCircleOutline,
-            ParticleDrawtype::DrawCircle => ParticleDrawtype::DrawRect,
+            ParticleDrawtype::DrawRect => ParticleDrawtype::DrawCircleBordered,
+            ParticleDrawtype::DrawCircleBordered => ParticleDrawtype::DrawCircleOutline,
             ParticleDrawtype::DrawCircleOutline => ParticleDrawtype::DrawCircle,
+            ParticleDrawtype::DrawCircle => ParticleDrawtype::DrawRect,
         };
     }
 }
