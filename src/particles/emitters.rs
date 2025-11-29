@@ -1,5 +1,5 @@
 use super::{ *, EmissionArea::*, ParticleDrawtype::*, };
-pub const EMITTERS: [(&'static str, Emitter); 18] = [
+pub const EMITTERS: [(&'static str, Emitter); 19] = [
     (
         "my_test_emitter_1",
         Emitter {
@@ -746,8 +746,8 @@ pub const EMITTERS: [(&'static str, Emitter); 18] = [
         "bejeweled_effect_star",
         Emitter {
             emission_area: Rect(
-                8.0,
-                8.0,
+                7.0,
+                9.0,
             ),
             emission_count: Range(
                 4,
@@ -789,7 +789,7 @@ pub const EMITTERS: [(&'static str, Emitter); 18] = [
                 ),
             },
             particle_linear_damping: Range(
-                25.0,
+                22.0,
                 40.0,
             ),
         },
@@ -889,6 +889,55 @@ pub const EMITTERS: [(&'static str, Emitter); 18] = [
             particle_linear_damping: Range(
                 0.0,
                 0.0,
+            ),
+        },
+    ),
+    (
+        "bejeweled_bomb_explosion",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                20,
+                30,
+            ),
+            particle_lifespan: Range(
+                0.2,
+                0.5999999,
+            ),
+            particle_drawtype: DrawCircleBordered,
+            particle_size: ParticleSize {
+                start: Range(
+                    4.0,
+                    12.0,
+                ),
+                end: Range(
+                    0.0,
+                    1.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    50.0,
+                    330.0,
+                ),
+                direction: Range(
+                    0.0,
+                    360.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    100.0,
+                    200.0,
+                ),
+                direction: Range(
+                    240.0,
+                    300.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                15.0,
+                40.0,
             ),
         },
     ),

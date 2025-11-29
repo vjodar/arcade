@@ -51,7 +51,7 @@ pub const ADAPT_MISSILE_SPEED: f32 = 10.0 * 60.0;
 pub const ADAPT_MISSILE_EMITTER_TIMER: Timer = TimerBuilder::new(0.01).elapse().build();
 pub const ADAPT_MISSILE_EMITTER_NAME: &'static str = "bejeweled_adapt_missile";
 
-pub const BOMB_EXPLOSION_DURATION: f32 = 0.4;
+pub const BOMB_EXPLOSION_DURATION: f32 = 0.1;
 pub const BOMB_EXPLOSION_SIZE_MAX: Vec2 = Vec2::new(CELL_SIZE.x * 2.8, CELL_SIZE.y * 2.8);
 pub const BOMB_GROW_RATE: f32 = 1.0 / BOMB_EXPLOSION_DURATION;
 
@@ -115,7 +115,7 @@ pub const TEXT_BAR_TEXT_MOVESPEED: f32 = 60.0 * 4.0;
 pub const TEXT_BAR_TEXT_PAUSE_DURATION: f32 = 0.5;
 
 pub const PARTICLE_EMIITER_TIMER_BOMB: Timer = TimerBuilder::new(0.2).elapse().build();
-pub const PARTICLE_EMIITER_TIMER_STAR: Timer = TimerBuilder::new(0.1).elapse().build();
+pub const PARTICLE_EMIITER_TIMER_STAR: Timer = TimerBuilder::new(0.08).elapse().build();
 pub const PARTICLE_EMIITER_TIMER_ADAPT: Timer = TimerBuilder::new(0.35).elapse().build();
 pub const PARTICLE_EMITTER_NAME_BOMB: &'static str = "bejeweled_effect_bomb";
 pub const PARTICLE_EMITTER_NAME_ADAPT: &'static str = "bejeweled_effect_adapt";

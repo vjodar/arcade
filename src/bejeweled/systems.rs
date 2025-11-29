@@ -472,18 +472,22 @@ pub fn activate_regular_pieces(ctx: &mut Context) {
 }
 
 pub fn activate_bomb_pieces(ctx: &mut Context) {
-    ctx.world
+    let emitter_ord = DrawOrders::ParticleForeground.order();
+    let emitter_name = "bejeweled_bomb_explosion";
+
+    let emit_iter = ctx.world
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter_map(|(_, (state, special, g_pos))| match (&state, special) {
-            (&&mut PieceState::Activated(_), &SpecialPiece::Bomb { .. }) => Some((state, *g_pos)),
+        .filter_map(|(_, (state, special, &g_pos))| match (&state, special) {
+            (&&mut PieceState::Activated(_), &SpecialPiece::Bomb { .. }) => {
+                entities::spawn_bomb_explosion(&mut ctx.command_buffer, g_pos);
+                state.to_transition(BOMB_EXPLOSION_DURATION);
+                Some((emitter_name, g_pos.into(), emitter_ord, EmitParams::default()))
+            },
             _ => None,
-        })
-        .for_each(|(state, g_pos)| {
-            entities::spawn_bomb_explosion(&mut ctx.command_buffer, g_pos);
-            state.to_transition(BOMB_EXPLOSION_DURATION)
         });
         
+    ctx.particle_emitter.emit_batch_ex(emit_iter);
     ctx.command_buffer.run_on(&mut ctx.world)
 }
 
