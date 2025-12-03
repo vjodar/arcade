@@ -51,9 +51,10 @@ pub const ADAPT_MISSILE_SPEED: f32 = 10.0 * 60.0;
 pub const ADAPT_MISSILE_EMITTER_TIMER: Timer = TimerBuilder::new(0.01).elapse().build();
 pub const ADAPT_MISSILE_EMITTER_NAME: &'static str = "bejeweled_adapt_missile";
 
-pub const BOMB_EXPLOSION_DURATION: f32 = 0.1;
-pub const BOMB_EXPLOSION_SIZE_MAX: Vec2 = Vec2::new(CELL_SIZE.x * 2.8, CELL_SIZE.y * 2.8);
+pub const BOMB_EXPLOSION_DURATION: f32 = 0.2;
+pub const BOMB_EXPLOSION_SIZE_MAX: Vec2 = Vec2::new(CELL_SIZE.x * 2.6, CELL_SIZE.y * 2.6);
 pub const BOMB_GROW_RATE: f32 = 1.0 / BOMB_EXPLOSION_DURATION;
+pub const BOMB_EXPLOSION_EMITTER_NAME: &'static str = "bejeweled_shatter";
 
 // Offsets used to determine if a given GridPosition is part of a Match3
 pub const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [

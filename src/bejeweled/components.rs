@@ -85,6 +85,7 @@ impl SpecialPiece {
 
 #[derive(Debug, Clone, Copy)]
 pub enum ActivationBehavior {
+    Shatter,
     Convert(SpecialPiece),
     Combine(Move),
 }
@@ -92,6 +93,12 @@ pub enum ActivationBehavior {
 pub enum RayState {
     Shoot(Timer),
     Thin,
+}
+
+#[derive(Debug, Copy, Clone)]
+pub enum OnDespawn {
+    None,
+    EmitShatterParticle,
 }
 
 #[derive(Debug)]
@@ -112,6 +119,7 @@ pub enum PieceState {
     Activated(Option<ActivationBehavior>),
     Convert(SpecialPiece),
     Transition(Timer, Option<ActivationBehavior>),
+    Despawn(OnDespawn),
 }
 
 impl PieceState {
@@ -211,8 +219,9 @@ impl PieceState {
             | Self::Combine
             | Self::Activated(..)
             | Self::Convert(..) 
+            | Self::Despawn(..) 
             | Self::Transition(..) => false,
-            _ =>{
+            _ => {
                 *self = Self::Activated(behavior);
                 true
             },
@@ -231,10 +240,18 @@ impl PieceState {
     
     pub fn to_transition(&mut self, transition_delay: f32) {
         *self = match self {
-            &mut Self::Activated(special_piece_opt) => {
-                Self::Transition(Timer::new(transition_delay, true), special_piece_opt)
+            &mut Self::Activated(behavior) => {
+                Self::Transition(Timer::new(transition_delay, true), behavior)
             }
             _ => panic!("to_transition() from {self:?}"),
+        };
+    }
+
+    pub fn to_despawn(&mut self, on_despawn: OnDespawn) {
+        *self = match self {
+            Self::DespawnShrink 
+            | Self::Transition(_, Some(ActivationBehavior::Shatter)) => Self::Despawn(on_despawn),
+            _ => panic!("to_despawn() from {self:?}"),
         };
     }
 }

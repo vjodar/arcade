@@ -224,6 +224,7 @@ mod components {
         DrawCircleOutline,
         DrawCircleBordered,
         DrawRect,
+        DrawRectBordered,
     }
 }
 
@@ -262,14 +263,22 @@ pub mod systems {
                 ParticleDrawtype::DrawCircleBordered => {
                     draw_poly(pos.x, pos.y, CIRCLE_SIDES, r + 1.0, 0.0, BLACK, draw_order);
                 },
-                _ => (),
+                ParticleDrawtype::DrawRectBordered => {
+                    let border = 2.0;
+                    let s = r * 2.0 + border;
+                    let Vec2 { x, y } = pos + s * -0.5;
+                    draw_rectangle(x, y, s, s, BLACK, draw_order);
+                },
+                ParticleDrawtype::DrawCircle
+                | ParticleDrawtype::DrawCircleOutline
+                | ParticleDrawtype::DrawRect => (),
             });
 
         ctx.world
             .query_mut::<Q>()
             .into_iter()
             .for_each(|(_, (draw_type, &Position(pos), &Size(r), &draw_order))| match draw_type {
-                ParticleDrawtype::DrawRect => {
+                ParticleDrawtype::DrawRect | ParticleDrawtype::DrawRectBordered => {
                     let s = r * 2.0;
                     let Vec2 { x, y } = pos + s * -0.5;
                     draw_rectangle(x, y, s, s, WHITE, draw_order);
