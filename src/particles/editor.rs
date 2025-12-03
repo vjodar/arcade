@@ -1,14 +1,8 @@
-use macroquad::prelude::{ 
-    request_new_screen_size,
-    is_key_pressed, 
-    is_key_down,
-    get_last_key_pressed,
-    vec2,
-    KeyCode as K,
-};
+use macroquad::{color::WHITE, math::Rect, prelude::{ 
+    KeyCode as K, get_last_key_pressed, is_key_down, is_key_pressed, request_new_screen_size, vec2
+}};
 use crate::{ 
-    ui::Ui,
-    Context, 
+    Context, SCREEN_RECT, ui::Ui 
 };
 use super::{
     Emitter,
@@ -78,6 +72,12 @@ impl ParticleEditor {
         if is_key_pressed(K::Space) {
             ctx.world.spawn_batch(emitter.emit(vec2(100.0, 100.0), None));
         }
+
+        if is_key_down(K::RightShift) {
+            let Rect { x, y, w, h } = SCREEN_RECT;
+            macroquad::shapes::draw_rectangle(x, y, w, h, WHITE, None);
+        }
+
         ctx.command_buffer.run_on(&mut ctx.world);        
         systems::update_particles(ctx);            
         systems::draw_particles(ctx);
@@ -394,7 +394,8 @@ fn cycle_drawtype(ui: &mut Ui, drawtype: &mut ParticleDrawtype) {
     let (prev, next) = (ui.btn_press(K::Left, "prev"), ui.btn_press(K::Right, "next"));
     if next {
         *drawtype = match &drawtype {
-            ParticleDrawtype::DrawRect => ParticleDrawtype::DrawCircle,
+            ParticleDrawtype::DrawRect => ParticleDrawtype::DrawRectBordered,
+            ParticleDrawtype::DrawRectBordered => ParticleDrawtype::DrawCircle,
             ParticleDrawtype::DrawCircle => ParticleDrawtype::DrawCircleOutline,
             ParticleDrawtype::DrawCircleOutline => ParticleDrawtype::DrawCircleBordered,
             ParticleDrawtype::DrawCircleBordered => ParticleDrawtype::DrawRect,
@@ -404,7 +405,8 @@ fn cycle_drawtype(ui: &mut Ui, drawtype: &mut ParticleDrawtype) {
             ParticleDrawtype::DrawRect => ParticleDrawtype::DrawCircleBordered,
             ParticleDrawtype::DrawCircleBordered => ParticleDrawtype::DrawCircleOutline,
             ParticleDrawtype::DrawCircleOutline => ParticleDrawtype::DrawCircle,
-            ParticleDrawtype::DrawCircle => ParticleDrawtype::DrawRect,
+            ParticleDrawtype::DrawCircle => ParticleDrawtype::DrawRectBordered,
+            ParticleDrawtype::DrawRectBordered => ParticleDrawtype::DrawRect,
         };
     }
 }

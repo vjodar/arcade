@@ -992,4 +992,53 @@ pub const EMITTERS: [(&'static str, Emitter); 20] = [
             ),
         },
     ),
+    (
+        "bejeweled_shatter",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                15,
+                25,
+            ),
+            particle_lifespan: Range(
+                3.0,
+                3.0,
+            ),
+            particle_drawtype: DrawRectBordered,
+            particle_size: ParticleSize {
+                start: Range(
+                    1.0,
+                    2.0,
+                ),
+                end: Range(
+                    1.0,
+                    2.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    100.0,
+                    200.0,
+                ),
+                direction: Range(
+                    160.0,
+                    380.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    300.0,
+                    300.0,
+                ),
+                direction: Range(
+                    90.0,
+                    90.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                5.0,
+                5.0,
+            ),
+        },
+    ),
 ];

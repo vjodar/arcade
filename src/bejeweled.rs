@@ -100,7 +100,7 @@ impl Bejeweled {
                 }
                 systems::transition_swapback_pieces_to_idle(ctx, grid);
                 systems::resize_pieces(ctx);
-                systems::update_despawn_pieces(ctx, grid);
+                systems::update_despawn_pieces(ctx);
                 systems::transition_pieces_to_fall(ctx, grid);
                 systems::update_falling_piece_move_targets(ctx, grid);
                 systems::transition_fallen_pieces(ctx, grid);
@@ -132,6 +132,7 @@ impl Bejeweled {
                 systems::despawn_score_text(ctx);
                 systems::update_adapt_missile_emitter_timers(ctx);
                 systems::update_bomb_particle_emitters(ctx);
+                systems::despawn_pieces(ctx, grid);
                 particle_systems::update_particles(ctx);
                 ctx.particle_emitter.run_on(&mut ctx.world);
                 score_board.decay_multiplier();
