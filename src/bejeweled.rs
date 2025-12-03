@@ -100,7 +100,7 @@ impl Bejeweled {
                 }
                 systems::transition_swapback_pieces_to_idle(ctx, grid);
                 systems::resize_pieces(ctx);
-                systems::update_despawn_pieces(ctx);
+                systems::update_despawn_pieces(ctx, grid);
                 systems::transition_pieces_to_fall(ctx, grid);
                 systems::update_falling_piece_move_targets(ctx, grid);
                 systems::transition_fallen_pieces(ctx, grid);
@@ -111,7 +111,7 @@ impl Bejeweled {
                 systems::convert_pieces(ctx);
                 systems::_debug_piece(ctx, score_board);
                 systems::activate_regular_pieces(ctx);
-                systems::activate_bomb_pieces(ctx);
+                systems::activate_bomb_pieces(ctx, score_board);
                 systems::activate_star_pieces(ctx);
                 systems::activate_adapt_piece(ctx, grid);
                 systems::transition_pieces(ctx);
@@ -121,10 +121,6 @@ impl Bejeweled {
                 systems::remove_rays_spawn_activators(ctx);
                 systems::run_activators(ctx, score_board);
                 systems::despawn_activators(ctx);
-                systems::grow_bomb_explosions(ctx);
-                systems::transition_completed_bomb_explosions(ctx);
-                systems::activate_exploded_pieces(ctx, score_board);
-                systems::despawn_bomb_explosions(ctx);
                 systems::update_missile_current_targets(ctx);
                 systems::despawn_adapt_missiles(ctx);
                 systems::update_missile_move_targets(ctx);
@@ -132,7 +128,6 @@ impl Bejeweled {
                 systems::despawn_score_text(ctx);
                 systems::update_adapt_missile_emitter_timers(ctx);
                 systems::update_bomb_particle_emitters(ctx);
-                systems::despawn_pieces(ctx, grid);
                 particle_systems::update_particles(ctx);
                 ctx.particle_emitter.run_on(&mut ctx.world);
                 score_board.decay_multiplier();
@@ -197,7 +192,6 @@ impl Bejeweled {
                 systems::draw_sprites(ctx);
                 systems::draw_select_icon(ctx, &self.select_icon);
                 systems::draw_star_rays(ctx);
-                systems::draw_bomb_explosions(ctx);
                 systems::draw_score_text(ctx);
                 particle_systems::draw_particles(ctx);
                 // grid._debug_draw();                

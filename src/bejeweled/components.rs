@@ -16,7 +16,6 @@ pub struct Activator;
 pub struct PieceId(pub usize);
 pub struct ConvertTimer(pub Timer);
 pub struct Ray(pub Vec2, pub Vec2, pub f32);
-pub struct BombExplosion(pub Rect);
 pub struct TextBar(pub Rect);
 pub struct EmitterTimer(pub Timer);
 
@@ -54,14 +53,6 @@ pub enum TextBarState {
     CoverScreen,
 }
 
-pub enum BombExplosionState {
-    Grow {
-        interp_weight: f32, 
-    },
-    ActivatePieces,
-    Despawn,
-}
-
 #[derive(Debug, Clone, Copy)]
 pub enum SpecialPiece {
     Bomb { emission_timer: Timer },
@@ -85,7 +76,6 @@ impl SpecialPiece {
 
 #[derive(Debug, Clone, Copy)]
 pub enum ActivationBehavior {
-    Shatter,
     Convert(SpecialPiece),
     Combine(Move),
 }
@@ -93,12 +83,6 @@ pub enum ActivationBehavior {
 pub enum RayState {
     Shoot(Timer),
     Thin,
-}
-
-#[derive(Debug, Copy, Clone)]
-pub enum OnDespawn {
-    None,
-    EmitShatterParticle,
 }
 
 #[derive(Debug)]
@@ -119,7 +103,6 @@ pub enum PieceState {
     Activated(Option<ActivationBehavior>),
     Convert(SpecialPiece),
     Transition(Timer, Option<ActivationBehavior>),
-    Despawn(OnDespawn),
 }
 
 impl PieceState {
@@ -219,7 +202,6 @@ impl PieceState {
             | Self::Combine
             | Self::Activated(..)
             | Self::Convert(..) 
-            | Self::Despawn(..) 
             | Self::Transition(..) => false,
             _ => {
                 *self = Self::Activated(behavior);
@@ -244,14 +226,6 @@ impl PieceState {
                 Self::Transition(Timer::new(transition_delay, true), behavior)
             }
             _ => panic!("to_transition() from {self:?}"),
-        };
-    }
-
-    pub fn to_despawn(&mut self, on_despawn: OnDespawn) {
-        *self = match self {
-            Self::DespawnShrink 
-            | Self::Transition(_, Some(ActivationBehavior::Shatter)) => Self::Despawn(on_despawn),
-            _ => panic!("to_despawn() from {self:?}"),
         };
     }
 }

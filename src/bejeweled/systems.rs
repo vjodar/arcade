@@ -295,43 +295,21 @@ pub fn resize_pieces(ctx: &mut Context) {
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
-pub fn update_despawn_pieces(ctx: &mut Context) {
+pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.world 
-        .query_mut::<&mut PieceState>()
+        .query_mut::<(&mut PieceState, &GridPosition)>()
         .without::<&Resize>()
         .into_iter()
-        .for_each(|(id, state)| match state {
+        .for_each(|(id, (state, &g_pos))| match state {
             &mut PieceState::DespawnGrow => {
                 let resize = state.to_despawn_shrink();
                 ctx.command_buffer.insert_one(id, resize);
             },
-            &mut PieceState::DespawnShrink => state.to_despawn(OnDespawn::None),
+            &mut PieceState::DespawnShrink => ctx.command_buffer.despawn(grid.remove(g_pos)),
             _ => (),
         });
-}
 
-pub fn despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
-    ctx.world 
-        .query_mut::<(&PieceState, &GridPosition)>()
-        .into_iter()
-        .filter_map(|(_, (state, g_pos))| match state {
-            &PieceState::Despawn(on_despawn) => Some((*g_pos, on_despawn)),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .into_iter()
-        .for_each(|(g_pos, on_despawn)| {
-            let id = grid.remove(g_pos);
-            ctx.world.despawn(id).unwrap();
-
-            match on_despawn {
-                OnDespawn::None => (),
-                OnDespawn::EmitShatterParticle => {
-                    let ord = DrawOrders::ParticleForeground.order();
-                    ctx.particle_emitter.emit(BOMB_EXPLOSION_EMITTER_NAME, g_pos.into(), ord); 
-                }
-            }
-        });
+    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 pub fn transition_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>) {
@@ -493,24 +471,39 @@ pub fn activate_regular_pieces(ctx: &mut Context) {
         .for_each(|state| state.to_transition(0.0));
 }
 
-pub fn activate_bomb_pieces(ctx: &mut Context) {
-    let emitter_ord = DrawOrders::ParticleForeground.order();
-    let emitter_name = BOMB_EXPLOSION_EMITTER_NAME;
+pub fn activate_bomb_pieces(ctx: &mut Context, score_board: &mut ScoreBoard) {
+    let Context { world, command_buffer: cmd, particle_emitter: emitter, .. } = ctx;
 
-    let emit_iter = ctx.world
+    let bombs = world
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
         .filter_map(|(_, (state, special, &g_pos))| match (&state, special) {
-            (&&mut PieceState::Activated(_), &SpecialPiece::Bomb { .. }) => {
-                entities::spawn_bomb_explosion(&mut ctx.command_buffer, g_pos);
-                state.to_transition(BOMB_EXPLOSION_DURATION);
-                Some((emitter_name, g_pos.into(), emitter_ord, EmitParams::default()))
+            (PieceState::Activated(_), SpecialPiece::Bomb {..}) => {
+                state.to_transition(0.0);
+                Some(BOMB_EXPLOSION_RECT.offset(g_pos.into()))
             },
             _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    if bombs.is_empty() { return }
+
+    let emit_iter = {
+        let name = BOMB_EXPLOSION_EMITTER_NAME;
+        let ord = DrawOrders::ParticleForeground.order();
+        bombs.iter().map(move |r| (name, r.center(), ord, EmitParams::default()))
+    };
+    emitter.emit_batch_ex(emit_iter);
+
+    world
+        .query_mut::<(&Position, &mut PieceState)>()
+        .into_iter()
+        .map(|(_, (&Position(pos), state))| (PIECE_RECT.offset(pos), state))
+        .for_each(|(piece, state)| if bombs.iter().any(|b| piece.overlaps(b)) {
+            activate(state, None, cmd, piece.center(), score_board);
         });
-        
-    ctx.particle_emitter.emit_batch_ex(emit_iter);
-    ctx.command_buffer.run_on(&mut ctx.world)
+
+    cmd.run_on(world);
 }
 
 pub fn activate_star_pieces(ctx: &mut Context) {
@@ -638,9 +631,6 @@ pub fn transition_pieces(ctx: &mut Context) {
             &mut PieceState::Transition(_, Some(ActivationBehavior::Combine(_))) => { 
                 let movement = state.to_combine();
                 cmd.insert_one(id, movement);
-            }
-            &mut PieceState::Transition(_, Some(ActivationBehavior::Shatter)) => {
-                state.to_despawn(OnDespawn::EmitShatterParticle);
             }
             _ => unreachable!(),
         });
@@ -810,89 +800,6 @@ pub fn draw_star_rays(ctx: &mut Context) {
             draw_line(p1.x, p1.y, p2.x, p2.y, th + 2.0, BLACK, ord);
             draw_line(p1.x, p1.y, p2.x, p2.y, th, WHITE, ord);
         })
-}
-
-pub fn draw_bomb_explosions(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<&BombExplosion>()
-        .into_iter()
-        .for_each(|(_, &BombExplosion(r))| {
-            let ord = DrawOrders::ParticleForeground.order();
-            draw_rectangle_lines(r.x - 1.0, r.y - 1.0, r.w + 2.0, r.h + 2.0, 3.0, BLACK, ord);
-            draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, ord);
-        })
-}
-
-pub fn grow_bomb_explosions(ctx: &mut Context) {
-    let interp_increase = BOMB_GROW_RATE * get_frame_time();
-    
-    ctx.world 
-        .query_mut::<(&mut BombExplosionState, &mut BombExplosion)>()
-        .into_iter()
-        .filter_map(|(_, (state, BombExplosion(rect)))| match state {
-            BombExplosionState::Grow { interp_weight } => Some((interp_weight, rect)),
-            _ => None,
-        })
-        .for_each(|(interp_weight, rect)| {
-            *interp_weight += interp_increase;
-            let size = Vec2::ZERO.lerp(BOMB_EXPLOSION_SIZE_MAX, *interp_weight);
-            let pos = rect.center() - size * 0.5;
-            *rect = Rect::new(pos.x, pos.y, size.x, size.y);
-        })
-}
-
-pub fn transition_completed_bomb_explosions(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<&mut BombExplosionState>()
-        .into_iter()
-        .filter_map(|(_, state)| match &state {
-            &&mut BombExplosionState::Grow { interp_weight } => match interp_weight >= 1.0 {
-                true => Some(state),
-                false => None,
-            },
-            _ => None,
-        })
-        .for_each(|state| *state = BombExplosionState::ActivatePieces);
-}
-
-pub fn activate_exploded_pieces(ctx: &mut Context, score_board: &mut ScoreBoard) {
-    let bombs = ctx.world 
-        .query_mut::<(&BombExplosion, &mut BombExplosionState)>()
-        .into_iter()
-        .filter_map(|(_, (&BombExplosion(r), state))| match &state {
-            &&mut BombExplosionState::ActivatePieces => {
-                *state = BombExplosionState::Despawn;
-                Some(r)
-            },
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-
-    if bombs.is_empty() { return }
-        
-    ctx.world
-        .query_mut::<(&Position, &mut PieceState)>()
-        .into_iter()
-        .map(|(_, (&Position(pos), state))| (PIECE_RECT.offset(pos), state))
-        .for_each(|(piece, state)| if bombs.iter().any(|b| piece.overlaps(b)) {
-            let behavior = Some(ActivationBehavior::Shatter);
-            activate(state, behavior, &mut ctx.command_buffer, piece.center(), score_board);
-        });
-        
-    ctx.command_buffer.run_on(&mut ctx.world);
-}
-
-pub fn despawn_bomb_explosions(ctx: &mut Context) {
-    ctx.world
-        .query_mut::<&BombExplosionState>()
-        .into_iter()
-        .filter_map(|(id, state)| match state {
-            &BombExplosionState::Despawn => Some(id),
-            _ => None,
-        })
-        .for_each(|id| ctx.command_buffer.despawn(id));
-        
-    ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 pub fn update_shoot_ray_positions(ctx: &mut Context) {
@@ -1308,8 +1215,6 @@ pub fn _debug_piece(ctx: &mut Context, score_board: &mut ScoreBoard) {
             activate(state, Some(ActivationBehavior::Convert(SpecialPiece::star())), cmd, pos, score_board);
         } else if is_key_pressed(KeyCode::Key5) {
             activate(state, Some(ActivationBehavior::Convert(SpecialPiece::adapt(None))), cmd, pos, score_board);
-        } else if is_key_pressed(KeyCode::Key6) {
-            activate(state, Some(ActivationBehavior::Shatter), cmd, pos, score_board);
         } else if is_mouse_button_pressed(MouseButton::Right) {
             dbg!(state);
         });

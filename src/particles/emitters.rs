@@ -1,5 +1,5 @@
 use super::{ *, EmissionArea::*, ParticleDrawtype::*, };
-pub const EMITTERS: [(&'static str, Emitter); 20] = [
+pub const EMITTERS: [(&'static str, Emitter); 19] = [
     (
         "my_test_emitter_1",
         Emitter {
@@ -917,8 +917,8 @@ pub const EMITTERS: [(&'static str, Emitter); 20] = [
             },
             particle_velocity: Vector {
                 magnitude: Range(
-                    100.0,
-                    300.0,
+                    170.0,
+                    270.0,
                 ),
                 direction: Range(
                     0.0,
@@ -938,106 +938,6 @@ pub const EMITTERS: [(&'static str, Emitter); 20] = [
             particle_linear_damping: Range(
                 15.0,
                 30.0,
-            ),
-        },
-    ),
-    (
-        "bejeweled_bomb_explosion_copy",
-        Emitter {
-            emission_area: Circle(
-                23.0,
-            ),
-            emission_count: Range(
-                20,
-                20,
-            ),
-            particle_lifespan: Range(
-                0.3,
-                0.5999999,
-            ),
-            particle_drawtype: DrawCircleBordered,
-            particle_size: ParticleSize {
-                start: Range(
-                    4.0,
-                    12.0,
-                ),
-                end: Range(
-                    0.0,
-                    2.0,
-                ),
-            },
-            particle_velocity: Vector {
-                magnitude: Range(
-                    0.0,
-                    0.0,
-                ),
-                direction: Range(
-                    0.0,
-                    360.0,
-                ),
-            },
-            particle_acceleration: Vector {
-                magnitude: Range(
-                    50.0,
-                    100.0,
-                ),
-                direction: Range(
-                    270.0,
-                    270.0,
-                ),
-            },
-            particle_linear_damping: Range(
-                0.0,
-                0.0,
-            ),
-        },
-    ),
-    (
-        "bejeweled_shatter",
-        Emitter {
-            emission_area: Point,
-            emission_count: Range(
-                15,
-                25,
-            ),
-            particle_lifespan: Range(
-                3.0,
-                3.0,
-            ),
-            particle_drawtype: DrawRectBordered,
-            particle_size: ParticleSize {
-                start: Range(
-                    1.0,
-                    2.0,
-                ),
-                end: Range(
-                    1.0,
-                    2.0,
-                ),
-            },
-            particle_velocity: Vector {
-                magnitude: Range(
-                    100.0,
-                    200.0,
-                ),
-                direction: Range(
-                    160.0,
-                    380.0,
-                ),
-            },
-            particle_acceleration: Vector {
-                magnitude: Range(
-                    300.0,
-                    300.0,
-                ),
-                direction: Range(
-                    90.0,
-                    90.0,
-                ),
-            },
-            particle_linear_damping: Range(
-                5.0,
-                5.0,
             ),
         },
     ),
