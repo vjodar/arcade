@@ -86,17 +86,28 @@ pub fn handle_player_input(
     };    
     let Some(((id_a, pos_a), (id_b, pos_b))) = pieces_to_swap else { return };
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+
     
     match (world.is_adapt_piece(id_a), world.is_adapt_piece(id_b)) {
-        // Activate both Adapt pieces
-        (true, true) => [(id_a, pos_a), (id_b, pos_b)].iter().for_each(|&(id, g_pos)| {
-            activate(world.get_state_mut(id), None, cmd, g_pos.into(), score_board);
-        }),
+        // Make all pieces activated bombs
+        (true, true) => {
+            world
+                .query_mut::<&Position>()
+                .with::<&PieceState>()
+                .into_iter()
+                .map(|(id, &Position(pos))| (id, pos))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .for_each(|(id, pos)| {
+                    world.insert(id, (SpecialPiece::bomb(), PieceState::Activated(None))).unwrap();
+                    let score = score_board.increase_score();
+                    entities::spawn_score_text(cmd, score, pos);
+                });
+        },
         // Set Adapt piece's target to new piece
         (true, false) => {
             activate(world.get_state_mut(id_a), None, cmd, pos_a.into(), score_board);
             world.insert_one(id_a, SpecialPiece::adapt(Some(id_b))).unwrap();
-            world.get_state_mut(id_b).to_idle();
         },
         // Swap adjacent pieces
         (false, _) => {
@@ -592,15 +603,28 @@ pub fn activate_missile_impacted_pieces(ctx: &mut Context, score_board: &mut Sco
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     
     world
-        .query_mut::<&mut MissileTargets>()
+        .query_mut::<(&AdaptMissile, &mut MissileTargets)>()
         .without::<&Move>()
         .into_iter()
-        .filter_map(|(_, m_targets)| m_targets.current.take())
+        .filter_map(|(_, (m, m_targets))| m_targets.current.take().map(|t| (*m, t)))
         .collect::<Vec<_>>()
         .into_iter()
-        .for_each(|t_id| match world.query_one_mut::<(&mut PieceState, &GridPosition)>(t_id) {
-            Ok((state, &g_pos)) => activate(state, None, cmd, g_pos.into(), score_board),
-            _ => (),
+        .for_each(|(m, t_id)| {
+            let is_target_special_piece = world.query_one_mut::<&SpecialPiece>(t_id).is_ok();
+            match world.query_one_mut::<(&mut PieceState, &GridPosition)>(t_id) {
+                Ok((state, &g_pos)) => {
+                    let behavior = match m {
+                        AdaptMissile::Default => None,
+                        AdaptMissile::Bomb => Some(ActivationBehavior::Convert(SpecialPiece::bomb())),
+                        AdaptMissile::Star => Some(ActivationBehavior::Convert(SpecialPiece::star())),
+                    };                    
+                    match (behavior.is_some(), is_target_special_piece) {
+                        (true, true) => (), // Don't activate/convert already SpecialPieces
+                        _ => activate(state, behavior, cmd, g_pos.into(), score_board),
+                    }
+                },
+                _ => (),
+            }
         });
         
     cmd.run_on(world);
@@ -1134,9 +1158,9 @@ fn transition_match3_pieces(
     activate(world.get_state_mut(id), activation_behavior, cmd, origin.into(), score_board);
     
     rest.iter().filter_map(|&p| grid.get(p).map(|id| (id, p))).for_each(|(id, g_pos)| {
-        let activation_behavior = match world.query_one_mut::<&SpecialPiece>(id) {
-            Ok(_) => None,
-            Err(_) => {
+        let activation_behavior = match world.query_one_mut::<&SpecialPiece>(id).is_ok() {
+            true => None,
+            false => {
                 let target = Vec2::from(origin);
                 let speed = target.distance(g_pos.into()) / PIECE_COMBINE_TIME;
                 let movement = Move { target, speed };

@@ -80,17 +80,6 @@ pub fn spawn_activator(cmd: &mut CommandBuffer, pos: Vec2, ray_vel: Vec2) {
     cmd.spawn(activator);
 }
 
-// pub fn spawn_bomb_explosion(cmd: &mut CommandBuffer, g_pos: GridPosition) {
-//     let pos = Vec2::from(g_pos);
-    
-//     let explosion = (
-//         BombExplosion(Rect::new(pos.x, pos.y, 0.0, 0.0)),
-//         BombExplosionState::Grow { interp_weight: 0.0 },
-//     );
-    
-//     cmd.spawn(explosion);
-// }
-
 pub fn spawn_adapt_missile(world: &mut World, g_pos: GridPosition, target_id: Entity) {
     let query = world.query_one_mut::<(&PieceId, &Position)>(target_id);
     let (&PieceId(target_pid), &Position(target_pos)) = query.unwrap();
@@ -102,8 +91,16 @@ pub fn spawn_adapt_missile(world: &mut World, g_pos: GridPosition, target_id: En
             _ => None,
         })
         .collect::<Vec<_>>();
+
+    let adapt_missile = match world.query_one_mut::<&SpecialPiece>(target_id).ok() {
+        None => AdaptMissile::Default,
+        Some(SpecialPiece::Bomb {..}) => AdaptMissile::Bomb,
+        Some(SpecialPiece::Star {..}) => AdaptMissile::Star,
+        Some(SpecialPiece::Adapt {..}) => unreachable!(),
+    };
     
     let missile = (
+        adapt_missile,
         MissileTargets {
             current: Some(target_id),
             rest: targets,

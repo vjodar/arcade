@@ -45,6 +45,13 @@ pub struct MissileTargets {
     pub rest: Vec<Entity>,
 }
 
+#[derive(Copy, Clone)]
+pub enum AdaptMissile {
+    Default,    // Remove targets from grid
+    Bomb,       // Convert targets into bombs
+    Star,       // Convert targets into stars
+}
+
 pub enum TextBarState {
     Spawn,
     MoveTextToCenter,
