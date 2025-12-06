@@ -126,8 +126,8 @@ pub const PARTICLE_EMITTER_NAME_STAR: &'static str = "bejeweled_effect_star";
 pub enum DrawOrders {
     ParticleBackground,
     Sprite,
-    Text,
     ParticleForeground,
+    Text,
 }
 
 impl DrawOrders {
