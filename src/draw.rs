@@ -232,7 +232,7 @@ impl TextBox {
     
     pub fn draw2(&self, text: &str, pos: Vec2, assets: &Assets) {
         let &Self { align, text_color, padding, background, border, font_size, font_scale, .. } = self;
-        let (font, font_size) = font_size.get();
+        let (font, font_size) = assets.get_font(font_size);
         let font_scale = font_scale as f32;
         let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, font_scale);
         let text_rect = Rect::new(0.0, -offset_y, width, height);

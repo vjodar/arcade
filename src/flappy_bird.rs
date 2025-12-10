@@ -131,12 +131,8 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
 
 fn spawn_gameover_text(ctx: &mut Context) {
     let t = (
-        Position(SCREEN_RECT.center()),        
-        // Text {
-        //     text: "Game Over".into(),
-        //     params: TEXT_PARAMS.font_scale(2),
-        // },
-        "Game Over",
+        Position(SCREEN_RECT.center()),
+        StaticText("Game Over"),
         TEXT_BOX.font_scale(2),
     );
     ctx.world.spawn(t);
@@ -147,11 +143,7 @@ fn spawn_play_again_text(ctx: &mut Context) {
     let y = y + 48.0;
     let text = (
         Position(vec2(x, y)),
-        // Text {
-        //     text: "Spacebar to play again".into(),
-        //     params: TEXT_PARAMS,
-        // },
-        StaticStr("Spacebar to play again"),
+        StaticText("Spacebar to play again"),
         TEXT_BOX,
     );
     ctx.world.spawn(text);
@@ -164,10 +156,6 @@ fn spawn_scoreboard(ctx: &mut Context) {
     let scoreboard = (
         Score(0),
         Position(vec2(x, y)),
-        // Text {
-        //     text: "Score: 0".into(),
-        //     params: TEXT_PARAMS,
-        // },
         Text(Arc::new("Score: 0".into())),
         TEXT_BOX,
     );
@@ -178,11 +166,7 @@ fn spawn_title_text(ctx: &mut Context) {
     let title_text = (
         Title,
         Position(SCREEN_RECT.center()),
-        // Text {
-        //     text: "Flappy Bird".into(),
-        //     params: TEXT_PARAMS.font_scale(2),
-        // },
-        "Flappy Bird",
+        StaticText("Flappy Bird"),
         TEXT_BOX.font_scale(2),
     );
     ctx.world.spawn(title_text);
@@ -283,8 +267,8 @@ fn draw_text(ctx: &mut Context) {
         ctx.draw.text_box(text_box, Arc::clone(txt), pos);
     }
 
-    let query = ctx.world.query_mut::<(&Position, &StaticStr, &TextBox)>();
-    for (_, (&Position(pos), &StaticStr(txt), &text_box)) in query {
+    let query = ctx.world.query_mut::<(&Position, &StaticText, &TextBox)>();
+    for (_, (&Position(pos), &StaticText(txt), &text_box)) in query {
         ctx.draw.text_box_static(text_box, txt, pos);
     }
 }

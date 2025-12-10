@@ -1,7 +1,7 @@
 use std::{ collections::HashMap, sync::OnceLock };
 use macroquad::prelude::*;
 use macroquad::experimental::animation::{ Animation, AnimatedSprite };
-use crate::draw::Sprite;
+use crate::draw::{FontSize, Sprite};
 
 type SpriteNames = HashMap<&'static str, Vec<&'static str>>;
 type SpriteMap = HashMap<&'static str, Sprite>;
@@ -153,18 +153,27 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     (sprites, names)
 }
 
+struct Fonts {
+    small: (Font, u16),
+    big: (Font, u16),
+}
+
 pub struct Assets {
+    fonts: Fonts,
     sprite_names: SpriteNames,
-    
     sprites: SpriteMap,
-	// sounds: HashMap<&'static str, Sound>,
 }
 
 impl Assets {    
-    pub async fn new() -> Self {            
+    pub async fn new() -> Self {
+        let fonts = Fonts {
+            small: (load_ttf_font("assets/pico-8-mono.ttf").await.unwrap(), 4),
+            big: (load_ttf_font("assets/MinecraftStandard.otf").await.unwrap(), 6),
+        };
         let (sprites, sprite_names) = create_sprites().await;
         
         Self {
+            fonts,
             sprites,
             sprite_names,
         }
@@ -179,5 +188,15 @@ impl Assets {
             Some(ref spr) => spr.clone_sprite(),
             None => panic!("No entry found for key {name}"),
         }
+    }
+
+    pub fn get_font(&self, font_size: FontSize) -> (Option<&Font>, u16) {
+        let f = match font_size {
+            FontSize::Default => None,
+            FontSize::Small => Some(&self.fonts.small),
+            FontSize::Big => Some(&self.fonts.big),
+        };
+        
+        f.map(|(f, s)| (Some(f), *s)).unwrap_or((None, 16))
     }
 }
