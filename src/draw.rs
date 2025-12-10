@@ -3,8 +3,7 @@
 use macroquad::prelude::*;
 use macroquad::experimental::animation::AnimatedSprite;
 use crate::{
-    context::Context,
-    common::Position,
+    assets::Assets, common::Position, context::Context
 };
 
 // ECS Components
@@ -229,5 +228,67 @@ impl TextBox {
         background.map(|c| draw_rectangle(bg.x, bg.y, bg.w, bg.h, c, draw_order));
         border.map(|c| draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 1.0, c, draw_order));
         draw_text_ex(text, text_pos.x, text_pos.y.ceil(), params, draw_order);
+    }
+    
+    pub fn draw2(&self, text: &str, pos: Vec2, assets: &Assets) {
+        let &Self { align, text_color, padding, background, border, font_size, font_scale, .. } = self;
+        let (font, font_size) = font_size.get();
+        let font_scale = font_scale as f32;
+        let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, font_scale);
+        let text_rect = Rect::new(0.0, -offset_y, width, height);
+        let text_size = vec2(width, height);
+        let box_size = text_size + padding * 2.0;
+        let text_box = Rect::new(0.0, 0.0, box_size.x, box_size.y).offset(box_size * -align);
+        let text_pos = pos + (text_box.center() - text_rect.center());
+        let bg = text_box.offset(pos);        
+        let params = TextParams { font, font_size, color: text_color, font_scale, ..Default::default() };
+        background.map(|c| draw_rectangle(bg.x, bg.y, bg.w, bg.h, c, None));
+        border.map(|c| draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 1.0, c, None));
+        draw_text_ex(text, text_pos.x, text_pos.y.ceil(), params, None);
+    }
+}
+
+pub mod draw_buffer {
+    use std::rc::Rc;
+    use macroquad::{math::Vec2, prelude::DrawOrder};
+    use crate::{assets::Assets, draw::TextBox};
+
+    enum DrawCall {
+        TextBox(TextBox, Rc<String>, Vec2),
+    }
+
+    pub struct DrawBuffer {
+        unsorted: Vec<DrawCall>,
+        sorted: Vec<(DrawCall, DrawOrder)>,
+    }
+
+    impl DrawBuffer {
+        pub fn new() -> Self {
+            Self {
+                unsorted: Vec::with_capacity(128),
+                sorted: Vec::with_capacity(128),
+            }
+        }
+
+        pub fn flush(&mut self, assets: &Assets) {
+            self.sorted.sort_by_key(|&(_, ord)| ord);
+            let sorted_iter = self.sorted.drain(..).map(|(call, _)| call);
+            self.unsorted.drain(..).chain(sorted_iter).for_each(|draw_call| match draw_call {
+                DrawCall::TextBox(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
+            });
+        }
+
+        pub fn text_box(&mut self, text_box: TextBox, text: Rc<String>, pos: Vec2) {
+            let order = text_box.draw_order;
+            let call = DrawCall::TextBox(text_box, text, pos);
+            self.buffer(call, order);
+        }
+
+        fn buffer(&mut self, draw_call: DrawCall, draw_order: Option<DrawOrder>) {
+            match draw_order {
+                Some(ord) => self.sorted.push((draw_call, ord)),
+                None => self.unsorted.push(draw_call),
+            }
+        }
     }
 }

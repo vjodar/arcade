@@ -4,8 +4,9 @@ mod utils;
 mod common;
 
 mod context {
-    use hecs::{ World, EntityBuilder, CommandBuffer };
+    use hecs::{ World, CommandBuffer };
     use crate::{
+        draw::draw_buffer::DrawBuffer,
         shmup::definitions::{
             ShmupDefinitions,
             shmup_definitions,
@@ -32,10 +33,10 @@ mod context {
         pub shmup_definitions: ShmupDefinitions,        
         pub assets: Assets,
         pub world: World,
-        pub entity_builder: EntityBuilder,
         pub command_buffer: CommandBuffer,
         pub counter: Counter,
         pub particle_emitter: ParticleEmitter,
+        pub draw: DrawBuffer,
     }
     
     impl Context {
@@ -44,17 +45,23 @@ mod context {
                 shmup_definitions: shmup_definitions(),
                 assets: Assets::new().await,
                 world: World::new(),
-                entity_builder: EntityBuilder::new(),
                 command_buffer: CommandBuffer::new(),
                 counter: Counter::new(),
                 particle_emitter: ParticleEmitter::new(),
+                draw: DrawBuffer::new(),
             }
         }
         
-        pub fn reset(&mut self) {
-            self.world = World::new();
-            self.entity_builder = EntityBuilder::new();
-            self.command_buffer = CommandBuffer::new();
+        pub fn reset(self) -> Self {
+            Self {
+                world: World::new(),
+                command_buffer: CommandBuffer::new(),
+                counter: Counter::new(),
+                draw: DrawBuffer::new(),
+                shmup_definitions: self.shmup_definitions,
+                assets: self.assets,
+                particle_emitter: self.particle_emitter,
+            }
         }
     }
 }
@@ -288,9 +295,11 @@ async fn main() {
         };
         
         if let Some(app_name) = update_result {
-            ctx.reset();
+            ctx = ctx.reset();
             app = App::new(app_name, &mut ctx);            
         }
+
+        ctx.draw.flush(&ctx.assets);
 
         // ------------------------------------------------------------------------
         // Begin drawing the window screen
