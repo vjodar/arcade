@@ -209,7 +209,7 @@ impl TextBox {
 
 pub mod draw_buffer {
     use std::sync::Arc;
-    use macroquad::{color::Color, math::{Rect, Vec2}, prelude::DrawOrder, shapes::{draw_line, draw_rectangle}};
+    use macroquad::{color::Color, math::{Rect, Vec2}, prelude::DrawOrder, shapes::{draw_line, draw_poly, draw_poly_lines, draw_rectangle}};
     use crate::{assets::Assets, draw::{Sprite, TextBox}};
 
     enum DrawCall {
@@ -217,6 +217,7 @@ pub mod draw_buffer {
         Sprite(Sprite, Vec2),
         Rect(Rect, Color),
         Line(Vec2, Vec2, f32, Color),
+        Poly(Vec2, u8, f32, f32, Color, Option<f32>),
     }
 
     pub enum Text {
@@ -268,7 +269,11 @@ pub mod draw_buffer {
                 DrawCall::Text(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
                 DrawCall::Sprite(spr, pos) => spr.draw2(pos),
                 DrawCall::Rect(Rect { x, y, w, h }, c) => draw_rectangle(x, y, w, h, c, None),
-                DrawCall::Line(p0, p1, th, col) => draw_line(p0.x, p0.y, p1.x, p1.y, th, col, None),
+                DrawCall::Line(p0, p1, th, c) => draw_line(p0.x, p0.y, p1.x, p1.y, th, c, None),
+                DrawCall::Poly(pos, sides, rad, rot, c, line_thickness) => match line_thickness {
+                    Some(th) => draw_poly_lines(pos.x, pos.y, sides, rad, rot, th, c, None),
+                    None => draw_poly(pos.x, pos.y, sides, rad, rot, c, None),
+                }
             });
         }
 
@@ -290,6 +295,50 @@ pub mod draw_buffer {
 
         pub fn line(&mut self, p0: Vec2, p1: Vec2, th: f32, color: Color, draw_order: Option<DrawOrder>) {
             let call = DrawCall::Line(p0, p1, th, color);            
+            self.buffer(call, draw_order);
+        }
+
+        pub fn poly(
+            &mut self, 
+            pos: Vec2, 
+            sides: u8, 
+            radius: f32, 
+            rotation: f32, 
+            color: Color,
+            draw_order: Option<DrawOrder>,
+        ) {
+            let call = DrawCall::Poly(pos, sides, radius, rotation, color, None);
+            self.buffer(call, draw_order);
+        }
+
+        pub fn poly_lines(
+            &mut self, 
+            pos: Vec2, 
+            sides: u8, 
+            radius: f32, 
+            rotation: f32, 
+            thickness: f32, 
+            color: Color,
+            draw_order: Option<DrawOrder>,
+        ) {
+            let call = DrawCall::Poly(pos, sides, radius, rotation, color, Some(thickness));
+            self.buffer(call, draw_order);
+        }
+
+        pub fn circle(&mut self, pos: Vec2, radius: f32, color: Color, draw_order: Option<DrawOrder>) {
+            let call = DrawCall::Poly(pos, 20, radius, 0.0, color, None);
+            self.buffer(call, draw_order);
+        }
+
+        pub fn circle_lines(
+            &mut self, 
+            pos: Vec2, 
+            radius: f32, 
+            thickness: f32, 
+            color: Color, 
+            draw_order: Option<DrawOrder>,
+        ) {
+            let call = DrawCall::Poly(pos, 20, radius, 0.0, color, Some(thickness));
             self.buffer(call, draw_order);
         }
 

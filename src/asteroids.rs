@@ -5,7 +5,7 @@ use macroquad::input::{
 use crate::{
     Context,
     SCREEN_RECT,
-    draw::TextBox,
+    draw::{TextBox, draw_buffer::Text},
 };
 
 enum State {
@@ -33,7 +33,7 @@ impl Asteroids {
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
         match self.state {
             State::Title => {
-                TextBox::new().draw("Asteroids", SCREEN_RECT.center());
+                ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), SCREEN_RECT.center());
                 
                 if is_key_pressed(KeyCode::Space) {
                     self.state = State::Play;
@@ -203,7 +203,12 @@ mod entities {
 }
 
 mod systems {
-    use macroquad::prelude::*;
+    use macroquad::{
+        color::{GREEN, WHITE}, 
+        input::{KeyCode, is_key_down}, 
+        math::{Circle, Vec2, vec2}, 
+        rand, time::get_frame_time,
+    };
     use hecs::Entity;
     use crate::{
         utils::TimerResult,
@@ -389,16 +394,15 @@ mod systems {
     
     pub fn draw_polygons(ctx: &mut Context) {
         let query = ctx.world.query_mut::<(&DrawPoly, &Position, &Rotation)>();
-        for (_, (DrawPoly { sides, radius }, Position(pos), Rotation(rot))) in query {
-            let [x, y] = pos.to_array();
-            draw_poly_lines(x, y, *sides, *radius, *rot, 1.5, WHITE, None);
+        for (_, (&DrawPoly { sides, radius }, &Position(pos), &Rotation(rot))) in query {
+            ctx.draw.poly_lines(pos, sides, radius, rot, 1.5, WHITE, None);
         }
     }
     
     pub fn _draw_hitboxes(ctx: &mut Context) {
-        for (_, (Hitbox(circ), Position(pos))) in ctx.world.query_mut::<(&Hitbox, &Position)>() {
-            let Circle { x, y, r } = circ.offset(*pos);
-            draw_circle_lines(x, y, r, 1.0, GREEN, None);
+        for (_, (Hitbox(circ), &Position(pos))) in ctx.world.query_mut::<(&Hitbox, &Position)>() {
+            let Circle { x, y, r } = circ.offset(pos);
+            ctx.draw.circle_lines(vec2(x, y), r, 1.0, GREEN, None);
         }
     }
 }
