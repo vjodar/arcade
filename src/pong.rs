@@ -1,4 +1,12 @@
-use macroquad::prelude::*;
+use std::sync::Arc;
+use macroquad::{
+    rand,
+    color::WHITE, 
+    input::{KeyCode, is_key_down, is_key_pressed}, 
+    math::{Rect, UVec2, Vec2, vec2}, 
+    prelude::DrawOrder, 
+    time::get_frame_time,
+};
 use crate::{
     FRAMERATE,
     SCREEN_RECT,
@@ -6,12 +14,8 @@ use crate::{
 	physics::{ self, CollisionFilter, CollisionResponse },
     common::Position,
     draw::{
-        Text,
         TextBox,
-        Shape,
-        ShapeType,
-        draw_text,
-        draw_shapes,
+        draw_buffer::Text,
     },
     utils::{ Timer, TimerResult, rnd_sign },
 };
@@ -138,8 +142,8 @@ impl Pong {
                 if is_key_pressed(KeyCode::Down) && prev > 0 { *player_count -= 1 };
                 if *player_count != prev {
                     let query = ctx.world.query_mut::<&mut Text>().with::<&PlayerCountText>();
-                    for (_, Text { ref mut text, .. }) in query {
-                        *text = format!("Player Count: {player_count}");
+                    for (_, text) in query {
+                        text.set(format!("Player Count: {player_count}"));
                     }
                 }
                 
@@ -188,8 +192,8 @@ impl Pong {
             }
 		};
         
+        draw_rects(ctx);
         draw_text(ctx);
-        draw_shapes(ctx);
 		
 		match is_key_pressed(KeyCode::Backspace) {
 			true => Some("MainMenu"),
@@ -203,18 +207,14 @@ impl Pong {
         
         let winner_text = (
             Position(vec2(x, y)),
-            Text {
-                text: format!("{winner_string}"),
-                params,
-            }
+            Text::String(Arc::new(format!("{winner_string}"))),
+            params,
         );
         
         let main_menu_text = (
             Position(vec2(x, y + 32.0)),
-            Text {
-                text: "Space: Return to Menu".into(),
-                params,
-            }
+            Text::Str("Space: Return to Menu"),
+            params,
         );
         
         ctx.world.clear();
@@ -224,6 +224,21 @@ impl Pong {
 }
 
 // Systems
+fn draw_text(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&TextBox, &Text, &Position)>()
+        .into_iter()
+        .for_each(|(_, (t_box, text, &Position(pos)))| ctx.draw.text(t_box, text, pos));
+}
+
+fn draw_rects(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&Rect, &Position, &Option<DrawOrder>)>()
+        .into_iter()
+        .map(|(_, (rect, &Position(pos), &ord))| (rect.offset(pos), WHITE, ord))
+        .for_each(|(rect, col, ord)| ctx.draw.rect(rect, col, ord));
+}
+
 fn check_for_winner(ctx: &mut Context) -> Option<&'static str> {
     let UVec2 { x: left_score, y: right_score } = ctx.world 
         .query_mut::<(&Scoreboard, &Side)>()
@@ -329,7 +344,7 @@ fn update_scoreboards(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&mut Scoreboard, &Side, &mut Text)>()
         .into_iter()
-        .filter_map(|(_, (Scoreboard(score), board_side, Text { text, .. }))| {
+        .filter_map(|(_, (Scoreboard(score), board_side, text))| {
             match scored_sides.contains(board_side) {
                 true => Some((score, text)),
                 false => None,
@@ -337,7 +352,7 @@ fn update_scoreboards(ctx: &mut Context) {
         })
         .for_each(|(score, text)| {
             *score += 1;
-            *text = format!("{score}");
+            text.set(format!("{score}"));
         });
 }
 
@@ -440,10 +455,8 @@ fn run_ball_serve_timers(ctx: &mut Context) {
 fn spawn_player_paddle(ctx: &mut Context, phys: &mut PhysicsWorld, side: Side) {
     let pos = side.to_paddle_position();
     let player_paddle = (
-        Shape {
-            shape: ShapeType::Rectangle(PADDLE_COLLIDER),
-            draw_order: GAME_DRAW_ORDER,
-        },
+        PADDLE_COLLIDER,
+        GAME_DRAW_ORDER,
         Paddle,
         Position(pos),
         side,
@@ -455,10 +468,8 @@ fn spawn_player_paddle(ctx: &mut Context, phys: &mut PhysicsWorld, side: Side) {
 fn spawn_ai_paddle(ctx: &mut Context, phys: &mut PhysicsWorld, side: Side) {
     let pos = side.to_paddle_position();
     let ai_paddle = (
-        Shape {
-            shape: ShapeType::Rectangle(PADDLE_COLLIDER),
-            draw_order: GAME_DRAW_ORDER,
-        },
+        PADDLE_COLLIDER,
+        GAME_DRAW_ORDER,
         Paddle,
 		PaddleAi {
 			move_timer: Timer::new(PADDLE_AI_MOVE_TIMER, true),
@@ -475,20 +486,21 @@ fn spawn_scoreboards(ctx: &mut Context) {
     let start_score = 0;
     let y = SCREEN_RECT.h * 0.25;
     let params = TextBox::new().font_scale(2).draw_order(SCOREBOARD_DRAW_ORDER);
-    let text = || Text { text: start_score.to_string(), params };
     
     let left_scoreboard = (
         Side::Left,
         Scoreboard(start_score),
         Position(vec2(SCREEN_RECT.w * 0.25, y)),
-        text(),
+        Text::String(Arc::new(start_score.to_string())),
+        params,
     );
     
     let right_scoreboard = (
         Side::Right,
         Scoreboard(start_score),
         Position(vec2(SCREEN_RECT.w * 0.75, y)),
-        text(),
+        Text::String(Arc::new(start_score.to_string())),
+        params,
     );
     
     ctx.world.spawn_batch([left_scoreboard, right_scoreboard]);
@@ -501,10 +513,8 @@ fn spawn_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
     };
     let pos = SCREEN_RECT.center();
     let ball = (
-        Shape {
-            shape: ShapeType::Rectangle(BALL_COLLIDER),
-            draw_order: GAME_DRAW_ORDER,
-        },
+        BALL_COLLIDER,
+        GAME_DRAW_ORDER,
         Position(pos),
         BallState::Serve(Timer::new(BALL_SERVE_TIMER, true), serve_direction),
     );
@@ -528,35 +538,27 @@ fn spawn_title_screen_entities(ctx: &mut Context) {
     
     let title_text = (
         Position(vec2(x, y * 0.5)),
-        Text {
-            text: "Pong".into(),
-            params: params.font_scale(2),
-        },
+        Text::Str("Pong"),
+        params.font_scale(2),
     );
     
     let player_count_text = (
         PlayerCountText,
         Position(vec2(x, y)),
-        Text {
-            text: format!("Player Count: {DEFAULT_PLAYER_COUNT}"),
-            params,
-        },
+        Text::String(Arc::new(format!("Player Count: {DEFAULT_PLAYER_COUNT}"))),
+        params,
     );
     
     let adjust_count_text = (
         Position(vec2(x, y + 20.0)),
-        Text {
-            text: "Adjust with UP/DOWN".into(),
-            params,
-        },
+        Text::Str("Adjust with UP/DOWN"),
+        params,
     );
     
     let start_text = (
         Position(vec2(x, y + 40.0)),
-        Text {
-            text: "Spacebar to Start".into(),
-            params,
-        },
+        Text::Str("Spacebar to Start"),
+        params,
     );    
     
     ctx.world.spawn_batch([title_text, adjust_count_text, start_text]);

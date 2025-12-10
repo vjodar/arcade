@@ -1,5 +1,9 @@
 use std::sync::Arc;
-use macroquad::prelude::*;
+use macroquad::prelude::{
+    BLACK, LIME,
+    Rect, Vec2, DrawOrder, rand, KeyCode, Color,
+    vec2, is_key_pressed, get_frame_time,
+};
 use hecs::{ Entity };
 use crate::{
     FRAMERATE,
@@ -358,17 +362,16 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
 
 fn _draw_debug(ctx: &mut Context) {
     let draw_order = Some(DrawOrder(i32::MAX, 0));
+    let Color { r, g, b, .. } = LIME;
+    let c = Color::new(r, g, b, 0.5);
     
     let query = ctx.world.query_mut::<(&Position, &Hitbox)>();
-    for (_, (Position(ref pos), Hitbox(ref rect))) in query {
-        let Rect { x, y, w, h } = rect.offset(*pos);
-        let Color { r, g, b, .. } = LIME;
-        let c = Color::new(r, g, b, 0.5);
-        draw_rectangle(x, y, w, h, c, draw_order);
+    for (_, (&Position(pos), Hitbox(rect))) in query {
+        ctx.draw.rect(rect.offset(pos), c, draw_order);
     }
     
-    for (_, Position(ref pos)) in ctx.world.query_mut::<&Position>().with::<&Checkpoint>() {
-        draw_line(pos.x, pos.y, pos.x, 200.0, 1.0, LIME, draw_order);
+    for (_, &Position(pos)) in ctx.world.query_mut::<&Position>().with::<&Checkpoint>() {
+        ctx.draw.line(pos, vec2(pos.x, 200.0), 1.0, LIME, draw_order);
     }
 }
 

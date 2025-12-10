@@ -2,61 +2,7 @@
 
 use macroquad::prelude::*;
 use macroquad::experimental::animation::AnimatedSprite;
-use crate::{
-    assets::Assets, common::Position, context::Context
-};
-
-// ECS Components
-pub struct Text {
-    pub text: String,
-    pub params: TextBox,
-}
-
-pub struct Shape {
-    pub shape: ShapeType,
-    pub draw_order: Option<DrawOrder>,
-}
-
-pub enum ShapeType {
-    Rectangle(Rect),
-    // RectangleBordered(Rect),
-    // Circle(Circle),
-    // CircleBordered(Circle),
-}
-
-// Ecs Systems
-pub fn draw_text(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&Position, &Text)>();
-    for (_, (Position(ref pos), Text { ref text, ref params })) in query {
-        params.draw(text, *pos);
-    }
-}
-
-pub fn draw_shapes(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&Position, &Shape)>();
-    for (_, (Position(ref pos), Shape { ref shape, ref draw_order })) in query {
-        match shape {
-            ShapeType::Rectangle(ref rect) => {
-                let Rect { x, y, w, h } = rect.offset(*pos);
-                draw_rectangle(x, y, w, h, WHITE, *draw_order);
-            },
-            // ShapeType::RectangleBordered(ref rect) => {
-                // let Rect { x, y, w, h } = rect.offset(*pos);
-                // draw_rectangle(x, y, w, h, WHITE, *draw_order);
-                // draw_rectangle_lines(x - 1.0, y - 1.0, w + 2.0, h + 2.0, 1.0, BLACK, *draw_order);
-            // },
-            // ShapeType::Circle(ref circ) => {
-                // let Circle { x, y, r } = circ.offset(*pos);
-                // draw_circle(x, y, r, WHITE, *draw_order);
-            // },
-            // ShapeType::CircleBordered(ref circ) => {
-                // let Circle { x, y, r } = circ.offset(*pos);
-                // draw_circle(x, y, r, WHITE, *draw_order);
-                // draw_circle_lines(x, y, r - 0.5, 1.0, BLACK, *draw_order);
-            // },
-        }
-    }
-}
+use crate::assets::Assets;
 
 #[derive(Clone)]
 pub struct Sprite {
@@ -263,14 +209,14 @@ impl TextBox {
 
 pub mod draw_buffer {
     use std::sync::Arc;
-    use macroquad::{math::Vec2, prelude::DrawOrder};
+    use macroquad::{color::Color, math::{Rect, Vec2}, prelude::DrawOrder, shapes::{draw_line, draw_rectangle}};
     use crate::{assets::Assets, draw::{Sprite, TextBox}};
 
     enum DrawCall {
-        // TextBox(TextBox, Arc<String>, Vec2),
-        // TextBoxStatic(TextBox, &'static str, Vec2),
         Text(TextBox, Text, Vec2),
         Sprite(Sprite, Vec2),
+        Rect(Rect, Color),
+        Line(Vec2, Vec2, f32, Color),
     }
 
     pub enum Text {
@@ -319,24 +265,12 @@ pub mod draw_buffer {
             self.sorted.sort_by_key(|&(_, ord)| ord);
             let sorted_iter = self.sorted.drain(..).map(|(call, _)| call);
             self.unsorted.drain(..).chain(sorted_iter).for_each(|draw_call| match draw_call {
-                // DrawCall::TextBox(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
-                // DrawCall::TextBoxStatic(t_box, text, pos) => t_box.draw2(text, pos, assets),
                 DrawCall::Text(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
                 DrawCall::Sprite(spr, pos) => spr.draw2(pos),
+                DrawCall::Rect(Rect { x, y, w, h }, c) => draw_rectangle(x, y, w, h, c, None),
+                DrawCall::Line(p0, p1, th, col) => draw_line(p0.x, p0.y, p1.x, p1.y, th, col, None),
             });
         }
-
-        // pub fn text_box(&mut self, text_box: TextBox, text: Arc<String>, pos: Vec2) {
-        //     let draw_order = text_box.draw_order;
-        //     let call = DrawCall::TextBox(text_box, text, pos);
-        //     self.buffer(call, draw_order);
-        // }
-
-        // pub fn text_box_static(&mut self, text_box: TextBox, text: &'static str, pos: Vec2) {
-        //     let draw_order = text_box.draw_order;
-        //     let call = DrawCall::TextBoxStatic(text_box, text, pos);
-        //     self.buffer(call, draw_order); 
-        // }
 
         pub fn text(&mut self, text_box: &TextBox, text: &Text, pos: Vec2) {
             let draw_order = text_box.draw_order;
@@ -346,6 +280,16 @@ pub mod draw_buffer {
 
         pub fn sprite(&mut self, sprite: &Sprite, pos: Vec2, draw_order: Option<DrawOrder>) {
             let call = DrawCall::Sprite(sprite.clone(), pos);
+            self.buffer(call, draw_order);
+        }
+
+        pub fn rect(&mut self, rect: Rect, color: Color, draw_order: Option<DrawOrder>) {
+            let call = DrawCall::Rect(rect, color);
+            self.buffer(call, draw_order);
+        }
+
+        pub fn line(&mut self, p0: Vec2, p1: Vec2, th: f32, color: Color, draw_order: Option<DrawOrder>) {
+            let call = DrawCall::Line(p0, p1, th, color);            
             self.buffer(call, draw_order);
         }
 
