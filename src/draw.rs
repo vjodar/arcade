@@ -267,9 +267,39 @@ pub mod draw_buffer {
     use crate::{assets::Assets, draw::{Sprite, TextBox}};
 
     enum DrawCall {
-        TextBox(TextBox, Arc<String>, Vec2),
-        TextBoxStatic(TextBox, &'static str, Vec2),
+        // TextBox(TextBox, Arc<String>, Vec2),
+        // TextBoxStatic(TextBox, &'static str, Vec2),
+        Text(TextBox, Text, Vec2),
         Sprite(Sprite, Vec2),
+    }
+
+    pub enum Text {
+        String(Arc<String>),
+        Str(&'static str),
+    }
+
+    impl<'a> Text {
+        fn as_str(&'a self) -> &'a str {
+            match self {
+                Self::String(s) => s.as_str(),
+                Self::Str(s) => s,
+            }
+        }
+
+        fn clone(&self) -> Self {
+            match self {
+                Self::String(s) => Self::String(Arc::clone(s)),
+                Self::Str(s) => Self::Str(*s),
+            }
+        }
+
+        pub fn set(&mut self, text: String) {
+            let t = match self {
+                Self::String(t) => Arc::get_mut(t).unwrap(),
+                Self::Str(_) => panic!("Attempt to mutate &'static str"),
+            };
+            *t = text;
+        }
     }
 
     pub struct DrawBuffer {
@@ -289,22 +319,29 @@ pub mod draw_buffer {
             self.sorted.sort_by_key(|&(_, ord)| ord);
             let sorted_iter = self.sorted.drain(..).map(|(call, _)| call);
             self.unsorted.drain(..).chain(sorted_iter).for_each(|draw_call| match draw_call {
-                DrawCall::TextBox(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
-                DrawCall::TextBoxStatic(t_box, text, pos) => t_box.draw2(text, pos, assets),
+                // DrawCall::TextBox(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
+                // DrawCall::TextBoxStatic(t_box, text, pos) => t_box.draw2(text, pos, assets),
+                DrawCall::Text(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
                 DrawCall::Sprite(spr, pos) => spr.draw2(pos),
             });
         }
 
-        pub fn text_box(&mut self, text_box: TextBox, text: Arc<String>, pos: Vec2) {
-            let draw_order = text_box.draw_order;
-            let call = DrawCall::TextBox(text_box, text, pos);
-            self.buffer(call, draw_order);
-        }
+        // pub fn text_box(&mut self, text_box: TextBox, text: Arc<String>, pos: Vec2) {
+        //     let draw_order = text_box.draw_order;
+        //     let call = DrawCall::TextBox(text_box, text, pos);
+        //     self.buffer(call, draw_order);
+        // }
 
-        pub fn text_box_static(&mut self, text_box: TextBox, text: &'static str, pos: Vec2) {
+        // pub fn text_box_static(&mut self, text_box: TextBox, text: &'static str, pos: Vec2) {
+        //     let draw_order = text_box.draw_order;
+        //     let call = DrawCall::TextBoxStatic(text_box, text, pos);
+        //     self.buffer(call, draw_order); 
+        // }
+
+        pub fn text(&mut self, text_box: &TextBox, text: &Text, pos: Vec2) {
             let draw_order = text_box.draw_order;
-            let call = DrawCall::TextBoxStatic(text_box, text, pos);
-            self.buffer(call, draw_order); 
+            let call = DrawCall::Text(*text_box, text.clone(), pos);
+            self.buffer(call, draw_order);
         }
 
         pub fn sprite(&mut self, sprite: &Sprite, pos: Vec2, draw_order: Option<DrawOrder>) {

@@ -8,6 +8,7 @@ use crate::{
     draw::{
         Sprite,
         TextBox,
+        draw_buffer::Text,
     },
     common::{ 
         Position, 
@@ -38,8 +39,6 @@ struct Checkpoint;
 struct DamageSource;
 struct Title;
 struct Score(u32);
-struct Text(Arc<String>);
-struct StaticText(&'static str);
 
 fn spawn_bird(ctx: &mut Context) -> Entity {
     let sprite = ctx.assets.get_sprite("flappy_bird");
@@ -140,7 +139,7 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
 fn spawn_gameover_text(ctx: &mut Context) {
     let t = (
         Position(SCREEN_RECT.center()),
-        StaticText("Game Over"),
+        Text::Str("Game Over"),
         TEXT_BOX.font_scale(2),
     );
     ctx.world.spawn(t);
@@ -151,7 +150,7 @@ fn spawn_play_again_text(ctx: &mut Context) {
     let y = y + 48.0;
     let text = (
         Position(vec2(x, y)),
-        StaticText("Spacebar to play again"),
+        Text::Str("Spacebar to play again"),
         TEXT_BOX,
     );
     ctx.world.spawn(text);
@@ -164,7 +163,7 @@ fn spawn_scoreboard(ctx: &mut Context) {
     let scoreboard = (
         Score(0),
         Position(vec2(x, y)),
-        Text(Arc::new("Score: 0".into())),
+        Text::String(Arc::new("Score: 0".into())),
         TEXT_BOX,
     );
     ctx.world.spawn(scoreboard);
@@ -174,7 +173,7 @@ fn spawn_title_text(ctx: &mut Context) {
     let title_text = (
         Title,
         Position(SCREEN_RECT.center()),
-        StaticText("Flappy Bird"),
+        Text::Str("Flappy Bird"),
         TEXT_BOX.font_scale(2),
     );
     ctx.world.spawn(title_text);
@@ -270,13 +269,8 @@ impl FlappyBird {
 
 fn draw_text(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Position, &Text, &TextBox)>();
-    for (_, (&Position(pos), Text(txt), &text_box)) in query {
-        ctx.draw.text_box(text_box, Arc::clone(txt), pos);
-    }
-
-    let query = ctx.world.query_mut::<(&Position, &StaticText, &TextBox)>();
-    for (_, (&Position(pos), &StaticText(txt), &text_box)) in query {
-        ctx.draw.text_box_static(text_box, txt, pos);
+    for (_, (&Position(pos), text, text_box)) in query {
+        ctx.draw.text(text_box, text, pos);
     }
 }
 
@@ -356,11 +350,9 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
         .sum();
     
     let query = ctx.world.query_mut::<(&mut Score, &mut Text)>();
-    for (_, (Score(ref mut score), Text(txt))) in query {
+    for (_, (Score(ref mut score), text)) in query {
         *score += score_increase;
-        if let Some(text) = Arc::get_mut(txt) {
-            *text = format!("Score: {}", *score);
-        }
+        text.set(format!("Score: {}", *score));
     }
 }
 
