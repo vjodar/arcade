@@ -58,11 +58,11 @@ pub fn draw_shapes(ctx: &mut Context) {
     }
 }
 
+#[derive(Clone)]
 pub struct Sprite {
 	texture: Texture2D,
 	animation: Option<AnimatedSprite>,
 	scale: Vec2,
-	color: Color,
 	flip_y: bool,
 }
 
@@ -72,13 +72,12 @@ impl Sprite {
             texture,
             animation,
             scale: vec2(1.0, 1.0),
-            color: WHITE,
             flip_y: false,
         }
     }
     
 	pub fn update(&mut self) {
-		if let Some(ref mut a) = self.animation {
+		if let Some(a) = &mut self.animation {
 			a.update();
 		}
 	}
@@ -94,7 +93,21 @@ impl Sprite {
         let Vec2 { x, y } = position - size * 0.5;
 		let flip_y = self.flip_y;
         let params = DrawTextureParams { source, dest_size, flip_y, ..Default::default() };
-        draw_texture_ex(texture, x, y, self.color, params, draw_order);
+        draw_texture_ex(texture, x, y, WHITE, params, draw_order);
+	}
+	
+	pub fn draw2(&self, position: Vec2) {
+		let texture = &self.texture;
+		let (source, size) = match self.animation {
+			Some(ref a) => (Some(a.frame().source_rect), a.frame().dest_size),
+			None => (None, texture.size()),
+		};
+        let size = size * self.scale;
+        let dest_size = Some(size);
+        let Vec2 { x, y } = position - size * 0.5;
+		let flip_y = self.flip_y;
+        let params = DrawTextureParams { source, dest_size, flip_y, ..Default::default() };
+        draw_texture_ex(texture, x, y, WHITE, params, None);
 	}
 	
 	pub fn size(&self) -> Vec2 {
@@ -251,11 +264,12 @@ impl TextBox {
 pub mod draw_buffer {
     use std::sync::Arc;
     use macroquad::{math::Vec2, prelude::DrawOrder};
-    use crate::{assets::Assets, draw::TextBox};
+    use crate::{assets::Assets, draw::{Sprite, TextBox}};
 
     enum DrawCall {
         TextBox(TextBox, Arc<String>, Vec2),
         TextBoxStatic(TextBox, &'static str, Vec2),
+        Sprite(Sprite, Vec2),
     }
 
     pub struct DrawBuffer {
@@ -277,19 +291,25 @@ pub mod draw_buffer {
             self.unsorted.drain(..).chain(sorted_iter).for_each(|draw_call| match draw_call {
                 DrawCall::TextBox(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
                 DrawCall::TextBoxStatic(t_box, text, pos) => t_box.draw2(text, pos, assets),
+                DrawCall::Sprite(spr, pos) => spr.draw2(pos),
             });
         }
 
         pub fn text_box(&mut self, text_box: TextBox, text: Arc<String>, pos: Vec2) {
-            let order = text_box.draw_order;
+            let draw_order = text_box.draw_order;
             let call = DrawCall::TextBox(text_box, text, pos);
-            self.buffer(call, order);
+            self.buffer(call, draw_order);
         }
 
         pub fn text_box_static(&mut self, text_box: TextBox, text: &'static str, pos: Vec2) {
-            let order = text_box.draw_order;
+            let draw_order = text_box.draw_order;
             let call = DrawCall::TextBoxStatic(text_box, text, pos);
-            self.buffer(call, order); 
+            self.buffer(call, draw_order); 
+        }
+
+        pub fn sprite(&mut self, sprite: &Sprite, pos: Vec2, draw_order: Option<DrawOrder>) {
+            let call = DrawCall::Sprite(sprite.clone(), pos);
+            self.buffer(call, draw_order);
         }
 
         fn buffer(&mut self, draw_call: DrawCall, draw_order: Option<DrawOrder>) {

@@ -27,7 +27,10 @@ const TEXT_LAYER: i32 = 5;
 const PIPE_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(PIPE_LAYER, 0));
 const BIRD_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(BIRD_LAYER, 0));
 const TEXT_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(TEXT_LAYER, 0));
-const TEXT_BOX: TextBox = TextBox::new().draw_order(TEXT_DRAW_ORDER);
+const TEXT_BOX: TextBox = TextBox::new()
+    .background(Some(BLACK))
+    .padding(Vec2::splat(2.0))
+    .draw_order(TEXT_DRAW_ORDER);
 
 struct Bird;
 struct Pipe;
@@ -49,6 +52,7 @@ fn spawn_bird(ctx: &mut Context) -> Entity {
             Position(vec2(50.0, 50.0) + offset),
             Hitbox(Rect::new(-offset.x, -offset.y, size.x, size.y)),
             Velocity(Vec2::ZERO),
+            BIRD_DRAW_ORDER,
         )        
     )
 }
@@ -93,6 +97,7 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
             Hitbox(bottom_end_hitbox),
             Velocity(PIPE_VELOCITY),
             DamageSource,
+            PIPE_DRAW_ORDER,
         ),
         ( // bottom pipe base
             Pipe,
@@ -101,6 +106,7 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
             Hitbox(bottom_base_hitbox),
             Velocity(PIPE_VELOCITY),
             DamageSource,
+            PIPE_DRAW_ORDER,
         ),
         ( // top pipe end 
             Pipe,
@@ -109,6 +115,7 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
             Hitbox(top_end_hitbox),
             Velocity(PIPE_VELOCITY),
             DamageSource,
+            PIPE_DRAW_ORDER,
         ),
         ( // top pipe base 
             Pipe,
@@ -117,6 +124,7 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
             Hitbox(top_base_hitbox),
             Velocity(PIPE_VELOCITY),
             DamageSource,
+            PIPE_DRAW_ORDER,
         ),
     ];
     ctx.world.spawn_batch(pipes);
@@ -250,8 +258,7 @@ impl FlappyBird {
             }
 		};
         
-        draw_pipes(ctx);
-        draw_bird(ctx, player_id);
+        draw_sprites(ctx);
         draw_text(ctx);
 		
 		match is_key_pressed(KeyCode::Backspace) {
@@ -273,16 +280,10 @@ fn draw_text(ctx: &mut Context) {
     }
 }
 
-fn draw_bird(ctx: &mut Context, player_id: Entity) {
-    let query = ctx.world.query_one_mut::<(&Position, &Sprite)>(player_id);
-    let (Position(ref pos), spr) = query.unwrap();
-    spr.draw(*pos, BIRD_DRAW_ORDER);
-}
-
-fn draw_pipes(ctx: &mut Context) {
-    let query = ctx.world.query_mut::<(&Position, &Sprite)>();
-    for (_, (Position(ref pos), spr)) in query {
-        spr.draw(*pos, PIPE_DRAW_ORDER)
+fn draw_sprites(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>();
+    for (_, (Position(ref pos), spr, ord)) in query {
+        ctx.draw.sprite(spr, *pos, *ord);
     }
 }
 
