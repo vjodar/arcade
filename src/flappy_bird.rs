@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use macroquad::prelude::*;
 use hecs::{ Entity };
 use crate::{
@@ -6,9 +7,7 @@ use crate::{
     Context,
     draw::{
         Sprite,
-        Text,
         TextBox,
-        draw_text,
     },
     common::{ 
         Position, 
@@ -28,6 +27,7 @@ const TEXT_LAYER: i32 = 5;
 const PIPE_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(PIPE_LAYER, 0));
 const BIRD_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(BIRD_LAYER, 0));
 const TEXT_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(TEXT_LAYER, 0));
+const TEXT_BOX: TextBox = TextBox::new().draw_order(TEXT_DRAW_ORDER);
 
 struct Bird;
 struct Pipe;
@@ -35,6 +35,8 @@ struct Checkpoint;
 struct DamageSource;
 struct Title;
 struct Score(u32);
+struct Text(Arc<String>);
+struct StaticText(&'static str);
 
 fn spawn_bird(ctx: &mut Context) -> Entity {
     let sprite = ctx.assets.get_sprite("flappy_bird");
@@ -127,17 +129,15 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
 	ctx.world.spawn(checkpoint);
 }
 
-fn text_params() -> TextBox {
-    TextBox::new().draw_order(TEXT_DRAW_ORDER)
-}
-
 fn spawn_gameover_text(ctx: &mut Context) {
     let t = (
-        Position(SCREEN_RECT.center()),
-        Text {
-            text: "Game Over".into(),
-            params: text_params().font_scale(2),
-        },
+        Position(SCREEN_RECT.center()),        
+        // Text {
+        //     text: "Game Over".into(),
+        //     params: TEXT_PARAMS.font_scale(2),
+        // },
+        "Game Over",
+        TEXT_BOX.font_scale(2),
     );
     ctx.world.spawn(t);
 }
@@ -147,10 +147,12 @@ fn spawn_play_again_text(ctx: &mut Context) {
     let y = y + 48.0;
     let text = (
         Position(vec2(x, y)),
-        Text {
-            text: "Spacebar to play again".into(),
-            params: text_params(),
-        },
+        // Text {
+        //     text: "Spacebar to play again".into(),
+        //     params: TEXT_PARAMS,
+        // },
+        StaticStr("Spacebar to play again"),
+        TEXT_BOX,
     );
     ctx.world.spawn(text);
 }
@@ -162,10 +164,12 @@ fn spawn_scoreboard(ctx: &mut Context) {
     let scoreboard = (
         Score(0),
         Position(vec2(x, y)),
-        Text {
-            text: "Score: 0".into(),
-            params: text_params(),
-        },
+        // Text {
+        //     text: "Score: 0".into(),
+        //     params: TEXT_PARAMS,
+        // },
+        Text(Arc::new("Score: 0".into())),
+        TEXT_BOX,
     );
     ctx.world.spawn(scoreboard);
 }
@@ -174,10 +178,12 @@ fn spawn_title_text(ctx: &mut Context) {
     let title_text = (
         Title,
         Position(SCREEN_RECT.center()),
-        Text {
-            text: "Flappy Bird".into(),
-            params: text_params().font_scale(2),
-        },
+        // Text {
+        //     text: "Flappy Bird".into(),
+        //     params: TEXT_PARAMS.font_scale(2),
+        // },
+        "Flappy Bird",
+        TEXT_BOX.font_scale(2),
     );
     ctx.world.spawn(title_text);
 }
@@ -271,6 +277,18 @@ impl FlappyBird {
 	}
 }
 
+fn draw_text(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<(&Position, &Text, &TextBox)>();
+    for (_, (&Position(pos), Text(txt), &text_box)) in query {
+        ctx.draw.text_box(text_box, Arc::clone(txt), pos);
+    }
+
+    let query = ctx.world.query_mut::<(&Position, &StaticStr, &TextBox)>();
+    for (_, (&Position(pos), &StaticStr(txt), &text_box)) in query {
+        ctx.draw.text_box_static(text_box, txt, pos);
+    }
+}
+
 fn draw_bird(ctx: &mut Context, player_id: Entity) {
     let query = ctx.world.query_one_mut::<(&Position, &Sprite)>(player_id);
     let (Position(ref pos), spr) = query.unwrap();
@@ -353,9 +371,11 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
         .sum();
     
     let query = ctx.world.query_mut::<(&mut Score, &mut Text)>();
-    for (_, (Score(ref mut score), Text { ref mut text, .. })) in query {
+    for (_, (Score(ref mut score), Text(txt))) in query {
         *score += score_increase;
-        *text = format!("Score: {}", *score);
+        if let Some(text) = Arc::get_mut(txt) {
+            *text = format!("Score: {}", *score);
+        }
     }
 }
 

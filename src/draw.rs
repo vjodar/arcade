@@ -249,12 +249,13 @@ impl TextBox {
 }
 
 pub mod draw_buffer {
-    use std::rc::Rc;
+    use std::sync::Arc;
     use macroquad::{math::Vec2, prelude::DrawOrder};
     use crate::{assets::Assets, draw::TextBox};
 
     enum DrawCall {
-        TextBox(TextBox, Rc<String>, Vec2),
+        TextBox(TextBox, Arc<String>, Vec2),
+        TextBoxStatic(TextBox, &'static str, Vec2),
     }
 
     pub struct DrawBuffer {
@@ -275,13 +276,20 @@ pub mod draw_buffer {
             let sorted_iter = self.sorted.drain(..).map(|(call, _)| call);
             self.unsorted.drain(..).chain(sorted_iter).for_each(|draw_call| match draw_call {
                 DrawCall::TextBox(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
+                DrawCall::TextBoxStatic(t_box, text, pos) => t_box.draw2(text, pos, assets),
             });
         }
 
-        pub fn text_box(&mut self, text_box: TextBox, text: Rc<String>, pos: Vec2) {
+        pub fn text_box(&mut self, text_box: TextBox, text: Arc<String>, pos: Vec2) {
             let order = text_box.draw_order;
             let call = DrawCall::TextBox(text_box, text, pos);
             self.buffer(call, order);
+        }
+
+        pub fn text_box_static(&mut self, text_box: TextBox, text: &'static str, pos: Vec2) {
+            let order = text_box.draw_order;
+            let call = DrawCall::TextBoxStatic(text_box, text, pos);
+            self.buffer(call, order); 
         }
 
         fn buffer(&mut self, draw_call: DrawCall, draw_order: Option<DrawOrder>) {
