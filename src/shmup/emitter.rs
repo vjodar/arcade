@@ -2,7 +2,6 @@ use std::f32::consts::PI;
 use macroquad::prelude::*;
 use hecs::CommandBuffer;
 use crate::{
-    context::Counter,
     assets::Assets,
     draw::Sprite,
 	utils::{ Timer, TimerResult },
@@ -226,8 +225,7 @@ impl Emitter {
         &mut self, 
         position: &Vec2, 
         target: &Vec2, 
-        cmd: &mut CommandBuffer, 
-        counter: &mut Counter,
+        cmd: &mut CommandBuffer,
     ) {
 		match self.state {
 			EmitterState::Emit(emit_angle) => { 
@@ -237,11 +235,10 @@ impl Emitter {
                         TimerResult::Elapsed => {
                             timer.stop();
                             let sprite = self.bullet_sprite.clone_sprite();
-                            let sort_order = counter.next();
                             let size = self.bullet_size;
 							let position = *position + *pos;
                             let velocity = Vec2::from_angle(emit_angle + *angle) * self.bullet_speed;
-							Some(BulletSpawnParams { sprite, sort_order, size, position, velocity })
+							Some(BulletSpawnParams { sprite, size, position, velocity })
                         },
                         _ => None,
                     })

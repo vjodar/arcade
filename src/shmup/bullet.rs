@@ -16,7 +16,6 @@ use crate::{
 
 pub struct BulletSpawnParams {
     pub sprite: Sprite,
-    pub sort_order: i32,
     pub size: BulletSize,
     pub position: Vec2,
     pub velocity: Vec2,
@@ -67,7 +66,7 @@ impl From<BulletSpawnParams> for EnemyBulletBundle {
                     BulletSize::Large => LARGE_BULLET_LAYER,
                     BulletSize::Player => unreachable!(),
                 },
-                params.sort_order,
+                0,
             ),
             Position(params.position),
             Velocity(params.velocity),
@@ -83,7 +82,7 @@ impl From<BulletSpawnParams> for PlayerBulletBundle {
         (
             PlayerBullet,
             params.sprite,
-            DrawOrder(PLAYER_BULLET_LAYER, params.sort_order),
+            DrawOrder(PLAYER_BULLET_LAYER, 0),
             Position(params.position),
             TunnelingVelocity(params.velocity),
             params.size,

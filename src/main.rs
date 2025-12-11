@@ -15,26 +15,11 @@ mod context {
         particles::ParticleEmitter,
     };
     
-    // Used to get unique, incrementing values (for DrawOrder by spawn order)
-    pub struct Counter(i32);
-    impl Counter {
-        fn new() -> Self {
-            Self(i32::MIN)
-        }
-        
-        pub fn next(&mut self) -> i32 {
-            let Self(ref mut i) = self;
-            *i += 1;
-            *i
-        }
-    }
-    
     pub struct Context {
         pub shmup_definitions: ShmupDefinitions,        
         pub assets: Assets,
         pub world: World,
         pub command_buffer: CommandBuffer,
-        pub counter: Counter,
         pub particle_emitter: ParticleEmitter,
         pub draw: DrawBuffer,
     }
@@ -49,7 +34,6 @@ mod context {
                 assets,
                 world: World::new(),
                 command_buffer: CommandBuffer::new(),
-                counter: Counter::new(),
                 particle_emitter: ParticleEmitter::new(),
                 draw,
             }
@@ -59,7 +43,6 @@ mod context {
             Self {
                 world: World::new(),
                 command_buffer: CommandBuffer::new(),
-                counter: Counter::new(),
                 draw: self.draw,
                 shmup_definitions: self.shmup_definitions,
                 assets: self.assets,

@@ -89,7 +89,7 @@ impl ShmupConstructionKit {
 	}
 	
 	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {		
-        let Context { world, shmup_definitions, assets, command_buffer, counter, draw, .. } = ctx;
+        let Context { world, shmup_definitions, assets, command_buffer, draw, .. } = ctx;
         
         let query = world.query_one_mut::<(&mut Position, &mut Velocity)>(self.preview_player);
 		let (Position(ref mut pos), Velocity(ref mut vel)) = query.unwrap();
@@ -162,7 +162,7 @@ impl ShmupConstructionKit {
                             vec2(d.x + SCREEN_RECT.x, d.y + scroll),
                             shmup_definitions,
                             assets,
-                            counter.next(),
+                            0,
                         )
 					);
                     
@@ -186,7 +186,7 @@ impl ShmupConstructionKit {
                 let mut rebuild = false;
                 let ui = &mut self.ui;
                 
-                emitter.update(&enemy_position, &target, command_buffer, counter);
+                emitter.update(&enemy_position, &target, command_buffer);
                 draw_bullet_trajectory(draw, emitter, Vec2::ZERO, enemy_position, target);
                 
                 use EditEmitterState as S;
@@ -378,7 +378,7 @@ impl ShmupConstructionKit {
 				let mut rebuild = false;
 				
 				// Update currently selected bullet pattern and all bullets 
-                pattern.update(&enemy_position, &target, command_buffer, counter);
+                pattern.update(&enemy_position, &target, command_buffer);
                 
                 let ui = &mut self.ui;
                 use EditPatternState as S;
@@ -520,7 +520,7 @@ impl ShmupConstructionKit {
             } => {
                 movement_lines.iter().for_each(|&(v1, v2)| draw.line(v1, v2, 1.0, LIME, None));
 				let (ai, pos) = Systems::get_enemy_ai(world, enemy);
-				ai.update(pos, target, command_buffer, shmup_definitions, assets, counter);
+				ai.update(pos, target, command_buffer, shmup_definitions, assets);
                 
                 let ai_data =  &mut shmup_definitions.ai_data;
                 let mut current_i = *current_ai_i;
@@ -1159,7 +1159,7 @@ impl ShmupConstructionKit {
                             vec2(d.x + SCREEN_RECT.x, d.y + *scroll),
                             shmup_definitions,
                             assets,
-                            counter.next(),
+                            0,
                         )
 					);
 					enemies.extend(shmup_definitions.schedule_data.iter().map(canvas_enemy));

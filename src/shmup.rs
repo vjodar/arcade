@@ -8,8 +8,14 @@ pub mod ai;
 pub mod enemy;
 pub mod scheduler;
 
-use macroquad::prelude::*;
 use hecs::Entity;
+use macroquad::{
+    color::{LIME, RED, WHITE}, 
+    input::{KeyCode, is_key_down, is_key_pressed}, 
+    math::{Rect, Vec2, vec2}, 
+    prelude::DrawOrder, 
+    time::get_frame_time,
+};
 use crate::{
     SCREEN_RECT,
     context::Context,
@@ -87,14 +93,15 @@ impl Shmup {
                 move_and_collide_player_bullets(ctx, enemy_hitboxes);
                 collide_enemy_bullets(ctx, player);
                 update_sprites(ctx);
-                draw_sprites(ctx);
                 
                 despawn_offscreen_bullets(ctx);
-                despawn_dead_enemies(ctx);
+                despawn_dead_enemies(ctx);                
                 
                 ctx.command_buffer.run_on(&mut ctx.world);
 				
 				self.scheduler.update(ctx);
+
+                draw_sprites(ctx);
 			}
 		}
 		
@@ -171,7 +178,7 @@ fn update_player_spreadshot_attack(ctx: &mut Context, player: Entity) {
     let (state, Position(ref pos), bullet_pattern) = query.unwrap();
     if let PlayerState::Spreadshot = state {
         let target = Vec2::ZERO;
-        bullet_pattern.update(pos, &target, &mut ctx.command_buffer, &mut ctx.counter);
+        bullet_pattern.update(pos, &target, &mut ctx.command_buffer);
     }
 }
 
@@ -202,12 +209,12 @@ fn update_player_beam_attack(ctx: &mut Context, player: Entity, enemies: &[(Enti
         }
         
         // Draw Beam
-        draw_rectangle(x, top, beam_w, bottom - top, WHITE, Some(BEAM_DRAW_ORDER));
+        ctx.draw.rect(Rect::new(x, top, beam_w, bottom - top), WHITE, Some(BEAM_DRAW_ORDER));
     }
 }
 
 fn update_enemy_ai(ctx: &mut Context, player: Entity) {
-    let Context { world, command_buffer, shmup_definitions, assets, counter, .. } = ctx;
+    let Context { world, command_buffer, shmup_definitions, assets, .. } = ctx;
     
     let query = world.query_one_mut::<(&Hitbox, &Position)>(player);
     let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
@@ -215,7 +222,7 @@ fn update_enemy_ai(ctx: &mut Context, player: Entity) {
     
     let query = world.query_mut::<(&mut Ai, &mut Position)>();
     for (_, (ai, Position(ref mut pos))) in query {
-        ai.update(pos, player_position, command_buffer, shmup_definitions, assets, counter);
+        ai.update(pos, player_position, command_buffer, shmup_definitions, assets);
     }
 }
 
@@ -274,8 +281,7 @@ fn collide_enemy_bullets(ctx: &mut Context, player: Entity) {
         
         if enemy_hitbox.overlaps(&player_hitbox) {
             println!("Hit Player!"); // TODO
-            let Rect { x, y, w, h } = SCREEN_RECT;
-            draw_rectangle(x, y, w, h, RED, None); // TESTING
+            ctx.draw.rect(SCREEN_RECT, RED, None);
             ctx.command_buffer.despawn(id);
         }
     }
@@ -290,15 +296,14 @@ fn update_sprites(ctx: &mut Context) {
 fn draw_sprites(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Position, &Sprite, &DrawOrder)>();
     for (_, (Position(ref pos), spr, ord)) in query {
-        spr.draw(*pos, Some(*ord));
+        ctx.draw.sprite(spr, *pos, Some(*ord));
     }
 }
 
 fn _draw_hitboxes(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Hitbox, &Position)>();
     for (_, (Hitbox(ref rect), Position(ref pos))) in query {
-        let Rect { x, y, w, h } = rect.offset(*pos);
-        draw_rectangle_lines(x, y, w, h, 2.0, LIME, Some(DrawOrder(i32::MAX, 0)));
+        ctx.draw.rect_lines(rect.offset(*pos), 2.0, LIME, Some(DrawOrder(i32::MAX, 0)));
     }
 }
 

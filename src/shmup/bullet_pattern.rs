@@ -1,7 +1,6 @@
 use macroquad::prelude::*;
 use hecs::CommandBuffer;
 use crate::{
-    context::Counter,
     assets::Assets,
 	utils::{ Timer, TimerResult },
 	shmup::{
@@ -48,7 +47,6 @@ impl BulletPattern {
         position: &Vec2, 
         target: &Vec2, 
         cmd: &mut CommandBuffer,
-        counter: &mut Counter,
     ) {
 		let BulletPattern(ref mut pattern) = self;
 		
@@ -58,7 +56,7 @@ impl BulletPattern {
 				TimerResult::Running => (),
 				TimerResult::Stopped => {
 					let position = *pos + *position;
-					emitter.update(&position, &target, cmd, counter);
+					emitter.update(&position, &target, cmd);
 				},
 			}
 		}

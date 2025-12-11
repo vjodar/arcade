@@ -1,7 +1,6 @@
 use macroquad::prelude::{ Vec2, vec2 };
 use hecs::CommandBuffer;
 use crate::{
-    context::Counter,
     assets::Assets,
     utils::{ Timer, TimerResult },
     shmup::{
@@ -103,10 +102,9 @@ impl Ai {
         cmd: &mut CommandBuffer,
         defs: &ShmupDefinitions,
         assets: &Assets,
-        counter: &mut Counter,
     ) {
         if let Some(ref mut b_pattern) = self.bullet_pattern {
-            b_pattern.update(position, &target, cmd, counter);
+            b_pattern.update(position, &target, cmd);
         }
 		
 		let current_position = *position;
