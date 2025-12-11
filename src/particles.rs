@@ -229,15 +229,11 @@ mod components {
 }
 
 pub mod systems {
-    use macroquad::prelude::{
-        draw_rectangle,
-        draw_poly,
-        draw_poly_lines,
-        get_frame_time,
-        WHITE,
-        BLACK,
-        Vec2,
-        DrawOrder,
+    use macroquad::{
+        math::{Rect, Vec2},
+        color::{BLACK, WHITE}, 
+        prelude::DrawOrder,
+        time::get_frame_time,
     };
     use crate::Context;
     use super::components::*;
@@ -254,20 +250,19 @@ pub mod systems {
     
     pub fn draw_particles(ctx: &mut Context) {
         type Q<'a> = hecs::With<(&'a ParticleDrawtype, &'a Position, &'a Size, &'a Option<DrawOrder>), &'a Particle>;
-        const CIRCLE_SIDES: u8 = 10;
 
         ctx.world 
             .query_mut::<Q>()
             .into_iter()
             .for_each(|(_, (draw_type, &Position(pos), &Size(r), &draw_order))| match draw_type {
                 ParticleDrawtype::DrawCircleBordered => {
-                    draw_poly(pos.x, pos.y, CIRCLE_SIDES, r + 1.0, 0.0, BLACK, draw_order);
+                    ctx.draw.circle(pos, r + 1.0, BLACK, draw_order);
                 },
                 ParticleDrawtype::DrawRectBordered => {
                     let border = 2.0;
                     let s = r * 2.0 + border;
                     let Vec2 { x, y } = pos + s * -0.5;
-                    draw_rectangle(x, y, s, s, BLACK, draw_order);
+                    ctx.draw.rect(Rect::new(x, y, s, s), BLACK, draw_order);
                 },
                 ParticleDrawtype::DrawCircle
                 | ParticleDrawtype::DrawCircleOutline
@@ -281,13 +276,13 @@ pub mod systems {
                 ParticleDrawtype::DrawRect | ParticleDrawtype::DrawRectBordered => {
                     let s = r * 2.0;
                     let Vec2 { x, y } = pos + s * -0.5;
-                    draw_rectangle(x, y, s, s, WHITE, draw_order);
+                    ctx.draw.rect(Rect::new(x, y, s, s), WHITE, draw_order);
                 },
                 ParticleDrawtype::DrawCircle | ParticleDrawtype::DrawCircleBordered => {
-                    draw_poly(pos.x, pos.y, CIRCLE_SIDES, r, 0.0, WHITE, draw_order);
+                    ctx.draw.circle(pos, r, WHITE, draw_order);
                 },
                 ParticleDrawtype::DrawCircleOutline => {
-                    draw_poly_lines(pos.x, pos.y, CIRCLE_SIDES, r, 0.0, 1.0, WHITE, draw_order);
+                    ctx.draw.circle_lines(pos, r, 1.0, WHITE, draw_order);
                 },
             });
     }
