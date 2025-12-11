@@ -153,9 +153,22 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     (sprites, names)
 }
 
-struct Fonts {
+#[derive(Clone)]
+pub struct Fonts {
     small: (Font, u16),
     big: (Font, u16),
+}
+
+impl Fonts {
+    pub fn get_font(&self, font_size: FontSize) -> (Option<&Font>, u16) {
+        let f = match font_size {
+            FontSize::Default => None,
+            FontSize::Small => Some(&self.small),
+            FontSize::Big => Some(&self.big),
+        };
+        
+        f.map(|(f, s)| (Some(f), *s)).unwrap_or((None, 16))
+    } 
 }
 
 pub struct Assets {
@@ -191,12 +204,10 @@ impl Assets {
     }
 
     pub fn get_font(&self, font_size: FontSize) -> (Option<&Font>, u16) {
-        let f = match font_size {
-            FontSize::Default => None,
-            FontSize::Small => Some(&self.fonts.small),
-            FontSize::Big => Some(&self.fonts.big),
-        };
-        
-        f.map(|(f, s)| (Some(f), *s)).unwrap_or((None, 16))
+        self.fonts.get_font(font_size)
+    }
+
+    pub fn get_font_storage(&self) -> Fonts {
+        self.fonts.clone()
     }
 }

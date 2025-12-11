@@ -2,7 +2,7 @@
 
 use macroquad::prelude::*;
 use macroquad::experimental::animation::AnimatedSprite;
-use crate::assets::Assets;
+use crate::assets::Fonts;
 
 #[derive(Clone)]
 pub struct Sprite {
@@ -189,9 +189,9 @@ impl TextBox {
         draw_text_ex(text, text_pos.x, text_pos.y.ceil(), params, draw_order);
     }
     
-    pub fn draw2(&self, text: &str, pos: Vec2, assets: &Assets) {
+    pub fn draw2(&self, text: &str, pos: Vec2, fonts: &Fonts) {
         let &Self { align, text_color, padding, background, border, font_size, font_scale, .. } = self;
-        let (font, font_size) = assets.get_font(font_size);
+        let (font, font_size) = fonts.get_font(font_size);
         let font_scale = font_scale as f32;
         let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, font_scale);
         let text_rect = Rect::new(0.0, -offset_y, width, height);
@@ -215,7 +215,7 @@ pub mod draw_buffer {
         prelude::DrawOrder, 
         shapes::{draw_line, draw_poly, draw_poly_lines, draw_rectangle, draw_rectangle_lines},
     };
-    use crate::{assets::Assets, draw::{Sprite, TextBox}};
+    use crate::{assets::{Assets, Fonts}, draw::{Sprite, TextBox}};
 
     enum DrawCall {
         Text(TextBox, Text, Vec2),
@@ -255,53 +255,40 @@ pub mod draw_buffer {
     }
 
     pub struct DrawBuffer {
-        unsorted: Vec<DrawCall>,
-        sorted: Vec<(DrawCall, DrawOrder)>,
+        buffer: Vec<(DrawCall, DrawOrder)>,
+        fonts: Fonts,
     }
 
     impl DrawBuffer {
         const CIRCLE_POLY_SIDES: u8 = 20;
         const CIRCLE_POLY_ROTATION: f32 = 0.0;
 
-        pub fn new() -> Self {
+        pub fn new(assets: &Assets) -> Self {
             Self {
-                unsorted: Vec::with_capacity(128),
-                sorted: Vec::with_capacity(128),
+                buffer: Vec::with_capacity(128),
+                fonts: assets.get_font_storage(),
             }
         }
 
-        pub fn flush(&mut self, assets: &Assets) {
-            self.sorted.sort_by_key(|&(_, ord)| ord);
-            let sorted_iter = self.sorted.drain(..).map(|(call, _)| call);
-            self.unsorted.drain(..).chain(sorted_iter).for_each(|draw_call| match draw_call {
-                DrawCall::Text(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
-                DrawCall::Sprite(spr, pos) => spr.draw2(pos),
-                DrawCall::Rect(Rect { x, y, w, h }, c, line_thickness) => match line_thickness {
-                    Some(th) => draw_rectangle_lines(x, y, w, h, th, c, None),
-                    None => draw_rectangle(x, y, w, h, c, None),
-                },
-                DrawCall::Line(p0, p1, th, c) => draw_line(p0.x, p0.y, p1.x, p1.y, th, c, None),
-                DrawCall::Poly(pos, sides, rad, rot, c, line_thickness) => match line_thickness {
-                    Some(th) => draw_poly_lines(pos.x, pos.y, sides, rad, rot, th, c, None),
-                    None => draw_poly(pos.x, pos.y, sides, rad, rot, c, None),
-                }
-            });
+        pub fn flush(&mut self) {
+            self.buffer.sort_by_key(|&(_, ord)| ord);
+            self.buffer.drain(..).for_each(|(call, _)| perform_draw_call(call, &self.fonts));
         }
 
         pub fn text(&mut self, text_box: &TextBox, text: &Text, pos: Vec2) {
             let draw_order = text_box.draw_order;
             let call = DrawCall::Text(*text_box, text.clone(), pos);
-            self.buffer(call, draw_order);
+            self.draw_or_buffer(call, draw_order);
         }
 
         pub fn sprite(&mut self, sprite: &Sprite, pos: Vec2, draw_order: Option<DrawOrder>) {
             let call = DrawCall::Sprite(sprite.clone(), pos);
-            self.buffer(call, draw_order);
+            self.draw_or_buffer(call, draw_order);
         }
 
         pub fn rect(&mut self, rect: Rect, color: Color, draw_order: Option<DrawOrder>) {
             let call = DrawCall::Rect(rect, color, None);
-            self.buffer(call, draw_order);
+            self.draw_or_buffer(call, draw_order);
         }
 
         pub fn rect_lines(
@@ -312,12 +299,12 @@ pub mod draw_buffer {
             draw_order: Option<DrawOrder>,
         ) {
             let call = DrawCall::Rect(rect, color, Some(thickness));
-            self.buffer(call, draw_order);
+            self.draw_or_buffer(call, draw_order);
         }
 
         pub fn line(&mut self, p0: Vec2, p1: Vec2, th: f32, color: Color, draw_order: Option<DrawOrder>) {
             let call = DrawCall::Line(p0, p1, th, color);            
-            self.buffer(call, draw_order);
+            self.draw_or_buffer(call, draw_order);
         }
 
         pub fn poly(
@@ -330,7 +317,7 @@ pub mod draw_buffer {
             draw_order: Option<DrawOrder>,
         ) {
             let call = DrawCall::Poly(pos, sides, radius, rotation, color, None);
-            self.buffer(call, draw_order);
+            self.draw_or_buffer(call, draw_order);
         }
 
         pub fn poly_lines(
@@ -344,7 +331,7 @@ pub mod draw_buffer {
             draw_order: Option<DrawOrder>,
         ) {
             let call = DrawCall::Poly(pos, sides, radius, rotation, color, Some(thickness));
-            self.buffer(call, draw_order);
+            self.draw_or_buffer(call, draw_order);
         }
 
         pub fn circle(&mut self, pos: Vec2, radius: f32, color: Color, draw_order: Option<DrawOrder>) {
@@ -364,10 +351,26 @@ pub mod draw_buffer {
             self.poly_lines(pos, sides, radius, rotation, thickness, color, draw_order);
         }
 
-        fn buffer(&mut self, draw_call: DrawCall, draw_order: Option<DrawOrder>) {
+        fn draw_or_buffer(&mut self, draw_call: DrawCall, draw_order: Option<DrawOrder>) {
             match draw_order {
-                Some(ord) => self.sorted.push((draw_call, ord)),
-                None => self.unsorted.push(draw_call),
+                Some(ord) => self.buffer.push((draw_call, ord)),
+                None => perform_draw_call(draw_call, &self.fonts),
+            }
+        }
+    }
+
+    fn perform_draw_call(draw_call: DrawCall, fonts: &Fonts) {
+        match draw_call {
+            DrawCall::Text(t_box, text, pos) => t_box.draw2(text.as_str(), pos, fonts),
+            DrawCall::Sprite(spr, pos) => spr.draw2(pos),
+            DrawCall::Rect(Rect { x, y, w, h }, c, line_thickness) => match line_thickness {
+                Some(th) => draw_rectangle_lines(x, y, w, h, th, c, None),
+                None => draw_rectangle(x, y, w, h, c, None),
+            },
+            DrawCall::Line(p0, p1, th, c) => draw_line(p0.x, p0.y, p1.x, p1.y, th, c, None),
+            DrawCall::Poly(pos, sides, rad, rot, c, line_thickness) => match line_thickness {
+                Some(th) => draw_poly_lines(pos.x, pos.y, sides, rad, rot, th, c, None),
+                None => draw_poly(pos.x, pos.y, sides, rad, rot, c, None),
             }
         }
     }

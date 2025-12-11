@@ -41,14 +41,17 @@ mod context {
     
     impl Context {
         pub async fn new() -> Self {
+            let assets = Assets::new().await;
+            let draw = DrawBuffer::new(&assets);
+
             Self {
                 shmup_definitions: shmup_definitions(),
-                assets: Assets::new().await,
+                assets,
                 world: World::new(),
                 command_buffer: CommandBuffer::new(),
                 counter: Counter::new(),
                 particle_emitter: ParticleEmitter::new(),
-                draw: DrawBuffer::new(),
+                draw,
             }
         }
         
@@ -57,7 +60,7 @@ mod context {
                 world: World::new(),
                 command_buffer: CommandBuffer::new(),
                 counter: Counter::new(),
-                draw: DrawBuffer::new(),
+                draw: self.draw,
                 shmup_definitions: self.shmup_definitions,
                 assets: self.assets,
                 particle_emitter: self.particle_emitter,
@@ -302,7 +305,7 @@ async fn main() {
             false => app.update(&mut ctx),
         };
 
-        ctx.draw.flush(&ctx.assets);
+        ctx.draw.flush();
         
         if let Some(app_name) = update_result {
             ctx = ctx.reset();
