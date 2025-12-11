@@ -1,12 +1,19 @@
 mod data_define;
 
 use std::{ io, fs };
-use macroquad::prelude::*;
 use hecs::{ World, Entity, CommandBuffer };
 use data_define::*;
+use macroquad::{
+    color::{Color, LIME, RED}, 
+    input::{KeyCode, is_key_down, is_key_pressed}, 
+    math::{Rect, Vec2, vec2}, 
+    prelude::DrawOrder, 
+    time::get_frame_time, 
+    window::request_new_screen_size,
+};
 use crate::{
     context::Context,
-	draw::{ TextBox, Sprite },
+	draw::{ TextBox, Sprite, draw_buffer::DrawBuffer },
     ui::Ui,
     SCREEN_RECT,
     common::{
@@ -69,7 +76,7 @@ impl ShmupConstructionKit {
         
 		Self {
 			state: State::SelectEditor,
-            ui: Ui::new(),
+            ui: Ui::new(ctx),
             cache: Cache {
                 emitter: 0,
                 pattern: 0,
@@ -82,7 +89,7 @@ impl ShmupConstructionKit {
 	}
 	
 	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {		
-        let Context { world, shmup_definitions, assets, command_buffer, counter, .. } = ctx;
+        let Context { world, shmup_definitions, assets, command_buffer, counter, draw, .. } = ctx;
         
         let query = world.query_one_mut::<(&mut Position, &mut Velocity)>(self.preview_player);
 		let (Position(ref mut pos), Velocity(ref mut vel)) = query.unwrap();
@@ -180,7 +187,7 @@ impl ShmupConstructionKit {
                 let ui = &mut self.ui;
                 
                 emitter.update(&enemy_position, &target, command_buffer, counter);
-                draw_bullet_trajectory(emitter, Vec2::ZERO, enemy_position, target);
+                draw_bullet_trajectory(draw, emitter, Vec2::ZERO, enemy_position, target);
                 
                 use EditEmitterState as S;
                 match substate {
@@ -398,7 +405,7 @@ impl ShmupConstructionKit {
                             rebuild = true;
                         }
                         
-                        draw_pattern_trajectory(pattern, enemy_position, target);
+                        draw_pattern_trajectory(draw, pattern, enemy_position, target);
                     },
                     S::EditEnemySprite => { 
                         let sprite_id = &mut self.cache.sprite;
@@ -418,7 +425,7 @@ impl ShmupConstructionKit {
                         let emitter_entries = &mut pattern_data[current_i].emitter_entries;
                         let entry = &mut emitter_entries[*entry_i];
                         let emitter = &pattern.0[*entry_i].0;
-                        draw_bullet_trajectory(emitter, vec2(entry.x, entry.y), enemy_position, target);
+                        draw_bullet_trajectory(draw, emitter, vec2(entry.x, entry.y), enemy_position, target);
 						
 						use EditEmitterEntryState as ES;
 						match edit_emitter_entry_state {
@@ -511,9 +518,7 @@ impl ShmupConstructionKit {
                 ref mut movement_lines,
                 ref mut substate,
             } => {
-                movement_lines.iter().for_each(|(v1, v2)| {
-                    draw_line(v1.x, v1.y, v2.x, v2.y, 1.0, LIME, None);
-                });
+                movement_lines.iter().for_each(|&(v1, v2)| draw.line(v1, v2, 1.0, LIME, None));
 				let (ai, pos) = Systems::get_enemy_ai(world, enemy);
 				ai.update(pos, target, command_buffer, shmup_definitions, assets, counter);
                 
@@ -673,7 +678,7 @@ impl ShmupConstructionKit {
                                         let title = &format!("Destination: {destination:?}");
                                         let (x, y) = destination;
                                         if adjust_position(ui, title, x, y, None) { rebuild = true }
-                                        draw_circle(*x + spawn_pos.x, *y + spawn_pos.y, 5.0, LIME, None);
+                                        draw.circle(*spawn_pos + vec2(*x, *y), 5.0, LIME, None);
                                     },
                                     EAS::MovementCurveHandle => { 
                                         ui.tree(&format!("Curve Handle: {curve_handle:?}"), |ui| {
@@ -692,7 +697,7 @@ impl ShmupConstructionKit {
                                                 if adjust_position(ui, "Handle Position", x, y, None) { 
                                                     rebuild = true 
                                                 }
-                                                draw_circle(*x + spawn_pos.x, *y + spawn_pos.y, 5.0, LIME, None);
+                                                draw.circle(*spawn_pos + vec2(*x, *y), 5.0, LIME, None);
                                             }
                                         });
                                     },
@@ -854,7 +859,7 @@ impl ShmupConstructionKit {
                 ref mut current_enemy_i,
                 ref mut enemy,
             } => {
-                Systems::draw_hitbox(world, enemy);
+                Systems::draw_hitbox(draw, world, enemy);
                 
                 let enemy_data = &mut shmup_definitions.enemy_data;
                 let mut current_i = *current_enemy_i;
@@ -971,8 +976,8 @@ impl ShmupConstructionKit {
                                 match esrs {
                                     ESRS::RectTopLeft(ref mut p1) => {
                                         let Vec2 { x, y } = *p1;
-                                        draw_line(x, y, x + 8.0, y, 1.0, LIME, LINE_DRAW_ORDER);
-                                        draw_line(x, y, x, y + 8.0, 1.0, LIME, LINE_DRAW_ORDER);
+                                        draw.line(vec2(x, y), vec2(x + 8.0, y), 1.0, LIME, LINE_DRAW_ORDER);
+                                        draw.line(vec2(x, y), vec2(x, y + 8.0), 1.0, LIME, LINE_DRAW_ORDER);
                                         
                                         let (x, y) = (&mut p1.x, &mut p1.y);
                                         adjust_position(ui, "Move Cursor", x, y, Some(5.0));
@@ -988,7 +993,8 @@ impl ShmupConstructionKit {
                                         p1.y += scroll_clamp(world, x, y, scroll, enemies);
                                         
                                         let [w, h] = (*p2 - *p1).to_array();
-                                        draw_rectangle_lines(p1.x, p1.y, w, h, 2.0, LIME, LINE_DRAW_ORDER);
+                                        let r = Rect::new(p1.x, p1.y, w, h);
+                                        draw.rect_lines(r, 2.0, LIME, LINE_DRAW_ORDER);
                                         
                                         if ui.btn_press(K::Space, "Confirm") {
                                             let mut r = Rect::new(p1.x, p1.y, w, h);
@@ -1034,8 +1040,8 @@ impl ShmupConstructionKit {
                             },
                             SS::EditSelectedEnemies => {
                                 // Highlight all selected enemies 
-                                for Rect { x, y, w, h } in selected_ids.iter().map(|i| enemy_body(world, &enemies[*i])) {
-                                    draw_rectangle_lines(x, y, w, h, 2.0, LIME, LINE_DRAW_ORDER);
+                                for rect in selected_ids.iter().map(|i| enemy_body(world, &enemies[*i])) {
+                                    draw.rect_lines(rect, 2.0, LIME, LINE_DRAW_ORDER);
                                 }
                                 
 								ui.label(&format!("Scroll: {scroll}"));
@@ -1197,7 +1203,7 @@ impl ShmupConstructionKit {
 		Systems::draw_sprites(ctx);
         
         // Reset UI for next frame
-        self.ui.reset();
+        ctx.draw.text_extend(self.ui.flush());
 		
 		match is_key_pressed(KeyCode::Backspace) {
             true => Some("Shmup"),
@@ -1208,12 +1214,11 @@ impl ShmupConstructionKit {
 
 struct Systems;
 impl Systems {
-	fn draw_hitbox(world: &mut World, enemy: &Entity) {
+	fn draw_hitbox(draw: &mut DrawBuffer, world: &mut World, enemy: &Entity) {
         let query = world.query_one_mut::<(&Hitbox, &Position)>(*enemy);
         let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
-        let Rect { x, y, w, h } = rect.offset(*pos);
         let Color { r, g, b, .. } = RED;
-        draw_rectangle(x, y, w, h, Color::new(r, g, b, 0.5), LINE_DRAW_ORDER);
+        draw.rect(rect.offset(*pos), Color::new(r, g, b, 0.5), LINE_DRAW_ORDER);
 	}
 	
 	fn get_enemy_ai<'a>(world: &'a mut World, enemy: &'a Entity) -> (&'a mut Ai, &'a mut Vec2) {
@@ -1256,7 +1261,7 @@ impl Systems {
     fn draw_sprites(ctx: &mut Context) {
         let query = ctx.world.query_mut::<(&Position, &Sprite, &DrawOrder)>();
         for (_, (Position(ref pos), spr, ord)) in query {
-            spr.draw(*pos, Some(*ord));
+            ctx.draw.sprite(spr, *pos, Some(*ord));
         }
     }
     
@@ -1359,6 +1364,7 @@ fn adjust_position(ui: &mut Ui, title: &str, x: &mut f32, y: &mut f32, inc: Opti
 
 // Draw bullet trajectory of all bullets in Emitter
 fn draw_bullet_trajectory(
+    draw: &mut DrawBuffer,
 	emitter: &Emitter, 
 	emitter_position: Vec2, 
 	enemy_position: Vec2, 
@@ -1375,15 +1381,20 @@ fn draw_bullet_trajectory(
 		let x2 = x + (aim_angle + b_angle).cos() * dist;
 		let y2 = y + (aim_angle + b_angle).sin() * dist;
         let Color { r, g, b, .. } = LIME;
-        draw_line(x, y, x2, y2, 1.0, Color::new(r, g, b, 0.4), LINE_DRAW_ORDER);
+        draw.line(vec2(x, y), vec2(x2, y2), 1.0, Color::new(r, g, b, 0.4), LINE_DRAW_ORDER);
 	}
 }
 
 // Draw bullet trajectory for all Emitters in BulletPattern 
-fn draw_pattern_trajectory(pattern: &BulletPattern, enemy_position: Vec2, target_position: Vec2) {
+fn draw_pattern_trajectory(
+    draw: &mut DrawBuffer, 
+    pattern: &BulletPattern, 
+    enemy_position: Vec2, 
+    target_position: Vec2,
+) {
     let BulletPattern(ref entries) = pattern;
     for (ref emitter, pos, _) in entries.iter() {
-        draw_bullet_trajectory(emitter, *pos, enemy_position, target_position);
+        draw_bullet_trajectory(draw, emitter, *pos, enemy_position, target_position);
     }
 }
 

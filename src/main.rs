@@ -158,7 +158,7 @@ impl App {
 			"Match3" => Match3App(Match3::new(ctx)),
 			"Shmup" => ShmupApp(Shmup::new(ctx)),
 			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
-            "ParticleEditor" => ParticleEditorApp(ParticleEditor::new()),
+            "ParticleEditor" => ParticleEditorApp(ParticleEditor::new(ctx)),
             "Asteroids" => AsteroidsApp(Asteroids::new(ctx)),
             "Bejeweled" => BejeweledApp(Bejeweled::new(ctx)),
 			

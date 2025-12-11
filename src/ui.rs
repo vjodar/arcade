@@ -1,7 +1,21 @@
 //! Mininal, stateless, text-only Immediate Mode UI module because macroquad::ui is buggy
 
-use macroquad::prelude::*;
-use crate::draw::{ TextBox, FontSize };
+use std::sync::Arc;
+use macroquad::{
+    color::{Color, ORANGE, SKYBLUE, WHITE}, 
+    input::{KeyCode, is_key_down, is_key_pressed}, 
+    math::Vec2, prelude::DrawOrder, 
+    text::{Font, TextDimensions, measure_text},
+};
+use crate::{
+    context::Context, 
+    draw::{ FontSize, TextBox, draw_buffer::Text },
+};
+
+const TEXT_BOX: TextBox = TextBox::new()
+    .font_size(FontSize::Small)
+    .align(Vec2::ZERO)
+    .draw_order(Some(DrawOrder(i32::MAX, 0)));
 
 enum ButtonAction {
     Down,
@@ -10,26 +24,27 @@ enum ButtonAction {
 
 pub struct Ui {
     cursor: Vec2,
-    counter: i32,
-    text_params: TextBox,
+    font: Option<Font>,
+    font_size: u16,
     height_increment: f32,
     tab_width: f32,
+    draw_calls: Vec<(TextBox, Text, Vec2)>,
 }
 
 impl Ui {    
-    pub fn new() -> Self {
-        let text_params = TextBox::new().font_size(FontSize::Small).align(Vec2::ZERO);
-        let (font, font_size) = text_params.font_size.get();
-        let TextDimensions { height, .. } = measure_text("H", font, font_size, text_params.font_scale.into());
+    pub fn new(ctx: &Context) -> Self {
+        let (font, font_size) = ctx.assets.get_font(TEXT_BOX.font_size);
+        let TextDimensions { height, .. } = measure_text("H", font, font_size, TEXT_BOX.font_scale.into());
         let height_increment = height + 1.0;
         let tab_width = height_increment;
         
         Self {
             cursor: Vec2::ZERO,
-            counter: 0,
-            text_params,
+            font: font.cloned(),
+            font_size,
             height_increment,
             tab_width,
+            draw_calls: Vec::with_capacity(56),
         }
     }
     
@@ -39,11 +54,9 @@ impl Ui {
     
     /// Does the actual draw call, Macroquad will internally sort these at the end of frame.
     pub fn colored_label(&mut self, text: &str, color: Color) {
-        self.text_params
-            .text_color(color)
-            .draw_order(Some(DrawOrder(i32::MAX, self.counter)))
-            .draw(&text, self.cursor);
-        self.counter += 1;
+        let t_box = TEXT_BOX.text_color(color);
+        let t = Text::String(Arc::new(text.into()));
+        self.draw_calls.push((t_box, t, self.cursor));
         self.cursor.y += self.height_increment;
     }
     
@@ -59,17 +72,16 @@ impl Ui {
         self.colored_label(title, SKYBLUE);
         self.indent(self.tab_width, f);
     }
-    
-    /// Should be called once per frame to reset counter and cursor.
-    pub fn reset(&mut self) {
-        self.counter = 0;
-        self.cursor = Vec2::ZERO;        
+
+    // Call Once per frame to flush all draw calls into DrawBuffer
+    pub fn flush(&mut self) -> impl Iterator<Item=(TextBox, Text, Vec2)> + use<'_> {
+        self.cursor = Vec2::ZERO;
+        self.draw_calls.drain(..)
     }
     
     fn button(&mut self, key: KeyCode, text: &str, action: ButtonAction) -> bool {
         let key_str = &format!("[{key:?}]");
-        let (font, font_size) = self.text_params.font_size.get();
-        let measure = measure_text(key_str, font, font_size, self.text_params.font_scale.into());
+        let measure = measure_text(key_str, self.font.as_ref(), self.font_size, TEXT_BOX.font_scale.into());
         self.colored_label(key_str, ORANGE);
         self.cursor.y -= self.height_increment;
         self.indent(measure.width, |ui| { ui.label(text) });

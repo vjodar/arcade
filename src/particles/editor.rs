@@ -48,7 +48,7 @@ pub struct ParticleEditor {
 }
 
 impl ParticleEditor {
-    pub fn new() -> Self {
+    pub fn new(ctx: &Context) -> Self {
         request_new_screen_size(600.0, 600.0);
     
         let emitters = match EMITTERS.len() {
@@ -58,7 +58,7 @@ impl ParticleEditor {
         
         Self {
             state: State::SelectEmitter,
-            ui: Ui::new(),
+            ui: Ui::new(ctx),
             current_i: 0,
             emitters,
         }
@@ -81,7 +81,6 @@ impl ParticleEditor {
         ctx.command_buffer.run_on(&mut ctx.world);        
         systems::update_particles(ctx);            
         systems::draw_particles(ctx);
-        ui.reset();
         
         match &mut self.state {
             State::SelectEmitter => {
@@ -259,6 +258,8 @@ impl ParticleEditor {
                 if back { self.state = State::SelectEmitter }
             }
         }
+
+        ctx.draw.text_extend(ui.flush());
         
         if is_key_pressed(K::S) && is_control_down() {
             save(&self.emitters);
