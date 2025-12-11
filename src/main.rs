@@ -301,13 +301,13 @@ async fn main() {
             true => pause_menu.update(&mut ctx),
             false => app.update(&mut ctx),
         };
+
+        ctx.draw.flush(&ctx.assets);
         
         if let Some(app_name) = update_result {
             ctx = ctx.reset();
             app = App::new(app_name, &mut ctx);            
         }
-
-        ctx.draw.flush(&ctx.assets);
 
         // ------------------------------------------------------------------------
         // Begin drawing the window screen

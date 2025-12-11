@@ -1,9 +1,10 @@
 use std::collections::HashSet;
-use macroquad::prelude::{
-    draw_rectangle_lines,
-    is_mouse_button_pressed,
-    MouseButton,
-    get_frame_time,
+use macroquad::{
+    color::WHITE, 
+    input::{MouseButton, is_mouse_button_pressed}, 
+    math::{Circle, Rect}, 
+    time::get_frame_time,
+    rand,
 };
 use hecs::Entity;
 use crate::{
@@ -26,15 +27,14 @@ use crate::{
 pub fn draw_bubbles(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Sprite, &Position)>();
     for (_, (spr, Position(ref pos))) in query {
-        spr.draw(*pos, None);
+        ctx.draw.sprite(spr, *pos, None)
     }
 }
 
 pub fn draw_ceiling_blocks(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&CeilingBlock, &Position)>();
     for (_, (CeilingBlock(ref rect), Position(ref pos))) in query {
-        let Rect { x, y, w, h } = rect.offset(*pos);
-        draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+        ctx.draw.rect_lines(rect.offset(*pos), 1.0, WHITE, None);
     }
 }
 

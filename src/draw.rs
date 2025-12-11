@@ -213,14 +213,14 @@ pub mod draw_buffer {
         color::Color, 
         math::{Rect, Vec2}, 
         prelude::DrawOrder, 
-        shapes::{draw_line, draw_poly, draw_poly_lines, draw_rectangle},
+        shapes::{draw_line, draw_poly, draw_poly_lines, draw_rectangle, draw_rectangle_lines},
     };
     use crate::{assets::Assets, draw::{Sprite, TextBox}};
 
     enum DrawCall {
         Text(TextBox, Text, Vec2),
         Sprite(Sprite, Vec2),
-        Rect(Rect, Color),
+        Rect(Rect, Color, Option<f32>),
         Line(Vec2, Vec2, f32, Color),
         Poly(Vec2, u8, f32, f32, Color, Option<f32>),
     }
@@ -273,7 +273,10 @@ pub mod draw_buffer {
             self.unsorted.drain(..).chain(sorted_iter).for_each(|draw_call| match draw_call {
                 DrawCall::Text(t_box, text, pos) => t_box.draw2(text.as_str(), pos, assets),
                 DrawCall::Sprite(spr, pos) => spr.draw2(pos),
-                DrawCall::Rect(Rect { x, y, w, h }, c) => draw_rectangle(x, y, w, h, c, None),
+                DrawCall::Rect(Rect { x, y, w, h }, c, line_thickness) => match line_thickness {
+                    Some(th) => draw_rectangle_lines(x, y, w, h, th, c, None),
+                    None => draw_rectangle(x, y, w, h, c, None),
+                },
                 DrawCall::Line(p0, p1, th, c) => draw_line(p0.x, p0.y, p1.x, p1.y, th, c, None),
                 DrawCall::Poly(pos, sides, rad, rot, c, line_thickness) => match line_thickness {
                     Some(th) => draw_poly_lines(pos.x, pos.y, sides, rad, rot, th, c, None),
@@ -294,7 +297,18 @@ pub mod draw_buffer {
         }
 
         pub fn rect(&mut self, rect: Rect, color: Color, draw_order: Option<DrawOrder>) {
-            let call = DrawCall::Rect(rect, color);
+            let call = DrawCall::Rect(rect, color, None);
+            self.buffer(call, draw_order);
+        }
+
+        pub fn rect_lines(
+            &mut self, 
+            rect: Rect, 
+            thickness: f32, 
+            color: Color, 
+            draw_order: Option<DrawOrder>,
+        ) {
+            let call = DrawCall::Rect(rect, color, Some(thickness));
             self.buffer(call, draw_order);
         }
 

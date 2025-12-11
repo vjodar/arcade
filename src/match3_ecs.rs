@@ -1,12 +1,12 @@
 mod hex_grid;
 mod systems;
 
-use macroquad::prelude::*;
 use hecs::Entity;
+use macroquad::{input::{KeyCode, is_key_pressed}, rand};
 use crate::{
     Context,
     SCREEN_RECT,
-    draw::TextBox,
+    draw::{TextBox, draw_buffer::Text},
     match3_ecs::{
         hex_grid::*,
         consts::*,
@@ -120,7 +120,7 @@ impl Match3 {
                 systems::move_falling_bubbles(ctx);
                 systems::remove_fallen_bubbles(ctx);
                 
-                TextBox::new().draw("Game Over!", SCREEN_RECT.center());
+                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), SCREEN_RECT.center());
                 if is_key_pressed(KeyCode::Space) {
                     return Some("Match3");
                 }
@@ -142,7 +142,7 @@ impl Match3 {
 }
 
 mod components {
-    pub use macroquad::prelude::*;
+    use macroquad::math::{Rect, Vec2};
     pub use crate::{
         utils::Timer,
         common::{ Position },
@@ -169,7 +169,7 @@ mod components {
 }
 
 mod entities {
-    use macroquad::prelude::rand;
+    use macroquad::{math::{Rect, vec2}, prelude::rand};
     use hecs::{ Entity };
     use crate::{
         Context,
