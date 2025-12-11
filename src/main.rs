@@ -107,8 +107,10 @@ const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIG
 
 struct MainMenu; 
 impl MainMenu {	
-	fn update(&mut self) -> Option<&'static str> {
-        TextBox::new().font_scale(2).draw("MainMenu", SCREEN_RECT.center());
+	fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
+        let t_box = TextBox::new().font_scale(2);
+        let text = crate::draw::draw_buffer::Text::Str("Main Menu");
+        ctx.draw.text(&t_box, &text, SCREEN_RECT.center());
         menu_select()
 	}
 }
@@ -173,7 +175,7 @@ impl App {
         // }
         
 		match self {
-			MainMenuApp(app) => app.update(),
+			MainMenuApp(app) => app.update(ctx),
 			FlappyBirdApp(app) => app.update(ctx),
 			PongApp(app) => app.update(ctx),
 			BreakoutApp(app) => app.update(ctx),
@@ -214,7 +216,10 @@ fn get_virtual_mouse() -> Vec2 {
 }
 
 mod pause_menu {
-    use crate::draw::TextBox;
+    use crate::{
+        context::Context, 
+        draw::{TextBox, FontSize, draw_buffer::Text},
+    };
     use super::SCREEN_RECT;
     
     pub struct PauseMenu {
@@ -234,22 +239,25 @@ mod pause_menu {
             self.is_active = !self.is_active;
         }
         
-        pub fn update(&mut self) -> Option<&'static str> {
-            self.draw();            
+        pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
+            self.draw(ctx);
             crate::menu_select().map(|app| {
                 self.toggle();
                 app
             })
         }
         
-        pub fn draw(&self) {
+        pub fn draw(&self, ctx: &mut Context) {
             use macroquad::prelude::vec2;
-            let t = TextBox::new().font_size(crate::draw::FontSize::Big).font_scale(2);
-            t.draw("Pause", SCREEN_RECT.center());
-            t.align(vec2(0.0, 0.0)).draw("Pause", vec2(SCREEN_RECT.left(), 0.0));
-            t.align(vec2(1.0, 0.0)).draw("Pause", vec2(SCREEN_RECT.right(), 0.0));
-            t.align(vec2(0.0, 1.0)).draw("Pause", vec2(0.0, SCREEN_RECT.bottom()));
-            t.align(vec2(1.0, 1.0)).draw("Pause", SCREEN_RECT.point() + SCREEN_RECT.size());
+            let t_box = TextBox::new().font_size(FontSize::Big).font_scale(2);
+            let t = Text::Str("Pause");
+            [
+                (vec2(0.5, 0.5), SCREEN_RECT.center()),
+                (vec2(0.0, 0.0), vec2(SCREEN_RECT.left(), 0.0)),
+                (vec2(1.0, 0.0), vec2(SCREEN_RECT.right(), 0.0)),
+                (vec2(0.0, 1.0), vec2(0.0, SCREEN_RECT.bottom())),
+                (vec2(1.0, 1.0), SCREEN_RECT.point() + SCREEN_RECT.size()),
+            ].into_iter().for_each(|(align, pos)| ctx.draw.text(&t_box.align(align), &t, pos));
         }
     }    
 }
@@ -290,7 +298,7 @@ async fn main() {
         // get_last_key_pressed().map(|k| TextBox::new().draw(&format!("{k:?}"), SCREEN_RECT.center()));
         
         let update_result = match pause_menu.is_active() {
-            true => pause_menu.update(),
+            true => pause_menu.update(&mut ctx),
             false => app.update(&mut ctx),
         };
         

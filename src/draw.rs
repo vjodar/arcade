@@ -209,7 +209,12 @@ impl TextBox {
 
 pub mod draw_buffer {
     use std::sync::Arc;
-    use macroquad::{color::Color, math::{Rect, Vec2}, prelude::DrawOrder, shapes::{draw_line, draw_poly, draw_poly_lines, draw_rectangle}};
+    use macroquad::{
+        color::Color, 
+        math::{Rect, Vec2}, 
+        prelude::DrawOrder, 
+        shapes::{draw_line, draw_poly, draw_poly_lines, draw_rectangle},
+    };
     use crate::{assets::Assets, draw::{Sprite, TextBox}};
 
     enum DrawCall {

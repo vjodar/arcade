@@ -64,7 +64,7 @@ impl Asteroids {
             },
             
             State::Gameover => {
-                TextBox::new().draw("Game Over!", SCREEN_RECT.center());
+                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), SCREEN_RECT.center());
                 
                 if is_key_pressed(KeyCode::Space) {
                     return Some("Asteroids");
