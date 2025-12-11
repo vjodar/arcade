@@ -9,7 +9,7 @@ use macroquad::{
 };
 use crate::{
     context::Context, 
-    draw::{ FontSize, TextBox, draw_buffer::Text },
+    draw::{ FontSize, TextBox, draw_buffer::{DrawBuffer, Text} },
 };
 
 const TEXT_BOX: TextBox = TextBox::new()
@@ -74,9 +74,9 @@ impl Ui {
     }
 
     // Call Once per frame to flush all draw calls into DrawBuffer
-    pub fn flush(&mut self) -> impl Iterator<Item=(TextBox, Text, Vec2)> + use<'_> {
+    pub fn flush(&mut self, draw: &mut DrawBuffer) {
         self.cursor = Vec2::ZERO;
-        self.draw_calls.drain(..)
+        self.draw_calls.drain(..).for_each(|(t_box, text, pos)| draw.text(&t_box, &text, pos));
     }
     
     fn button(&mut self, key: KeyCode, text: &str, action: ButtonAction) -> bool {

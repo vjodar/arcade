@@ -1202,8 +1202,8 @@ impl ShmupConstructionKit {
         ctx.command_buffer.run_on(&mut ctx.world);
 		Systems::draw_sprites(ctx);
         
-        // Reset UI for next frame
-        ctx.draw.text_extend(self.ui.flush());
+        // Flush all draw calls, reset UI
+        self.ui.flush(&mut ctx.draw);
 		
 		match is_key_pressed(KeyCode::Backspace) {
             true => Some("Shmup"),

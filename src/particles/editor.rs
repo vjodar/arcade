@@ -259,7 +259,7 @@ impl ParticleEditor {
             }
         }
 
-        ctx.draw.text_extend(ui.flush());
+        ui.flush(&mut ctx.draw);
         
         if is_key_pressed(K::S) && is_control_down() {
             save(&self.emitters);

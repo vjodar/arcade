@@ -260,6 +260,9 @@ pub mod draw_buffer {
     }
 
     impl DrawBuffer {
+        const CIRCLE_POLY_SIDES: u8 = 20;
+        const CIRCLE_POLY_ROTATION: f32 = 0.0;
+
         pub fn new() -> Self {
             Self {
                 unsorted: Vec::with_capacity(128),
@@ -289,14 +292,6 @@ pub mod draw_buffer {
             let draw_order = text_box.draw_order;
             let call = DrawCall::Text(*text_box, text.clone(), pos);
             self.buffer(call, draw_order);
-        }
-
-        pub fn text_extend(&mut self, draw_calls: impl Iterator<Item=(TextBox, Text, Vec2)>) {
-            draw_calls.into_iter().for_each(|(t_box, t, pos)| {
-                let ord = t_box.draw_order;
-                let call = DrawCall::Text(t_box, t, pos);
-                self.buffer(call, ord);
-            });
         }
 
         pub fn sprite(&mut self, sprite: &Sprite, pos: Vec2, draw_order: Option<DrawOrder>) {
@@ -353,8 +348,8 @@ pub mod draw_buffer {
         }
 
         pub fn circle(&mut self, pos: Vec2, radius: f32, color: Color, draw_order: Option<DrawOrder>) {
-            let call = DrawCall::Poly(pos, 20, radius, 0.0, color, None);
-            self.buffer(call, draw_order);
+            let (sides, rotation) = (Self::CIRCLE_POLY_SIDES, Self::CIRCLE_POLY_ROTATION);
+            self.poly(pos, sides, radius, rotation, color, draw_order);
         }
 
         pub fn circle_lines(
@@ -365,8 +360,8 @@ pub mod draw_buffer {
             color: Color, 
             draw_order: Option<DrawOrder>,
         ) {
-            let call = DrawCall::Poly(pos, 20, radius, 0.0, color, Some(thickness));
-            self.buffer(call, draw_order);
+            let (sides, rotation) = (Self::CIRCLE_POLY_SIDES, Self::CIRCLE_POLY_ROTATION);
+            self.poly_lines(pos, sides, radius, rotation, thickness, color, draw_order);
         }
 
         fn buffer(&mut self, draw_call: DrawCall, draw_order: Option<DrawOrder>) {
