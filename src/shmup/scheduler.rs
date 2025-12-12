@@ -34,7 +34,7 @@ impl Scheduler {
                     vec2(d.x, 0.0), 
                     &ctx.shmup_definitions, 
                     &ctx.assets,
-                    i as i32,
+                    i as u32,
                 );
                 Some((enemy, spawn_timer))
             })

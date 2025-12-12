@@ -9,10 +9,9 @@ use std::{
 use macroquad::prelude::{ 
     Vec2, 
     rand::{ RandomRange, gen_range },
-    DrawOrder,
 };
 use hecs::{ World, Bundle };
-use crate::FRAMERATE;
+use crate::{FRAMERATE, draw::DrawOrder};
 use components::*;
 
 const DAMPING_FACTOR: f32 = 0.005 * FRAMERATE; // 100% damping at 150.0
@@ -232,10 +231,9 @@ pub mod systems {
     use macroquad::{
         math::{Rect, Vec2},
         color::{BLACK, WHITE}, 
-        prelude::DrawOrder,
         time::get_frame_time,
     };
-    use crate::Context;
+    use crate::{Context, draw::DrawOrder};
     use super::components::*;
     
     pub fn update_particles(ctx: &mut Context) {

@@ -13,45 +13,26 @@ use macroquad::{
     color::{LIME, RED, WHITE}, 
     input::{KeyCode, is_key_down, is_key_pressed}, 
     math::{Rect, Vec2, vec2}, 
-    prelude::DrawOrder, 
     time::get_frame_time,
 };
 use crate::{
-    SCREEN_RECT,
-    context::Context,
-    collision,
-    utils::TimerResult,
-    draw::Sprite,
-    common::{
-        Position,
-        Velocity,
-        Hitbox,
-        apply_velocity,
-    },
-	shmup::{
-        player::{
-            Player,
-            PlayerState,
-            FireHoldTimer,
-        },
-        bullet::{
-            EnemyBullet,
-            PlayerBullet,
-            BulletSize,
-            TunnelingVelocity,
-        },
-        ai::Ai,
-        bullet_pattern::BulletPattern,
-        scheduler::Scheduler,
-	},
+    SCREEN_RECT, collision, common::{
+        Hitbox, Position, Velocity, apply_velocity
+    }, context::Context, draw::{DrawOrder, Sprite}, shmup::{
+        ai::Ai, bullet::{
+            BulletSize, EnemyBullet, PlayerBullet, TunnelingVelocity
+        }, bullet_pattern::BulletPattern, player::{
+            FireHoldTimer, Player, PlayerState
+        }, scheduler::Scheduler
+	}, utils::TimerResult
 };
 
-pub const ENEMY_LAYER: i32 = 0;
-pub const PLAYER_LAYER: i32 = 10;
-pub const PLAYER_BULLET_LAYER: i32 = 20;
-pub const LARGE_BULLET_LAYER: i32 = 30;
-pub const MEDIUM_BULLET_LAYER: i32 = 40;
-pub const SMALL_BULLET_LAYER: i32 = 50;
+pub const ENEMY_LAYER: u32 = 0;
+pub const PLAYER_LAYER: u32 = 10;
+pub const PLAYER_BULLET_LAYER: u32 = 20;
+pub const LARGE_BULLET_LAYER: u32 = 30;
+pub const MEDIUM_BULLET_LAYER: u32 = 40;
+pub const SMALL_BULLET_LAYER: u32 = 50;
 pub const BEAM_DRAW_ORDER: DrawOrder = DrawOrder(PLAYER_LAYER, 0);
 pub const PLAYER_DRAW_ORDER: DrawOrder = DrawOrder(PLAYER_LAYER, 1);
 
@@ -303,7 +284,7 @@ fn draw_sprites(ctx: &mut Context) {
 fn _draw_hitboxes(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Hitbox, &Position)>();
     for (_, (Hitbox(ref rect), Position(ref pos))) in query {
-        ctx.draw.rect_lines(rect.offset(*pos), 2.0, LIME, Some(DrawOrder(i32::MAX, 0)));
+        ctx.draw.rect_lines(rect.offset(*pos), 2.0, LIME, Some(DrawOrder(u32::MAX, 0)));
     }
 }
 

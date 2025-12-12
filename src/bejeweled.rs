@@ -16,7 +16,7 @@ use crate::{
     Context,
     SCREEN_RECT,
     utils::Timer,
-    draw::{ Sprite, TextBox },
+    draw::{ Sprite, TextBox, draw_buffer::Text },
     particles::systems as particle_systems,
 };
 use consts::*;
@@ -210,7 +210,7 @@ impl Bejeweled {
             },
             
             State::GameOver => {
-                TextBox::new().draw("Game Over!", SCREEN_RECT.center());
+                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), SCREEN_RECT.center());
             },
         }
         

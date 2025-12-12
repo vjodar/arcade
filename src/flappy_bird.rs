@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use macroquad::prelude::{
     BLACK, LIME,
-    Rect, Vec2, DrawOrder, rand, KeyCode, Color,
+    Rect, Vec2, rand, KeyCode, Color,
     vec2, is_key_pressed, get_frame_time,
 };
 use hecs::{ Entity };
@@ -10,6 +10,7 @@ use crate::{
     SCREEN_RECT,
     Context,
     draw::{
+        DrawOrder,
         Sprite,
         TextBox,
         draw_buffer::Text,
@@ -26,9 +27,9 @@ use crate::{
     },
 };
 
-const PIPE_LAYER: i32 = 3;
-const BIRD_LAYER: i32 = 4;
-const TEXT_LAYER: i32 = 5;
+const PIPE_LAYER: u32 = 3;
+const BIRD_LAYER: u32 = 4;
+const TEXT_LAYER: u32 = 5;
 const PIPE_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(PIPE_LAYER, 0));
 const BIRD_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(BIRD_LAYER, 0));
 const TEXT_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(TEXT_LAYER, 0));
@@ -361,7 +362,7 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
 }
 
 fn _draw_debug(ctx: &mut Context) {
-    let draw_order = Some(DrawOrder(i32::MAX, 0));
+    let draw_order = Some(DrawOrder(u32::MAX, 0));
     let Color { r, g, b, .. } = LIME;
     let c = Color::new(r, g, b, 0.5);
     

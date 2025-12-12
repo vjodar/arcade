@@ -4,12 +4,14 @@ use macroquad::{
     color::{Color, WHITE}, 
     experimental::animation::AnimatedSprite, 
     math::{Rect, Vec2, vec2}, 
-    prelude::DrawOrder, 
     shapes::{draw_rectangle, draw_rectangle_lines}, 
     text::{Font, TextDimensions, TextParams, draw_text_ex, measure_text}, 
-    texture::{DrawTextureParams, Texture2D, draw_texture_ex},
+    texture::{DrawTextureParams, Texture2D},
 };
 use crate::{assets::Fonts, draw::draw_buffer::DrawCall};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct DrawOrder(pub u32, pub u32);
 
 #[derive(Clone)]
 pub struct Sprite {
@@ -33,20 +35,6 @@ impl Sprite {
 		if let Some(a) = &mut self.animation {
 			a.update();
 		}
-	}
-	
-	pub fn draw(&self, position: Vec2, draw_order: Option<DrawOrder>) {
-		let texture = &self.texture;
-		let (source, size) = match self.animation {
-			Some(ref a) => (Some(a.frame().source_rect), a.frame().dest_size),
-			None => (None, texture.size()),
-		};
-        let size = size * self.scale;
-        let dest_size = Some(size);
-        let Vec2 { x, y } = position - size * 0.5;
-		let flip_y = self.flip_y;
-        let params = DrawTextureParams { source, dest_size, flip_y, ..Default::default() };
-        draw_texture_ex(texture, x, y, WHITE, params, draw_order);
 	}
 	
 	pub fn draw_call(&self, position: Vec2) -> DrawCall {
@@ -178,24 +166,7 @@ impl TextBox {
         Self { draw_order, ..self }
     }
     
-    pub fn draw(&self, text: &str, pos: Vec2) {
-        let &Self { align, text_color, draw_order, padding, background, border, font_size, font_scale } = self;
-        let (font, font_size) = font_size.get();
-        let font_scale = font_scale as f32;
-        let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, font_scale);
-        let text_rect = Rect::new(0.0, -offset_y, width, height);
-        let text_size = vec2(width, height);
-        let box_size = text_size + padding * 2.0;
-        let text_box = Rect::new(0.0, 0.0, box_size.x, box_size.y).offset(box_size * -align);
-        let text_pos = pos + (text_box.center() - text_rect.center());
-        let bg = text_box.offset(pos);        
-        let params = TextParams { font, font_size, color: text_color, font_scale, ..Default::default() };
-        background.map(|c| draw_rectangle(bg.x, bg.y, bg.w, bg.h, c, draw_order));
-        border.map(|c| draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 1.0, c, draw_order));
-        draw_text_ex(text, text_pos.x, text_pos.y.ceil(), params, draw_order);
-    }
-    
-    pub fn draw2(&self, text: &str, pos: Vec2, fonts: &Fonts) {
+    pub fn draw(&self, text: &str, pos: Vec2, fonts: &Fonts) {
         let &Self { align, text_color, padding, background, border, font_size, font_scale, .. } = self;
         let (font, font_size) = fonts.get_font(font_size);
         let font_scale = font_scale as f32;
@@ -219,11 +190,10 @@ pub mod draw_buffer {
     use macroquad::{
         color::{Color, WHITE}, 
         math::{Rect, Vec2}, 
-        prelude::DrawOrder, 
         shapes::{draw_line, draw_poly, draw_poly_lines, draw_rectangle, draw_rectangle_lines}, 
         texture::{DrawTextureParams, Texture2D, draw_texture_ex},
     };
-    use crate::{assets::{Assets, Fonts}, draw::{Sprite, TextBox}};
+    use crate::{assets::{Assets, Fonts}, draw::{DrawOrder, Sprite, TextBox}};
 
     pub enum DrawCall {
         Text(TextBox, Text, Vec2),
@@ -369,7 +339,7 @@ pub mod draw_buffer {
 
     fn perform_draw_call(draw_call: DrawCall, fonts: &Fonts) {
         match draw_call {
-            DrawCall::Text(t_box, text, pos) => t_box.draw2(text.as_str(), pos, fonts),
+            DrawCall::Text(t_box, text, pos) => t_box.draw(text.as_str(), pos, fonts),
             DrawCall::Sprite(texture, Vec2 { x, y }, params) => {
                 draw_texture_ex(&texture, x, y, WHITE, params, None);
             },

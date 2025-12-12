@@ -6,15 +6,17 @@ mod entities;
 mod systems;
 mod drop_rate;
 
-use macroquad::prelude::{
+use std::sync::Arc;
+
+use macroquad::input::{
     is_key_pressed,
     KeyCode::Backspace,
 };
 use hecs::Entity;
 use crate::{ 
     Context, 
-    physics, 
-    utils::{ Timer },
+    draw::draw_buffer::Text, 
+    physics, utils::Timer
 };
 use consts::*;
 use drop_rate::DropRate;
@@ -28,8 +30,9 @@ enum State {
     DeathPause(Timer),
     LevelTransition(Timer, &'static str),
     GameOver {
-        final_score: String,
-        levels_completed: String,
+        msg: Text,
+        final_score: Text,
+        levels_completed: Text,
     },
 }
 
@@ -50,8 +53,9 @@ impl State {
         let lvls = levels.levels_completed();
         
         Self::GameOver {
-            final_score: format!("Score: {final_score}"),
-            levels_completed: format!("Levels Completed: {lvls}"),
+            msg: Text::Str("Game Over!"),
+            final_score: Text::String(Arc::new(format!("Score: {final_score}"))),
+            levels_completed: Text::String(Arc::new(format!("Levels Completed: {lvls}"))),
         }
     }
 }

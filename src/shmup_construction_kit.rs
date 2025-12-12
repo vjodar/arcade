@@ -7,37 +7,28 @@ use macroquad::{
     color::{Color, LIME, RED}, 
     input::{KeyCode, is_key_down, is_key_pressed}, 
     math::{Rect, Vec2, vec2}, 
-    prelude::DrawOrder, 
     time::get_frame_time, 
     window::request_new_screen_size,
 };
 use crate::{
-    context::Context,
-	draw::{ TextBox, Sprite, draw_buffer::DrawBuffer },
+    SCREEN_RECT, 
+    common::{Hitbox, Position, Velocity}, 
+    context::Context, 
+    draw::{DrawOrder, Sprite, TextBox, draw_buffer::{DrawBuffer, Text}}, 
+    shmup::{
+        ENEMY_LAYER, PLAYER_DRAW_ORDER, 
+        ai::*, 
+        bullet::{BulletSize, TunnelingVelocity,}, 
+        bullet_pattern::*, 
+        definitions::ShmupDefinitions, 
+        emitter::*, 
+        enemy::*, 
+        scheduler::*
+	}, 
     ui::Ui,
-    SCREEN_RECT,
-    common::{
-        Position,
-        Velocity,
-        Hitbox,
-    },
-	shmup::{
-        PLAYER_DRAW_ORDER,
-        ENEMY_LAYER,
-        definitions::ShmupDefinitions,
-		bullet::{ 
-            BulletSize, 
-            TunnelingVelocity,
-        },
-		emitter::*,
-		bullet_pattern::*,
-		ai::*,
-        enemy::*,
-        scheduler::*,
-	},
 };
 
-pub const LINE_LAYER: i32 = ENEMY_LAYER + 1;
+pub const LINE_LAYER: u32 = ENEMY_LAYER + 1;
 const LINE_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(LINE_LAYER, 0));
 
 // Just used to save index of currently selected emitter/bullet pattern/etc. 
@@ -105,7 +96,7 @@ impl ShmupConstructionKit {
 		match self.state {	
             State::SelectEditor => {
                 let ui = &mut self.ui;
-                TextBox::new().draw("Select Editor", SCREEN_RECT.center());
+                ctx.draw.text(&TextBox::new(), &Text::Str("Select Editor"), SCREEN_RECT.center());
                 
                 if ui.btn_press(K::Q, "Edit Emitters") {
                     let i = self.cache.emitter;

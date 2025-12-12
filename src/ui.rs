@@ -4,18 +4,18 @@ use std::sync::Arc;
 use macroquad::{
     color::{Color, ORANGE, SKYBLUE, WHITE}, 
     input::{KeyCode, is_key_down, is_key_pressed}, 
-    math::Vec2, prelude::DrawOrder, 
+    math::Vec2,
     text::{Font, TextDimensions, measure_text},
 };
 use crate::{
     context::Context, 
-    draw::{ FontSize, TextBox, draw_buffer::{DrawBuffer, Text} },
+    draw::{ DrawOrder, FontSize, TextBox, draw_buffer::{DrawBuffer, Text} },
 };
 
 const TEXT_BOX: TextBox = TextBox::new()
     .font_size(FontSize::Small)
     .align(Vec2::ZERO)
-    .draw_order(Some(DrawOrder(i32::MAX, 0)));
+    .draw_order(Some(DrawOrder(u32::MAX, 0)));
 
 enum ButtonAction {
     Down,

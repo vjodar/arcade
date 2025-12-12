@@ -1,6 +1,7 @@
-use macroquad::prelude::*;
+use macroquad::math::{Rect, Vec2, vec2};
+
 use crate::{
-    draw::Sprite,
+    draw::{ DrawOrder, Sprite },
     common::{
         Position,
         Velocity,

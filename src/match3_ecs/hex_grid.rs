@@ -1,8 +1,6 @@
-use std::{
-    iter::Iterator,
-    collections::HashSet,
-};
-use macroquad::prelude::*;
+use std::{collections::HashSet, iter::Iterator};
+
+use macroquad::math::Vec2;
 
 pub const GRID_W: i32 = 13;
 pub const GRID_H: i32 = 09;
@@ -216,17 +214,23 @@ impl<T: Copy> HexGrid<T> {
     }
     
     /// Draws the Hexagon Grid
-    pub fn _debug_draw(&self) {    
-        use crate::draw::{ TextBox, FontSize };
+    pub fn _debug_draw(&self, ctx: &mut crate::context::Context) {
+        use std::sync::Arc;
+        use macroquad::{ color::{Color, GREEN} };
+        use crate::draw::{ TextBox, FontSize, draw_buffer::Text };
     
         let Color { r, g, b, .. } = GREEN;
         let c = Color::new(r, g, b, 0.5);
         for i in 0..GRID_SIZE {
             let g_pos = GridPosition::from_index(i);
             let pos = g_pos.to_screen_position();
-            draw_poly_lines(pos.x, pos.y, 6, HEXAGON_SIZE, 90.0_f32.to_radians(), 1.0, c, None);
+            ctx.draw.poly_lines(pos, 6, HEXAGON_SIZE, 90.0_f32.to_radians(), 1.0, c, None);
             let GridPosition(gx, gy) = g_pos;
-            TextBox::new().font_size(FontSize::Small).draw(&format!("{gx},{gy}"), pos);
+            ctx.draw.text(
+                &TextBox::new().font_size(FontSize::Small),
+                &Text::String(Arc::new(format!("{gx},{gy}"))),
+                pos,
+            );
         }
     }
 }

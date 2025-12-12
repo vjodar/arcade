@@ -1,8 +1,8 @@
-use macroquad::prelude::{ Vec2, Rect, BLACK, WHITE, DrawOrder };
+use macroquad::prelude::{ Vec2, Rect, BLACK, WHITE };
 use crate::{
     SCREEN_RECT,
     utils::{ Timer, TimerBuilder },
-    draw::{ TextBox, FontSize },
+    draw::{ TextBox, FontSize, DrawOrder },
 };
 
 pub const GRID_W: i32 = 8;
@@ -132,6 +132,6 @@ pub enum DrawOrders {
 
 impl DrawOrders {
     pub const fn order(self) -> Option<DrawOrder> {
-        Some(DrawOrder(self as i32, 0))
+        Some(DrawOrder(self as u32, 0))
     }
 }

@@ -257,8 +257,9 @@ fn check<I: Copy, F: CollisionFilter>(
 }
 
 pub mod test {
+    use std::sync::Arc;
     use macroquad::prelude::*;
-    use crate::draw::TextBox;
+    use crate::{context::Context, draw::{TextBox, draw_buffer::Text}};
     use super::*;
     
     #[allow(unused)]
@@ -276,7 +277,7 @@ pub mod test {
         }
     }
     
-    pub fn _test() {
+    pub fn _test(ctx: &mut Context) {
         let mut world = PhysicsWorld::new();        
         world.spawn_item('l', Rect::new(30.0, 30.0, 1.0, 140.0), Filter::Touch);
         world.spawn_item('u', Rect::new(30.0, 30.0, 140.0, 1.0), Filter::Slide);
@@ -284,15 +285,13 @@ pub mod test {
         world.spawn_item('d', Rect::new(30.0, 140.0, 140.0, 1.0), Filter::Bounce);
         world.spawn_item('0', Rect::new(100.0, 100.0, 10.0, 10.0), Filter::Ball);
         
-        world.iter_rects().for_each(|Rect { x, y, w, h, }| {
-            draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);            
-        });
+        world.iter_rects().for_each(|r| ctx.draw.rect_lines(r, 1.0, WHITE, None));
         
         let dest = crate::get_virtual_mouse();
         let velocity = dest - world.get_rect('0').point();
         let result = world.move_item('0', velocity);
         let r = world.get_rect('0');
-        draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None);
+        ctx.draw.rect(r, WHITE, None);
         
         let collision_count = result
             .collisions()
@@ -303,7 +302,11 @@ pub mod test {
             })
             .count();
             
-        TextBox::new().align(Vec2::ZERO).draw(&format!("{collision_count:?}"), Vec2::ZERO);
+        ctx.draw.text(
+            &TextBox::new().align(Vec2::ZERO), 
+            &Text::String(Arc::new(format!("{collision_count:?}"))),
+            Vec2::ZERO,
+        );
         
         ['0', 'l', 'r', 'u', 'd'].iter().for_each(|&id| world.despawn_item(id));
     }

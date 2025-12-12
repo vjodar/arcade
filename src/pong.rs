@@ -4,25 +4,21 @@ use macroquad::{
     color::WHITE, 
     input::{KeyCode, is_key_down, is_key_pressed}, 
     math::{Rect, UVec2, Vec2, vec2}, 
-    prelude::DrawOrder, 
     time::get_frame_time,
 };
 use crate::{
-    FRAMERATE,
-    SCREEN_RECT,
-    context::Context,
-	physics::{ self, CollisionFilter, CollisionResponse },
-    common::Position,
-    draw::{
-        TextBox,
-        draw_buffer::Text,
-    },
-    utils::{ Timer, TimerResult, rnd_sign },
+    FRAMERATE, 
+    SCREEN_RECT, 
+    common::Position, 
+    context::Context, 
+    draw::{ DrawOrder, TextBox, draw_buffer::Text}, 
+    physics::{ self, CollisionFilter, CollisionResponse },
+    utils::{ Timer, TimerResult, rnd_sign }
 };
 
-const SCOREBOARD_LAYER: i32 = 0;
-const GAME_LAYER: i32 = 1;
-const TEXT_LAYER: i32 = 2;
+const SCOREBOARD_LAYER: u32 = 0;
+const GAME_LAYER: u32 = 1;
+const TEXT_LAYER: u32 = 2;
 const SCOREBOARD_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(SCOREBOARD_LAYER, 0));
 const GAME_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(GAME_LAYER, 0));
 const TEXT_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(TEXT_LAYER, 0));

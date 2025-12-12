@@ -220,13 +220,13 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             }            
         },
         
-        State::GameOver { final_score, levels_completed } => {
+        State::GameOver { msg, final_score, levels_completed } => {
             let text_box = TextBox::new().font_size(crate::draw::FontSize::Big);
             let x = SCREEN_RECT.center().x;
             let h = SCREEN_RECT.h;
-            text_box.draw("Game Over", Vec2::new(x, h * 0.4));
-            text_box.draw(levels_completed, Vec2::new(x, h * 0.5));
-            text_box.draw(final_score, Vec2::new(x, h * 0.6));
+            ctx.draw.text(&text_box, msg, Vec2::new(x, h * 0.4));
+            ctx.draw.text(&text_box, levels_completed, Vec2::new(x, h * 0.5));
+            ctx.draw.text(&text_box, final_score, Vec2::new(x, h * 0.6));
         },
     }    
 }

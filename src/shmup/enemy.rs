@@ -1,7 +1,8 @@
-use macroquad::prelude::*;
+use macroquad::math::{Rect, Vec2};
+
 use crate::{
     assets::Assets,
-    draw::Sprite,
+    draw::{ DrawOrder, Sprite },
     common::Position,
     shmup::{
         ENEMY_LAYER,
@@ -47,7 +48,7 @@ impl Enemy {
         position: Vec2, 
         defs: &ShmupDefinitions, 
         assets: &Assets,
-        sort_order: i32,
+        sort_order: u32,
     ) -> EnemyBundle {
 		let data = &defs.enemy_data[id];
         let sprite = assets.get_sprite(data.sprite_id).flip_y(true);
