@@ -1,4 +1,3 @@
-use macroquad::prelude::*;
 use hecs::Entity;
 use crate::{
     assets::Assets,
@@ -200,7 +199,7 @@ impl StampGrid {
             
             let Vec2 { x, y } = position - sprite.size() * 0.5;
             let [w, h] = sprite.size().to_array();
-            draw_rectangle_lines(x, y, w, h, 2.0, LIME, draw_order());
+            draw_buffer.rect_lines(Rect::new(x, y, w, h), 2.0, LIME, draw_order());
         }
     }
     
