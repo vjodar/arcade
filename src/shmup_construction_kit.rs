@@ -1076,7 +1076,7 @@ impl ShmupConstructionKit {
                         if back_btn(ui) { *substate = ESS::Scroll }
                     },
                     ESS::Stamp(ref mut stamp_state) => {
-                        stamp_grid.draw();
+                        stamp_grid.draw(&mut ctx.draw);
                         
                         use StampState as SS;
                         ui.tree("Stamp Grid", |ui| {

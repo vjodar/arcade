@@ -5,8 +5,7 @@ use macroquad::prelude::{
 };
 use hecs::{ Entity, World, CommandBuffer };
 use crate::{ 
-    SCREEN_RECT, 
-    Context,
+    Context, SCREEN_RECT, draw::draw_buffer::Text
 };
 use super::{
     components::*,
@@ -118,7 +117,7 @@ pub fn spawn_score_text(cmd: &mut CommandBuffer, score: &'static str, pos: Vec2)
     
     let score_text = (
         Score {
-            text: score,
+            text: Text::Str(score),
             hang_timer: Timer::new(SCORE_TEXT_HANG_TIME, true),
         },
         SCORE_TEXT_BOX,
@@ -138,8 +137,7 @@ pub fn spawn_text_bar(ctx: &mut Context, text: &'static str) {
     
     let text_bar = (
         TextBarState::Spawn,
-        TextBar(rect),
-        Text { text, pos: text_pos, width },
+        TextBar { rect, text: Text::Str(text), pos: text_pos, width },
     );
     
     ctx.world.spawn(text_bar);

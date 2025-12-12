@@ -4,11 +4,7 @@ use macroquad::prelude::{
     BLACK, 
     WHITE, 
     MouseButton, 
-    Rect, 
     Vec2, 
-    draw_line, 
-    draw_rectangle, 
-    draw_rectangle_lines, 
     get_frame_time, 
     is_mouse_button_down,
     is_mouse_button_pressed, 
@@ -50,14 +46,14 @@ pub fn draw_sprites(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&Position, &Sprite)>()
         .into_iter()
-        .for_each(|(_, (&Position(pos), spr))| spr.draw(pos, ord));
+        .for_each(|(_, (&Position(pos), spr))| ctx.draw.sprite(spr, pos, ord));
 }
 
 pub fn draw_score_text(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Score, &TextBox, &Position)>()
         .into_iter()
-        .for_each(|(_, (score , text, &Position(pos)))| text.draw(&score.text, pos));
+        .for_each(|(_, (score , t_box, &Position(pos)))| ctx.draw.text(t_box, &score.text, pos));
 } 
 
 pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
@@ -68,7 +64,7 @@ pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
             &PieceState::Selected => Some(pos),
             _ => None,
         })
-        .for_each(|pos| select_icon.draw(pos, DrawOrders::Text.order()));
+        .for_each(|pos| ctx.draw.sprite(select_icon, pos, DrawOrders::Text.order()));
 }
 
 pub fn handle_player_input(
@@ -816,13 +812,14 @@ pub fn force_activate_special_pieces(ctx: &mut Context, score_board: &mut ScoreB
 }
 
 pub fn draw_star_rays(ctx: &mut Context) {
+    let ord = DrawOrders::ParticleForeground.order();
+
     ctx.world 
         .query_mut::<&Ray>()
         .into_iter()
         .for_each(|(_, &Ray(p1, p2, th))| {
-            let ord = DrawOrders::ParticleForeground.order();
-            draw_line(p1.x, p1.y, p2.x, p2.y, th + 2.0, BLACK, ord);
-            draw_line(p1.x, p1.y, p2.x, p2.y, th, WHITE, ord);
+            ctx.draw.line(p1, p2, th + 2.0, BLACK, ord);
+            ctx.draw.line(p1, p2, th, WHITE, ord);
         })
 }
 
@@ -942,13 +939,15 @@ pub fn deselect_current_piece(
 }
 
 pub fn draw_text_bar(ctx: &mut Context) {
+    let ord = DrawOrders::Text.order();
+
     ctx.world 
-        .query_mut::<(&TextBar, &Text)>()
+        .query_mut::<&TextBar>()
         .into_iter()
-        .for_each(|(_, (&TextBar(Rect { x, y, w, h }), Text { text, pos, .. }))| {
-            draw_rectangle(x, y, w, h, BLACK, DrawOrders::Text.order());
-            draw_rectangle_lines(x, y, w, h, 1.0, WHITE, DrawOrders::Text.order());
-            TEXT_BAR_TEXT.draw(text, *pos)
+        .for_each(|(_, TextBar { rect, text, pos, .. })| {
+            ctx.draw.rect(*rect, BLACK, ord);
+            ctx.draw.rect_lines(*rect, 1.0, WHITE, ord);
+            ctx.draw.text(&TEXT_BAR_TEXT, text, *pos);
         });
 }
 
@@ -958,7 +957,7 @@ pub fn grow_text_bar(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut TextBarState, &mut TextBar)>()
         .into_iter()
-        .for_each(|(_, (state, TextBar(rect)))| if let &mut TextBarState::Spawn = state {
+        .for_each(|(_, (state, TextBar { rect, .. }))| if let &mut TextBarState::Spawn = state {
             let dh_clamped = dh.min(TEXT_BAR_MAX_HEIGHT - rect.h);
             rect.h += dh_clamped;
             rect.y -= dh_clamped * 0.5;
@@ -972,9 +971,9 @@ pub fn move_text_bar_text_to_center(ctx: &mut Context) {
     let vel = TEXT_BAR_TEXT_MOVESPEED * get_frame_time();
     
     ctx.world 
-        .query_mut::<(&mut TextBarState, &mut Text)>()
+        .query_mut::<(&mut TextBarState, &mut TextBar)>()
         .into_iter()
-        .for_each(|(_, (state, Text { pos, .. }))| {
+        .for_each(|(_, (state, TextBar { pos, .. }))| {
             if let &mut TextBarState::MoveTextToCenter = state {
                 *pos = pos.move_towards(SCREEN_RECT.center(), vel);
                 if *pos == SCREEN_RECT.center() {
@@ -1001,9 +1000,9 @@ pub fn move_text_bar_text_offscreen(ctx: &mut Context) {
     let vel = TEXT_BAR_TEXT_MOVESPEED * get_frame_time();
     
     ctx.world 
-        .query_mut::<(&mut TextBarState, &mut Text)>()
+        .query_mut::<(&mut TextBarState, &mut TextBar)>()
         .into_iter()
-        .for_each(|(_, (state, Text { pos, width, .. }))| {
+        .for_each(|(_, (state, TextBar { pos, width, .. }))| {
             if let &mut TextBarState::MoveTextOffscreen = state {
                 let target = Vec2::new(*width * -0.5, SCREEN_RECT.center().y);
                 *pos = pos.move_towards(target, vel);
@@ -1020,7 +1019,11 @@ pub fn cover_screen_with_text_bar(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut TextBarState, &mut TextBar)>()
         .into_iter()
-        .for_each(|(id, (state, TextBar(rect)))| if let &mut TextBarState::CoverScreen = state {
+        .filter_map(|(id, (state, TextBar { rect, .. }))| match state {
+            TextBarState::CoverScreen => Some((id, rect)),
+            _ => None,
+        })
+        .for_each(|(id, rect)| {
             rect.h += dh;
             rect.y -= dh * 0.5;
             if rect.h >= SCREEN_RECT.h + 2.0 {

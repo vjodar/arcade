@@ -185,7 +185,7 @@ impl StampGrid {
         }
     }
     
-    pub fn draw(&self) {
+    pub fn draw(&self, draw_buffer: &mut DrawBuffer) {
         let mut counter = 0;
         let mut draw_order = || {
             counter += 1;
@@ -196,7 +196,7 @@ impl StampGrid {
         for offset in self.array.iter() {
             let position = self.position + *offset;
             
-            sprite.draw(position, draw_order());
+            draw_buffer.sprite(&sprite, position, draw_order());
             
             let Vec2 { x, y } = position - sprite.size() * 0.5;
             let [w, h] = sprite.size().to_array();

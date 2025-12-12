@@ -1,5 +1,6 @@
 use macroquad::prelude::{ Vec2, Rect };
 use hecs::Entity;
+use crate::draw::draw_buffer::Text;
 pub use crate::{
     draw::Sprite,
     common::{ Position, Velocity },
@@ -16,17 +17,17 @@ pub struct Activator;
 pub struct PieceId(pub usize);
 pub struct ConvertTimer(pub Timer);
 pub struct Ray(pub Vec2, pub Vec2, pub f32);
-pub struct TextBar(pub Rect);
 pub struct EmitterTimer(pub Timer);
 
-pub struct Text {
-    pub text: &'static str,
+pub struct TextBar {
+    pub rect: Rect,
+    pub text: Text,
     pub pos: Vec2,
     pub width: f32,
 }
 
 pub struct Score {
-    pub text: &'static str,
+    pub text: Text,
     pub hang_timer: Timer,
 }
 
