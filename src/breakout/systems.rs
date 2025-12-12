@@ -1,18 +1,17 @@
-use macroquad::prelude::{
-    WHITE,
-    Vec2,
-    KeyCode,
-    draw_rectangle, draw_rectangle_lines,
-    is_key_down, is_key_pressed,
-    get_frame_time,
+use macroquad::{
+    color::WHITE, 
+    input::{KeyCode, is_key_down, is_key_pressed}, 
+    math::{Rect, Vec2}, 
+    time::get_frame_time,
 };
 use hecs::Entity;
 use crate::{ 
+    Context, 
     SCREEN_RECT, 
-    Context,
-    utils::{ TimerResult, shuffle },
-    get_virtual_mouse,
-    particles::systems as particle_systems,
+    draw::draw_buffer::Text, 
+    get_virtual_mouse, 
+    particles::systems as particle_systems, 
+    utils::{ TimerResult, shuffle }
 };
 use super::{
     Breakout,
@@ -120,6 +119,8 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             
             #[cfg(debug_assertions)]
             {
+                use macroquad::input::{KeyCode, is_key_pressed};
+
                 let selected = if is_key_pressed(KeyCode::Key1) { Some(PowerupType::Ball)        
                     } else if is_key_pressed(KeyCode::Key2) { Some(PowerupType::Barrier) 
                     } else if is_key_pressed(KeyCode::Key3) { Some(PowerupType::Expand) 
@@ -142,7 +143,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                 } else if is_key_pressed(KeyCode::W) {
                     entities::spawn_balloon_balls(ctx, phys, PLAY_AREA.center());
                 } else if is_key_pressed(KeyCode::E) {
-                    use macroquad::prelude::Rect;
+                    use macroquad::{math::Vec2, prelude::Rect};
                     let Vec2 { x, y } = get_virtual_mouse();
                     if let Some(id) = phys.query_rect(Rect::new(x, y, 1.0, 1.0)).next() {
                         if let Ok(bomb) = ctx.world.query_one_mut::<&mut Bomb>(id) {
@@ -186,7 +187,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     
     match &game.state {
         &State::SpawnPaddle(timer) => {
-            draw_ui_rects();
+            draw_ui_rects(ctx);
             draw_walls(ctx, phys);
             particle_systems::draw_particles(ctx);
             draw_shrinking_bricks(ctx);
@@ -194,13 +195,13 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             draw_blinking_bricks(ctx);
             draw_item_sprites(ctx);
             draw_barrier(ctx, phys);
-            draw_spawning_paddle(timer.ratio());
+            draw_spawning_paddle(ctx, timer.ratio());
             draw_text(ctx);
             draw_ui_bars(ctx);
         }
         
         State::Play | State::DeathPause(..) | State::LevelTransition(..) => {
-            draw_ui_rects();
+            draw_ui_rects(ctx);
             draw_walls(ctx, phys);
             particle_systems::draw_particles(ctx);
             draw_shrinking_bricks(ctx);
@@ -215,7 +216,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             #[cfg(debug_assertions)]
             if false {
                 use macroquad::prelude::GREEN;
-                phys.iter_rects().for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, GREEN, None));
+                phys.iter_rects().for_each(|r| ctx.draw.rect_lines(r, 1.0, GREEN, None));
             }            
         },
         
@@ -230,11 +231,11 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     }    
 }
 
-fn draw_spawning_paddle(progress: f32) {
+fn draw_spawning_paddle(ctx: &mut Context, progress: f32) {
     let h = PADDLE_RECT.h;
     let w = PADDLE_RECT.w * progress;
     let Vec2 { x, y } = PADDLE_RECT.center() - Vec2::new(w, h) * 0.5;
-    draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+    ctx.draw.rect_lines(Rect::new(x, y, w, h), 1.0, WHITE, None);
 }
 
 fn draw_blinking_bricks(ctx: &mut Context) {
@@ -246,16 +247,14 @@ fn draw_blinking_bricks(ctx: &mut Context) {
             Blink::Active(_) => Some(BRICK_COLLIDER.offset(pos)),
             Blink::Inactive => None,
         })
-        .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
+        .for_each(|r| ctx.draw.rect(r, WHITE, None));
 }
 
 fn draw_shrinking_bricks(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&ShrinkingBrick>()
         .into_iter()
-        .for_each(|(_, ShrinkingBrick(r))| {
-            draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None);
-        });
+        .for_each(|(_, &ShrinkingBrick(r))| ctx.draw.rect_lines(r, 1.0, WHITE, None));
 }
 
 fn draw_walls(ctx: &mut Context, phys: &PhysicsWorld) {
@@ -263,21 +262,21 @@ fn draw_walls(ctx: &mut Context, phys: &PhysicsWorld) {
         .query_mut::<&Wall>()
         .into_iter()
         .map(|(id, _)| phys.get_rect(id))
-        .for_each(|r| draw_rectangle(r.x, r.y, r.w, r.h, WHITE, None));
+        .for_each(|r| ctx.draw.rect(r, WHITE, None));
 }
 
 fn draw_sprites(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Sprite, &Position)>()
         .into_iter()
-        .for_each(|(_, (spr, &Position(pos)))| spr.draw(pos, None));
+        .for_each(|(_, (spr, &Position(pos)))| ctx.draw.sprite(spr, pos, None));
 }
 
 fn draw_item_sprites(ctx: &mut Context) {
     ctx.world   
         .query_mut::<(&HeldItemSprite, &Position)>()
         .into_iter()
-        .for_each(|(_, (HeldItemSprite(spr), &Position(pos)))| spr.draw(pos, None));
+        .for_each(|(_, (HeldItemSprite(spr), &Position(pos)))| ctx.draw.sprite(spr, pos, None));
 }
 
 fn draw_barrier(ctx: &mut Context, phys: &PhysicsWorld) {
@@ -285,7 +284,7 @@ fn draw_barrier(ctx: &mut Context, phys: &PhysicsWorld) {
         .query_mut::<&Barrier>()
         .into_iter()
         .map(|(id, _)| phys.get_rect(id))
-        .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
+        .for_each(|r| ctx.draw.rect_lines(r, 1.0, WHITE, None));
 }
 
 fn draw_paddle(ctx: &mut Context, phys: &PhysicsWorld) {
@@ -293,22 +292,19 @@ fn draw_paddle(ctx: &mut Context, phys: &PhysicsWorld) {
         .query_mut::<&Paddle>()
         .into_iter()
         .map(|(id, _)| phys.get_rect(id))
-        .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
+        .for_each(|r| ctx.draw.rect_lines(r, 1.0, WHITE, None));
 }
 
-fn draw_ui_rects() {
-    let rects = [SCORE_UI_AREA, POWERUP_UI_AREA, LIVES_UI_AREA];
-    
-    rects
-        .into_iter()
-        .for_each(|r| draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, WHITE, None));
+fn draw_ui_rects(ctx: &mut Context) {
+    let rects = [SCORE_UI_AREA, POWERUP_UI_AREA, LIVES_UI_AREA];    
+    rects.into_iter().for_each(|r| ctx.draw.rect_lines(r, 1.0, WHITE, None));
 }
 
 fn draw_text(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<(&Text, &Position)>()
+        .query_mut::<(&TextBox, &Text, &Position)>()
         .into_iter()
-        .for_each(|(_, (Text(txt, txt_box), &Position(pos)))| txt_box.draw(txt, pos));
+        .for_each(|(_, (t_box, text, &Position(pos)))| ctx.draw.text(t_box, text, pos));
 }
 
 fn draw_ui_bars(ctx: &mut Context) {
@@ -318,8 +314,8 @@ fn draw_ui_bars(ctx: &mut Context) {
         .for_each(|(_, (&Position(pos), &UiBar(progress)))| {
             let Vec2 { x, y } = pos + UI_BAR_OFFSET;
             let Vec2 { x: w, y: h } = UI_BAR_SIZE;
-            draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
-            draw_rectangle(x, y, w * progress, h, WHITE, None);
+            ctx.draw.rect_lines(Rect::new(x, y, w, h), 1.0, WHITE, None);
+            ctx.draw.rect(Rect::new(x, y, w * progress, h), WHITE, None);
         });
 }
 
@@ -621,9 +617,9 @@ fn update_lives_counter(ctx: &mut Context, inc: i32) -> i32 {
     ctx.world 
         .query_mut::<(&mut Lives, &mut Text)>()
         .into_iter()
-        .find_map(|(_, (Lives(count), Text(txt, _)))| {
+        .find_map(|(_, (Lives(count), text))| {
             *count += inc;
-            *txt = format!("Lives: {count}");
+            text.set(format!("Lives: {count}"));
             Some(*count)
         })
         .unwrap()
@@ -644,13 +640,15 @@ fn activate_speed_slow_powerup(
                 .find_map(|(_, e)| Some(e));            
             
             match existing {
-                Some((SpeedMod { target, state }, ui_bar, Text(text, _))) => {
-                    *state = SpeedModState::Enter;
-                    *ui_bar = UiBar::default();
-                    (*target, *text) = match speed_up {
+                Some((SpeedMod { target, state }, ui_bar, text)) => {
+                    let (trgt, txt) = match speed_up {
                         true => (SPEED_MOD_FAST, String::from("Speed Up")),
                         false => (SPEED_MOD_SLOW, String::from("Slow Down")),
                     };
+                    *state = SpeedModState::Enter;
+                    *ui_bar = UiBar::default();
+                    *target = trgt;
+                    text.set(txt);
                 },
                 None => entities::spawn_speed_mod(ctx, speed_up, pwrup_stck),
             }
@@ -1082,11 +1080,11 @@ fn update_score_counter(ctx: &mut Context, score_inc: i32) {
     let (score, text) = ctx.world 
         .query_mut::<(&mut Score, &mut Text)>()
         .into_iter()
-        .find_map(|(_, (Score(score), Text(text, _)))| Some((score, text)))
+        .find_map(|(_, (Score(score), text))| Some((score, text)))
         .unwrap();
         
     *score += score_inc;
-    *text = format!("Score: {score}");
+    text.set(format!("Score: {score}"));
 }
 
 fn get_current_score(ctx: &mut Context) -> i32 {

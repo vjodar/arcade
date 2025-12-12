@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use macroquad::prelude::{        
     Vec2,
     Rect,
@@ -7,6 +8,7 @@ use hecs::{ Entity, CommandBuffer };
 use crate::{ 
     Context,
     assets::Assets, 
+    draw::draw_buffer::Text, 
 };
 use super::{ 
     consts::*, 
@@ -233,7 +235,8 @@ pub fn spawn_speed_mod(
     };
     
     let powerup_ui = (
-        Text(String::from(text), POWERUP_TEXT_BOX),
+        POWERUP_TEXT_BOX,
+        Text::String(Arc::new(text.into())),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         UiBar::default(),
         SpeedMod {
@@ -256,7 +259,8 @@ pub fn spawn_barrier(
 ) {    
     let barrier = (
         Barrier,
-        Text(String::from("Barrier"), POWERUP_TEXT_BOX),
+        POWERUP_TEXT_BOX,
+        Text::Str("Barrier"),
         UiBar::default(),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         DespawnOnDeath,
@@ -272,7 +276,8 @@ pub fn spawn_barrier(
 pub fn spawn_expand(ctx: &mut Context, pwrup_stck: &mut Vec<Entity>) {
     let expand = (
         ExpandState::Grow,
-        Text(String::from("Expand"), POWERUP_TEXT_BOX),
+        POWERUP_TEXT_BOX,
+        Text::Str("Expand"),
         UiBar::default(),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         DespawnOnDeath,
@@ -331,7 +336,8 @@ pub fn spawn_lives_counter(ctx: &mut Context) {
     
     let lives = (
         Lives(count),
-        Text(format!("Lives: {count}"), LIVES_TEXT_BOX),
+        Text::String(Arc::new(format!("Lives: {count}"))),
+        LIVES_TEXT_BOX,
         Position(LIVES_UI_AREA.center()),
     );
     
@@ -343,7 +349,8 @@ pub fn spawn_score_counter(ctx: &mut Context) {
     
     let score = (
         Score(score),
-        Text(format!("Score: {score}"), SCORE_TEXT_BOX),
+        Text::String(Arc::new(format!("Score: {score}"))),
+        SCORE_TEXT_BOX,
         Position(SCORE_UI_AREA.center()),
     );
     

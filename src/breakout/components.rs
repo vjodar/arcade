@@ -20,7 +20,6 @@ pub struct DespawnOnDeath;
 pub struct DespawnOnLevelComplete;
 pub struct Position(pub Vec2);
 pub struct Pickup(pub Rect);
-pub struct Text(pub String, pub TextBox);
 pub struct UiBar(pub f32);
 pub struct StateChangeTimer(pub Timer);
 pub struct HeldItemSprite(pub Sprite);
