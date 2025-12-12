@@ -1,8 +1,15 @@
 //! Custom drawing. Includes Types and Components related to automatic Entity rendering.
 
-use macroquad::prelude::*;
-use macroquad::experimental::animation::AnimatedSprite;
-use crate::assets::Fonts;
+use macroquad::{
+    color::{Color, WHITE}, 
+    experimental::animation::AnimatedSprite, 
+    math::{Rect, Vec2, vec2}, 
+    prelude::DrawOrder, 
+    shapes::{draw_rectangle, draw_rectangle_lines}, 
+    text::{Font, TextDimensions, TextParams, draw_text_ex, measure_text}, 
+    texture::{DrawTextureParams, Texture2D, draw_texture_ex},
+};
+use crate::{assets::Fonts, draw::draw_buffer::DrawCall};
 
 #[derive(Clone)]
 pub struct Sprite {
@@ -42,7 +49,7 @@ impl Sprite {
         draw_texture_ex(texture, x, y, WHITE, params, draw_order);
 	}
 	
-	pub fn draw2(&self, position: Vec2) {
+	pub fn draw_call(&self, position: Vec2) -> DrawCall {
 		let texture = &self.texture;
 		let (source, size) = match self.animation {
 			Some(ref a) => (Some(a.frame().source_rect), a.frame().dest_size),
@@ -50,10 +57,9 @@ impl Sprite {
 		};
         let size = size * self.scale;
         let dest_size = Some(size);
-        let Vec2 { x, y } = position - size * 0.5;
 		let flip_y = self.flip_y;
         let params = DrawTextureParams { source, dest_size, flip_y, ..Default::default() };
-        draw_texture_ex(texture, x, y, WHITE, params, None);
+        DrawCall::Sprite(texture.clone(), position - size * 0.5, params)
 	}
 	
 	pub fn size(&self) -> Vec2 {
@@ -203,23 +209,25 @@ impl TextBox {
         let params = TextParams { font, font_size, color: text_color, font_scale, ..Default::default() };
         background.map(|c| draw_rectangle(bg.x, bg.y, bg.w, bg.h, c, None));
         border.map(|c| draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 1.0, c, None));
-        draw_text_ex(text, text_pos.x, text_pos.y.ceil(), params, None);
+        let Vec2 { x, y } = text_pos.as_ivec2().as_vec2() + 1.0; // Pixel perfect adjustment
+        draw_text_ex(text, x, y, params, None);
     }
 }
 
 pub mod draw_buffer {
     use std::sync::Arc;
     use macroquad::{
-        color::Color, 
+        color::{Color, WHITE}, 
         math::{Rect, Vec2}, 
         prelude::DrawOrder, 
-        shapes::{draw_line, draw_poly, draw_poly_lines, draw_rectangle, draw_rectangle_lines},
+        shapes::{draw_line, draw_poly, draw_poly_lines, draw_rectangle, draw_rectangle_lines}, 
+        texture::{DrawTextureParams, Texture2D, draw_texture_ex},
     };
     use crate::{assets::{Assets, Fonts}, draw::{Sprite, TextBox}};
 
-    enum DrawCall {
+    pub enum DrawCall {
         Text(TextBox, Text, Vec2),
-        Sprite(Sprite, Vec2),
+        Sprite(Texture2D, Vec2, DrawTextureParams),
         Rect(Rect, Color, Option<f32>),
         Line(Vec2, Vec2, f32, Color),
         Poly(Vec2, u8, f32, f32, Color, Option<f32>),
@@ -282,7 +290,7 @@ pub mod draw_buffer {
         }
 
         pub fn sprite(&mut self, sprite: &Sprite, pos: Vec2, draw_order: Option<DrawOrder>) {
-            let call = DrawCall::Sprite(sprite.clone(), pos);
+            let call = sprite.draw_call(pos);
             self.draw_or_buffer(call, draw_order);
         }
 
@@ -362,7 +370,9 @@ pub mod draw_buffer {
     fn perform_draw_call(draw_call: DrawCall, fonts: &Fonts) {
         match draw_call {
             DrawCall::Text(t_box, text, pos) => t_box.draw2(text.as_str(), pos, fonts),
-            DrawCall::Sprite(spr, pos) => spr.draw2(pos),
+            DrawCall::Sprite(texture, Vec2 { x, y }, params) => {
+                draw_texture_ex(&texture, x, y, WHITE, params, None);
+            },
             DrawCall::Rect(Rect { x, y, w, h }, c, line_thickness) => match line_thickness {
                 Some(th) => draw_rectangle_lines(x, y, w, h, th, c, None),
                 None => draw_rectangle(x, y, w, h, c, None),

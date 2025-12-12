@@ -132,7 +132,8 @@ pub fn spawn_text_bar(ctx: &mut Context, text: &'static str) {
     let w = SCREEN_RECT.w;
     let center = SCREEN_RECT.center();
     let rect = Rect::new(-1.0, center.y, w + 2.0, 0.0);
-    let TextDimensions { width, .. } = measure_text(text, None, 16, 1.0);
+    let (font, font_size) = ctx.assets.get_font(TEXT_BAR_TEXT.font_size);
+    let TextDimensions { width, .. } = measure_text(text, font, font_size, 1.0);
     let text_pos = Vec2::new(w + width * 0.5, center.y);
     
     let text_bar = (
