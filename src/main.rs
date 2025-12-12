@@ -156,7 +156,7 @@ impl App {
 		use App::*;
         
         // {
-            // physics::test::_test();
+            // physics::test::_test(ctx);
             // if true { return None }
         // }
         
@@ -316,7 +316,6 @@ async fn main() {
                 flip_y: true, // Must flip y otherwise 'render_target' will be upside down
                 ..Default::default()
             },
-            None,
         );
 		
 		next_frame().await

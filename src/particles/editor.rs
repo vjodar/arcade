@@ -1,6 +1,10 @@
-use macroquad::{color::WHITE, math::Rect, prelude::{ 
-    KeyCode as K, get_last_key_pressed, is_key_down, is_key_pressed, request_new_screen_size, vec2
-}};
+use macroquad::{
+    color::WHITE, 
+    math::vec2,
+    input::{ 
+        KeyCode as K, get_last_key_pressed, is_key_down, is_key_pressed, 
+    },
+};
 use crate::{ 
     Context, SCREEN_RECT, ui::Ui 
 };
@@ -49,7 +53,7 @@ pub struct ParticleEditor {
 
 impl ParticleEditor {
     pub fn new(ctx: &Context) -> Self {
-        request_new_screen_size(600.0, 600.0);
+        macroquad::window::request_new_screen_size(600.0, 600.0);
     
         let emitters = match EMITTERS.len() {
             0 => Vec::from([new_emitter_entry(0)]),
@@ -74,8 +78,7 @@ impl ParticleEditor {
         }
 
         if is_key_down(K::RightShift) {
-            let Rect { x, y, w, h } = SCREEN_RECT;
-            macroquad::shapes::draw_rectangle(x, y, w, h, WHITE, None);
+            ctx.draw.rect(SCREEN_RECT, WHITE, None)
         }
 
         ctx.command_buffer.run_on(&mut ctx.world);        

@@ -3,8 +3,9 @@ use macroquad::prelude::{
     Vec2,        
     Rect,
     Color,
-    draw_rectangle_lines,
 };
+use crate::context::Context;
+
 use super::consts::*;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
@@ -86,7 +87,7 @@ impl<T: Copy> Grid<T> {
         self.array.iter().all(|pos| pos.is_some())
     }
     
-    pub fn _debug_draw(&self) {
+    pub fn _debug_draw(&self, ctx: &mut Context) {
         let Color { r, b, g, .. } = macroquad::prelude::GREEN;
         let c = Color::new(r, g, b, 0.5);
         
@@ -97,7 +98,7 @@ impl<T: Copy> Grid<T> {
                 let hs = s * 0.5;
                 Rect::new(x - hs.x, y - hs.y, s.x, s.y)
             })
-            .for_each(|Rect { x, y, w, h }| draw_rectangle_lines(x, y, w, h, 1.0, c, None));
+            .for_each(|r| ctx.draw.rect_lines(r, 1.0, c, None));
     }
 }
 

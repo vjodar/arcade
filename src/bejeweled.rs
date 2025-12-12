@@ -188,13 +188,13 @@ impl Bejeweled {
         
         match &self.state {
             State::Play { score_board, .. } => {
-                score_board.draw();
+                score_board.draw(ctx);
                 systems::draw_sprites(ctx);
                 systems::draw_select_icon(ctx, &self.select_icon);
                 systems::draw_star_rays(ctx);
                 systems::draw_score_text(ctx);
                 particle_systems::draw_particles(ctx);
-                // grid._debug_draw();                
+                // grid._debug_draw(ctx);                
             },
             
             State::LevelTransition(_) => {

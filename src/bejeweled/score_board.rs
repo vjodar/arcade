@@ -1,10 +1,8 @@
 use macroquad::prelude::{ 
     WHITE,
     Rect,
-    draw_rectangle, 
-    draw_rectangle_lines,
 };
-use crate::utils::{ Timer, TimerResult };
+use crate::{context::Context, utils::{ Timer, TimerResult }};
 use super::consts::*;
 
 struct DecayTimer {
@@ -70,29 +68,29 @@ impl ScoreBoard {
         self.current == self.max
     }
     
-    pub fn draw(&self) {        
-        self.draw_score_multiplier();
-        self.draw_progress_bar();
+    pub fn draw(&self, ctx: &mut Context) {        
+        self.draw_score_multiplier(ctx);
+        self.draw_progress_bar(ctx);
     }
     
-    fn draw_score_multiplier(&self) {
+    fn draw_score_multiplier(&self, ctx: &mut Context) {
         let Rect { x, y, w, h } = SCOREBOARD_MULTIPLIER_BAR;
-        draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+        ctx.draw.rect_lines(Rect::new(x, y, w, h), 1.0, WHITE, None);
         let w = {
             let min = SCOREBOARD_MULTIPLIER_MIN;
             let ratio = (self.score_multiplier - min) / (SCOREBOARD_MULTIPLIER_MAX - min);
             (w - 4.0) * ratio
         };
         let h = h - 4.0;
-        draw_rectangle(x + 2.0, y + 2.0, w, h, WHITE, None);
+        ctx.draw.rect(Rect::new(x + 2.0, y + 2.0, w, h), WHITE, None);
     }
     
-    fn draw_progress_bar(&self) {
+    fn draw_progress_bar(&self, ctx: &mut Context) {
         let Rect { x, y, w, h } = SCOREBOARD_PROGRESS_BAR;
-        draw_rectangle_lines(x, y, w, h, 1.0, WHITE, None);
+        ctx.draw.rect_lines(Rect::new(x, y, w, h), 1.0, WHITE, None);
         let w = (w - 4.0) * (self.current / self.max);
         let h = h - 4.0;
-        draw_rectangle(x + 2.0, y + 2.0, w, h, WHITE, None);
+        ctx.draw.rect(Rect::new(x + 2.0, y + 2.0, w, h), WHITE, None);
     }
 }
 

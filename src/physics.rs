@@ -297,8 +297,8 @@ pub mod test {
             .collisions()
             .map(|c| (world.get_rect(c.id), c.position))
             .inspect(|&(r, p)| {
-               draw_rectangle_lines(r.x, r.y, r.w, r.h, 1.0, RED, None);
-               draw_rectangle(p.x, p.y, 1.0, 1.0, GREEN, None);
+               ctx.draw.rect_lines(r, 1.0, RED, None);
+               ctx.draw.rect(Rect::new(p.x, p.y, 1.0, 1.0), GREEN, None);
             })
             .count();
             

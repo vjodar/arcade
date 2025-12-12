@@ -178,10 +178,10 @@ impl TextBox {
         let text_pos = pos + (text_box.center() - text_rect.center());
         let bg = text_box.offset(pos);        
         let params = TextParams { font, font_size, color: text_color, font_scale, ..Default::default() };
-        background.map(|c| draw_rectangle(bg.x, bg.y, bg.w, bg.h, c, None));
-        border.map(|c| draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 1.0, c, None));
+        background.map(|c| draw_rectangle(bg.x, bg.y, bg.w, bg.h, c));
+        border.map(|c| draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 2.0, c));
         let Vec2 { x, y } = text_pos.as_ivec2().as_vec2() + 1.0; // Pixel perfect adjustment
-        draw_text_ex(text, x, y, params, None);
+        draw_text_ex(text, x, y, params);
     }
 }
 
@@ -341,16 +341,16 @@ pub mod draw_buffer {
         match draw_call {
             DrawCall::Text(t_box, text, pos) => t_box.draw(text.as_str(), pos, fonts),
             DrawCall::Sprite(texture, Vec2 { x, y }, params) => {
-                draw_texture_ex(&texture, x, y, WHITE, params, None);
+                draw_texture_ex(&texture, x, y, WHITE, params);
             },
             DrawCall::Rect(Rect { x, y, w, h }, c, line_thickness) => match line_thickness {
-                Some(th) => draw_rectangle_lines(x, y, w, h, th, c, None),
-                None => draw_rectangle(x, y, w, h, c, None),
+                Some(th) => draw_rectangle_lines(x, y, w, h, th * 2.0, c), // Issue #704 workaround
+                None => draw_rectangle(x, y, w, h, c),
             },
-            DrawCall::Line(p0, p1, th, c) => draw_line(p0.x, p0.y, p1.x, p1.y, th, c, None),
+            DrawCall::Line(p0, p1, th, c) => draw_line(p0.x, p0.y, p1.x, p1.y, th, c),
             DrawCall::Poly(pos, sides, rad, rot, c, line_thickness) => match line_thickness {
-                Some(th) => draw_poly_lines(pos.x, pos.y, sides, rad, rot, th, c, None),
-                None => draw_poly(pos.x, pos.y, sides, rad, rot, c, None),
+                Some(th) => draw_poly_lines(pos.x, pos.y, sides, rad, rot, th, c),
+                None => draw_poly(pos.x, pos.y, sides, rad, rot, c),
             }
         }
     }
