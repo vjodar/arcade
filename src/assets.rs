@@ -1,19 +1,10 @@
-use std::{ collections::HashMap, sync::OnceLock };
+use std::collections::HashMap;
 use macroquad::prelude::*;
 use macroquad::experimental::animation::{ Animation, AnimatedSprite };
 use crate::draw::{FontSize, Sprite};
 
 type SpriteNames = HashMap<&'static str, Vec<&'static str>>;
 type SpriteMap = HashMap<&'static str, Sprite>;
-
-// Global Font Storage. Accessed through crate::draw::FontSize::get.
-pub static FONT_SMALL: OnceLock<(Font, u16)> = OnceLock::new();
-pub static FONT_BIG: OnceLock<(Font, u16)> = OnceLock::new();
-
-pub async fn init_fonts() {
-    FONT_SMALL.set((load_ttf_font("assets/pico-8-mono.ttf").await.unwrap(), 4)).ok().unwrap();
-    FONT_BIG.set((load_ttf_font("assets/MinecraftStandard.otf").await.unwrap(), 6)).ok().unwrap();
-}
 
 // Sprite Definitions. Organized into categories so that, in addition to the HashMap of sprites,
 // users can also get lists of names within categories. 

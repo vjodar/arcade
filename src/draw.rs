@@ -4,11 +4,16 @@ use macroquad::{
     color::{Color, WHITE}, 
     experimental::animation::AnimatedSprite, 
     math::{Rect, Vec2, vec2}, 
-    shapes::{draw_rectangle, draw_rectangle_lines}, 
-    text::{Font, TextDimensions, TextParams, draw_text_ex, measure_text}, 
+    text::{TextDimensions, TextParams, measure_text}, 
     texture::{DrawTextureParams, Texture2D},
 };
-use crate::{assets::Fonts, draw::draw_buffer::DrawCall};
+use crate::{
+    assets::Fonts, 
+    draw::{
+        draw_buffer::DrawCall, 
+        pixel_perfect_drawing::{draw_rectangle, draw_rectangle_lines, draw_text_ex}
+    },    
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct DrawOrder(pub u32, pub u32);
@@ -96,18 +101,6 @@ pub enum FontSize {
     Big,
 }
 
-impl FontSize {
-    pub fn get(&self) -> (Option<&Font>, u16) {
-        let f = match self {
-            Self::Default => None,
-            Self::Small => crate::assets::FONT_SMALL.get(),
-            Self::Big => crate::assets::FONT_BIG.get(),
-        };
-        
-        f.map(|(f, s)| (Some(f), *s)).unwrap_or((None, 16))
-    }
-}
-
 #[derive(Copy, Clone)]
 pub struct TextBox {
     pub font_size: FontSize,
@@ -176,12 +169,81 @@ impl TextBox {
         let box_size = text_size + padding * 2.0;
         let text_box = Rect::new(0.0, 0.0, box_size.x, box_size.y).offset(box_size * -align);
         let text_pos = pos + (text_box.center() - text_rect.center());
-        let bg = text_box.offset(pos);        
+        let bg = text_box.offset(pos);      
         let params = TextParams { font, font_size, color: text_color, font_scale, ..Default::default() };
-        background.map(|c| draw_rectangle(bg.x, bg.y, bg.w, bg.h, c));
-        border.map(|c| draw_rectangle_lines(bg.x, bg.y, bg.w, bg.h, 2.0, c));
-        let Vec2 { x, y } = text_pos.as_ivec2().as_vec2() + 1.0; // Pixel perfect adjustment
-        draw_text_ex(text, x, y, params);
+        background.map(|c| draw_rectangle(bg, c));
+        border.map(|c| draw_rectangle_lines(bg, 1.0, c));
+        draw_text_ex(text, text_pos.as_ivec2().as_vec2(), params);
+    }
+}
+
+pub mod pixel_perfect_drawing {
+    // Wrappers for Macroquad draw functions 
+    // to prevent any pixel stretch/squeeze due to sub pixel positions
+
+    use macroquad::{
+        color::Color, 
+        math::{Rect, Vec2}, 
+        text::TextParams, 
+        texture::{DrawTextureParams, Texture2D},
+    };
+
+    trait SnapToGrid {
+        fn snap(self) -> [f32; 2];
+    }
+
+    impl SnapToGrid for Vec2 {
+        fn snap(self) -> [f32; 2] {
+            self.as_ivec2().as_vec2().to_array()
+        }
+    }
+
+    pub fn draw_line(p0: Vec2, p1: Vec2, thickness: f32, color: Color) {
+        let ([x1, y1], [x2, y2]) = (p0.snap(), p1.snap());
+        macroquad::shapes::draw_line(x1, y1, x2, y2, thickness, color);
+    }
+    
+    pub fn draw_rectangle(rect: Rect, color: Color) {
+        draw_rect(rect, None, color);
+    }
+    
+    pub fn draw_rectangle_lines(rect: Rect, thickness: f32, color: Color) {
+        draw_rect(rect, Some(thickness), color);
+    }
+
+    fn draw_rect(r: Rect, th: Option<f32>, c: Color) {
+        let [w, h] = r.size().to_array();
+        let [x, y] = r.point().snap();
+        match th {
+            Some(n) => macroquad::shapes::draw_rectangle_lines(x, y, w, h, n * 2.0, c), // Issue #704 workaround
+            None => macroquad::shapes::draw_rectangle(x, y, w, h, c),
+        }
+    }
+
+    pub fn draw_poly(pos: Vec2, sides: u8, radius: f32, rotation: f32, color: Color) {
+        draw_polygon(pos, sides, radius, rotation, None, color);
+    }
+
+    pub fn draw_poly_lines(pos: Vec2, sides: u8, radius: f32, rotation: f32, thickness: f32, color: Color) {
+        draw_polygon(pos, sides, radius, rotation, Some(thickness), color);
+    }
+
+    fn draw_polygon(p: Vec2, s: u8, rad: f32, rot: f32, th: Option<f32>, c: Color) {
+        let [x, y] = p.snap();
+        match th {
+            Some(n) => macroquad::shapes::draw_poly_lines(x, y, s, rad, rot, n, c),
+            None => macroquad::shapes::draw_poly(x, y, s, rad, rot, c),
+        }
+    }
+
+    pub fn draw_texture_ex(texture: &Texture2D, pos: Vec2, color: Color, params: DrawTextureParams) {
+        let [x, y] = pos.snap();
+        macroquad::texture::draw_texture_ex(texture, x, y, color, params);
+    }
+
+    pub fn draw_text_ex(text: &str, pos: Vec2, params: TextParams) {
+        let [x, y] = pos.snap();
+        macroquad::text::draw_text_ex(text, x, y, params);
     }
 }
 
@@ -189,11 +251,19 @@ pub mod draw_buffer {
     use std::sync::Arc;
     use macroquad::{
         color::{Color, WHITE}, 
-        math::{Rect, Vec2}, 
-        shapes::{draw_line, draw_poly, draw_poly_lines, draw_rectangle, draw_rectangle_lines}, 
-        texture::{DrawTextureParams, Texture2D, draw_texture_ex},
+        math::{Rect, Vec2},
+        texture::{DrawTextureParams, Texture2D},
     };
-    use crate::{assets::{Assets, Fonts}, draw::{DrawOrder, Sprite, TextBox}};
+    use crate::{
+        assets::{Assets, Fonts}, 
+        draw::{
+            DrawOrder, Sprite, TextBox, 
+            pixel_perfect_drawing::{
+                draw_line, draw_poly, draw_poly_lines, 
+                draw_rectangle, draw_rectangle_lines, draw_texture_ex
+            }
+        }
+    };
 
     pub enum DrawCall {
         Text(TextBox, Text, Vec2),
@@ -238,7 +308,7 @@ pub mod draw_buffer {
     }
 
     impl DrawBuffer {
-        const CIRCLE_POLY_SIDES: u8 = 20;
+        const CIRCLE_POLY_SIDES: u8 = 10;
         const CIRCLE_POLY_ROTATION: f32 = 0.0;
 
         pub fn new(assets: &Assets) -> Self {
@@ -340,17 +410,15 @@ pub mod draw_buffer {
     fn perform_draw_call(draw_call: DrawCall, fonts: &Fonts) {
         match draw_call {
             DrawCall::Text(t_box, text, pos) => t_box.draw(text.as_str(), pos, fonts),
-            DrawCall::Sprite(texture, Vec2 { x, y }, params) => {
-                draw_texture_ex(&texture, x, y, WHITE, params);
+            DrawCall::Sprite(texture, pos, params) => draw_texture_ex(&texture, pos, WHITE, params),
+            DrawCall::Rect(rect, c, line_thickness) => match line_thickness {
+                Some(th) => draw_rectangle_lines(rect, th, c),
+                None => draw_rectangle(rect, c),
             },
-            DrawCall::Rect(Rect { x, y, w, h }, c, line_thickness) => match line_thickness {
-                Some(th) => draw_rectangle_lines(x, y, w, h, th * 2.0, c), // Issue #704 workaround
-                None => draw_rectangle(x, y, w, h, c),
-            },
-            DrawCall::Line(p0, p1, th, c) => draw_line(p0.x, p0.y, p1.x, p1.y, th, c),
+            DrawCall::Line(p0, p1, th, c) => draw_line(p0, p1, th, c),
             DrawCall::Poly(pos, sides, rad, rot, c, line_thickness) => match line_thickness {
-                Some(th) => draw_poly_lines(pos.x, pos.y, sides, rad, rot, th, c),
-                None => draw_poly(pos.x, pos.y, sides, rad, rot, c),
+                Some(th) => draw_poly_lines(pos, sides, rad, rot, th, c),
+                None => draw_poly(pos, sides, rad, rot, c),
             }
         }
     }

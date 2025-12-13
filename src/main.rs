@@ -264,7 +264,6 @@ async fn main() {
 
     request_new_screen_size(400.0, 400.0);
     
-    assets::init_fonts().await;
     let mut ctx = Context::new().await;
 	let mut app = App::new("MainMenu", &mut ctx);
     let mut pause_menu = pause_menu::PauseMenu::new();
@@ -303,16 +302,15 @@ async fn main() {
         clear_background(DARKGRAY); // Will be the letterbox color
 		
 		// Get required scaling value
-        let scale = get_scale();
+        let scaled = vec2(WINDOW_WIDTH, WINDOW_HEIGHT) * get_scale();
 
         // Draw 'render_target' to window screen, properly scaled and letterboxed
-        draw_texture_ex(
+        draw::pixel_perfect_drawing::draw_texture_ex(
             &render_target_cam.render_target.as_ref().unwrap().texture,
-            (screen_width() - (WINDOW_WIDTH * scale)) * 0.5,
-            (screen_height() - (WINDOW_HEIGHT * scale)) * 0.5,
+            vec2(screen_width(), screen_height()) - scaled,
             WHITE,
             DrawTextureParams {
-                dest_size: Some(vec2(WINDOW_WIDTH * scale, WINDOW_HEIGHT * scale)),
+                dest_size: Some(scaled),
                 flip_y: true, // Must flip y otherwise 'render_target' will be upside down
                 ..Default::default()
             },
