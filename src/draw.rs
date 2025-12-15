@@ -230,8 +230,9 @@ pub mod pixel_perfect_drawing {
 
     fn draw_polygon(p: Vec2, s: u8, rad: f32, rot: f32, th: Option<f32>, c: Color) {
         let [x, y] = p.snap();
+        let rot = rot.to_degrees(); // draw_poly now uses draw_arc internally, which uses degrees.
         match th {
-            Some(n) => macroquad::shapes::draw_poly_lines(x, y, s, rad, rot, n, c),
+            Some(th) => macroquad::shapes::draw_poly_lines(x, y, s, rad, rot, th, c),
             None => macroquad::shapes::draw_poly(x, y, s, rad, rot, c),
         }
     }
