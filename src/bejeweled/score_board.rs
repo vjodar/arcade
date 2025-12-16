@@ -1,44 +1,55 @@
-use macroquad::prelude::{ 
-    WHITE,
-    Rect,
-};
-use crate::{context::Context, utils::{ Timer, TimerResult }};
+use macroquad::{math::{Vec2, Rect}, color::WHITE};
+use crate::{SCREEN_RECT, context::Context, draw::draw_buffer::Text, utils::{ Timer, TimerResult }};
 use super::consts::*;
 
+#[derive(Clone)]
 struct DecayTimer {
     pub delay: Timer,
     pub interval: Timer,
 }
 
+#[derive(Clone)]
 pub struct ScoreBoard {
-    current: f32,
-    max: f32,
-    score_base: f32,
+    current: f32,   // Current score for current level
+    max: f32,       // Maximum score for current level
+    total: f32,     // Total accumulated score throughout entire game
     score_multiplier: f32,
     multiplier_decay_timer: DecayTimer,    
+    score_text: Text,
 }
 
 impl ScoreBoard {
     pub fn new(max: f32) -> Self {
+        let current = f32::default();
+
         Self { 
-            current: 0.0, 
+            current, 
             max, 
-            score_base: SCOREBOARD_SCORE_BASE,
+            total: current,
             score_multiplier: SCOREBOARD_SCORE_MULTIPLIER_MIN,
             multiplier_decay_timer: DecayTimer { 
                 delay: Timer::new(SCOREBOARD_MULTIPLIER_DECAY_DELAY, true),
                 interval: Timer::new(SCOREBOARD_MULTIPLIER_DECAY_INTERVAL, true),
             },
+            score_text: Text::string(score_text(current)),
         }
     } 
-    
-    pub fn max(&self) -> f32 {
-        self.max
+
+    pub fn next_level(&self) -> Self {
+        let Self { total, score_text, max, .. } = self.clone();
+
+        Self {
+            total, 
+            score_text, 
+            ..Self::new(max * SCOREBOARD_NEXT_LEVEL_MAX_MULTIPLIER)
+        }
     }
     
     pub fn increase_score(&mut self) -> &'static str {
-        let score = self.score_base * self.score_multiplier;
-        self.current = self.max.min(self.current + score);        
+        let score = SCOREBOARD_SCORE_BASE * self.score_multiplier;
+        self.current = self.max.min(self.current + score);
+        self.total += self.current;
+        self.score_text.set(score_text(self.total));    
         self.increase_multiplier();        
         to_static_str(score)
     }
@@ -68,21 +79,10 @@ impl ScoreBoard {
         self.current == self.max
     }
     
-    pub fn draw(&self, ctx: &mut Context) {        
-        self.draw_score_multiplier(ctx);
+    pub fn draw(&self, ctx: &mut Context) {
         self.draw_progress_bar(ctx);
-    }
-    
-    fn draw_score_multiplier(&self, ctx: &mut Context) {
-        let Rect { x, y, w, h } = SCOREBOARD_MULTIPLIER_BAR;
-        ctx.draw.rect_lines(Rect::new(x, y, w, h), 1.0, WHITE, None);
-        let w = {
-            let min = SCOREBOARD_MULTIPLIER_MIN;
-            let ratio = (self.score_multiplier - min) / (SCOREBOARD_MULTIPLIER_MAX - min);
-            (w - 4.0) * ratio
-        };
-        let h = h - 4.0;
-        ctx.draw.rect(Rect::new(x + 2.0, y + 2.0, w, h), WHITE, None);
+        // self.draw_score_multiplier(ctx);
+        self.draw_score_text(ctx);
     }
     
     fn draw_progress_bar(&self, ctx: &mut Context) {
@@ -92,6 +92,26 @@ impl ScoreBoard {
         let h = h - 4.0;
         ctx.draw.rect(Rect::new(x + 2.0, y + 2.0, w, h), WHITE, None);
     }
+    
+    fn _draw_score_multiplier(&self, ctx: &mut Context) {
+        let Rect { x, y, w, h } = Rect::new(2.0, 2.0, 30.0, 8.0);
+        ctx.draw.rect_lines(Rect::new(x, y, w, h), 1.0, WHITE, None);
+        let w = {
+            let min = SCOREBOARD_MULTIPLIER_MIN;
+            let ratio = (self.score_multiplier - min) / (SCOREBOARD_MULTIPLIER_MAX - min);
+            (w - 4.0) * ratio
+        };
+        let h = h - 4.0;
+        ctx.draw.rect(Rect::new(x + 2.0, y + 2.0, w, h), WHITE, None);
+    }
+
+    fn draw_score_text(&self, ctx: &mut Context) {
+        ctx.draw.text(&SCOREBOARD_TEXT_BOX, &self.score_text, Vec2::new(SCREEN_RECT.center().x, 0.0));
+    }
+}
+
+fn score_text(score: f32) -> String {
+    format!("Score: {score}")
 }
 
 fn to_static_str(n: f32) -> &'static str {

@@ -287,19 +287,24 @@ pub mod draw_buffer {
             }
         }
 
+        pub fn set(&mut self, text: String) {
+            match self {
+                Self::String(t) => *Arc::get_mut(t).unwrap() = text,
+                Self::Str(_) => panic!("Attempt to mutate &'static str"),
+            };
+        }
+
+        pub fn string(text: impl Into<String>) -> Self {
+            Self::String(Arc::new(text.into()))
+        }
+    }
+
+    impl Clone for Text {
         fn clone(&self) -> Self {
             match self {
                 Self::String(s) => Self::String(Arc::clone(s)),
                 Self::Str(s) => Self::Str(*s),
             }
-        }
-
-        pub fn set(&mut self, text: String) {
-            let t = match self {
-                Self::String(t) => Arc::get_mut(t).unwrap(),
-                Self::Str(_) => panic!("Attempt to mutate &'static str"),
-            };
-            *t = text;
         }
     }
 

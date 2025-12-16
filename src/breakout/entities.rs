@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use macroquad::prelude::{        
     Vec2,
     Rect,
@@ -236,7 +235,7 @@ pub fn spawn_speed_mod(
     
     let powerup_ui = (
         POWERUP_TEXT_BOX,
-        Text::String(Arc::new(text.into())),
+        Text::string(text),
         Position(Vec2::new(POWERUP_UI_X_POS, 0.0)),
         UiBar::default(),
         SpeedMod {
@@ -336,7 +335,7 @@ pub fn spawn_lives_counter(ctx: &mut Context) {
     
     let lives = (
         Lives(count),
-        Text::String(Arc::new(format!("Lives: {count}"))),
+        Text::string(format!("Lives: {count}")),
         LIVES_TEXT_BOX,
         Position(LIVES_UI_AREA.center()),
     );
@@ -349,7 +348,7 @@ pub fn spawn_score_counter(ctx: &mut Context) {
     
     let score = (
         Score(score),
-        Text::String(Arc::new(format!("Score: {score}"))),
+        Text::string(format!("Score: {score}")),
         SCORE_TEXT_BOX,
         Position(SCORE_UI_AREA.center()),
     );

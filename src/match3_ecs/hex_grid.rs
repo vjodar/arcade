@@ -215,20 +215,20 @@ impl<T: Copy> HexGrid<T> {
     
     /// Draws the Hexagon Grid
     pub fn _debug_draw(&self, ctx: &mut crate::context::Context) {
-        use std::sync::Arc;
         use macroquad::{ color::{Color, GREEN} };
         use crate::draw::{ TextBox, FontSize, draw_buffer::Text };
     
         let Color { r, g, b, .. } = GREEN;
         let c = Color::new(r, g, b, 0.5);
+        let rot = 90.0_f32.to_radians();
         for i in 0..GRID_SIZE {
             let g_pos = GridPosition::from_index(i);
             let pos = g_pos.to_screen_position();
-            ctx.draw.poly_lines(pos, 6, HEXAGON_SIZE, 90.0_f32.to_radians(), 1.0, c, None);
+            ctx.draw.poly_lines(pos, 6, HEXAGON_SIZE, rot, 1.0, c, None);
             let GridPosition(gx, gy) = g_pos;
             ctx.draw.text(
                 &TextBox::new().font_size(FontSize::Small),
-                &Text::String(Arc::new(format!("{gx},{gy}"))),
+                &Text::string(format!("{gx},{gy}")),
                 pos,
             );
         }

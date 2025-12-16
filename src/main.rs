@@ -87,9 +87,9 @@ use crate::{
 };
 
 const FRAMERATE: f32 = 60.0;
-const WINDOW_WIDTH: f32 = 200.0;
-const WINDOW_HEIGHT: f32 = 200.0;
-const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: WINDOW_WIDTH, h: WINDOW_HEIGHT };
+const VIRTUAL_WITDH: f32 = 200.0;
+const VIRTUAL_HEIGHT: f32 = 200.0;
+const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: VIRTUAL_WITDH, h: VIRTUAL_HEIGHT };
 
 struct MainMenu; 
 impl MainMenu {	
@@ -178,8 +178,8 @@ impl App {
 
 fn window_conf() -> Conf {
     Conf {
-        window_width: WINDOW_WIDTH as i32,
-		window_height: WINDOW_HEIGHT as i32,
+        window_width: VIRTUAL_WITDH as i32,
+		window_height: VIRTUAL_HEIGHT as i32,
         ..Default::default()
     }
 }
@@ -187,8 +187,8 @@ fn window_conf() -> Conf {
 // Return the scaling value of the virtual screen.
 fn get_scale() -> f32 {
 	return f32::min(
-		screen_width() / WINDOW_WIDTH,
-		screen_height() / WINDOW_HEIGHT,
+		screen_width() / VIRTUAL_WITDH,
+		screen_height() / VIRTUAL_HEIGHT,
 	);
 }
 
@@ -196,8 +196,8 @@ fn get_scale() -> f32 {
 fn get_virtual_mouse() -> Vec2 {
 	let scale = get_scale();
 	let (mouse_x, mouse_y) = mouse_position();
-	let mouse_x = (mouse_x - (screen_width() - (WINDOW_WIDTH * scale)) * 0.5) / scale;
-	let mouse_y = (mouse_y - (screen_height() - (WINDOW_HEIGHT * scale)) * 0.5) / scale;
+	let mouse_x = (mouse_x - (screen_width() - (VIRTUAL_WITDH * scale)) * 0.5) / scale;
+	let mouse_y = (mouse_y - (screen_height() - (VIRTUAL_HEIGHT * scale)) * 0.5) / scale;
 	return vec2(mouse_x, mouse_y);
 }
 
@@ -255,14 +255,14 @@ async fn main() {
     set_default_filter_mode(FilterMode::Nearest);
 	
 	// Setup 'render_target', used to hold the rendering result so we can resize it
-    let render_target = render_target(WINDOW_WIDTH as u32, WINDOW_HEIGHT as u32);
+    let render_target = render_target(VIRTUAL_WITDH as u32, VIRTUAL_HEIGHT as u32);
     render_target.texture.set_filter(FilterMode::Nearest);
 
     // Setup camera for the virtual screen, that will render to 'render_target'
     let mut render_target_cam = Camera2D::from_display_rect(SCREEN_RECT);
     render_target_cam.render_target = Some(render_target);
 
-    request_new_screen_size(400.0, 400.0);
+    // request_new_screen_size(400.0, 400.0);
     
     let mut ctx = Context::new().await;
 	let mut app = App::new("MainMenu", &mut ctx);
@@ -302,15 +302,17 @@ async fn main() {
         clear_background(DARKGRAY); // Will be the letterbox color
 		
 		// Get required scaling value
-        let scaled = vec2(WINDOW_WIDTH, WINDOW_HEIGHT) * get_scale();
+        let scale = get_scale();
+        let scaled_w = VIRTUAL_WITDH * scale;
+        let scaled_h = VIRTUAL_HEIGHT * scale;
 
         // Draw 'render_target' to window screen, properly scaled and letterboxed
         draw::pixel_perfect_drawing::draw_texture_ex(
             &render_target_cam.render_target.as_ref().unwrap().texture,
-            vec2(screen_width(), screen_height()) - scaled,
+            vec2(screen_width() - scaled_w, screen_height() - scaled_h) * 0.5,
             WHITE,
             DrawTextureParams {
-                dest_size: Some(scaled),
+                dest_size: Some(vec2(scaled_w, scaled_h)),
                 flip_y: true, // Must flip y otherwise 'render_target' will be upside down
                 ..Default::default()
             },

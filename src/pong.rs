@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use macroquad::{
     rand,
     color::WHITE, 
@@ -203,7 +202,7 @@ impl Pong {
         
         let winner_text = (
             Position(vec2(x, y)),
-            Text::String(Arc::new(format!("{winner_string}"))),
+            Text::string(winner_string.to_string()),
             params,
         );
         
@@ -487,7 +486,7 @@ fn spawn_scoreboards(ctx: &mut Context) {
         Side::Left,
         Scoreboard(start_score),
         Position(vec2(SCREEN_RECT.w * 0.25, y)),
-        Text::String(Arc::new(start_score.to_string())),
+        Text::string(start_score.to_string()),
         params,
     );
     
@@ -495,7 +494,7 @@ fn spawn_scoreboards(ctx: &mut Context) {
         Side::Right,
         Scoreboard(start_score),
         Position(vec2(SCREEN_RECT.w * 0.75, y)),
-        Text::String(Arc::new(start_score.to_string())),
+        Text::string(start_score.to_string()),
         params,
     );
     
@@ -541,7 +540,7 @@ fn spawn_title_screen_entities(ctx: &mut Context) {
     let player_count_text = (
         PlayerCountText,
         Position(vec2(x, y)),
-        Text::String(Arc::new(format!("Player Count: {DEFAULT_PLAYER_COUNT}"))),
+        Text::string(format!("Player Count: {DEFAULT_PLAYER_COUNT}")),
         params,
     );
     

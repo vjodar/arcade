@@ -257,7 +257,6 @@ fn check<I: Copy, F: CollisionFilter>(
 }
 
 pub mod test {
-    use std::sync::Arc;
     use macroquad::prelude::*;
     use crate::{context::Context, draw::{TextBox, draw_buffer::Text}};
     use super::*;
@@ -304,7 +303,7 @@ pub mod test {
             
         ctx.draw.text(
             &TextBox::new().align(Vec2::ZERO), 
-            &Text::String(Arc::new(format!("{collision_count:?}"))),
+            &Text::string(collision_count.to_string()),
             Vec2::ZERO,
         );
         

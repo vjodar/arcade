@@ -6,8 +6,6 @@ mod entities;
 mod systems;
 mod drop_rate;
 
-use std::sync::Arc;
-
 use macroquad::input::{
     is_key_pressed,
     KeyCode::Backspace,
@@ -54,8 +52,8 @@ impl State {
         
         Self::GameOver {
             msg: Text::Str("Game Over!"),
-            final_score: Text::String(Arc::new(format!("Score: {final_score}"))),
-            levels_completed: Text::String(Arc::new(format!("Levels Completed: {lvls}"))),
+            final_score: Text::string(format!("Score: {final_score}")),
+            levels_completed: Text::string(format!("Levels Completed: {lvls}")),
         }
     }
 }

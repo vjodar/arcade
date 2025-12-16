@@ -32,17 +32,17 @@ enum State {
         accept_input: bool,
         spawn_delay: [Timer; GRID_W as usize],
     },
-    LevelTransition(f32),
+    LevelTransition(ScoreBoard),
     GameOverTransition,
     GameOver,
 }
 
 impl State {
-    fn play(valid_move: Option<GridPosition>, max_score: f32) -> Self {
+    fn play(valid_move: Option<GridPosition>, score_board: ScoreBoard) -> Self {
         Self::Play {
             current_piece: None,
             valid_move,
-            score_board: ScoreBoard::new(max_score),
+            score_board,
             accept_input: true,
             spawn_delay: [Timer::new(PIECE_SPAWN_DELAY_DURATION, false); GRID_W as usize],
         }
@@ -77,7 +77,7 @@ impl Bejeweled {
         Self {
             grid,
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
-            state: State::play(valid_move, START_MAX_SCORE),
+            state: State::play(valid_move, ScoreBoard::new(START_MAX_SCORE)),
         }
     }
     
@@ -137,7 +137,7 @@ impl Bejeweled {
                         systems::deselect_current_piece(ctx, current_piece);
                         if systems::all_pieces_settled(ctx, grid) {
                             entities::spawn_text_bar(ctx, "Level Complete!");
-                            self.state = State::LevelTransition(score_board.max());
+                            self.state = State::LevelTransition(score_board.clone());
                         }
                     },
                     false => if *accept_input && valid_move.is_none() {
@@ -156,7 +156,7 @@ impl Bejeweled {
                 }
             },
             
-            State::LevelTransition(prev_level_max) => {
+            State::LevelTransition(score_board) => {
                 systems::grow_text_bar(ctx);
                 systems::move_text_bar_text_to_center(ctx);
                 systems::hold_text_bar_text(ctx);
@@ -166,7 +166,7 @@ impl Bejeweled {
                     particle_systems::clear_particles(ctx);
                     let (new_grid, valid_move) = new_level(ctx, None);
                     *grid = new_grid;
-                    self.state = State::play(valid_move, *prev_level_max * 1.1);
+                    self.state = State::play(valid_move, score_board.next_level());
                 }
             },
             

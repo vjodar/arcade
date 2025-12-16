@@ -1,6 +1,5 @@
 //! Mininal, stateless, text-only Immediate Mode UI module because macroquad::ui is buggy
 
-use std::sync::Arc;
 use macroquad::{
     color::{Color, ORANGE, SKYBLUE, WHITE}, 
     input::{KeyCode, is_key_down, is_key_pressed}, 
@@ -55,7 +54,7 @@ impl Ui {
     /// Does the actual draw call, Macroquad will internally sort these at the end of frame.
     pub fn colored_label(&mut self, text: &str, color: Color) {
         let t_box = TEXT_BOX.text_color(color);
-        let t = Text::String(Arc::new(text.into()));
+        let t = Text::string(text);
         self.draw_calls.push((t_box, t, self.cursor));
         self.cursor.y += self.height_increment;
     }

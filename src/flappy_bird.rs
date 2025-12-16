@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use macroquad::prelude::{
     BLACK, LIME,
     Rect, Vec2, rand, KeyCode, Color,
@@ -168,7 +167,7 @@ fn spawn_scoreboard(ctx: &mut Context) {
     let scoreboard = (
         Score(0),
         Position(vec2(x, y)),
-        Text::String(Arc::new("Score: 0".into())),
+        Text::string("Score: 0"),
         TEXT_BOX,
     );
     ctx.world.spawn(scoreboard);

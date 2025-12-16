@@ -82,6 +82,7 @@ pub const VALID_SWAP_CONFIGURATIONS: [[(i32, i32); 2]; 16] = [
     [(0, 3), (0, 2)], [(-1, 1), (1, 1)], [(-1, 1), (-2, 1)], [(1, 1), (2, 1)],
 ];
 
+pub const TEXT_BOX: TextBox = TextBox::new().draw_order(DrawOrders::Text.order());
 pub const START_MAX_SCORE: f32 = 5_000.0;
 pub const SCOREBOARD_SCORE_BASE: f32 = 50.0;
 pub const SCOREBOARD_SCORE_MULTIPLIER_MIN: f32 = 1.0;
@@ -90,16 +91,17 @@ pub const SCOREBOARD_MULTIPLIER_DECAY_INTERVAL: f32 = 0.2;
 pub const SCOREBOARD_MULTIPLIER_DECAY_DELAY: f32 = 1.5;
 pub const SCOREBOARD_MULTIPLIER_MIN: f32 = 1.0;
 pub const SCOREBOARD_MULTIPLIER_MAX: f32 = 5.0;
+pub const SCOREBOARD_NEXT_LEVEL_MAX_MULTIPLIER: f32 = 1.1;
 pub const SCOREBOARD_PROGRESS_BAR: Rect = {
     let h = 10.0;
     Rect { x: 1.0, y: SCREEN_RECT.h - h - 1.0, w: SCREEN_RECT.w - 2.0, h }
 };
-pub const SCOREBOARD_MULTIPLIER_BAR: Rect = {
-    let h = 8.0;
-    Rect { x: 2.0, y: 2.0, w: 30.0, h }
-};
+pub const SCOREBOARD_TEXT_BOX: TextBox = TEXT_BOX
+    .font_size(FontSize::Big)
+    .padding(Vec2::splat(1.0))
+    .background(Some(BLACK))
+    .align(Vec2::new(0.5, 0.0));
 
-pub const TEXT_BOX: TextBox = TextBox::new().draw_order(DrawOrders::Text.order());
 pub const SCORE_TEXT_MOVE_TARGET_OFFSET: Vec2 = Vec2::new(0.0, -PIECE_RECT.h * 0.8);
 pub const SCORE_TEXT_MOVESPEED: f32 = 1.0 * 60.0;
 pub const SCORE_TEXT_HANG_TIME: f32 = 0.5;
