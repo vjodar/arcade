@@ -10,12 +10,13 @@ struct DecayTimer {
 
 #[derive(Clone)]
 pub struct ScoreBoard {
+    pub levels_completed: u32,
+    pub score_text: Text,
     current: f32,   // Current score for current level
     max: f32,       // Maximum score for current level
     total: f32,     // Total accumulated score throughout entire game
     score_multiplier: f32,
     multiplier_decay_timer: DecayTimer,    
-    score_text: Text,
 }
 
 impl ScoreBoard {
@@ -26,6 +27,7 @@ impl ScoreBoard {
             current, 
             max, 
             total: current,
+            levels_completed: 0,
             score_multiplier: SCOREBOARD_SCORE_MULTIPLIER_MIN,
             multiplier_decay_timer: DecayTimer { 
                 delay: Timer::new(SCOREBOARD_MULTIPLIER_DECAY_DELAY, true),
@@ -36,12 +38,15 @@ impl ScoreBoard {
     } 
 
     pub fn next_level(&self) -> Self {
-        let Self { total, score_text, max, .. } = self.clone();
+        let Self { total, score_text, levels_completed, max, .. } = self.clone();
+        let levels_completed = levels_completed + 1;
+        let new_max = max * SCOREBOARD_NEXT_LEVEL_MAX_MULTIPLIER;
 
         Self {
             total, 
             score_text, 
-            ..Self::new(max * SCOREBOARD_NEXT_LEVEL_MAX_MULTIPLIER)
+            levels_completed,
+            ..Self::new(new_max)
         }
     }
     
@@ -75,7 +80,7 @@ impl ScoreBoard {
         }
     }
     
-    pub fn score_reached(&self) -> bool {
+    pub fn is_score_reached(&self) -> bool {
         self.current == self.max
     }
     

@@ -6,9 +6,9 @@ mod systems;
 mod match_3;
 mod score_board;
 
-use macroquad::prelude::{
-    is_key_pressed,
-    KeyCode,
+use macroquad::{
+    math::vec2,
+    input::{KeyCode, is_key_pressed}, 
     rand::gen_range,
 };
 use hecs::Entity;
@@ -33,8 +33,11 @@ enum State {
         spawn_delay: [Timer; GRID_W as usize],
     },
     LevelTransition(ScoreBoard),
-    GameOverTransition,
-    GameOver,
+    GameOverTransition(ScoreBoard),
+    GameOver { 
+        levels_completed: Text,
+        score: Text,
+    },
 }
 
 impl State {
@@ -131,7 +134,7 @@ impl Bejeweled {
                 particle_systems::update_particles(ctx);
                 ctx.particle_emitter.run_on(&mut ctx.world);
                 score_board.decay_multiplier();
-                match score_board.score_reached() {
+                match score_board.is_score_reached() {
                     true => {
                         *accept_input = false;
                         systems::deselect_current_piece(ctx, current_piece);
@@ -147,7 +150,7 @@ impl Bejeweled {
                                 true => systems::force_activate_special_pieces(ctx, score_board),
                                 false => {
                                     entities::spawn_text_bar(ctx, "No More Moves!");
-                                    self.state = State::GameOverTransition;                                    
+                                    self.state = State::GameOverTransition(score_board.clone());                                    
                                 },
                             },
                             Ok(valid) => *valid_move = valid,
@@ -170,18 +173,22 @@ impl Bejeweled {
                 }
             },
             
-            State::GameOverTransition => {
+            State::GameOverTransition(score_board) => {
                 systems::grow_text_bar(ctx);
                 systems::move_text_bar_text_to_center(ctx);
                 systems::hold_text_bar_text(ctx);
                 systems::move_text_bar_text_offscreen(ctx);
                 systems::cover_screen_with_text_bar(ctx);
                 if systems::text_bar_cleared(ctx) {
-                    self.state = State::GameOver;
+                    let levels_completed = Text::string(
+                        format!("Levels Completed: {}", score_board.levels_completed)
+                    );
+                    let score = score_board.score_text.clone();
+                    self.state = State::GameOver { levels_completed, score };
                 }
             }
             
-            State::GameOver => if is_key_pressed(KeyCode::Space) {
+            State::GameOver {..} => if is_key_pressed(KeyCode::Space) {
                 return Some("Bejeweled");
             },
         }
@@ -203,14 +210,18 @@ impl Bejeweled {
                 particle_systems::draw_particles(ctx);
             },
             
-            State::GameOverTransition => {
+            State::GameOverTransition {..} => {
                 systems::draw_sprites(ctx);  
                 systems::draw_text_bar(ctx);
                 particle_systems::draw_particles(ctx);
             },
             
-            State::GameOver => {
-                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), SCREEN_RECT.center());
+            State::GameOver { levels_completed, score } => {
+                let x = SCREEN_RECT.center().x;
+                let h = SCREEN_RECT.h;
+                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), vec2(x, h * 0.4));
+                ctx.draw.text(&TextBox::new(), levels_completed, vec2(x, h * 0.5));
+                ctx.draw.text(&TextBox::new(), score, vec2(x, h * 0.6));
             },
         }
         
