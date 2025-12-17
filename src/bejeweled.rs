@@ -90,11 +90,13 @@ impl Bejeweled {
         
         match &mut self.state {
             State::DropPieces => {
+                drop_pieces(ctx);
                 update_sprites(ctx);
                 update_adapt_missile_emitter_timers(ctx);
                 update_bomb_particle_emitters(ctx);
-                drop_pieces(ctx);
                 particle_systems::update_particles(ctx);
+                ctx.particle_emitter.run_on(&mut ctx.world);
+
                 if has_dropping_pieces(ctx) == false {
                     self.state = State::play(get_or_make_valid_move(ctx, grid));
                 }

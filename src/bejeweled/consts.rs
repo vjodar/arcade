@@ -125,8 +125,8 @@ pub const PARTICLE_EMITTER_NAME_BOMB: &'static str = "bejeweled_effect_bomb";
 pub const PARTICLE_EMITTER_NAME_ADAPT: &'static str = "bejeweled_effect_adapt";
 pub const PARTICLE_EMITTER_NAME_STAR: &'static str = "bejeweled_effect_star";
 
-pub const DROP_PIECE_BASE_SPEED: f32 = 4.0 * 60.0;
-pub const DROP_PIECE_ACCELERATION: f32 = 4.0 * 60.0;
+pub const DROP_PIECE_BASE_SPEED: f32 = 5.0 * 60.0;
+pub const DROP_PIECE_ACCELERATION: f32 = 3.0 * 60.0;
 
 pub enum DrawOrders {
     ParticleBackground,
