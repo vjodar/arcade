@@ -95,6 +95,7 @@ pub enum RayState {
 
 #[derive(Debug)]
 pub enum PieceState {
+    DropIn { speed: f32 }, // Specifically for dropping into new level
     Idle,
     Selected,
     Combine,
@@ -123,7 +124,8 @@ impl PieceState {
     
     pub fn to_idle(&mut self) {
         *self = match self {
-            Self::Selected
+            Self::DropIn {..}
+            | Self::Selected
             | Self::CheckSwap { .. }
             | Self::CheckFall
             | Self::SwapBack(_)

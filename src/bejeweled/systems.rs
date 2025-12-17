@@ -30,7 +30,7 @@ use super::{
     entities,
     grid::Grid,
     match_3::{ Match3, Match3Error, MatchShape },
-    score_board::ScoreBoard,
+    scoreboard::ScoreBoard,
 };
 
 pub fn update_sprites(ctx: &mut Context) {
@@ -1128,6 +1128,59 @@ pub fn update_adapt_missile_emitter_timers(ctx: &mut Context) {
         });
 
     ctx.particle_emitter.emit_batch_ex(emit_iter);
+}
+
+pub fn raise_pieces_for_drop_state(ctx: &mut Context) {
+    let piece_h = PIECE_RECT.h;
+    let screen_h = SCREEN_RECT.h;
+
+    ctx.world 
+        .query_mut::<(&mut Position, &GridPosition, &mut PieceState)>()
+        .into_iter()
+        .for_each(|(_, (Position(pos), &GridPosition(gx, gy), state))| {
+            let flipped = GRID_H - 1 - gy;
+            let row_order = match flipped % 2 == 0 {
+                true => gx,
+                false => GRID_W - 1 - gx,
+            };
+            let global_order = flipped * GRID_W + row_order;
+            pos.y -= screen_h + global_order as f32 * piece_h;
+            *state = PieceState::DropIn { speed: DROP_PIECE_BASE_SPEED };
+        });
+}
+
+// Drop pieces into place (for State::DropPieces)
+pub fn drop_pieces(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<(&mut Position, &GridPosition, &mut PieceState)>()
+        .into_iter()
+        .for_each(|(_, (pos, &g_pos, state))| if let PieceState::DropIn { speed } = state {
+            let Position(pos) = pos;
+            let target = Vec2::from(g_pos);
+            *pos = pos.move_towards(target, *speed * get_frame_time());
+            *speed += DROP_PIECE_ACCELERATION * get_frame_time();            
+            if *pos == target {
+                state.to_idle();
+            }
+        });
+}
+
+pub fn has_dropping_pieces(ctx: &mut Context) -> bool {
+    ctx.world 
+        .query_mut::<&PieceState>()
+        .into_iter()
+        .any(|(_, state)| match state {
+            PieceState::DropIn {..} => true,
+            _ => false,
+        })
+}
+
+pub fn no_more_score_text(ctx: &mut Context) -> bool {
+    ctx.world 
+        .query_mut::<&Score>()
+        .into_iter()
+        .next()
+        .is_none()
 }
 
 fn transition_match3_pieces(

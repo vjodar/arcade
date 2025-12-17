@@ -37,17 +37,10 @@ impl ScoreBoard {
         }
     } 
 
-    pub fn next_level(&self) -> Self {
-        let Self { total, score_text, levels_completed, max, .. } = self.clone();
-        let levels_completed = levels_completed + 1;
-        let new_max = max * SCOREBOARD_NEXT_LEVEL_MAX_MULTIPLIER;
-
-        Self {
-            total, 
-            score_text, 
-            levels_completed,
-            ..Self::new(new_max)
-        }
+    pub fn next_level(&mut self) {
+        self.current = 0.0;
+        self.max *= SCOREBOARD_NEXT_LEVEL_MAX_MULTIPLIER;
+        self.levels_completed += 1;
     }
     
     pub fn increase_score(&mut self) -> &'static str {
@@ -116,7 +109,7 @@ impl ScoreBoard {
 }
 
 fn score_text(score: f32) -> String {
-    format!("Score: {score}")
+    format!("Score: {}", score as i32)
 }
 
 fn to_static_str(n: f32) -> &'static str {

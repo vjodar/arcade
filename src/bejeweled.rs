@@ -4,7 +4,7 @@ mod components;
 mod entities;
 mod systems;
 mod match_3;
-mod score_board;
+mod scoreboard;
 
 use macroquad::{
     math::vec2,
@@ -20,20 +20,21 @@ use crate::{
     particles::systems as particle_systems,
 };
 use consts::*;
+use systems::*;
 use grid::{ Grid, GridPosition };
 use components::SpecialPiece;
-use score_board::ScoreBoard;
+use scoreboard::ScoreBoard;
 
 enum State {
+    DropPieces,
     Play {
         current_piece: Option<(Entity, GridPosition)>,
         valid_move: Option<GridPosition>,
-        score_board: ScoreBoard,
         accept_input: bool,
         spawn_delay: [Timer; GRID_W as usize],
     },
-    LevelTransition(ScoreBoard),
-    GameOverTransition(ScoreBoard),
+    LevelTransition,
+    GameOverTransition,
     GameOver { 
         levels_completed: Text,
         score: Text,
@@ -41,11 +42,10 @@ enum State {
 }
 
 impl State {
-    fn play(valid_move: Option<GridPosition>, score_board: ScoreBoard) -> Self {
+    fn play(valid_move: Option<GridPosition>) -> Self {
         Self::Play {
             current_piece: None,
             valid_move,
-            score_board,
             accept_input: true,
             spawn_delay: [Timer::new(PIECE_SPAWN_DELAY_DURATION, false); GRID_W as usize],
         }
@@ -55,6 +55,7 @@ impl State {
 pub struct Bejeweled {
     grid: Grid<Entity>,
     select_icon: Sprite,
+    scoreboard: ScoreBoard,
     state: State,
 }
 
@@ -75,82 +76,93 @@ impl Bejeweled {
             true => Some(debug_grid),
             false => None,
         };
-        let (grid, valid_move) = new_level(ctx, debug);
         
         Self {
-            grid,
+            grid: new_level(ctx, debug),
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
-            state: State::play(valid_move, ScoreBoard::new(START_MAX_SCORE)),
+            scoreboard: ScoreBoard::new(START_MAX_SCORE),
+            state: State::DropPieces,
         }
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-        let grid = &mut self.grid;
+        let Self { grid, scoreboard, .. } = self;
         
         match &mut self.state {
-            State::Play { current_piece, valid_move, score_board, accept_input, spawn_delay } => {
-                systems::update_sprites(ctx);
-                systems::update_current_piece_ref(ctx, current_piece);
+            State::DropPieces => {
+                update_sprites(ctx);
+                update_adapt_missile_emitter_timers(ctx);
+                update_bomb_particle_emitters(ctx);
+                drop_pieces(ctx);
+                particle_systems::update_particles(ctx);
+                if has_dropping_pieces(ctx) == false {
+                    self.state = State::play(get_or_make_valid_move(ctx, grid));
+                }
+            }
+
+            State::Play { current_piece, valid_move, accept_input, spawn_delay } => {
+                update_sprites(ctx);
+                update_current_piece_ref(ctx, current_piece);
                 if *accept_input {
-                    systems::handle_player_input(ctx, grid, current_piece, score_board);                 
+                    handle_player_input(ctx, grid, current_piece, scoreboard);                 
                 } 
-                systems::move_entities(ctx);
-                systems::accelerate_falling_pieces(ctx);
-                systems::transition_swap_pieces_to_check(ctx, grid);
-                if let Some(swapped_pairs) = systems::get_swapped_pairs(ctx) {
-                    systems::check_swapped_pieces(&swapped_pairs, ctx, grid, score_board);
+                move_entities(ctx);
+                accelerate_falling_pieces(ctx);
+                transition_swap_pieces_to_check(ctx, grid);
+                if let Some(swapped_pairs) = get_swapped_pairs(ctx) {
+                    check_swapped_pieces(&swapped_pairs, ctx, grid, scoreboard);
                     *valid_move = None;
                 }
-                systems::transition_swapback_pieces_to_idle(ctx, grid);
-                systems::resize_pieces(ctx);
-                systems::update_despawn_pieces(ctx, grid);
-                systems::transition_pieces_to_fall(ctx, grid);
-                systems::update_falling_piece_move_targets(ctx, grid);
-                systems::transition_fallen_pieces(ctx, grid);
-                systems::check_fallen_pieces(ctx, grid, score_board);
-                systems::remove_combined_pieces(ctx, grid);
-                systems::spawn_new_top_row_pieces(ctx, grid, spawn_delay);
-                systems::run_convert_timers(ctx);
-                systems::convert_pieces(ctx);
-                systems::_debug_piece(ctx, score_board);
-                systems::activate_regular_pieces(ctx);
-                systems::activate_bomb_pieces(ctx, score_board);
-                systems::activate_star_pieces(ctx);
-                systems::activate_adapt_piece(ctx, grid);
-                systems::transition_pieces(ctx);
-                systems::update_shoot_ray_positions(ctx);
-                systems::run_shoot_ray_timers(ctx);
-                systems::thin_rays(ctx);
-                systems::remove_rays_spawn_activators(ctx);
-                systems::run_activators(ctx, score_board);
-                systems::despawn_activators(ctx);
-                systems::update_missile_current_targets(ctx);
-                systems::despawn_adapt_missiles(ctx);
-                systems::update_missile_move_targets(ctx);
-                systems::activate_missile_impacted_pieces(ctx, score_board);
-                systems::despawn_score_text(ctx);
-                systems::update_adapt_missile_emitter_timers(ctx);
-                systems::update_bomb_particle_emitters(ctx);
+                transition_swapback_pieces_to_idle(ctx, grid);
+                resize_pieces(ctx);
+                update_despawn_pieces(ctx, grid);
+                transition_pieces_to_fall(ctx, grid);
+                update_falling_piece_move_targets(ctx, grid);
+                transition_fallen_pieces(ctx, grid);
+                check_fallen_pieces(ctx, grid, scoreboard);
+                remove_combined_pieces(ctx, grid);
+                spawn_new_top_row_pieces(ctx, grid, spawn_delay);
+                run_convert_timers(ctx);
+                convert_pieces(ctx);
+                _debug_piece(ctx, scoreboard);
+                activate_regular_pieces(ctx);
+                activate_bomb_pieces(ctx, scoreboard);
+                activate_star_pieces(ctx);
+                activate_adapt_piece(ctx, grid);
+                transition_pieces(ctx);
+                update_shoot_ray_positions(ctx);
+                run_shoot_ray_timers(ctx);
+                thin_rays(ctx);
+                remove_rays_spawn_activators(ctx);
+                run_activators(ctx, scoreboard);
+                despawn_activators(ctx);
+                update_missile_current_targets(ctx);
+                despawn_adapt_missiles(ctx);
+                update_missile_move_targets(ctx);
+                activate_missile_impacted_pieces(ctx, scoreboard);
+                despawn_score_text(ctx);
+                update_adapt_missile_emitter_timers(ctx);
+                update_bomb_particle_emitters(ctx);
                 particle_systems::update_particles(ctx);
                 ctx.particle_emitter.run_on(&mut ctx.world);
-                score_board.decay_multiplier();
-                match score_board.is_score_reached() {
+                scoreboard.decay_multiplier();
+                match scoreboard.is_score_reached() {
                     true => {
                         *accept_input = false;
-                        systems::deselect_current_piece(ctx, current_piece);
-                        if systems::all_pieces_settled(ctx, grid) {
+                        deselect_current_piece(ctx, current_piece);
+                        if all_pieces_settled(ctx, grid) && no_more_score_text(ctx) {
                             entities::spawn_text_bar(ctx, "Level Complete!");
-                            self.state = State::LevelTransition(score_board.clone());
+                            self.state = State::LevelTransition;
                         }
                     },
                     false => if *accept_input && valid_move.is_none() {
-                        match systems::get_valid_move(ctx, grid) {
+                        match get_valid_move(ctx, grid) {
                             Err(_) => (),
-                            Ok(None) => match systems::special_pieces_present(ctx) {
-                                true => systems::force_activate_special_pieces(ctx, score_board),
+                            Ok(None) => match special_pieces_present(ctx) {
+                                true => force_activate_special_pieces(ctx, scoreboard),
                                 false => {
                                     entities::spawn_text_bar(ctx, "No More Moves!");
-                                    self.state = State::GameOverTransition(score_board.clone());                                    
+                                    self.state = State::GameOverTransition;                                    
                                 },
                             },
                             Ok(valid) => *valid_move = valid,
@@ -159,31 +171,32 @@ impl Bejeweled {
                 }
             },
             
-            State::LevelTransition(score_board) => {
-                systems::grow_text_bar(ctx);
-                systems::move_text_bar_text_to_center(ctx);
-                systems::hold_text_bar_text(ctx);
-                systems::move_text_bar_text_offscreen(ctx);
-                systems::cover_screen_with_text_bar(ctx);
-                if systems::text_bar_cleared(ctx) {
+            State::LevelTransition => {
+                grow_text_bar(ctx);
+                move_text_bar_text_to_center(ctx);
+                hold_text_bar_text(ctx);
+                move_text_bar_text_offscreen(ctx);
+                cover_screen_with_text_bar(ctx);
+                if text_bar_cleared(ctx) {
                     particle_systems::clear_particles(ctx);
-                    let (new_grid, valid_move) = new_level(ctx, None);
+                    let new_grid = new_level(ctx, None);
                     *grid = new_grid;
-                    self.state = State::play(valid_move, score_board.next_level());
+                    scoreboard.next_level();
+                    self.state = State::DropPieces;
                 }
             },
             
-            State::GameOverTransition(score_board) => {
-                systems::grow_text_bar(ctx);
-                systems::move_text_bar_text_to_center(ctx);
-                systems::hold_text_bar_text(ctx);
-                systems::move_text_bar_text_offscreen(ctx);
-                systems::cover_screen_with_text_bar(ctx);
-                if systems::text_bar_cleared(ctx) {
+            State::GameOverTransition => {
+                grow_text_bar(ctx);
+                move_text_bar_text_to_center(ctx);
+                hold_text_bar_text(ctx);
+                move_text_bar_text_offscreen(ctx);
+                cover_screen_with_text_bar(ctx);
+                if text_bar_cleared(ctx) {
                     let levels_completed = Text::string(
-                        format!("Levels Completed: {}", score_board.levels_completed)
+                        format!("Levels Completed: {}", scoreboard.levels_completed)
                     );
-                    let score = score_board.score_text.clone();
+                    let score = scoreboard.score_text.clone();
                     self.state = State::GameOver { levels_completed, score };
                 }
             }
@@ -194,25 +207,21 @@ impl Bejeweled {
         }
         
         match &self.state {
-            State::Play { score_board, .. } => {
-                score_board.draw(ctx);
-                systems::draw_sprites(ctx);
-                systems::draw_select_icon(ctx, &self.select_icon);
-                systems::draw_star_rays(ctx);
-                systems::draw_score_text(ctx);
+            State::Play {..} => {
+                scoreboard.draw(ctx);
+                draw_sprites(ctx);
+                draw_select_icon(ctx, &self.select_icon);
+                draw_star_rays(ctx);
+                draw_score_text(ctx);
                 particle_systems::draw_particles(ctx);
                 // grid._debug_draw(ctx);                
             },
             
-            State::LevelTransition(_) => {
-                systems::draw_sprites(ctx);  
-                systems::draw_text_bar(ctx);
-                particle_systems::draw_particles(ctx);
-            },
-            
-            State::GameOverTransition {..} => {
-                systems::draw_sprites(ctx);  
-                systems::draw_text_bar(ctx);
+            State::DropPieces
+            | State::LevelTransition 
+            | State::GameOverTransition {..} => {
+                draw_sprites(ctx);  
+                draw_text_bar(ctx);
                 particle_systems::draw_particles(ctx);
             },
             
@@ -277,10 +286,10 @@ fn starting_grid(ctx: &mut Context) -> Grid<Entity> {
     Grid::from(spawn_iter)
 }
 
-fn new_level(ctx: &mut Context, debug: Option<&[usize]>) -> (Grid<Entity>, Option<GridPosition>) {
-    let special_pieces = systems::get_special_pieces(ctx);
+fn new_level(ctx: &mut Context, debug: Option<&[usize]>) -> Grid<Entity> {
+    let special_pieces = get_special_pieces(ctx);
     
-    systems::despawn_all_pieces(ctx);
+    despawn_all_pieces(ctx);
     
     let grid = match debug {
         Some(debug_grid) => Grid::from(
@@ -292,20 +301,20 @@ fn new_level(ctx: &mut Context, debug: Option<&[usize]>) -> (Grid<Entity>, Optio
         None => starting_grid(ctx),
     };
     
-    systems::convert_random_pieces_to_specials(ctx, special_pieces);
+    convert_random_pieces_to_specials(ctx, special_pieces);
+    raise_pieces_for_drop_state(ctx);
     
-    // Find an initial valid move. On rare occasion when none exist, turn a random piece 
-    // into an Adapt piece to create a valid move
-    let valid_move = match systems::get_valid_move_skip_checks(ctx, &grid) {
-        None => {
-            let rnd_pos = GridPosition::from(gen_range(0, GRID_SIZE));
-            let selected_id = grid.get(rnd_pos).unwrap();
-            let components = (SpecialPiece::adapt(None), ctx.assets.get_sprite("bejeweled_adapt"));
-            ctx.world.insert(selected_id, components).unwrap();
-            Some(rnd_pos)
-        },
-        valid => valid,
-    };
-    
-    (grid, valid_move)
+    grid
+}
+
+// Find an initial valid move. On rare occasion when none exist, turn a random piece 
+// into an Adapt piece to create a valid move
+fn get_or_make_valid_move(ctx: &mut Context, grid: &Grid<Entity>) -> Option<GridPosition> {
+    get_valid_move_skip_checks(ctx, grid).or_else(|| {
+        let rnd_pos = GridPosition::from(gen_range(0, GRID_SIZE));
+        let selected_id = grid.get(rnd_pos).unwrap();
+        let components = (SpecialPiece::adapt(None), ctx.assets.get_sprite("bejeweled_adapt"));
+        ctx.world.insert(selected_id, components).unwrap();
+        Some(rnd_pos)
+    })
 }
