@@ -5,31 +5,33 @@ mod entities;
 mod systems;
 mod match_3;
 mod scoreboard;
+mod hint;
 
 use macroquad::{
-    math::vec2,
     input::{KeyCode, is_key_pressed}, 
+    math::vec2,
     rand::gen_range,
 };
 use hecs::Entity;
 use crate::{
-    Context,
-    SCREEN_RECT,
+    Context, 
+    SCREEN_RECT, 
+    draw::{ Sprite, TextBox, draw_buffer::Text }, 
+    particles::systems as particle_systems, 
     utils::Timer,
-    draw::{ Sprite, TextBox, draw_buffer::Text },
-    particles::systems as particle_systems,
 };
 use consts::*;
 use systems::*;
 use grid::{ Grid, GridPosition };
 use components::SpecialPiece;
 use scoreboard::ScoreBoard;
+use hint::Hint;
 
 enum State {
     DropPieces,
     Play {
         current_piece: Option<(Entity, GridPosition)>,
-        valid_move: Option<GridPosition>,
+        hint: Hint,
         accept_input: bool,
         spawn_delay: [Timer; GRID_W as usize],
     },
@@ -45,7 +47,7 @@ impl State {
     fn play(valid_move: Option<GridPosition>) -> Self {
         Self::Play {
             current_piece: None,
-            valid_move,
+            hint: Hint::new(valid_move),
             accept_input: true,
             spawn_delay: [Timer::new(PIECE_SPAWN_DELAY_DURATION, false); GRID_W as usize],
         }
@@ -102,7 +104,7 @@ impl Bejeweled {
                 }
             }
 
-            State::Play { current_piece, valid_move, accept_input, spawn_delay } => {
+            State::Play { current_piece, hint, accept_input, spawn_delay } => {
                 update_sprites(ctx);
                 update_current_piece_ref(ctx, current_piece);
                 if *accept_input {
@@ -113,7 +115,7 @@ impl Bejeweled {
                 transition_swap_pieces_to_check(ctx, grid);
                 if let Some(swapped_pairs) = get_swapped_pairs(ctx) {
                     check_swapped_pieces(&swapped_pairs, ctx, grid, scoreboard);
-                    *valid_move = None;
+                    hint.valid_move = None;
                 }
                 transition_swapback_pieces_to_idle(ctx, grid);
                 resize_pieces(ctx);
@@ -148,6 +150,8 @@ impl Bejeweled {
                 particle_systems::update_particles(ctx);
                 ctx.particle_emitter.run_on(&mut ctx.world);
                 scoreboard.decay_multiplier();
+                hint.update();
+
                 match scoreboard.is_score_reached() {
                     true => {
                         *accept_input = false;
@@ -157,7 +161,7 @@ impl Bejeweled {
                             self.state = State::LevelTransition;
                         }
                     },
-                    false => if *accept_input && valid_move.is_none() {
+                    false => if *accept_input && hint.valid_move.is_none() {
                         match get_valid_move(ctx, grid) {
                             Err(_) => (),
                             Ok(None) => match special_pieces_present(ctx) {
@@ -167,7 +171,7 @@ impl Bejeweled {
                                     self.state = State::GameOverTransition;                                    
                                 },
                             },
-                            Ok(valid) => *valid_move = valid,
+                            Ok(valid) => hint.valid_move = valid,
                         }
                     },
                 }
@@ -209,14 +213,15 @@ impl Bejeweled {
         }
         
         match &self.state {
-            State::Play {..} => {
+            State::Play { hint, .. } => {
                 scoreboard.draw(ctx);
                 draw_sprites(ctx);
                 draw_select_icon(ctx, &self.select_icon);
                 draw_star_rays(ctx);
                 draw_score_text(ctx);
                 particle_systems::draw_particles(ctx);
-                // grid._debug_draw(ctx);                
+                // grid._debug_draw(ctx);        
+                hint.draw(ctx);     
             },
             
             State::DropPieces

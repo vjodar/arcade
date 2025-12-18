@@ -128,6 +128,9 @@ pub const PARTICLE_EMITTER_NAME_STAR: &'static str = "bejeweled_effect_star";
 pub const DROP_PIECE_BASE_SPEED: f32 = 5.0 * 60.0;
 pub const DROP_PIECE_ACCELERATION: f32 = 3.0 * 60.0;
 
+pub const HINT_REVEAL_TIMER: Timer = TimerBuilder::new(10.0).build();
+pub const HINT_BLINK_TIMER: Timer = TimerBuilder::new(0.5).build();
+
 pub enum DrawOrders {
     ParticleBackground,
     Sprite,
