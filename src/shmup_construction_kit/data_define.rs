@@ -188,7 +188,7 @@ impl StampGrid {
         let mut counter = 0;
         let mut draw_order = || {
             counter += 1;
-            Some(DrawOrder(LINE_LAYER, counter))
+            Some(DrawOrder(1, counter))
         };
         
         let sprite = &self.enemy_sprite;

@@ -12,24 +12,16 @@ use macroquad::{
 };
 use crate::{
     SCREEN_RECT, 
-    common::{Hitbox, Position, Velocity}, 
     context::Context, 
     draw::{DrawOrder, Sprite, TextBox, draw_buffer::{DrawBuffer, Text}}, 
     shmup::{
-        ENEMY_LAYER, PLAYER_DRAW_ORDER, 
-        ai::*, 
-        bullet::{BulletSize, TunnelingVelocity,}, 
-        bullet_pattern::*, 
-        definitions::ShmupDefinitions, 
-        emitter::*, 
-        enemy::*, 
-        scheduler::*
+        DrawLayers, ai::*, bullet::{BulletSize, TunnelingVelocity,}, bullet_pattern::*, definitions::ShmupDefinitions, emitter::*, enemy::*, scheduler::*,
+        components::{Hitbox, Position, Velocity}, 
 	}, 
     ui::Ui,
 };
 
-pub const LINE_LAYER: u32 = ENEMY_LAYER + 1;
-const LINE_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(LINE_LAYER, 0));
+const LINE_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(1, 0));
 
 // Just used to save index of currently selected emitter/bullet pattern/etc. 
 // and preview enemy sprite between editors
@@ -47,7 +39,7 @@ fn spawn_preview_player(ctx: &mut Context) -> Entity {
         (
             PreviewPlayer,
             ctx.assets.get_sprite("shmup_player"),
-            PLAYER_DRAW_ORDER,
+            DrawLayers::Player.order(0),
             Position(vec2(SCREEN_RECT.center().x, SCREEN_RECT.bottom() * 0.9)),
             Velocity(vec2(45.0, 0.0)),
         )
@@ -1191,7 +1183,7 @@ impl ShmupConstructionKit {
 		Systems::update_sprites(ctx);
 		Systems::despawn_offscreen_bullets(ctx);
         ctx.command_buffer.run_on(&mut ctx.world);
-		Systems::draw_sprites(ctx);
+		crate::shmup::systems::draw_sprites(ctx);
         
         // Flush all draw calls, reset UI
         self.ui.flush(&mut ctx.draw);
@@ -1248,13 +1240,6 @@ impl Systems {
             }
         }
 	}
-    
-    fn draw_sprites(ctx: &mut Context) {
-        let query = ctx.world.query_mut::<(&Position, &Sprite, &DrawOrder)>();
-        for (_, (Position(ref pos), spr, ord)) in query {
-            ctx.draw.sprite(spr, *pos, Some(*ord));
-        }
-    }
     
     fn clear_bullets(world: &mut World, cmd: &mut CommandBuffer) {
         for (id, _) in world.query_mut::<&BulletSize>(){

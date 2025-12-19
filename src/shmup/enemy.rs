@@ -3,13 +3,8 @@ use macroquad::math::{Rect, Vec2};
 use crate::{
     assets::Assets,
     draw::{ DrawOrder, Sprite },
-    common::Position,
     shmup::{
-        ENEMY_LAYER,
-        definitions::ShmupDefinitions,
-        ai::Ai,
-        Hitbox,
-        Health,
+        DrawLayers, ai::Ai, components::{Health, Hitbox, Position}, definitions::ShmupDefinitions
     },
 };
 
@@ -34,7 +29,7 @@ impl EnemyData {
 
 pub type EnemyBundle = (
     Sprite,
-    DrawOrder,
+    Option<DrawOrder>,
     Position,
     Hitbox,
     Ai,
@@ -56,7 +51,7 @@ impl Enemy {
 		
 		(
             sprite,
-            DrawOrder(ENEMY_LAYER, sort_order),
+            DrawLayers::Enemy.order(sort_order),
             Position(position),
             Hitbox(data.hitbox),
             ai,

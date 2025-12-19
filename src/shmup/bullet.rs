@@ -2,16 +2,8 @@ use macroquad::math::{Rect, Vec2, vec2};
 
 use crate::{
     draw::{ DrawOrder, Sprite },
-    common::{
-        Position,
-        Velocity,
-    },
 	shmup::{
-        PLAYER_BULLET_LAYER,
-        LARGE_BULLET_LAYER,
-        MEDIUM_BULLET_LAYER,
-        SMALL_BULLET_LAYER,
-		Hitbox,
+        DrawLayers, components::{Hitbox, Position, Velocity}
 	},
 };
 
@@ -34,11 +26,24 @@ pub struct EnemyBullet;
 pub struct PlayerBullet;
 pub struct TunnelingVelocity(pub Vec2);
 
+impl BulletSize {
+    fn draw_order(self) -> Option<DrawOrder> {
+        let layer = match self {
+            BulletSize::Small => DrawLayers::BulletSmall,
+            BulletSize::Medium => DrawLayers::BulletMedium,
+            BulletSize::Large => DrawLayers::BulletLarge,
+            BulletSize::Player => DrawLayers::BulletPlayer,
+        };
+
+        layer.order(0)
+    }
+}
+
 // Entities
 pub type EnemyBulletBundle = (
     EnemyBullet,
     Sprite,
-    DrawOrder,
+    Option<DrawOrder>,
     Position,
     Velocity,
     BulletSize,
@@ -47,7 +52,7 @@ pub type EnemyBulletBundle = (
 pub type PlayerBulletBundle = (
     PlayerBullet,
     Sprite,
-    DrawOrder,
+    Option<DrawOrder>,
     Position,
     TunnelingVelocity,
     BulletSize,
@@ -60,15 +65,7 @@ impl From<BulletSpawnParams> for EnemyBulletBundle {
         (
             EnemyBullet,
             params.sprite,
-            DrawOrder(
-                match params.size {
-                    BulletSize::Small => SMALL_BULLET_LAYER,
-                    BulletSize::Medium => MEDIUM_BULLET_LAYER,
-                    BulletSize::Large => LARGE_BULLET_LAYER,
-                    BulletSize::Player => unreachable!(),
-                },
-                0,
-            ),
+            params.size.draw_order(),
             Position(params.position),
             Velocity(params.velocity),
             params.size,
@@ -83,7 +80,7 @@ impl From<BulletSpawnParams> for PlayerBulletBundle {
         (
             PlayerBullet,
             params.sprite,
-            DrawOrder(PLAYER_BULLET_LAYER, 0),
+            params.size.draw_order(),
             Position(params.position),
             TunnelingVelocity(params.velocity),
             params.size,

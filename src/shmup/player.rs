@@ -1,20 +1,10 @@
 use macroquad::prelude::*;
 use crate::{
-    SCREEN_RECT,
-    FRAMERATE,
-    context::Context,
-    utils::{
-        Timer,
-    },
-    common::{
-        Position,
-        Velocity,
-    },
-    shmup::{
-        PLAYER_DRAW_ORDER,
-        Hitbox,
-        bullet_pattern::BulletPattern,
-    },
+    FRAMERATE, SCREEN_RECT, context::Context, shmup::DrawLayers, utils::Timer
+};
+use super::{
+    bullet_pattern::BulletPattern,
+    components::{Position, Velocity, Hitbox},
 };
 
 // Components
@@ -46,7 +36,7 @@ impl Player {
             (
                 PlayerState::Idle,
                 sprite,
-                PLAYER_DRAW_ORDER,
+                DrawLayers::Player.order(0),
                 Position(spawn),
                 Velocity(Vec2::ZERO),
                 Hitbox(Self::HITBOX),
