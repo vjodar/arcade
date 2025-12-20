@@ -69,6 +69,7 @@ pub mod components {
 }
 
 pub mod systems {
+    use std::collections::{ HashMap, HashSet };
     use hecs::Entity;
     use macroquad::{color::{LIME, RED, WHITE}, input::{KeyCode, is_key_down}, math::{Rect, Vec2, vec2}, time::get_frame_time};
     use crate::{
@@ -84,30 +85,58 @@ pub mod systems {
         player::{FireHoldTimer, Player, PlayerState}
     };
 
+    #[derive(Default)]
+    struct Events {
+        damage: HashMap<Entity, i32>,
+        despawn: HashSet<Entity>,
+    }
+
+    impl Events {
+        fn damage(&mut self, id: Entity, dmg: i32) {
+            let current_damage = self.damage.entry(id).or_insert(0);
+            *current_damage += dmg;
+        }
+
+        fn despawn(&mut self, id: Entity) {
+            self.despawn.insert(id);
+        }
+
+        fn flush(self, ctx: &mut Context) {
+            self.damage
+                .into_iter()
+                .for_each(|(id, dmg)| match ctx.world.query_one_mut::<&mut Health>(id) {
+                    Ok(Health(hp)) => *hp -= dmg,
+                    _ => (),
+                });
+
+            self.despawn.into_iter().for_each(|id| ctx.world.despawn(id).unwrap());            
+        }
+    }
 
     pub fn update(game: &mut Shmup, ctx: &mut Context) {
         match game.state { 
 			GameState::Play => {
                 let player = game.player;
                 let enemy_hitboxes = &get_enemy_hitboxes(ctx);
+                let mut events = Events::default();
                 
+                update_sprites(ctx);
                 apply_velocity(ctx);
                 process_player_attack_input(ctx, player);
                 process_player_movement_input(ctx, player);
                 update_player_spreadshot_attack(ctx, player);
-                update_player_beam_attack(ctx, player, enemy_hitboxes);
+                update_player_beam_attack(ctx, player, enemy_hitboxes, &mut events);
                 update_enemy_ai(ctx, player);
                 clamp_player_to_screen(ctx, player);
-                move_and_collide_player_bullets(ctx, enemy_hitboxes);
-                collide_enemy_bullets(ctx, player);
-                update_sprites(ctx);
-                
-                despawn_offscreen_bullets(ctx);
-                despawn_dead_enemies(ctx);                
+                move_and_collide_player_bullets(ctx, enemy_hitboxes, &mut events);
+                collide_enemy_bullets(ctx, player, &mut events);                
+                despawn_offscreen_bullets(ctx, &mut events);
+                despawn_dead_enemies(ctx, &mut events);
                 
                 ctx.command_buffer.run_on(&mut ctx.world);
 				
 				game.scheduler.update(ctx);
+                events.flush(ctx);
 			}
 		}
     }
@@ -116,6 +145,7 @@ pub mod systems {
         match game.state {
             GameState::Play => {
                 draw_sprites(ctx);
+                _draw_hitboxes(ctx);
             }
         }
     }
@@ -159,7 +189,7 @@ pub mod systems {
     
     fn process_player_attack_input(ctx: &mut Context, player: Entity) {
         let query = ctx.world.query_one_mut::<(&mut PlayerState, &mut FireHoldTimer)>(player);
-        let (player_state, FireHoldTimer(ref mut fire_hold_timer)) = query.unwrap();
+        let (player_state, FireHoldTimer(fire_hold_timer)) = query.unwrap();
         
         let (shot_btn, beam_btn) = (is_key_down(KeyCode::Z), is_key_down(KeyCode::X));
         let next_state = match (&player_state, shot_btn, beam_btn) {
@@ -192,16 +222,21 @@ pub mod systems {
     
     fn update_player_spreadshot_attack(ctx: &mut Context, player: Entity) {
         let query = ctx.world.query_one_mut::<(&PlayerState, &Position, &mut BulletPattern)>(player);
-        let (state, Position(ref pos), bullet_pattern) = query.unwrap();
+        let (state, Position(pos), bullet_pattern) = query.unwrap();
         if let PlayerState::Spreadshot = state {
             let target = Vec2::ZERO;
             bullet_pattern.update(pos, &target, &mut ctx.command_buffer);
         }
     }
     
-    fn update_player_beam_attack(ctx: &mut Context, player: Entity, enemies: &[(Entity, Rect)]) {    
+    fn update_player_beam_attack(
+        ctx: &mut Context, 
+        player: Entity, 
+        enemies: &[(Entity, Rect)],
+        events: &mut Events,
+    ) {
         let query = ctx.world.query_one_mut::<(&mut PlayerState, &Position)>(player);
-        let (state, Position(ref pos)) = query.unwrap();
+        let (state, Position(pos)) = query.unwrap();
         
         if let PlayerState::Beam = state {
             let beam_w = Player::BEAM_WIDTH;
@@ -220,12 +255,11 @@ pub mod systems {
             
             // Damage the beamed enemy 
             if let Some(enemy) = damaged_enemy {
-                let query = ctx.world.query_one_mut::<&mut Health>(enemy);
-                let Health(ref mut hp) = query.unwrap();   
-                *hp -= Player::BEAM_DAMAGE;            
+                events.damage(enemy, Player::BEAM_DAMAGE);
             }
             
             // Draw Beam
+            // TODO: move this to the draw() function
             ctx.draw.rect(Rect::new(x, top, beam_w, bottom - top), WHITE, DrawLayers::PlayerBeam.order(0));
         }
     }
@@ -258,56 +292,61 @@ pub mod systems {
     
     // Moves player bullets and damages enemies along their paths. Uses collision module to prevent
     // tunneling due to very high velocities of player bullets.
-    fn move_and_collide_player_bullets(ctx: &mut Context, enemies: &[(Entity, Rect)]) {
-        let mut damaged_enemies = Vec::new();
-        
-        type Q<'a> = (&'a mut Position, &'a Hitbox, &'a TunnelingVelocity);
-        let query = ctx.world.query_mut::<Q>().with::<&PlayerBullet>();
-        for (bullet_id, (Position(ref mut pos), Hitbox(rect), TunnelingVelocity(vel))) in query {
-            let bullet = rect.offset(*pos);
-            let delta = *vel * get_frame_time();
-            let dest = bullet.point() + delta;
-            let enemy_hitboxes = enemies.iter().map(|(_, r)| *r);
-            
-            match collision::check(bullet, dest, enemy_hitboxes) {
-                None => *pos += delta,
-                Some(result) => {
-                    let (enemy_id, _) = enemies[result.index];
-                    damaged_enemies.push(enemy_id); 
-                    *pos = result.position; 
-                    ctx.command_buffer.despawn(bullet_id);
+    fn move_and_collide_player_bullets(
+        ctx: &mut Context, 
+        enemies: &[(Entity, Rect)],
+        events: &mut Events,
+    ) {
+        ctx.world
+            .query_mut::<(&mut Position, &Hitbox, &TunnelingVelocity)>()
+            .with::<&PlayerBullet>()
+            .into_iter()
+            .for_each(|(bullet_id, (Position(pos), Hitbox(rect), &TunnelingVelocity(vel)))| {
+                let bullet = rect.offset(*pos);
+                let delta = vel * get_frame_time();
+                let dest = bullet.point() + delta;
+                let enemy_hitboxes = enemies.iter().map(|(_, r)| *r);
+                
+                match collision::check(bullet, dest, enemy_hitboxes) {
+                    None => *pos += delta,
+                    Some(result) => {
+                        let (enemy_id, _) = enemies[result.index];
+                        *pos = result.position;  
+                        events.damage(enemy_id, Player::SHOT_DAMAGE);
+                        events.despawn(bullet_id);
+                    }
                 }
-            }
-        }
-        
-        for id in damaged_enemies {
-            let query = ctx.world.query_one_mut::<&mut Health>(id);
-            let Health(ref mut hp) = query.unwrap();
-            *hp -= Player::SHOT_DAMAGE; println!("hp: {hp}");
-        }
+            })
     }
     
-    fn collide_enemy_bullets(ctx: &mut Context, player: Entity) {
-        let query = ctx.world.query_one_mut::<(&Hitbox, &Position)>(player);
-        let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
-        let player_hitbox = rect.offset(*pos);
-        
-        let query = ctx.world.query_mut::<(&Hitbox, &Position)>().with::<&EnemyBullet>();
-        for (id, (Hitbox(ref rect), Position(ref pos))) in query {
-            let enemy_hitbox = rect.offset(*pos);
-            
-            if enemy_hitbox.overlaps(&player_hitbox) {
-                println!("Hit Player!"); // TODO
-                ctx.draw.rect(SCREEN_RECT, RED, None);
-                ctx.command_buffer.despawn(id);
-            }
-        }
+    fn collide_enemy_bullets(ctx: &mut Context, player: Entity, events: &mut Events) {
+        let player_hitbox = ctx.world 
+            .query_one_mut::<(&Hitbox, &Position)>(player)
+            .map(|(&Hitbox(rect), &Position(pos))| rect.offset(pos))
+            .unwrap();
+
+        ctx.world 
+            .query_mut::<(&Hitbox, &Position)>()
+            .with::<&EnemyBullet>()
+            .into_iter()
+            .filter_map(|(id, (&Hitbox(rect), &Position(pos)))| {
+                match rect.offset(pos).overlaps(&player_hitbox) {
+                    true => Some(id),
+                    false => None,
+                }
+            })
+            .for_each(|bullet| {
+                ctx.draw.rect(SCREEN_RECT, RED, None); println!("hit player!"); // TODO
+                events.damage(player, EnemyBullet::DAMAGE);
+                events.despawn(bullet);
+            });
     }
     
     fn update_sprites(ctx: &mut Context) {
-        for (_, spr) in ctx.world.query_mut::<&mut Sprite>() {
-            spr.update();
-        }
+        ctx.world
+            .query_mut::<&mut Sprite>()
+            .into_iter()
+            .for_each(|(_, spr)| spr.update());
     }
     
     pub fn draw_sprites(ctx: &mut Context) {
@@ -318,27 +357,32 @@ pub mod systems {
     }
     
     fn _draw_hitboxes(ctx: &mut Context) {
-        let query = ctx.world.query_mut::<(&Hitbox, &Position)>();
-        for (_, (Hitbox(ref rect), Position(ref pos))) in query {
-            ctx.draw.rect_lines(rect.offset(*pos), 2.0, LIME, Some(DrawOrder(u32::MAX, 0)));
-        }
+        ctx.world
+            .query_mut::<(&Hitbox, &Position)>()
+            .into_iter()
+            .map(|(_, (&Hitbox(rect), &Position(pos)))| rect.offset(pos))
+            .for_each(|r| ctx.draw.rect_lines(r, 2.0, LIME, Some(DrawOrder(u32::MAX, 0))));
     }
     
-    fn despawn_offscreen_bullets(ctx: &mut Context) {
-        let query = ctx.world.query_mut::<&Position>().with::<&BulletSize>();
-        for (id, Position(ref pos)) in query {
-            if SCREEN_RECT.contains(*pos) == false {
-                ctx.command_buffer.despawn(id);
-            }
-        }
+    fn despawn_offscreen_bullets(ctx: &mut Context, events: &mut Events) {
+        ctx.world
+            .query_mut::<&Position>()
+            .with::<&BulletSize>()
+            .into_iter()
+            .for_each(|(id, &Position(pos))| match SCREEN_RECT.contains(pos) {
+                true => (),
+                false => events.despawn(id),
+            });
     }
     
-    fn despawn_dead_enemies(ctx: &mut Context) {
-        let query = ctx.world.query_mut::<&Health>().with::<&Ai>();
-        for (id, Health(ref hp)) in query {
-            if *hp <= 0 { 
-                ctx.command_buffer.despawn(id);
-            }
-        }
+    fn despawn_dead_enemies(ctx: &mut Context, events: &mut Events) {
+        ctx.world
+            .query_mut::<&Health>()
+            .with::<&Ai>()
+            .into_iter()
+            .for_each(|(id, &Health(hp))| match hp {
+                ..1 => events.despawn(id),
+                1.. => (),
+            });
     }
 }

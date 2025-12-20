@@ -39,6 +39,10 @@ impl BulletSize {
     }
 }
 
+impl EnemyBullet {
+    pub const DAMAGE: i32 = 1;
+}
+
 // Entities
 pub type EnemyBulletBundle = (
     EnemyBullet,
