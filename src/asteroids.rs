@@ -80,8 +80,9 @@ impl Asteroids {
 }
 
 mod components {
-    use macroquad::math::Circle;
+    use macroquad::{color::WHITE, math::{Circle, Vec2}, rand};
     pub use crate::{
+        draw::draw_buffer::DrawBuffer,
         utils::Timer,
         common::{
             Position,
@@ -103,28 +104,78 @@ mod components {
         Medium,
         Small,
     }
-    
-    pub struct DrawPoly {
-        pub sides: u8,
-        pub radius: f32,
+
+    impl Asteroid {
+        pub fn radius(self) -> f32 {
+            let r = rand::gen_range(18.0, 22.0);
+
+            match self {
+                Self::Large => r,
+                Self::Medium => r * 0.6,
+                Self::Small => r * 0.36,
+            }
+        }
+
+        // pub fn size_down(self) -> Option<Self> {
+        //     match self {
+        //         Self::Large => Some(Self::Medium),
+        //         Self::Medium => Some(Self::Small),
+        //         Self::Small => None,
+        //     }
+        // }
+    }
+
+    #[derive(Default)]
+    pub struct Poly {
+        // lines: [Option<(Vec2, Vec2)>; Self::MAX_LINE_COUNT],
+        points: Vec<Vec2>,
+    }
+
+    impl Poly {
+        pub fn new(points: impl Iterator<Item=Vec2>) -> Self {
+            Self {
+                points: points.collect(),
+            }
+        }
+
+        pub fn draw(&self, draw_buffer: &mut DrawBuffer, position: Vec2, rotation: f32) {
+            let (s, c) = rotation.sin_cos();
+            let translate = |p: Vec2| Vec2::new(p.x * c - p.y * s, p.x * s + p.y * c) + position;
+
+            // self.points  
+            //     .iter()
+            //     .filter_map(|&point_opt| point_opt)
+            //     .map(|(p0, p1)| (translate(p0), translate(p1)))
+            //     .for_each(|(p0, p1)| draw_buffer.line(p0, p1, 1.0, WHITE, None));
+            self.points
+                .windows(2)
+                .map(|&[p0, p1]| (translate(p0), translate(p1)))
+                .for_each(|(p0, p1)| draw_buffer.line(p0, p1, 1.0, WHITE, None));
+        }
     }
 }
 
 mod entities {
+    use std::f32::consts::TAU;
+
     use hecs::{ Entity, CommandBuffer };
     use macroquad::{
         rand,
         math::{ vec2, Vec2, Circle },
     };
     use crate::{ 
-        Context, 
-        utils::Timer,
+        Context, SCREEN_RECT, utils::Timer
     };
     use super::components::*;
     
     const MISSILE_SPEED: f32 = 200.0;
-    const MIDDILE_LIFESPAN: f32 = 0.6;
+    const MISSILE_LIFESPAN: f32 = 0.6;
     const BLASTER_COOLDOWN: f32 = 0.2;
+    const SHIP_POLY_LINES: &[(Vec2, Vec2)] = &[
+        (vec2(10.0, 0.0), vec2(-10.0, -5.0)),
+        (vec2(10.0, 0.0), vec2(-10.0, 5.0)),
+        (vec2(-10.0, -5.0), vec2(-10.0, 5.0)),
+    ];
     
     pub fn spawn_missile(cmd: &mut CommandBuffer, pos: Vec2, angle: f32) {
         let vx = angle.cos() * MISSILE_SPEED;
@@ -136,13 +187,13 @@ mod entities {
                 Missile,
                 Position(pos),
                 Velocity(vec2(vx, vy)),
-                Lifespan(Timer::new(MIDDILE_LIFESPAN, true)),
+                Lifespan(Timer::new(MISSILE_LIFESPAN, true)),
                 Rotation(angle),
                 Hitbox(Circle::new(0.0, 0.0, radius)),
-                DrawPoly {
-                    sides: 3,
-                    radius,
-                }
+                // DrawPoly {
+                //     sides: 3,
+                //     radius,
+                // }
             )
         );
     }
@@ -152,15 +203,12 @@ mod entities {
         
         ctx.world.spawn(
             (
-                Position(vec2(100.0, 100.0)),
+                Position(SCREEN_RECT.center()),
                 Velocity(Vec2::ZERO),
                 Rotation(0.0),
                 BlasterCooldown(Timer::new(BLASTER_COOLDOWN, true)),
                 Hitbox(Circle::new(0.0, 0.0, radius)),
-                DrawPoly {
-                    sides: 3,
-                    radius,
-                },
+                Poly::new(SHIP_POLY_LINES.iter().map(|&p| p)),
             )
         )
     }
@@ -177,34 +225,52 @@ mod entities {
                 _ => vec2(rand_val, 200.0),
             };
             
-            let vx = rand::gen_range(-1.0, 1.0);
-            let vy = rand::gen_range(-1.0, 1.0);
-            let vel = vec2(vx, vy).normalize() * 10.0;
-            let radius = rand::gen_range(8.0, 12.0);
-            let hitbox = Circle::new(0.0, 0.0, radius);
-            
-            (
-                Asteroid::Large,
-                Velocity(vel),
-                Position(spawn_pos),
-                Rotation(0.0),
-                RadialVelocity(rand::gen_range(0.0, 6.0)),
-                Hitbox(hitbox),
-                Health(5),
-                DrawPoly {
-                    sides: rand::gen_range(5.0, 9.0) as u8,
-                    radius,
-                },
-            )
+            spawn_asteroid(spawn_pos, Asteroid::Large)
         });
         
         ctx.world.spawn_batch(asteroids);
+    }
+
+    const ASTEROID_MOVESPEED_MIN: f32 = 5.0;
+    const ASTEROID_MOVESPEED_MAX: f32 = 10.0;
+    pub fn spawn_asteroid(pos: Vec2, size: Asteroid) -> impl hecs::Bundle {
+        let dir = Vec2::from_angle(rand::gen_range(0.0, TAU));
+        let speed = rand::gen_range(ASTEROID_MOVESPEED_MIN, ASTEROID_MOVESPEED_MAX);
+        let vel = speed * dbg!(dir);
+        let radius = size.radius();
+        let hitbox = Circle::new(0.0, 0.0, radius);
+
+        let point_count = 10;
+        let mut last_angle = 0.0;
+        let mut last_radius = radius;
+        let poly_lines =  (1..=point_count).map(|i| {
+            let angle = i as f32 / point_count as f32 * TAU;
+            let radius = match (i == point_count, rand::gen_range(0, 4)) {
+                (false, 0) => radius * rand::gen_range(0.5, 1.0),
+                _ => radius,
+            };
+            let p0 = Vec2::from_angle(last_angle) * last_radius;
+            let p1 = Vec2::from_angle(angle) * radius;
+            last_angle = angle;
+            last_radius = radius;
+            (p0, p1)
+        });
+
+        (
+            size,
+            Velocity(vel),
+            Position(pos),
+            Rotation(0.0),
+            RadialVelocity(rand::gen_range(0.0, 2.0)),
+            Hitbox(hitbox),
+            Poly::new(poly_lines),
+        )
     }
 }
 
 mod systems {
     use macroquad::{
-        color::{GREEN, WHITE}, 
+        color::{GREEN}, 
         input::{KeyCode, is_key_down}, 
         math::{Circle, Vec2, vec2}, 
         rand, time::get_frame_time,
@@ -273,10 +339,10 @@ mod systems {
                     RadialVelocity(rand::gen_range(0.0, 6.0)),
                     Hitbox(hitbox),
                     Health(hp),
-                    DrawPoly {
-                        sides: rand::gen_range(5.0, 9.0) as u8,
-                        radius,
-                    },
+                    // DrawPoly {
+                    //     sides: rand::gen_range(5.0, 9.0) as u8,
+                    //     radius,
+                    // },
                 )
             );
             
@@ -289,10 +355,10 @@ mod systems {
                     RadialVelocity(rand::gen_range(0.0, 6.0)),
                     Hitbox(hitbox),
                     Health(hp),
-                    DrawPoly {
-                        sides: rand::gen_range(5.0, 9.0) as u8,
-                        radius,
-                    },
+                    // DrawPoly {
+                    //     sides: rand::gen_range(5.0, 9.0) as u8,
+                    //     radius,
+                    // },
                 )
             );
         }
@@ -386,23 +452,27 @@ mod systems {
     }
     
     pub fn no_more_asteroids(ctx: &mut Context) -> bool {
-        !ctx.world
+        ctx.world
             .query_mut::<&Asteroid>()
             .into_iter()
-            .any(|_| true)
+            .next()
+            .is_none()
     }
-    
+
     pub fn draw_polygons(ctx: &mut Context) {
-        let query = ctx.world.query_mut::<(&DrawPoly, &Position, &Rotation)>();
-        for (_, (&DrawPoly { sides, radius }, &Position(pos), &Rotation(rot))) in query {
-            ctx.draw.poly_lines(pos, sides, radius, rot, 1.5, WHITE, None);
-        }
+        let draw = &mut ctx.draw;
+
+        ctx.world 
+            .query_mut::<(&Poly, &Position, &Rotation)>()
+            .into_iter()
+            .for_each(|(_, (poly, &Position(pos), &Rotation(rot)))| poly.draw(draw, pos, rot));
     }
     
     pub fn _draw_hitboxes(ctx: &mut Context) {
-        for (_, (Hitbox(circ), &Position(pos))) in ctx.world.query_mut::<(&Hitbox, &Position)>() {
-            let Circle { x, y, r } = circ.offset(pos);
-            ctx.draw.circle_lines(vec2(x, y), r, 1.0, GREEN, None);
-        }
+        ctx.world
+            .query_mut::<(&Hitbox, &Position)>()
+            .into_iter()
+            .map(|(_, (Hitbox(circ), &Position(pos)))| circ.offset(pos))
+            .for_each(|c| ctx.draw.circle_lines(c.point(), c.radius(), 1.0, GREEN, None));
     }
 }
