@@ -345,6 +345,11 @@ pub mod draw_buffer {
             self.draw_or_buffer(call, draw_order);
         }
 
+        pub fn point(&mut self, pos: Vec2, color: Color, draw_order: Option<DrawOrder>) {
+            let call = DrawCall::Rect(Rect::new(pos.x, pos.y, 1.0, 1.0), color, None);
+            self.draw_or_buffer(call, draw_order);
+        }
+
         pub fn rect_lines(
             &mut self, 
             rect: Rect, 

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+use hecs::Entity;
 use macroquad::input::{
     is_key_pressed,
     KeyCode,
@@ -14,8 +16,14 @@ enum State {
     Gameover,
 }
 
+#[derive(Default)]
+struct Events {
+    despawn: HashSet<Entity>,
+}
+
 pub struct Asteroids {
     state: State,
+    events: Events,
     player_id: hecs::Entity,
 }
 
@@ -26,11 +34,14 @@ impl Asteroids {
         
         Self {
             state: State::Title,
+            events: Events::default(),
             player_id,
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
+        let events = &mut self.events;
+
         match self.state {
             State::Title => {
                 ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), SCREEN_RECT.center());
@@ -47,13 +58,15 @@ impl Asteroids {
                 systems::wrap_position(ctx);
                 systems::steer_ship(ctx, self.player_id);
                 systems::thrust_ship(ctx, self.player_id);
-                systems::run_lifespans(ctx);
-                systems::handle_missile_asteroid_collisions(ctx);
+                systems::run_lifespans(ctx, events);
+                systems::handle_missile_asteroid_collisions(ctx, events);
                 systems::destroy_dead_asteroids(ctx);
+                systems::flush_despawn_events(ctx, events);
                 let player_killed = systems::handle_asteroid_ship_collisions(ctx, self.player_id);
                 let player_won = systems::no_more_asteroids(ctx);
                 
                 systems::draw_polygons(ctx);
+                systems::draw_missiles(ctx);
                 // systems::_draw_hitboxes(ctx);
                 
                 if player_killed || player_won {
@@ -90,13 +103,17 @@ mod components {
         },
     };
     
-    pub struct Missile;
     pub struct Rotation(pub f32);
     pub struct RadialVelocity(pub f32);
     pub struct Hitbox(pub Circle);
     pub struct BlasterCooldown(pub Timer);
     pub struct Lifespan(pub Timer);
     pub struct Health(pub i32);
+
+    pub enum Missile {
+        Player,
+        Ufo,
+    }
     
     #[derive(Copy, Clone)]
     pub enum Asteroid {
@@ -115,14 +132,6 @@ mod components {
                 Self::Small => r * 0.36,
             }
         }
-
-        // pub fn size_down(self) -> Option<Self> {
-        //     match self {
-        //         Self::Large => Some(Self::Medium),
-        //         Self::Medium => Some(Self::Small),
-        //         Self::Small => None,
-        //     }
-        // }
     }
 
     #[derive(Default)]
@@ -132,24 +141,20 @@ mod components {
     }
 
     impl Poly {
-        pub fn new(points: impl Iterator<Item=Vec2>) -> Self {
-            Self {
-                points: points.collect(),
-            }
+        pub fn new(points_iter: impl Iterator<Item=Vec2>) -> Self {
+            let mut points = points_iter.collect::<Vec<_>>();
+            points.push(*points.first().unwrap());
+            
+            Self { points }
         }
 
         pub fn draw(&self, draw_buffer: &mut DrawBuffer, position: Vec2, rotation: f32) {
             let (s, c) = rotation.sin_cos();
             let translate = |p: Vec2| Vec2::new(p.x * c - p.y * s, p.x * s + p.y * c) + position;
 
-            // self.points  
-            //     .iter()
-            //     .filter_map(|&point_opt| point_opt)
-            //     .map(|(p0, p1)| (translate(p0), translate(p1)))
-            //     .for_each(|(p0, p1)| draw_buffer.line(p0, p1, 1.0, WHITE, None));
             self.points
                 .windows(2)
-                .map(|&[p0, p1]| (translate(p0), translate(p1)))
+                .map(|w| (translate(w[0]), translate(w[1])))
                 .for_each(|(p0, p1)| draw_buffer.line(p0, p1, 1.0, WHITE, None));
         }
     }
@@ -171,10 +176,10 @@ mod entities {
     const MISSILE_SPEED: f32 = 200.0;
     const MISSILE_LIFESPAN: f32 = 0.6;
     const BLASTER_COOLDOWN: f32 = 0.2;
-    const SHIP_POLY_LINES: &[(Vec2, Vec2)] = &[
-        (vec2(10.0, 0.0), vec2(-10.0, -5.0)),
-        (vec2(10.0, 0.0), vec2(-10.0, 5.0)),
-        (vec2(-10.0, -5.0), vec2(-10.0, 5.0)),
+    const SHIP_POLY_LINES: &[Vec2] = &[
+        vec2(10.0, 0.0),
+        vec2(-10.0, -5.0),
+        vec2(-10.0, 5.0),
     ];
     
     pub fn spawn_missile(cmd: &mut CommandBuffer, pos: Vec2, angle: f32) {
@@ -184,16 +189,12 @@ mod entities {
         
         cmd.spawn(
             (
-                Missile,
+                Missile::Player,
                 Position(pos),
                 Velocity(vec2(vx, vy)),
                 Lifespan(Timer::new(MISSILE_LIFESPAN, true)),
                 Rotation(angle),
-                Hitbox(Circle::new(0.0, 0.0, radius)),
-                // DrawPoly {
-                //     sides: 3,
-                //     radius,
-                // }
+                Hitbox(Circle::new(0.0, 0.0, radius)),                
             )
         );
     }
@@ -236,25 +237,20 @@ mod entities {
     pub fn spawn_asteroid(pos: Vec2, size: Asteroid) -> impl hecs::Bundle {
         let dir = Vec2::from_angle(rand::gen_range(0.0, TAU));
         let speed = rand::gen_range(ASTEROID_MOVESPEED_MIN, ASTEROID_MOVESPEED_MAX);
-        let vel = speed * dbg!(dir);
+        let vel = speed * dir;
         let radius = size.radius();
         let hitbox = Circle::new(0.0, 0.0, radius);
 
         let point_count = 10;
-        let mut last_angle = 0.0;
-        let mut last_radius = radius;
-        let poly_lines =  (1..=point_count).map(|i| {
-            let angle = i as f32 / point_count as f32 * TAU;
-            let radius = match (i == point_count, rand::gen_range(0, 4)) {
-                (false, 0) => radius * rand::gen_range(0.5, 1.0),
-                _ => radius,
-            };
-            let p0 = Vec2::from_angle(last_angle) * last_radius;
-            let p1 = Vec2::from_angle(angle) * radius;
-            last_angle = angle;
-            last_radius = radius;
-            (p0, p1)
-        });
+        let poly_points = (0..point_count)
+            .map(|i| i as f32 / point_count as f32 * TAU)
+            .map(|a| {
+                let r = match rand::gen_range(0, 4) {
+                    0 => rand::gen_range(0.5, 1.0) * radius,
+                    _ => radius,
+                };
+                Vec2::from_angle(a) * r
+            });
 
         (
             size,
@@ -263,22 +259,21 @@ mod entities {
             Rotation(0.0),
             RadialVelocity(rand::gen_range(0.0, 2.0)),
             Hitbox(hitbox),
-            Poly::new(poly_lines),
+            Poly::new(poly_points),
         )
     }
 }
 
 mod systems {
     use macroquad::{
-        color::{GREEN}, 
+        color::{GREEN, WHITE}, 
         input::{KeyCode, is_key_down}, 
         math::{Circle, Vec2, vec2}, 
         rand, time::get_frame_time,
     };
     use hecs::Entity;
     use crate::{
-        utils::TimerResult,
-        Context,
+        Context, asteroids::Events, utils::TimerResult
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -364,7 +359,7 @@ mod systems {
         }
     }
     
-    pub fn handle_missile_asteroid_collisions(ctx: &mut Context) {
+    pub fn handle_missile_asteroid_collisions(ctx: &mut Context, events: &mut Events) {
         let missiles: Vec<_> = ctx.world
             .query_mut::<(&Position, &Hitbox)>()
             .with::<&Missile>()
@@ -372,23 +367,31 @@ mod systems {
             .map(|(id, (Position(pos), Hitbox(circ)))| (id, circ.offset(*pos)))
             .collect();
             
-        let query = ctx.world.query_mut::<(&Position, &Hitbox, &mut Health)>().with::<&Asteroid>();
-        for (_, (Position(ref pos), Hitbox(ref circ), Health(ref mut hp))) in query {
-            let a = circ.offset(*pos);
-            if let Some((missile_id, _)) = missiles.iter().find(|(_, m)| a.overlaps(m)) {
-                *hp -= 1;
-                ctx.command_buffer.despawn(*missile_id);
-            }
-        }
+        let to_despawn = ctx.world
+            .query_mut::<(&Position, &Hitbox)>()
+            .with::<&Asteroid>()
+            .into_iter()
+            .map(|(id, (&Position(pos), Hitbox(circ)))| (id, circ.offset(pos)))
+            .flat_map(|(a_id, a)| missiles.iter().map(move |&(m_id, m)| (m_id, m, a_id, a)))
+            .filter_map(|(m_id, m, a_id, a)| match m.overlaps(&a) {
+                true => Some([m_id, a_id]),
+                false => None,
+            })
+            .flatten();
+
+        events.despawn.extend(to_despawn);
     }
     
-    pub fn run_lifespans(ctx: &mut Context) {
-        let query = ctx.world.query_mut::<&mut Lifespan>();
-        for (id, Lifespan(ref mut timer)) in query {
-            if let TimerResult::Elapsed = timer.update() {
-                ctx.command_buffer.despawn(id);
-            }
-        }
+    pub fn run_lifespans(ctx: &mut Context, events: &mut Events) {
+        let to_despawn = ctx.world
+            .query_mut::<&mut Lifespan>()
+            .into_iter()
+            .filter_map(|(id, Lifespan(timer))| match timer.elapsed() {
+                true => Some(id),
+                false => None,
+            });
+
+        events.despawn.extend(to_despawn);
     }
     
     // Fires ship blaster, updates blaster cooldown timer 
@@ -459,6 +462,24 @@ mod systems {
             .is_none()
     }
 
+    pub fn flush_despawn_events(ctx: &mut Context, events: &mut Events) {
+        events.despawn.drain().for_each(|id| {
+            if ctx.world.query_one_mut::<&Missile>(id).is_ok() { return }
+
+            if let Ok(result) = ctx.world.query_one_mut::<(&Asteroid, &Position, &Velocity)>(id) {
+                let (&asteroid, &Position(pos), &Velocity(vel)) = result;
+                
+                match asteroid {
+                    Asteroid::Large => todo!(),
+                    Asteroid::Medium => todo!(),
+                    Asteroid::Small => todo!(),
+                }
+
+                return;
+            }
+        })
+    }
+
     pub fn draw_polygons(ctx: &mut Context) {
         let draw = &mut ctx.draw;
 
@@ -466,6 +487,14 @@ mod systems {
             .query_mut::<(&Poly, &Position, &Rotation)>()
             .into_iter()
             .for_each(|(_, (poly, &Position(pos), &Rotation(rot)))| poly.draw(draw, pos, rot));
+    }
+
+    pub fn draw_missiles(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<&Position>()
+            .with::<&Missile>()
+            .into_iter()
+            .for_each(|(_, &Position(pos))| ctx.draw.point(pos, WHITE, None));
     }
     
     pub fn _draw_hitboxes(ctx: &mut Context) {
