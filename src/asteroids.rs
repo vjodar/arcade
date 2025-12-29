@@ -18,6 +18,7 @@ enum State {
 
 #[derive(Default)]
 struct Events {
+    damage: Vec<Entity>,
     despawn: HashSet<Entity>,
 }
 
@@ -60,15 +61,14 @@ impl Asteroids {
                 systems::thrust_ship(ctx, self.player_id);
                 systems::run_lifespans(ctx, events);
                 systems::handle_missile_asteroid_collisions(ctx, events);
-                systems::flush_despawn_events(ctx, events);
-                let player_killed = systems::handle_asteroid_ship_collisions(ctx, self.player_id);
-                let player_won = systems::no_more_asteroids(ctx);
+                systems::flush_events(ctx, events);
+                systems::handle_asteroid_ship_collisions(ctx, self.player_id, events);
                 
                 systems::draw_polygons(ctx);
                 systems::draw_missiles(ctx);
                 // systems::_draw_hitboxes(ctx);
                 
-                if player_killed || player_won {
+                if systems::no_more_lives(ctx, self.player_id) || systems::no_more_asteroids(ctx) {
                     self.state = State::Gameover;                    
                 }
                 
@@ -111,7 +111,7 @@ mod components {
     pub struct Hitbox(pub Circle);
     pub struct BlasterCooldown(pub Timer);
     pub struct Lifespan(pub Timer);
-    pub struct Health(pub i32);
+    pub struct Lives(pub u8);
 
     pub enum Missile {
         Player,
@@ -191,6 +191,7 @@ mod entities {
         vec2(-10.0, -5.0),
         vec2(-10.0, 5.0),
     ];
+    const SHIP_START_LIVES: u8 = 5;
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
         let vx = angle.cos() * MISSILE_SPEED;
@@ -217,6 +218,7 @@ mod entities {
             BlasterCooldown(Timer::new(BLASTER_COOLDOWN, true)),
             Hitbox(Circle::new(0.0, 0.0, radius)),
             Poly::new(SHIP_POLY_POINTS.iter().map(|&p| p)),
+            Lives(SHIP_START_LIVES),
         )
     }
     
@@ -283,11 +285,9 @@ mod systems {
     
     const STEER_SPEED: f32 = 5.0;
     const THRUST_FORCE: f32 = 50.0;
-    const MAX_VEL_F32: f32 = 100.0;
-    const MAX_VEL: Vec2 = Vec2 { x: MAX_VEL_F32, y: MAX_VEL_F32 };
-    const SHIP_COLLISION_DAMAGE: i32 = 5;
+    const MAX_VEL: Vec2 = Vec2::splat(100.0);
     
-    pub fn handle_asteroid_ship_collisions(ctx: &mut Context, player_id: Entity) -> bool {
+    pub fn handle_asteroid_ship_collisions(ctx: &mut Context, player_id: Entity, events: &mut Events) {
         let asteroids: Vec<_> = ctx.world
             .query_mut::<(&Hitbox, &Position)>()
             .with::<&Asteroid>()
@@ -296,16 +296,11 @@ mod systems {
             .collect();
             
         let query = ctx.world.query_one_mut::<(&Hitbox, &Position)>(player_id);
-        let (Hitbox(ref circ), Position(ref pos)) = query.unwrap();
-        let ship = circ.offset(*pos);
+        let (Hitbox(circ), &Position(pos)) = query.unwrap();
+        let ship = circ.offset(pos);
         
-        match asteroids.iter().find(|(_, asteroid)| ship.overlaps(asteroid)) {
-            Some((a_id, _)) => {
-                let Health(ref mut hp) = ctx.world.query_one_mut::<&mut Health>(*a_id).unwrap();
-                *hp -= SHIP_COLLISION_DAMAGE;
-                true
-            }
-            None => false,
+        if let Some(&(a_id, _)) = asteroids.iter().find(|(_, asteroid)| ship.overlaps(asteroid)) {
+            events.damage.extend([a_id, player_id])
         }
     }
     
@@ -317,19 +312,16 @@ mod systems {
             .map(|(id, (Position(pos), Hitbox(circ)))| (id, circ.offset(*pos)))
             .collect();
             
-        let to_despawn = ctx.world
+        ctx.world
             .query_mut::<(&Position, &Hitbox)>()
             .with::<&Asteroid>()
             .into_iter()
             .map(|(id, (&Position(pos), Hitbox(circ)))| (id, circ.offset(pos)))
             .flat_map(|(a_id, a)| missiles.iter().map(move |&(m_id, m)| (m_id, m, a_id, a)))
-            .filter_map(|(m_id, m, a_id, a)| match m.overlaps(&a) {
-                true => Some([m_id, a_id]),
-                false => None,
-            })
-            .flatten();
-
-        events.despawn.extend(to_despawn);
+            .for_each(|(m_id, m, a_id, a)| if m.overlaps(&a) {
+                events.damage.push(a_id);
+                events.despawn.insert(m_id);
+            });
     }
     
     pub fn run_lifespans(ctx: &mut Context, events: &mut Events) {
@@ -388,13 +380,15 @@ mod systems {
     }
     
     pub fn wrap_position(ctx: &mut Context) {
-        let query = ctx.world.query_mut::<&mut Position>();
-        for (_, Position(ref mut pos)) in query {
-            if pos.x > 200.0 { pos.x = 0.0 };            
-            if pos.x < 0.0 { pos.x = 200.0 };            
-            if pos.y > 200.0 { pos.y = 0.0 };
-            if pos.y < 0.0 { pos.y = 200.0 };            
-        }
+        ctx.world
+            .query_mut::<&mut Position>()
+            .into_iter()
+            .for_each(|(_, Position(pos))| {
+                if pos.x > 200.0 { pos.x = 0.0 };
+                if pos.x < 0.0 { pos.x = 200.0 };
+                if pos.y > 200.0 { pos.y = 0.0 };
+                if pos.y < 0.0 { pos.y = 200.0 };
+            });
     }
     
     pub fn apply_radial_velocity(ctx: &mut Context) {
@@ -412,12 +406,34 @@ mod systems {
             .is_none()
     }
 
-    pub fn flush_despawn_events(ctx: &mut Context, events: &mut Events) {
+    pub fn no_more_lives(ctx: &mut Context, player_id: Entity) -> bool {
+        let &Lives(remaining) = ctx.world 
+            .query_one_mut::<&Lives>(player_id)
+            .unwrap();
+
+        remaining == 0
+    }
+
+    pub fn flush_events(ctx: &mut Context, events: &mut Events) {
         let world = &mut ctx.world;
+
+        events.damage.drain(..).for_each(|id| {
+            if let Ok(Lives(lives)) = world.query_one_mut::<&mut Lives>(id) {
+                if *lives > 0 {
+                    *lives -= 1;
+                }
+
+            } else if let Ok(_) = world.query_one_mut::<&Asteroid>(id) {
+                events.despawn.insert(id);
+
+            } else {
+                panic!("Damage event not handled");
+            }
+        });
 
         events.despawn.drain().for_each(|id| {
             if world.query_one_mut::<&Missile>(id).is_ok() {
-                
+                // Nothing
             } else if let Ok(res) = world.query_one_mut::<(&Asteroid, &Position, &Velocity)>(id) {
                 let (&asteroid, &Position(pos), &Velocity(vel)) = res;
                 let spawn_iter = [PI / 4.0, -PI / 4.0]
@@ -431,6 +447,9 @@ mod systems {
                     .map(|(s, v)| entities::spawn_asteroid(pos, s, v));
 
                 world.spawn_batch(spawn_iter);
+
+            } else {
+                panic!("Despawn event not handled!");
             }
 
             world.despawn(id).unwrap();
