@@ -67,7 +67,7 @@ impl Asteroids {
                 systems::draw_wrapping_polygons(ctx);
                 systems::draw_missiles(ctx);
                 // systems::_draw_hitboxes(ctx);
-                systems::_draw_poly_bounds(ctx);
+                // systems::_draw_poly_bounds(ctx);
                 
                 if systems::no_more_lives(ctx, self.player_id) || systems::no_more_asteroids(ctx) {
                     self.state = State::Gameover;                    
@@ -94,7 +94,7 @@ impl Asteroids {
 
 mod components {
     use macroquad::{ 
-        math::{Circle, Rect, Vec2}, 
+        math::{Circle, Vec2}, 
     };
     pub use crate::{
         utils::Timer,
@@ -113,7 +113,7 @@ mod components {
 
     pub enum Missile {
         Player,
-        // Ufo,
+        Ufo,
     }
     
     #[derive(Copy, Clone)]
@@ -146,27 +146,23 @@ mod components {
     #[derive(Default)]
     pub struct Poly {
         points: Vec<Vec2>,
-        bounds: Rect,
+        radius: f32,
     }
 
     impl Poly {
         pub fn new(points_iter: impl Iterator<Item=Vec2>) -> Self {
             let mut points = points_iter.collect::<Vec<_>>();
             
-            // bounding box will enclose polygon, not matter rotation.
-            // width and height will be 2x farthest point
-            let bounds = {
-                let r = points.iter().fold(0.0, |r, e| e.abs().max_element().max(r));
-                Rect::new(-r, -r, r * 2.0, r * 2.0)
-            };
+            // radius of bounding circle
+            let radius = points.iter().fold(0.0, |r, e| e.abs().max_element().max(r));
             
             points.push(*points.first().unwrap());
 
-            Self { points, bounds }
+            Self { points, radius }
         }
 
-        pub fn bounds(&self) -> Rect {
-            self.bounds 
+        pub fn radius(&self) -> f32 {
+            self.radius 
         }
 
         pub fn lines(&self, rotation: f32) -> impl Iterator<Item=(Vec2, Vec2)> + use<'_> {
@@ -191,7 +187,6 @@ mod entities {
     use super::components::*;
     
     const MISSILE_SPEED: f32 = 200.0;
-    const MISSILE_RADIUS: f32 = 1.0;
     const MISSILE_LIFESPAN: f32 = 0.6;
     const BLASTER_COOLDOWN: f32 = 0.2;
     const SHIP_POLY_POINTS: &[Vec2] = &[
@@ -203,14 +198,13 @@ mod entities {
     const SHIP_START_LIVES: u8 = 5;
     const SHIP_RADIUS: f32 = 5.0;
     
-    pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
+    pub fn spawn_missile(missile: Missile, pos: Vec2, angle: f32) -> impl Bundle {
         (
-            Missile::Player,
+            missile,
             Position(pos),
             Velocity(Vec2::from_angle(angle) * MISSILE_SPEED),
             Lifespan(Timer::new(MISSILE_LIFESPAN, true)),
-            Rotation(angle),
-            Hitbox(Circle::new(0.0, 0.0, MISSILE_RADIUS)),                
+            Rotation(angle),               
         )
     }
     
@@ -221,7 +215,7 @@ mod entities {
             Rotation(0.0),
             BlasterCooldown(Timer::new(BLASTER_COOLDOWN, true)),
             Hitbox(Circle::new(0.0, 0.0, SHIP_RADIUS)),
-            Poly::new(SHIP_POLY_POINTS.iter().map(|&p| p * 3.0)),
+            Poly::new(SHIP_POLY_POINTS.iter().map(|&p| p)),
             Lives(SHIP_START_LIVES),
         )
     }
@@ -272,9 +266,9 @@ mod entities {
 mod systems {
     use std::f32::consts::PI;
     use macroquad::{
-        color::{GREEN, WHITE}, 
+        color::{GREEN, RED, WHITE}, 
         input::{KeyCode, is_key_down}, 
-        math::{Vec2, vec2},
+        math::{Circle, Vec2, vec2},
         time::get_frame_time,
     };
     use hecs::Entity;
@@ -302,18 +296,23 @@ mod systems {
         let query = ctx.world.query_one_mut::<(&Hitbox, &Position)>(player_id);
         let (Hitbox(circ), &Position(pos)) = query.unwrap();
         let ship = circ.offset(pos);
+        let hit_asteroid = asteroids.iter()
+            .flat_map(|&(a_id, asteroid)| wrapping_circles(asteroid).map(move |c| (a_id, c)))
+            .find(|(_, a_circ)| a_circ.overlaps(&ship));
         
-        if let Some(&(a_id, _)) = asteroids.iter().find(|(_, asteroid)| ship.overlaps(asteroid)) {
+        if let Some((a_id, _)) = hit_asteroid {
             events.damage.extend([a_id, player_id])
         }
     }
     
     pub fn handle_missile_asteroid_collisions(ctx: &mut Context, events: &mut Events) {
         let missiles: Vec<_> = ctx.world
-            .query_mut::<(&Position, &Hitbox)>()
-            .with::<&Missile>()
+            .query_mut::<(&Missile, &Position)>()
             .into_iter()
-            .map(|(id, (Position(pos), Hitbox(circ)))| (id, circ.offset(*pos)))
+            .filter_map(|(id, (missile, &Position(pos)))| match missile {
+                Missile::Player => Some((id, pos)),
+                _ => None,
+            })
             .collect();
             
         ctx.world
@@ -322,7 +321,7 @@ mod systems {
             .into_iter()
             .map(|(id, (&Position(pos), Hitbox(circ)))| (id, circ.offset(pos)))
             .flat_map(|(a_id, a)| missiles.iter().map(move |&(m_id, m)| (m_id, m, a_id, a)))
-            .for_each(|(m_id, m, a_id, a)| if m.overlaps(&a) {
+            .for_each(|(m_id, m, a_id, a)| if wrapping_circles(a).any(|c| c.contains(&m)) {
                 events.damage.push(a_id);
                 events.despawn.insert(m_id);
             });
@@ -349,7 +348,7 @@ mod systems {
             TimerResult::Running => (),
             TimerResult::Elapsed => timer.stop(),
             TimerResult::Stopped => if is_key_down(KeyCode::Space) {                
-                ctx.command_buffer.spawn(entities::spawn_missile(pos, angle));
+                ctx.command_buffer.spawn(entities::spawn_missile(Missile::Player, pos, angle));
                 timer.restart();                
             },
         }
@@ -460,45 +459,15 @@ mod systems {
         });
     }
 
-    // Draw polygons. If any polygon is outside the bounds of the screen, draw a second polygon
-    // at the opposite end of the screen to give illusion of 'wrapping' polygon around.
     pub fn draw_wrapping_polygons(ctx: &mut Context) {
         ctx.world 
             .query_mut::<(&Poly, &Position, &Rotation)>()
             .into_iter()
-            .for_each(|(_, (poly, &Position(pos1), &Rotation(rot)))| {
-                let bounds = poly.bounds().offset(pos1);
-                let is_left = bounds.left() < SCREEN_RECT.left();
-                let is_right = bounds.right() > SCREEN_RECT.right();
-                let is_above = bounds.top() < SCREEN_RECT.top();
-                let is_below = bounds.bottom() > SCREEN_RECT.bottom();
-                let mut positions = [Some(pos1), None, None, None];
+            .for_each(|(_, (poly, &Position(pos), &Rotation(rot)))| {
+                let r = poly.radius();
 
-                if is_left {
-                    positions[1] = Some(pos1 + vec2(SCREEN_RECT.w, 0.0));
-                } else if is_right {
-                    positions[1] = Some(pos1 + vec2(-SCREEN_RECT.w, 0.0));
-                }
-
-                if is_above {
-                    positions[2] = Some(pos1 + vec2(0.0, SCREEN_RECT.h));
-                } else if is_below {
-                    positions[2] = Some(pos1 + vec2(0.0, -SCREEN_RECT.h));    
-                }
-
-                if is_left && is_above {
-                    positions[3] = Some(pos1 + vec2(SCREEN_RECT.w, SCREEN_RECT.h));
-                } else if is_left && is_below {
-                    positions[3] = Some(pos1 + vec2(SCREEN_RECT.w, -SCREEN_RECT.h));                   
-                } else if is_right && is_above {
-                    positions[3] = Some(pos1 + vec2(-SCREEN_RECT.w, SCREEN_RECT.h));
-                } else if is_right && is_below {
-                    positions[3] = Some(pos1 + vec2(-SCREEN_RECT.w, -SCREEN_RECT.h));
-                }
-                
                 poly.lines(rot)
-                    .flat_map(|line| positions.map(|off| (off, line)))
-                    .filter_map(|(off, (p0, p1))| off.map(|p| (p0 + p, p1 + p)))
+                    .flat_map(|(p0, p1)| wrapping_positions(pos, r).map(move |o| (p0 + o, p1 + o)))
                     .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, None));
             });
     }
@@ -515,14 +484,52 @@ mod systems {
         ctx.world
             .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
-            .map(|(_, (Hitbox(circ), &Position(pos)))| circ.offset(pos))
-            .for_each(|c| ctx.draw.circle_lines(c.point(), c.radius(), 1.0, GREEN, None));
+            .flat_map(|(_, (Hitbox(circ), &Position(pos)))| wrapping_circles(circ.offset(pos)))
+            .for_each(|c| ctx.draw.circle_lines(c.point(), c.radius(), 1.0, RED, None));
     }
 
     pub fn _draw_poly_bounds(ctx: &mut Context) {
         ctx.world   
             .query_mut::<(&Poly, &Position)>()
             .into_iter()
-            .for_each(|(_, (poly, &Position(pos)))| ctx.draw.rect_lines(poly.bounds().offset(pos), 1.0, GREEN, None));
+            .for_each(|(_, (poly, &Position(pos)))| ctx.draw.circle_lines(pos, poly.radius(), 1.0, GREEN, None));
+    }
+
+    // Returns an iterator over all positions for object of given radius.
+    // Wraps objects into 2 when partially offscreen either vertically or horizontally.
+    // Wraps objects into 4 when partially offscreen in any corner.
+    fn wrapping_positions(pos1: Vec2, radius: f32) -> impl Iterator<Item=Vec2> {
+        let Vec2 { x, y } = pos1;
+        let is_left = x - radius < SCREEN_RECT.left();
+        let is_right = x + radius > SCREEN_RECT.right();
+        let is_above = y - radius < SCREEN_RECT.top();
+        let is_below = y + radius > SCREEN_RECT.bottom();
+
+        let pos2 = match (is_left, is_right) {
+            (true, false) => Some(pos1 + vec2(SCREEN_RECT.w, 0.0)),
+            (false, true) => Some(pos1 + vec2(-SCREEN_RECT.w, 0.0)),
+            _ => None,
+        };
+
+        let pos3 = match (is_above, is_below) {
+            (true, false) => Some(pos1 + vec2(0.0, SCREEN_RECT.h)),
+            (false, true) => Some(pos1 + vec2(0.0, -SCREEN_RECT.h)),
+            _ => None,
+        };
+
+        let pos4 = match (is_left, is_right, is_above, is_below) {
+            (true, false, true, false) => Some(pos1 + vec2(SCREEN_RECT.w, SCREEN_RECT.h)),
+            (true, false, false, true) => Some(pos1 + vec2(SCREEN_RECT.w, -SCREEN_RECT.h)),
+            (false, true, true, false) => Some(pos1 + vec2(-SCREEN_RECT.w, SCREEN_RECT.h)),
+            (false, true, false, true) => Some(pos1 + vec2(-SCREEN_RECT.w, -SCREEN_RECT.h)),
+            _ => None,
+        };
+
+        [Some(pos1), pos2, pos3, pos4].into_iter().filter_map(|e| e)
+    }
+
+    fn wrapping_circles(circ: Circle) -> impl Iterator<Item=Circle> {
+        let r = circ.radius();
+        wrapping_positions(circ.point(), r).map(move |p| Circle::new(p.x, p.y, r))
     }
 }
