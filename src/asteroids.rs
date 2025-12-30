@@ -152,15 +152,16 @@ mod components {
     impl Poly {
         pub fn new(points_iter: impl Iterator<Item=Vec2>) -> Self {
             let mut points = points_iter.collect::<Vec<_>>();
-            points.push(*points.first().unwrap());
-
-            // bounding box will enclose all points, not matter rotation.
+            
+            // bounding box will enclose polygon, not matter rotation.
             // width and height will be 2x farthest point
             let bounds = {
                 let r = points.iter().fold(0.0, |r, e| e.abs().max_element().max(r));
                 Rect::new(-r, -r, r * 2.0, r * 2.0)
             };
             
+            points.push(*points.first().unwrap());
+
             Self { points, bounds }
         }
 
@@ -467,25 +468,53 @@ mod systems {
             .into_iter()
             .for_each(|(_, (poly, &Position(pos1), &Rotation(rot)))| {
                 let bounds = poly.bounds().offset(pos1);
-                let pos2 = if bounds.left() < SCREEN_RECT.left() {
-                    Some(pos1 + vec2(SCREEN_RECT.w, 0.0))
-                } else if bounds.right() > SCREEN_RECT.right() {
-                    Some(pos1 - vec2(SCREEN_RECT.w, 0.0))
-                } else if bounds.top() < SCREEN_RECT.top() {
-                    Some(pos1 + vec2(0.0, SCREEN_RECT.h))
-                } else if bounds.bottom() > SCREEN_RECT.bottom() {
-                    Some(pos1 - vec2(0.0, SCREEN_RECT.h))
-                } else {
-                    None
-                };
-                
-                poly.lines(rot).for_each(|(p0, p1)| { 
-                    ctx.draw.line(p0 + pos1, p1 + pos1, 1.0, WHITE, None);
+                let is_left = bounds.left() < SCREEN_RECT.left();
+                let is_right = bounds.right() > SCREEN_RECT.right();
+                let is_above = bounds.top() < SCREEN_RECT.top();
+                let is_below = bounds.bottom() > SCREEN_RECT.bottom();
+                let (mut pos2, mut pos3, mut pos4) = (None, None, None);
 
-                    if let Some(pos2) = pos2 {
-                        ctx.draw.line(p0 + pos2, p1 + pos2, 1.0, WHITE, None);
-                    }
-                });
+                match (is_left, is_right, is_above, is_below) {
+                    (false, false, false, false) => (),
+                    (true, false, false, false) => { // left
+                        pos2 = Some(pos1 + vec2(SCREEN_RECT.w, 0.0));
+                    },
+                    (false, true, false, false) => { // right
+                        pos2 = Some(pos1 + vec2(-SCREEN_RECT.w, 0.0));
+                    },
+                    (false, false, true, false) => { // above
+                        pos2 = Some(pos1 + vec2(0.0, SCREEN_RECT.h));
+                    },
+                    (false, false, false, true) =>{ // below
+                        pos2 = Some(pos1 + vec2(0.0, -SCREEN_RECT.h));
+                    },
+                    (true, false, true, false) => { // left and above
+                        pos2 = Some(pos1 + vec2(SCREEN_RECT.w, 0.0));
+                        pos3 = Some(pos1 + vec2(0.0, SCREEN_RECT.h));
+                        pos4 = Some(pos1 + SCREEN_RECT.size());
+                    },
+                    (true, false, false, true) => { // left and below 
+                        pos2 = Some(pos1 + vec2(SCREEN_RECT.w, 0.0));
+                        pos3 = Some(pos1 + vec2(0.0, -SCREEN_RECT.h));
+                        pos4 = Some(pos1 + vec2(SCREEN_RECT.w, -SCREEN_RECT.h));
+                    },
+                    (false, true, true, false) => { // right and above
+                        pos2 = Some(pos1 + vec2(-SCREEN_RECT.w, 0.0));
+                        pos3 = Some(pos1 + vec2(0.0, SCREEN_RECT.h));
+                        pos4 = Some(pos1 + vec2(-SCREEN_RECT.w, SCREEN_RECT.h));
+                    },
+                    (false, true, false, true) => { // right and below
+                        pos2 = Some(pos1 + vec2(-SCREEN_RECT.w, 0.0));
+                        pos3 = Some(pos1 + vec2(0.0, -SCREEN_RECT.h));
+                        pos4 = Some(pos1 + vec2(-SCREEN_RECT.w, -SCREEN_RECT.h));
+                    },
+                    _ => unreachable!(),
+                }
+                
+                poly.lines(rot)
+                    .flat_map(|line| [Some(pos1), pos2, pos3, pos4].map(|off| (off, line)))
+                    .filter_map(|(off, (p0, p1))| off.map(|p| (p0 + p, p1 + p)))
+                    .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, None));
             });
     }
 
