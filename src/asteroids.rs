@@ -221,7 +221,7 @@ mod entities {
             Rotation(0.0),
             BlasterCooldown(Timer::new(BLASTER_COOLDOWN, true)),
             Hitbox(Circle::new(0.0, 0.0, SHIP_RADIUS)),
-            Poly::new(SHIP_POLY_POINTS.iter().map(|&p| p)),
+            Poly::new(SHIP_POLY_POINTS.iter().map(|&p| p * 3.0)),
             Lives(SHIP_START_LIVES),
         )
     }
@@ -472,47 +472,32 @@ mod systems {
                 let is_right = bounds.right() > SCREEN_RECT.right();
                 let is_above = bounds.top() < SCREEN_RECT.top();
                 let is_below = bounds.bottom() > SCREEN_RECT.bottom();
-                let (mut pos2, mut pos3, mut pos4) = (None, None, None);
+                let mut positions = [Some(pos1), None, None, None];
 
-                match (is_left, is_right, is_above, is_below) {
-                    (false, false, false, false) => (),
-                    (true, false, false, false) => { // left
-                        pos2 = Some(pos1 + vec2(SCREEN_RECT.w, 0.0));
-                    },
-                    (false, true, false, false) => { // right
-                        pos2 = Some(pos1 + vec2(-SCREEN_RECT.w, 0.0));
-                    },
-                    (false, false, true, false) => { // above
-                        pos2 = Some(pos1 + vec2(0.0, SCREEN_RECT.h));
-                    },
-                    (false, false, false, true) =>{ // below
-                        pos2 = Some(pos1 + vec2(0.0, -SCREEN_RECT.h));
-                    },
-                    (true, false, true, false) => { // left and above
-                        pos2 = Some(pos1 + vec2(SCREEN_RECT.w, 0.0));
-                        pos3 = Some(pos1 + vec2(0.0, SCREEN_RECT.h));
-                        pos4 = Some(pos1 + SCREEN_RECT.size());
-                    },
-                    (true, false, false, true) => { // left and below 
-                        pos2 = Some(pos1 + vec2(SCREEN_RECT.w, 0.0));
-                        pos3 = Some(pos1 + vec2(0.0, -SCREEN_RECT.h));
-                        pos4 = Some(pos1 + vec2(SCREEN_RECT.w, -SCREEN_RECT.h));
-                    },
-                    (false, true, true, false) => { // right and above
-                        pos2 = Some(pos1 + vec2(-SCREEN_RECT.w, 0.0));
-                        pos3 = Some(pos1 + vec2(0.0, SCREEN_RECT.h));
-                        pos4 = Some(pos1 + vec2(-SCREEN_RECT.w, SCREEN_RECT.h));
-                    },
-                    (false, true, false, true) => { // right and below
-                        pos2 = Some(pos1 + vec2(-SCREEN_RECT.w, 0.0));
-                        pos3 = Some(pos1 + vec2(0.0, -SCREEN_RECT.h));
-                        pos4 = Some(pos1 + vec2(-SCREEN_RECT.w, -SCREEN_RECT.h));
-                    },
-                    _ => unreachable!(),
+                if is_left {
+                    positions[1] = Some(pos1 + vec2(SCREEN_RECT.w, 0.0));
+                } else if is_right {
+                    positions[1] = Some(pos1 + vec2(-SCREEN_RECT.w, 0.0));
+                }
+
+                if is_above {
+                    positions[2] = Some(pos1 + vec2(0.0, SCREEN_RECT.h));
+                } else if is_below {
+                    positions[2] = Some(pos1 + vec2(0.0, -SCREEN_RECT.h));    
+                }
+
+                if is_left && is_above {
+                    positions[3] = Some(pos1 + vec2(SCREEN_RECT.w, SCREEN_RECT.h));
+                } else if is_left && is_below {
+                    positions[3] = Some(pos1 + vec2(SCREEN_RECT.w, -SCREEN_RECT.h));                   
+                } else if is_right && is_above {
+                    positions[3] = Some(pos1 + vec2(-SCREEN_RECT.w, SCREEN_RECT.h));
+                } else if is_right && is_below {
+                    positions[3] = Some(pos1 + vec2(-SCREEN_RECT.w, -SCREEN_RECT.h));
                 }
                 
                 poly.lines(rot)
-                    .flat_map(|line| [Some(pos1), pos2, pos3, pos4].map(|off| (off, line)))
+                    .flat_map(|line| positions.map(|off| (off, line)))
                     .filter_map(|(off, (p0, p1))| off.map(|p| (p0 + p, p1 + p)))
                     .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, None));
             });
