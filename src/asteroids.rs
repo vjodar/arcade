@@ -64,9 +64,10 @@ impl Asteroids {
                 systems::flush_events(ctx, events);
                 systems::handle_asteroid_ship_collisions(ctx, self.player_id, events);
                 
-                systems::draw_polygons(ctx);
+                systems::draw_wrapping_polygons(ctx);
                 systems::draw_missiles(ctx);
                 // systems::_draw_hitboxes(ctx);
+                systems::_draw_poly_bounds(ctx);
                 
                 if systems::no_more_lives(ctx, self.player_id) || systems::no_more_asteroids(ctx) {
                     self.state = State::Gameover;                    
@@ -92,13 +93,10 @@ impl Asteroids {
 }
 
 mod components {
-    use macroquad::{
-        color::WHITE, 
-        math::{Circle, Vec2}, 
-        rand::gen_range as rnd,
+    use macroquad::{ 
+        math::{Circle, Rect, Vec2}, 
     };
     pub use crate::{
-        draw::draw_buffer::DrawBuffer,
         utils::Timer,
         common::{
             Position,
@@ -127,7 +125,7 @@ mod components {
 
     impl Asteroid {
         pub fn radius(self) -> f32 {
-            let r = rnd(18.0, 22.0);
+            let r = 16.0;
 
             match self {
                 Self::Large => r,
@@ -148,24 +146,32 @@ mod components {
     #[derive(Default)]
     pub struct Poly {
         points: Vec<Vec2>,
+        bounds: Rect,
     }
 
     impl Poly {
         pub fn new(points_iter: impl Iterator<Item=Vec2>) -> Self {
             let mut points = points_iter.collect::<Vec<_>>();
             points.push(*points.first().unwrap());
+
+            // bounding box will enclose all points, not matter rotation.
+            // width and height will be 2x farthest point
+            let bounds = {
+                let r = points.iter().fold(0.0, |r, e| e.abs().max_element().max(r));
+                Rect::new(-r, -r, r * 2.0, r * 2.0)
+            };
             
-            Self { points }
+            Self { points, bounds }
         }
 
-        pub fn draw(&self, draw_buffer: &mut DrawBuffer, position: Vec2, rotation: f32) {
-            let (s, c) = rotation.sin_cos();
-            let translate = |p: Vec2| Vec2::new(p.x * c - p.y * s, p.x * s + p.y * c) + position;
+        pub fn bounds(&self) -> Rect {
+            self.bounds 
+        }
 
-            self.points
-                .windows(2)
-                .map(|w| (translate(w[0]), translate(w[1])))
-                .for_each(|(p0, p1)| draw_buffer.line(p0, p1, 1.0, WHITE, None));
+        pub fn lines(&self, rotation: f32) -> impl Iterator<Item=(Vec2, Vec2)> + use<'_> {
+            let (s, c) = rotation.sin_cos();
+            let translate = move |p: Vec2| Vec2::new(p.x * c - p.y * s, p.x * s + p.y * c);
+            self.points.windows(2).map(move |w| (translate(w[0]), translate(w[1])))
         }
     }
 }
@@ -184,39 +190,36 @@ mod entities {
     use super::components::*;
     
     const MISSILE_SPEED: f32 = 200.0;
+    const MISSILE_RADIUS: f32 = 1.0;
     const MISSILE_LIFESPAN: f32 = 0.6;
     const BLASTER_COOLDOWN: f32 = 0.2;
     const SHIP_POLY_POINTS: &[Vec2] = &[
-        vec2(10.0, 0.0),
-        vec2(-10.0, -5.0),
-        vec2(-10.0, 5.0),
+        vec2(6.0, 0.0),
+        vec2(-6.0, -3.0),
+        vec2(-3.0, 0.0),
+        vec2(-6.0, 3.0),
     ];
     const SHIP_START_LIVES: u8 = 5;
+    const SHIP_RADIUS: f32 = 5.0;
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
-        let vx = angle.cos() * MISSILE_SPEED;
-        let vy = angle.sin() * MISSILE_SPEED;
-        let radius = 1.0;        
-        
         (
             Missile::Player,
             Position(pos),
-            Velocity(vec2(vx, vy)),
+            Velocity(Vec2::from_angle(angle) * MISSILE_SPEED),
             Lifespan(Timer::new(MISSILE_LIFESPAN, true)),
             Rotation(angle),
-            Hitbox(Circle::new(0.0, 0.0, radius)),                
+            Hitbox(Circle::new(0.0, 0.0, MISSILE_RADIUS)),                
         )
     }
     
-    pub fn spawn_ship() -> impl Bundle {
-        let radius = 4.0;
-        
+    pub fn spawn_ship() -> impl Bundle {        
         (
             Position(SCREEN_RECT.center()),
             Velocity(Vec2::ZERO),
             Rotation(0.0),
             BlasterCooldown(Timer::new(BLASTER_COOLDOWN, true)),
-            Hitbox(Circle::new(0.0, 0.0, radius)),
+            Hitbox(Circle::new(0.0, 0.0, SHIP_RADIUS)),
             Poly::new(SHIP_POLY_POINTS.iter().map(|&p| p)),
             Lives(SHIP_START_LIVES),
         )
@@ -248,7 +251,7 @@ mod entities {
         let poly_points = (0..point_count)
             .map(|i| i as f32 / point_count as f32 * TAU)
             .map(|a| match rnd(0, 4) {
-                0 => (rnd(0.9, 1.1) * a, rnd(0.5, 1.0) * radius),
+                0 => (rnd(0.9, 1.1) * a, rnd(0.5, 0.8) * radius),
                 _ => (a, radius),
             })
             .map(|(a, r)| Vec2::from_angle(a) * r);
@@ -275,7 +278,7 @@ mod systems {
     };
     use hecs::Entity;
     use crate::{
-        Context, asteroids::Events, utils::TimerResult
+        Context, SCREEN_RECT, asteroids::Events, utils::TimerResult
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -456,13 +459,34 @@ mod systems {
         });
     }
 
-    pub fn draw_polygons(ctx: &mut Context) {
-        let draw = &mut ctx.draw;
-
+    // Draw polygons. If any polygon is outside the bounds of the screen, draw a second polygon
+    // at the opposite end of the screen to give illusion of 'wrapping' polygon around.
+    pub fn draw_wrapping_polygons(ctx: &mut Context) {
         ctx.world 
             .query_mut::<(&Poly, &Position, &Rotation)>()
             .into_iter()
-            .for_each(|(_, (poly, &Position(pos), &Rotation(rot)))| poly.draw(draw, pos, rot));
+            .for_each(|(_, (poly, &Position(pos1), &Rotation(rot)))| {
+                let bounds = poly.bounds().offset(pos1);
+                let pos2 = if bounds.left() < SCREEN_RECT.left() {
+                    Some(pos1 + vec2(SCREEN_RECT.w, 0.0))
+                } else if bounds.right() > SCREEN_RECT.right() {
+                    Some(pos1 - vec2(SCREEN_RECT.w, 0.0))
+                } else if bounds.top() < SCREEN_RECT.top() {
+                    Some(pos1 + vec2(0.0, SCREEN_RECT.h))
+                } else if bounds.bottom() > SCREEN_RECT.bottom() {
+                    Some(pos1 - vec2(0.0, SCREEN_RECT.h))
+                } else {
+                    None
+                };
+                
+                poly.lines(rot).for_each(|(p0, p1)| { 
+                    ctx.draw.line(p0 + pos1, p1 + pos1, 1.0, WHITE, None);
+
+                    if let Some(pos2) = pos2 {
+                        ctx.draw.line(p0 + pos2, p1 + pos2, 1.0, WHITE, None);
+                    }
+                });
+            });
     }
 
     pub fn draw_missiles(ctx: &mut Context) {
@@ -479,5 +503,12 @@ mod systems {
             .into_iter()
             .map(|(_, (Hitbox(circ), &Position(pos)))| circ.offset(pos))
             .for_each(|c| ctx.draw.circle_lines(c.point(), c.radius(), 1.0, GREEN, None));
+    }
+
+    pub fn _draw_poly_bounds(ctx: &mut Context) {
+        ctx.world   
+            .query_mut::<(&Poly, &Position)>()
+            .into_iter()
+            .for_each(|(_, (poly, &Position(pos)))| ctx.draw.rect_lines(poly.bounds().offset(pos), 1.0, GREEN, None));
     }
 }
