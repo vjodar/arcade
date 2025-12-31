@@ -62,7 +62,7 @@ impl Asteroids {
                 systems::thrust_ship(ctx, player_id);
                 systems::run_lifespans(ctx, events);
                 systems::handle_missile_collisions(ctx, events);
-                systems::handle_asteroid_ship_collisions(ctx, player_id, events);
+                systems::handle_hitbox_collisions(ctx, events);
                 systems::run_shot_timers(ctx, player_id);
                 systems::flush_events(ctx, events);
 
@@ -111,11 +111,38 @@ mod components {
     pub struct Missile;
     pub struct Rotation(pub f32);
     pub struct RadialVelocity(pub f32);
-    pub struct Hitbox(pub Circle);
+    pub struct Hitbox(pub HitboxType, pub Circle);
     pub struct BlasterCooldown(pub Timer);
     pub struct Lifespan(pub Timer);
     pub struct Lives(pub u8);
     pub struct ShotTimer(pub Timer);
+
+    #[derive(Copy, Clone)]
+    pub enum HitboxType {
+        Ship,
+        Asteroid,
+        Saucer,
+    }
+
+    impl HitboxType {
+        // Checks if self will collide with another HitboxType.
+        pub fn collides_with(self, other: Self) -> bool {
+            match self {
+                Self::Ship => match other {
+                    Self::Ship => false,
+                    Self::Asteroid | Self::Saucer => true,
+                },
+                Self::Asteroid => match other {
+                    Self::Asteroid => false,
+                    Self::Ship | Self::Saucer => true,                    
+                },
+                Self::Saucer => match other {
+                    Self::Ship | Self::Asteroid => true,
+                    Self::Saucer => false,
+                }
+            }
+        }
+    }
 
     pub enum Saucer {
         Large,
@@ -225,7 +252,7 @@ mod entities {
             Velocity(Vec2::ZERO),
             Rotation(0.0),
             BlasterCooldown(Timer::new(BLASTER_COOLDOWN, true)),
-            Hitbox(Circle::new(0.0, 0.0, SHIP_RADIUS)),
+            Hitbox(HitboxType::Ship, Circle::new(0.0, 0.0, SHIP_RADIUS)),
             Poly::new(SHIP_POLY_POINTS.iter().map(|&p| p)).connect(),
             Lives(SHIP_START_LIVES),
         )
@@ -268,7 +295,7 @@ mod entities {
             Position(pos),
             Rotation(0.0),
             RadialVelocity(rnd(0.0, 2.0)),
-            Hitbox(hitbox),
+            Hitbox(HitboxType::Asteroid, hitbox),
             Poly::new(poly_points).connect(),
         )
     }
@@ -315,7 +342,7 @@ mod entities {
             size, 
             Position(vec2(x, y)),
             Velocity(vel),
-            Hitbox(hitbox),
+            Hitbox(HitboxType::Saucer, hitbox),
             polygon, 
             Rotation(0.0),
             ShotTimer(SAUCER_SHOT_TIMER),
@@ -346,24 +373,29 @@ mod systems {
     const THRUST_FORCE: f32 = 80.0;
     const MAX_VEL: Vec2 = Vec2::splat(100.0);
     
-    pub fn handle_asteroid_ship_collisions(ctx: &mut Context, player_id: Entity, events: &mut Events) {
-        let asteroids: Vec<_> = ctx.world
+    pub fn handle_hitbox_collisions(ctx: &mut Context, events: &mut Events) {
+        let hitboxes = ctx.world
             .query_mut::<(&Hitbox, &Position)>()
-            .with::<&Asteroid>()
             .into_iter()
-            .map(|(id, (Hitbox(circ), Position(pos)))| (id, circ.offset(*pos)))
-            .collect();
-            
-        let query = ctx.world.query_one_mut::<(&Hitbox, &Position)>(player_id);
-        let (Hitbox(circ), &Position(pos)) = query.unwrap();
-        let ship = circ.offset(pos);
-        let hit_asteroid = asteroids.iter()
-            .flat_map(|&(a_id, asteroid)| wrapping_circles(asteroid).map(move |c| (a_id, c)))
-            .find(|(_, a_circ)| a_circ.overlaps(&ship));
-        
-        if let Some((a_id, _)) = hit_asteroid {
-            events.damage.extend([a_id, player_id])
-        }
+            .map(|(id, (&Hitbox(typ, circ), &Position(pos)))| (id, typ, circ.offset(pos)))
+            .collect::<Vec<_>>();
+
+        let to_damage = ctx.world
+            .query_mut::<(&Hitbox, &Position)>()
+            .into_iter()
+            .map(|(id, (&Hitbox(typ, circ), &Position(pos)))| (id, typ, circ.offset(pos)))
+            .flat_map(|(id_a, typ_a, circ_a)| hitboxes.iter().filter_map(move |&(id_b, typ_b, circ_b)| {
+                match (id_a == id_b, typ_a.collides_with(typ_b)) {
+                    (false, true) => Some((circ_a, circ_b, id_b)),
+                    _ => None,
+                }
+            }))
+            .filter_map(|(a, b, id_b)| match wrapping_circles(b).any(|b| a.overlaps(&b)) {
+                true => Some(id_b),
+                false => None,
+            });
+
+        events.damage.extend(to_damage);
     }
     
     pub fn handle_missile_collisions(ctx: &mut Context, events: &mut Events) {
@@ -377,7 +409,7 @@ mod systems {
         ctx.world
             .query_mut::<(&Position, &Hitbox)>()
             .into_iter()
-            .map(|(id, (&Position(pos), Hitbox(circ)))| (id, circ.offset(pos)))
+            .map(|(id, (&Position(pos), &Hitbox(_, circ)))| (id, circ.offset(pos)))
             .flat_map(|(e_id, e)| missiles.iter().map(move |&(m_id, m)| (m_id, m, e_id, e)))
             .for_each(|(m_id, m, e_id, e)| if wrapping_circles(e).any(|c| c.contains(&m)) {
                 events.damage.push(e_id);
@@ -400,7 +432,7 @@ mod systems {
     pub fn update_ship_blasters(ctx: &mut Context, player_id: Entity) {
         let (timer, circ, angle) = ctx.world
             .query_one_mut::<(&mut BlasterCooldown, &Position, &Hitbox, &Rotation)>(player_id)
-            .map(|(BlasterCooldown(timer), &Position(pos), Hitbox(circ), &Rotation(angle))| {
+            .map(|(BlasterCooldown(timer), &Position(pos), &Hitbox(_, circ), &Rotation(angle))| {
                 (timer, circ.offset(pos), angle)
             })
             .unwrap();
@@ -484,7 +516,7 @@ mod systems {
         world
             .query_mut::<(&Position, &Hitbox, &mut ShotTimer)>()
             .into_iter()
-            .filter_map(|(_, (&Position(pos), Hitbox(circ), ShotTimer(timer)))| match timer.update() {
+            .filter_map(|(_, (&Position(pos), &Hitbox(_, circ), ShotTimer(timer)))| match timer.update() {
                 TimerResult::Elapsed => Some(circ.offset(pos)),
                 _ => None,
             })
@@ -569,7 +601,7 @@ mod systems {
         ctx.world
             .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
-            .flat_map(|(_, (Hitbox(circ), &Position(pos)))| wrapping_circles(circ.offset(pos)))
+            .flat_map(|(_, (&Hitbox(_, circ), &Position(pos)))| wrapping_circles(circ.offset(pos)))
             .for_each(|c| ctx.draw.circle_lines(c.point(), c.radius(), 1.0, RED, None));
     }
 
