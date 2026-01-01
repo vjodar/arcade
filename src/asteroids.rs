@@ -12,6 +12,7 @@ use crate::{
 
 enum State {
     Title,
+    SetupLevel,
     Play,
     Gameover,
 }
@@ -26,17 +27,18 @@ pub struct Asteroids {
     state: State,
     events: Events,
     player_id: hecs::Entity,
+    waves_cleared_count: usize,
 }
 
 impl Asteroids {
     pub fn new(ctx: &mut Context) -> Self {
         let player_id = ctx.world.spawn(entities::spawn_ship());
-        ctx.world.spawn_batch(entities::spawn_asteroid_wave());
         
         Self {
             state: State::Title,
             events: Events::default(),
             player_id,
+            waves_cleared_count: 0,
         }
     }
     
@@ -44,13 +46,19 @@ impl Asteroids {
         let events = &mut self.events;
         let player_id = self.player_id;
 
-        match self.state {
-            State::Title => {
-                ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), SCREEN_RECT.center());
-                
+        match &self.state {
+            State::Title => {                
                 if is_key_pressed(KeyCode::Space) {
-                    self.state = State::Play;
+                    self.state = State::SetupLevel;
                 }
+            }
+
+            State::SetupLevel => {
+                let asteroid_count = usize::min(2 + self.waves_cleared_count * 2, 12);
+                ctx.world.spawn_batch(entities::spawn_asteroid_wave(asteroid_count));
+                ctx.world.despawn(self.player_id).unwrap();
+                self.player_id = ctx.world.spawn(entities::spawn_ship());
+                self.state = State::Play;
             }
             
             State::Play => {
@@ -68,25 +76,37 @@ impl Asteroids {
 
                 systems::_debug(ctx);
                 
-                systems::draw_wrapping_polygons(ctx);
-                systems::draw_missiles(ctx);
-                // systems::_draw_hitboxes(ctx);
-                // systems::_draw_poly_bounds(ctx);
-                
-                if systems::no_more_lives(ctx, player_id) || systems::no_more_enemies(ctx) {
+                if systems::no_more_enemies(ctx) {
+                    self.waves_cleared_count += 1;
+                    self.state = State::SetupLevel;
+                } else if systems::no_more_lives(ctx, player_id) {
                     self.state = State::Gameover;                    
                 }
                 
                 ctx.command_buffer.run_on(&mut ctx.world);                
             },
             
-            State::Gameover => {
-                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), SCREEN_RECT.center());
-                
+            State::Gameover => {                
                 if is_key_pressed(KeyCode::Space) {
                     return Some("Asteroids");
                 }
             }
+        }
+
+        match &self.state {
+            State::Title => {                
+                ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), SCREEN_RECT.center());
+            },
+            State::SetupLevel => (),
+            State::Play => {
+                systems::draw_wrapping_polygons(ctx);
+                systems::draw_missiles(ctx);
+                // systems::_draw_hitboxes(ctx);
+                // systems::_draw_poly_bounds(ctx);
+            },
+            State::Gameover => {                
+                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), SCREEN_RECT.center());
+            },
         }
         
         match is_key_pressed(KeyCode::Backspace) {
@@ -234,7 +254,6 @@ mod entities {
         vec2(-6.0, 3.0),
     ];
     const SHIP_START_LIVES: u8 = 5;
-    const SHIP_RADIUS: f32 = 5.0;
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
         (
@@ -246,20 +265,22 @@ mod entities {
         )
     }
     
-    pub fn spawn_ship() -> impl Bundle {        
+    pub fn spawn_ship() -> impl Bundle {
+        let poly = Poly::new(SHIP_POLY_POINTS.iter().map(|&p| p)).connect();
+
         (
             Position(SCREEN_RECT.center()),
             Velocity(Vec2::ZERO),
-            Rotation(0.0),
+            Rotation(f32::to_radians(-90.0)),
             BlasterCooldown(Timer::new(BLASTER_COOLDOWN, true)),
-            Hitbox(HitboxType::Ship, Circle::new(0.0, 0.0, SHIP_RADIUS)),
-            Poly::new(SHIP_POLY_POINTS.iter().map(|&p| p)).connect(),
+            Hitbox(HitboxType::Ship, Circle::new(0.0, 0.0, poly.radius())),
+            poly,
             Lives(SHIP_START_LIVES),
         )
     }
     
-    pub fn spawn_asteroid_wave() -> impl IntoIterator<Item = impl Bundle + 'static> {
-        (0..1).map(|_| {
+    pub fn spawn_asteroid_wave(asteroid_count: usize) -> impl IntoIterator<Item = impl Bundle + 'static> {
+        (0..asteroid_count).map(|_| {
             
             // Spawn asteroid on random edge of screen
             let rand_val = rnd(0.0, 200.0);
@@ -270,7 +291,7 @@ mod entities {
                 _ => vec2(rand_val, 200.0),
             };
             let dir = Vec2::from_angle(rnd(0.0, TAU));
-            let speed = rnd(5.0, 10.0);
+            let speed = rnd(8.0, 16.0);
             let vel = speed * dir;
             
             spawn_asteroid(spawn_pos, Asteroid::Large, vel)
