@@ -101,6 +101,7 @@ impl Asteroids {
             State::Play => {
                 systems::draw_wrapping_polygons(ctx);
                 systems::draw_missiles(ctx);
+                systems::draw_lines(ctx);
                 // systems::_draw_hitboxes(ctx);
                 // systems::_draw_poly_bounds(ctx);
             },
@@ -136,6 +137,8 @@ mod components {
     pub struct Lifespan(pub Timer);
     pub struct Lives(pub u8);
     pub struct ShotTimer(pub Timer);
+    pub struct Line(pub Vec2, pub Vec2);
+    pub struct LinearDamping(pub f32);
 
     #[derive(Copy, Clone)]
     pub enum HitboxType {
@@ -198,25 +201,17 @@ mod components {
 
     #[derive(Default)]
     pub struct Poly {
-        points: Vec<Vec2>,
+        lines: Vec<(Vec2, Vec2)>,
         radius: f32,
     }
 
     impl Poly {
-        pub fn new(points_iter: impl Iterator<Item=Vec2>) -> Self {
-            let points = points_iter.collect::<Vec<_>>();
-            
+        pub fn new(points: &[Vec2], indicies: impl IntoIterator<Item=[usize; 2]>) -> Self {            
             // radius of bounding circle
             let radius = points.iter().fold(0.0, |r, e| e.abs().max_element().max(r));
+            let lines = indicies.into_iter().map(|[i0, i1]| (points[i0], points[i1])).collect();
 
-            Self { points, radius }
-        }
-
-        // Pushes copy of first point onto self.points to create a connecting line
-        // between last and first point.
-        pub fn connect(mut self) -> Self {
-            self.points.push(*self.points.first().unwrap());
-            self
+            Self { lines, radius }
         }
 
         pub fn radius(&self) -> f32 {
@@ -226,7 +221,7 @@ mod components {
         pub fn lines(&self, rotation: f32) -> impl Iterator<Item=(Vec2, Vec2)> + use<'_> {
             let (s, c) = rotation.sin_cos();
             let translate = move |p: Vec2| Vec2::new(p.x * c - p.y * s, p.x * s + p.y * c);
-            self.points.windows(2).map(move |w| (translate(w[0]), translate(w[1])))
+            self.lines.iter().map(move |&(p0, p1)| (translate(p0), translate(p1)))
         }
     }
 }
@@ -253,6 +248,9 @@ mod entities {
         vec2(-3.0, 0.0),
         vec2(-6.0, 3.0),
     ];
+    const SHIP_POLY_INDICIES: &[[usize; 2]] = &[
+        [0, 1], [1, 2], [2, 3], [3, 0]
+    ];
     const SHIP_START_LIVES: u8 = 5;
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
@@ -266,7 +264,7 @@ mod entities {
     }
     
     pub fn spawn_ship() -> impl Bundle {
-        let poly = Poly::new(SHIP_POLY_POINTS.iter().map(|&p| p)).connect();
+        let poly = Poly::new(SHIP_POLY_POINTS, SHIP_POLY_INDICIES.iter().map(|&e| e));
 
         (
             Position(SCREEN_RECT.center()),
@@ -308,7 +306,11 @@ mod entities {
                 0 => (rnd(0.9, 1.1) * a, rnd(0.5, 0.8) * radius),
                 _ => (a, radius),
             })
-            .map(|(a, r)| Vec2::from_angle(a) * r);
+            .map(|(a, r)| Vec2::from_angle(a) * r)
+            .collect::<Vec<_>>();
+        let poly_indicies = (0..point_count - 1)
+            .map(|i| [i, i + 1])
+            .chain(std::iter::once([0, point_count - 1]));
 
         (
             size,
@@ -317,7 +319,7 @@ mod entities {
             Rotation(0.0),
             RadialVelocity(rnd(0.0, 2.0)),
             Hitbox(HitboxType::Asteroid, hitbox),
-            Poly::new(poly_points).connect(),
+            Poly::new(&poly_points, poly_indicies),
         )
     }
 
@@ -335,10 +337,20 @@ mod entities {
         vec2(1.0, -5.0),
         vec2(3.0, -3.0),
         vec2(4.0, -3.0),
-        vec2(-4.0, -3.0),
-        vec2(4.0, -3.0),
-        vec2(8.0, 0.0),
-        vec2(-8.0, 0.0),
+    ];
+    const SAUCER_POLY_INDICIES: &[[usize; 2]] = &[
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 4],
+        [4, 5],
+        [5, 6],
+        [6, 7],
+        [7, 8],
+        [8, 9],
+        [9, 5],
+        [9, 0],
+        [0, 3],
     ];
     const SAUCER_SHOT_TIMER: Timer = TimerBuilder::new(3.0).build();
     pub fn spawn_saucer(size: Saucer) -> impl Bundle {
@@ -354,9 +366,9 @@ mod entities {
                 Saucer::Small => 1.0,
             };
             
-            SAUCER_POLY_POINTS.iter().map(move |&p| p * scale)
+            SAUCER_POLY_POINTS.iter().map(move |&p| p * scale).collect::<Vec<_>>()
         };
-        let polygon = Poly::new(poly_points);
+        let polygon = Poly::new(&poly_points, SAUCER_POLY_INDICIES.iter().map(|&e| e));
         let hitbox = Circle::new(0.0, 0.0, polygon.radius());
         
         (
@@ -367,6 +379,31 @@ mod entities {
             polygon, 
             Rotation(0.0),
             ShotTimer(SAUCER_SHOT_TIMER),
+        )
+    }
+
+    const LINE_SPEED_RANGE: (f32, f32) = (40.0, 60.0);
+    const LINE_LINEAR_DAMPING: f32 = 0.0;
+    // Spawns a line entity from a Polygon
+    // poly_pos: position of the polygon
+    // line: position of the line points relative to polygon
+    pub fn spawn_line(poly_pos: Vec2, line: (Vec2, Vec2)) -> impl Bundle {
+        let (p0, p1) = line;
+        let (p0, p1) = (poly_pos + p0, poly_pos + p1); // absolute position of line
+        let midpoint = Vec2::midpoint(p0, p1);
+        let (p0, p1) = (p0 - midpoint, p1 - midpoint); // position of line relative to midpoint
+        let vel = {
+            let (min, max) = LINE_SPEED_RANGE;
+            let angle = (midpoint - poly_pos).to_angle();
+            let speed = rnd(min, max);
+            Vec2::from_angle(angle) * speed
+        };
+
+        (
+            Position(midpoint),
+            Line(p0, p1),
+            Velocity(vel),
+            LinearDamping(LINE_LINEAR_DAMPING),
         )
     }
 }
@@ -548,6 +585,15 @@ mod systems {
             });
     }
 
+    pub fn apply_linear_damping(ctx: &mut Context) {
+        let dt = get_frame_time();
+        
+        ctx.world 
+            .query_mut::<(&mut Velocity, &LinearDamping)>()
+            .into_iter()
+            .for_each(|(_, (Velocity(vel), &LinearDamping(ld)))| *vel -= *vel * ld * dt);
+    }
+
     pub fn flush_events(ctx: &mut Context, events: &mut Events) {
         let world = &mut ctx.world;
 
@@ -574,7 +620,9 @@ mod systems {
 
             } else if let Ok(res) = world.query_one_mut::<(&Asteroid, &Position, &Velocity)>(id) {
                 let (&asteroid, &Position(pos), &Velocity(vel)) = res;
-                let spawn_iter = [PI / 4.0, -PI / 4.0]
+
+                // Split into smaller asteroids
+                let smaller_asteroids = [PI / 4.0, -PI / 4.0]
                     .map(|a| vel.rotate(Vec2::from_angle(a)) * 2.0)
                     .into_iter()
                     .filter_map(|v| match asteroid {
@@ -583,8 +631,18 @@ mod systems {
                         Asteroid::Small => None,
                     })
                     .map(|(s, v)| entities::spawn_asteroid(pos, s, v));
+                
+                world.spawn_batch(smaller_asteroids);
 
-                world.spawn_batch(spawn_iter);
+                // Spawn destruction particles
+                let query = world.query_one_mut::<(&Poly, &Rotation)>(id);
+                let (poly, &Rotation(rot)) = query.unwrap();
+                let lines = poly
+                    .lines(rot)
+                    .map(|p| entities::spawn_line(pos, p))
+                    .collect::<Vec<_>>();
+
+                world.spawn_batch(lines);
 
             } else if world.query_one_mut::<&Saucer>(id).is_ok() {
                 // TODO: something
@@ -616,6 +674,14 @@ mod systems {
             .with::<&Missile>()
             .into_iter()
             .for_each(|(_, &Position(pos))| ctx.draw.point(pos, WHITE, None));
+    }
+
+    pub fn draw_lines(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<(&Position, &Line)>()
+            .into_iter()
+            .map(|(_, (&Position(pos), &Line(p0, p1)))| (pos + p0, pos + p1))
+            .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, None));
     }
     
     pub fn _draw_hitboxes(ctx: &mut Context) {
