@@ -65,6 +65,7 @@ impl Asteroids {
                 systems::update_ship_blasters(ctx, player_id);
                 systems::apply_velocity(ctx);
                 systems::apply_radial_velocity(ctx);
+                systems::apply_linear_damping(ctx);
                 systems::wrap_position(ctx);
                 systems::steer_ship(ctx, player_id);
                 systems::thrust_ship(ctx, player_id);
@@ -382,28 +383,35 @@ mod entities {
         )
     }
 
-    const LINE_SPEED_RANGE: (f32, f32) = (40.0, 60.0);
-    const LINE_LINEAR_DAMPING: f32 = 0.0;
+    const LINE_SPEED_RANGE: (f32, f32) = (50.0, 80.0);
+    const LINE_LINEAR_DAMPING_RANGE: (f32, f32) = (0.5, 1.0);
     // Spawns a line entity from a Polygon
     // poly_pos: position of the polygon
     // line: position of the line points relative to polygon
-    pub fn spawn_line(poly_pos: Vec2, line: (Vec2, Vec2)) -> impl Bundle {
+    pub fn spawn_line(poly_pos: Vec2, line: (Vec2, Vec2), poly_vel: Vec2) -> impl Bundle {
         let (p0, p1) = line;
         let (p0, p1) = (poly_pos + p0, poly_pos + p1); // absolute position of line
         let midpoint = Vec2::midpoint(p0, p1);
         let (p0, p1) = (p0 - midpoint, p1 - midpoint); // position of line relative to midpoint
         let vel = {
             let (min, max) = LINE_SPEED_RANGE;
-            let angle = (midpoint - poly_pos).to_angle();
             let speed = rnd(min, max);
+            let angle = (midpoint - poly_pos).to_angle();
             Vec2::from_angle(angle) * speed
+        };
+        let (linear_damping, lifespan) = {
+            let (min, max) = LINE_LINEAR_DAMPING_RANGE;
+            let damping = rnd(min, max);
+            let lifespan = TimerBuilder::new(max + 1.0 - damping).build();
+            (damping, lifespan)
         };
 
         (
             Position(midpoint),
             Line(p0, p1),
-            Velocity(vel),
-            LinearDamping(LINE_LINEAR_DAMPING),
+            Velocity(vel + poly_vel * 1.5),
+            LinearDamping(linear_damping),
+            Lifespan(lifespan),
         )
     }
 }
@@ -595,13 +603,18 @@ mod systems {
     }
 
     pub fn flush_events(ctx: &mut Context, events: &mut Events) {
-        let world = &mut ctx.world;
+        let Context { world, command_buffer: cmd, .. } = ctx;
 
         events.damage.drain(..).for_each(|id| {
             if let Ok(Lives(lives)) = world.query_one_mut::<&mut Lives>(id) {
                 if *lives > 0 {
                     *lives -= 1;
                 }
+
+                let query = world.query_one_mut::<(&Position, &Poly, &Rotation, &Velocity)>(id);
+                let (&Position(pos), poly, &Rotation(rot), &Velocity(vel)) = query.unwrap();
+                let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
+                lines.for_each(|e| cmd.spawn(e));
 
             } else if world.query_one_mut::<&Asteroid>(id).is_ok() {
                 events.despawn.insert(id);
@@ -618,6 +631,9 @@ mod systems {
             if world.query_one_mut::<&Missile>(id).is_ok() {
                 // Nothing
 
+            } else if world.query_one_mut::<&Line>(id).is_ok() {
+                // Nothing
+
             } else if let Ok(res) = world.query_one_mut::<(&Asteroid, &Position, &Velocity)>(id) {
                 let (&asteroid, &Position(pos), &Velocity(vel)) = res;
 
@@ -632,17 +648,13 @@ mod systems {
                     })
                     .map(|(s, v)| entities::spawn_asteroid(pos, s, v));
                 
-                world.spawn_batch(smaller_asteroids);
-
                 // Spawn destruction particles
                 let query = world.query_one_mut::<(&Poly, &Rotation)>(id);
                 let (poly, &Rotation(rot)) = query.unwrap();
-                let lines = poly
-                    .lines(rot)
-                    .map(|p| entities::spawn_line(pos, p))
-                    .collect::<Vec<_>>();
-
-                world.spawn_batch(lines);
+                let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
+            
+                smaller_asteroids.for_each(|e| cmd.spawn(e));
+                lines.for_each(|e| cmd.spawn(e));
 
             } else if world.query_one_mut::<&Saucer>(id).is_ok() {
                 // TODO: something
@@ -653,6 +665,8 @@ mod systems {
 
             world.despawn(id).unwrap();
         });
+
+        cmd.run_on(world);
     }
 
     pub fn draw_wrapping_polygons(ctx: &mut Context) {
