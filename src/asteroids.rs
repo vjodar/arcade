@@ -73,6 +73,7 @@ impl Asteroids {
                 systems::handle_missile_collisions(ctx, events);
                 systems::handle_hitbox_collisions(ctx, events);
                 systems::run_shot_timers(ctx, player_id);
+                systems::run_dead_ship_timer(ctx);
                 systems::flush_events(ctx, events);
 
                 systems::_debug(ctx);
@@ -122,6 +123,7 @@ mod components {
     use macroquad::{ 
         math::{Circle, Vec2}, 
     };
+    use crate::utils::TimerBuilder;
     pub use crate::{
         utils::Timer,
         common::{
@@ -129,6 +131,9 @@ mod components {
             Velocity,
         },
     };
+
+    const SHIP_DEAD_TIMER: Timer = TimerBuilder::new(1.0).build();
+    const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(0.5).build();
     
     pub struct Missile;
     pub struct Rotation(pub f32);
@@ -145,6 +150,16 @@ mod components {
         Active,
         Dead(Timer),
         Respawning { blink: Timer },
+    }
+
+    impl ShipState {
+        pub fn to_dead(&mut self) {
+            *self = Self::Dead(SHIP_DEAD_TIMER);
+        }
+
+        pub fn to_respawning(&mut self) {
+            *self = Self::Respawning { blink: SHIP_RESPAWN_BLINK_TIMER };
+        }
     }
 
     #[derive(Copy, Clone)]
@@ -436,7 +451,7 @@ mod systems {
     };
     use hecs::Entity;
     use crate::{
-        Context, SCREEN_RECT, utils::{TimerBuilder, TimerResult}
+        Context, SCREEN_RECT, utils::{TimerResult}
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -448,7 +463,6 @@ mod systems {
     const STEER_SPEED: f32 = 5.0;
     const THRUST_FORCE: f32 = 80.0;
     const MAX_VEL: Vec2 = Vec2::splat(100.0);
-    const SHIP_DEAD_TIMER: Timer = TimerBuilder::new(1.0).build();
 
     fn active_hitbox(ent: (Entity, (&Hitbox, &Position))) -> Option<(Entity, HitboxType, Circle)> {
         let (id, (&Hitbox(is_active, typ, circ), &Position(pos))) = ent;
@@ -623,7 +637,18 @@ mod systems {
     }
 
     pub fn run_dead_ship_timer(ctx: &mut Context) {
-        // TODO
+        ctx.world 
+            .query_mut::<(&mut ShipState, &mut Position)>()
+            .into_iter()
+            .for_each(|(_, (state, Position(pos)))| if let ShipState::Dead(timer) = state {
+                match timer.update() {
+                    TimerResult::Elapsed => {
+                        state.to_respawning();
+                        *pos = SCREEN_RECT.center();
+                    },
+                    _ => (),
+                }
+            });
     }
 
     pub fn flush_events(ctx: &mut Context, events: &mut Events) {
@@ -635,10 +660,11 @@ mod systems {
                     *lives -= 1;
                 }
 
-                let query = world.query_one_mut::<(&mut Poly, &mut ShipState)>(id);
-                let (poly, state) = query.unwrap();
-                *state = ShipState::Dead(SHIP_DEAD_TIMER);
+                let query = world.query_one_mut::<(&mut Poly, &mut ShipState, &mut Hitbox)>(id);
+                let (poly, state, Hitbox(hitbox_active, ..)) = query.unwrap();
+                state.to_dead();
                 poly.is_visible = false;
+                *hitbox_active = false;
 
                 let query = world.query_one_mut::<(&Position, &Poly, &Rotation, &Velocity)>(id);
                 let (&Position(pos), poly, &Rotation(rot), &Velocity(vel)) = query.unwrap();
