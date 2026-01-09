@@ -133,13 +133,19 @@ mod components {
     pub struct Missile;
     pub struct Rotation(pub f32);
     pub struct RadialVelocity(pub f32);
-    pub struct Hitbox(pub HitboxType, pub Circle);
+    pub struct Hitbox(pub bool, pub HitboxType, pub Circle);
     pub struct BlasterCooldown(pub Timer);
     pub struct Lifespan(pub Timer);
     pub struct Lives(pub u8);
     pub struct ShotTimer(pub Timer);
     pub struct Line(pub Vec2, pub Vec2);
     pub struct LinearDamping(pub f32);
+
+    pub enum ShipState {
+        Active,
+        Dead(Timer),
+        Respawning { blink: Timer },
+    }
 
     #[derive(Copy, Clone)]
     pub enum HitboxType {
@@ -202,6 +208,7 @@ mod components {
 
     #[derive(Default)]
     pub struct Poly {
+        pub is_visible: bool,
         lines: Vec<(Vec2, Vec2)>,
         radius: f32,
     }
@@ -212,7 +219,7 @@ mod components {
             let radius = points.iter().fold(0.0, |r, e| e.abs().max_element().max(r));
             let lines = indicies.into_iter().map(|[i0, i1]| (points[i0], points[i1])).collect();
 
-            Self { lines, radius }
+            Self { is_visible: true, lines, radius }
         }
 
         pub fn radius(&self) -> f32 {
@@ -268,11 +275,12 @@ mod entities {
         let poly = Poly::new(SHIP_POLY_POINTS, SHIP_POLY_INDICIES.iter().map(|&e| e));
 
         (
+            ShipState::Active,
             Position(SCREEN_RECT.center()),
             Velocity(Vec2::ZERO),
             Rotation(f32::to_radians(-90.0)),
             BlasterCooldown(Timer::new(BLASTER_COOLDOWN, true)),
-            Hitbox(HitboxType::Ship, Circle::new(0.0, 0.0, poly.radius())),
+            Hitbox(true, HitboxType::Ship, Circle::new(0.0, 0.0, poly.radius())),
             poly,
             Lives(SHIP_START_LIVES),
         )
@@ -319,7 +327,7 @@ mod entities {
             Position(pos),
             Rotation(0.0),
             RadialVelocity(rnd(0.0, 2.0)),
-            Hitbox(HitboxType::Asteroid, hitbox),
+            Hitbox(true, HitboxType::Asteroid, hitbox),
             Poly::new(&poly_points, poly_indicies),
         )
     }
@@ -338,6 +346,7 @@ mod entities {
         vec2(1.0, -5.0),
         vec2(3.0, -3.0),
         vec2(4.0, -3.0),
+        vec2(0.0, 0.0),
     ];
     const SAUCER_POLY_INDICIES: &[[usize; 2]] = &[
         [0, 1],
@@ -351,7 +360,8 @@ mod entities {
         [8, 9],
         [9, 5],
         [9, 0],
-        [0, 3],
+        [0, 10],
+        [10, 3],
     ];
     const SAUCER_SHOT_TIMER: Timer = TimerBuilder::new(3.0).build();
     pub fn spawn_saucer(size: Saucer) -> impl Bundle {
@@ -376,7 +386,7 @@ mod entities {
             size, 
             Position(vec2(x, y)),
             Velocity(vel),
-            Hitbox(HitboxType::Saucer, hitbox),
+            Hitbox(true, HitboxType::Saucer, hitbox),
             polygon, 
             Rotation(0.0),
             ShotTimer(SAUCER_SHOT_TIMER),
@@ -426,7 +436,7 @@ mod systems {
     };
     use hecs::Entity;
     use crate::{
-        Context, SCREEN_RECT, utils::TimerResult
+        Context, SCREEN_RECT, utils::{TimerBuilder, TimerResult}
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -438,18 +448,28 @@ mod systems {
     const STEER_SPEED: f32 = 5.0;
     const THRUST_FORCE: f32 = 80.0;
     const MAX_VEL: Vec2 = Vec2::splat(100.0);
+    const SHIP_DEAD_TIMER: Timer = TimerBuilder::new(1.0).build();
+
+    fn active_hitbox(ent: (Entity, (&Hitbox, &Position))) -> Option<(Entity, HitboxType, Circle)> {
+        let (id, (&Hitbox(is_active, typ, circ), &Position(pos))) = ent;
+        match is_active {
+            true => Some((id, typ, circ.offset(pos))),
+            false => None,
+        }
+    }
     
     pub fn handle_hitbox_collisions(ctx: &mut Context, events: &mut Events) {
+
         let hitboxes = ctx.world
             .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
-            .map(|(id, (&Hitbox(typ, circ), &Position(pos)))| (id, typ, circ.offset(pos)))
+            .filter_map(active_hitbox)
             .collect::<Vec<_>>();
 
         let to_damage = ctx.world
             .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
-            .map(|(id, (&Hitbox(typ, circ), &Position(pos)))| (id, typ, circ.offset(pos)))
+            .filter_map(active_hitbox)
             .flat_map(|(id_a, typ_a, circ_a)| hitboxes.iter().filter_map(move |&(id_b, typ_b, circ_b)| {
                 match (id_a == id_b, typ_a.collides_with(typ_b)) {
                     (false, true) => Some((circ_a, circ_b, id_b)),
@@ -473,10 +493,10 @@ mod systems {
             .collect::<Vec<_>>();
 
         ctx.world
-            .query_mut::<(&Position, &Hitbox)>()
+            .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
-            .map(|(id, (&Position(pos), &Hitbox(_, circ)))| (id, circ.offset(pos)))
-            .flat_map(|(e_id, e)| missiles.iter().map(move |&(m_id, m)| (m_id, m, e_id, e)))
+            .filter_map(active_hitbox)
+            .flat_map(|(e_id, _, e)| missiles.iter().map(move |&(m_id, m)| (m_id, m, e_id, e)))
             .for_each(|(m_id, m, e_id, e)| if wrapping_circles(e).any(|c| c.contains(&m)) {
                 events.damage.push(e_id);
                 events.despawn.insert(m_id);
@@ -498,7 +518,7 @@ mod systems {
     pub fn update_ship_blasters(ctx: &mut Context, player_id: Entity) {
         let (timer, circ, angle) = ctx.world
             .query_one_mut::<(&mut BlasterCooldown, &Position, &Hitbox, &Rotation)>(player_id)
-            .map(|(BlasterCooldown(timer), &Position(pos), &Hitbox(_, circ), &Rotation(angle))| {
+            .map(|(BlasterCooldown(timer), &Position(pos), &Hitbox(.., circ), &Rotation(angle))| {
                 (timer, circ.offset(pos), angle)
             })
             .unwrap();
@@ -582,7 +602,7 @@ mod systems {
         world
             .query_mut::<(&Position, &Hitbox, &mut ShotTimer)>()
             .into_iter()
-            .filter_map(|(_, (&Position(pos), &Hitbox(_, circ), ShotTimer(timer)))| match timer.update() {
+            .filter_map(|(_, (&Position(pos), &Hitbox(.., circ), ShotTimer(timer)))| match timer.update() {
                 TimerResult::Elapsed => Some(circ.offset(pos)),
                 _ => None,
             })
@@ -602,6 +622,10 @@ mod systems {
             .for_each(|(_, (Velocity(vel), &LinearDamping(ld)))| *vel -= *vel * ld * dt);
     }
 
+    pub fn run_dead_ship_timer(ctx: &mut Context) {
+        // TODO
+    }
+
     pub fn flush_events(ctx: &mut Context, events: &mut Events) {
         let Context { world, command_buffer: cmd, .. } = ctx;
 
@@ -610,6 +634,11 @@ mod systems {
                 if *lives > 0 {
                     *lives -= 1;
                 }
+
+                let query = world.query_one_mut::<(&mut Poly, &mut ShipState)>(id);
+                let (poly, state) = query.unwrap();
+                *state = ShipState::Dead(SHIP_DEAD_TIMER);
+                poly.is_visible = false;
 
                 let query = world.query_one_mut::<(&Position, &Poly, &Rotation, &Velocity)>(id);
                 let (&Position(pos), poly, &Rotation(rot), &Velocity(vel)) = query.unwrap();
@@ -647,17 +676,21 @@ mod systems {
                         Asteroid::Small => None,
                     })
                     .map(|(s, v)| entities::spawn_asteroid(pos, s, v));
+
+                smaller_asteroids.for_each(|e| cmd.spawn(e));
                 
                 // Spawn destruction particles
                 let query = world.query_one_mut::<(&Poly, &Rotation)>(id);
                 let (poly, &Rotation(rot)) = query.unwrap();
                 let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
             
-                smaller_asteroids.for_each(|e| cmd.spawn(e));
                 lines.for_each(|e| cmd.spawn(e));
 
             } else if world.query_one_mut::<&Saucer>(id).is_ok() {
-                // TODO: something
+                let query = world.query_one_mut::<(&Position, &Poly, &Rotation, &Velocity)>(id);
+                let (&Position(pos), poly, &Rotation(rot), &Velocity(vel)) = query.unwrap();
+                let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
+                lines.for_each(|e| cmd.spawn(e));
 
             } else {
                 panic!("Despawn event not handled!");
@@ -673,7 +706,11 @@ mod systems {
         ctx.world 
             .query_mut::<(&Poly, &Position, &Rotation)>()
             .into_iter()
-            .for_each(|(_, (poly, &Position(pos), &Rotation(rot)))| {
+            .filter_map(|(_, (poly, &Position(pos), &Rotation(rot)))| match poly.is_visible {
+                true => Some((poly, pos, rot)),
+                false => None,
+            })
+            .for_each(|(poly, pos, rot)| {
                 let r = poly.radius();
 
                 poly.lines(rot)
@@ -702,7 +739,7 @@ mod systems {
         ctx.world
             .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
-            .flat_map(|(_, (&Hitbox(_, circ), &Position(pos)))| wrapping_circles(circ.offset(pos)))
+            .flat_map(|(_, (&Hitbox(.., circ), &Position(pos)))| wrapping_circles(circ.offset(pos)))
             .for_each(|c| ctx.draw.circle_lines(c.point(), c.radius(), 1.0, RED, None));
     }
 
