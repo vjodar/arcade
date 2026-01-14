@@ -74,6 +74,7 @@ impl Asteroids {
                 systems::handle_hitbox_collisions(ctx, events);
                 systems::run_shot_timers(ctx, player_id);
                 systems::run_dead_ship_timer(ctx);
+                systems::run_respawning_timer(ctx);
                 systems::flush_events(ctx, events);
 
                 systems::_debug(ctx);
@@ -123,7 +124,7 @@ mod components {
     use macroquad::{ 
         math::{Circle, Vec2}, 
     };
-    use crate::utils::TimerBuilder;
+    use crate::utils::{TimerBuilder, TimerResult};
     pub use crate::{
         utils::Timer,
         common::{
@@ -133,8 +134,8 @@ mod components {
     };
 
     const SHIP_DEAD_TIMER: Timer = TimerBuilder::new(1.0).build();
-    const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(0.5).build();
-    const SHIP_RESPAWN_BLINK_COUNT: u8 = 8;
+    const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(0.2).build();
+    const SHIP_RESPAWN_BLINK_COUNT: u8 = 5;
     
     pub struct Missile;
     pub struct Rotation(pub f32);
@@ -147,13 +148,60 @@ mod components {
     pub struct Line(pub Vec2, pub Vec2);
     pub struct LinearDamping(pub f32);
 
+    pub enum BlinkTimerResult {
+        ToggleOn,
+        ToggleOff,
+        Complete,
+        Running,
+    }
+
+    pub struct BlinkTimer {
+        toggle_timer: Timer,
+        blink_count: u8,
+        is_on: bool,
+        is_complete: bool,
+    }
+
+    impl BlinkTimer {
+        pub fn new(toggle_timer: Timer, blink_count: u8) -> Self {
+            assert!(blink_count > 0);
+
+            Self {
+                toggle_timer,
+                blink_count,
+                is_on: true,
+                is_complete: false,
+            }
+        }
+
+        pub fn update(&mut self) -> BlinkTimerResult {
+            if self.is_complete { return BlinkTimerResult::Complete }
+
+            match self.toggle_timer.update() {
+                TimerResult::Elapsed => {
+                    self.is_on = !self.is_on;
+    
+                    match self.is_on {
+                        true => {
+                            self.blink_count -= 1;
+                            if self.blink_count == 0 {
+                                self.is_complete = true;
+                            }
+                            
+                            BlinkTimerResult::ToggleOn
+                        }
+                        false => BlinkTimerResult::ToggleOff,
+                    }
+                },
+                _ => BlinkTimerResult::Running,
+            }
+        }
+    }
+
     pub enum ShipState {
         Active,
         Dead(Timer),
-        Respawning { 
-            blink_timer: Timer, 
-            blink_count: u8,
-        },
+        Respawning(BlinkTimer),
     }
 
     impl ShipState {
@@ -162,10 +210,9 @@ mod components {
         }
 
         pub fn to_respawning(&mut self) {
-            *self = Self::Respawning { 
-                blink_timer: SHIP_RESPAWN_BLINK_TIMER,
-                blink_count: SHIP_RESPAWN_BLINK_COUNT,
-            };
+            let toggle_timer = SHIP_RESPAWN_BLINK_TIMER;
+            let blink_count = SHIP_RESPAWN_BLINK_COUNT;
+            *self = Self::Respawning(BlinkTimer::new(toggle_timer, blink_count))
         }
     }
 
@@ -650,15 +697,17 @@ mod systems {
 
     pub fn run_dead_ship_timer(ctx: &mut Context) {
         ctx.world 
-            .query_mut::<(&mut ShipState, &mut Position, &mut Rotation)>()
+            .query_mut::<(&mut ShipState, &mut Position, &mut Rotation, &mut Velocity, &mut Poly)>()
             .into_iter()
-            .for_each(|(_, (state, Position(pos), Rotation(rot)))| {
+            .for_each(|(_, (state, Position(pos), Rotation(rot), Velocity(vel), poly))| {
                 if let ShipState::Dead(timer) = state {
                     match timer.update() {
                         TimerResult::Elapsed => {
                             state.to_respawning();
                             *pos = entities::SHIP_START_POSITION;
                             *rot = entities::SHIP_START_ROTATION;
+                            *vel = Vec2::ZERO;
+                            poly.is_visible = true;
                         },
                         _ => (),
                     }
@@ -668,16 +717,19 @@ mod systems {
 
     pub fn run_respawning_timer(ctx: &mut Context) {
         ctx.world 
-            .query_mut::<(&mut ShipState, &Poly)>()
+            .query_mut::<(&mut ShipState, &mut Poly, &mut Hitbox)>()
             .into_iter()
-            .filter_map(|(_, (state, poly))| match state {
-                ShipState::Respawning { blink_timer, blink_count } => {
-                    Some((blink_timer, blink_count, poly))
-                },
-                _ => None,
-            })
-            .for_each(|(blink_timer, blink_count, poly)| {
-                // TODO: Blink!
+            .for_each(|(_, (state, poly, hb))| if let ShipState::Respawning(blink_timer) = state {
+                match blink_timer.update() {
+                    BlinkTimerResult::ToggleOn => poly.is_visible = true,
+                    BlinkTimerResult::ToggleOff => poly.is_visible = false,
+                    BlinkTimerResult::Complete => {
+                        let Hitbox(is_hitbox_active, ..) = hb;
+                        *is_hitbox_active = true;
+                        *state = ShipState::Active;
+                    },
+                    BlinkTimerResult::Running => (),
+                }
             });
     }
 
