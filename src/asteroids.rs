@@ -62,7 +62,7 @@ impl Asteroids {
             }
             
             State::Play => {
-                systems::update_ship_blasters(ctx, player_id);
+                systems::update_ship_blasters(ctx);
                 systems::apply_velocity(ctx);
                 systems::apply_radial_velocity(ctx);
                 systems::apply_linear_damping(ctx);
@@ -134,6 +134,7 @@ mod components {
 
     const SHIP_DEAD_TIMER: Timer = TimerBuilder::new(1.0).build();
     const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(0.5).build();
+    const SHIP_RESPAWN_BLINK_COUNT: u8 = 8;
     
     pub struct Missile;
     pub struct Rotation(pub f32);
@@ -149,7 +150,10 @@ mod components {
     pub enum ShipState {
         Active,
         Dead(Timer),
-        Respawning { blink: Timer },
+        Respawning { 
+            blink_timer: Timer, 
+            blink_count: u8,
+        },
     }
 
     impl ShipState {
@@ -158,7 +162,10 @@ mod components {
         }
 
         pub fn to_respawning(&mut self) {
-            *self = Self::Respawning { blink: SHIP_RESPAWN_BLINK_TIMER };
+            *self = Self::Respawning { 
+                blink_timer: SHIP_RESPAWN_BLINK_TIMER,
+                blink_count: SHIP_RESPAWN_BLINK_COUNT,
+            };
         }
     }
 
@@ -264,7 +271,7 @@ mod entities {
     
     const MISSILE_SPEED: f32 = 200.0;
     const MISSILE_LIFESPAN: f32 = 0.6;
-    const BLASTER_COOLDOWN: f32 = 0.2;
+    const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.2).build();
     const SHIP_POLY_POINTS: &[Vec2] = &[
         vec2(6.0, 0.0),
         vec2(-6.0, -3.0),
@@ -275,6 +282,11 @@ mod entities {
         [0, 1], [1, 2], [2, 3], [3, 0]
     ];
     const SHIP_START_LIVES: u8 = 5;
+    pub const SHIP_START_ROTATION: f32 = f32::to_radians(-90.0);
+    pub const SHIP_START_POSITION: Vec2 = Vec2 {
+        x: SCREEN_RECT.x + SCREEN_RECT.w * 0.5,
+        y: SCREEN_RECT.y + SCREEN_RECT.h * 0.5,
+    };
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
         (
@@ -291,10 +303,10 @@ mod entities {
 
         (
             ShipState::Active,
-            Position(SCREEN_RECT.center()),
+            Position(SHIP_START_POSITION),
             Velocity(Vec2::ZERO),
-            Rotation(f32::to_radians(-90.0)),
-            BlasterCooldown(Timer::new(BLASTER_COOLDOWN, true)),
+            Rotation(SHIP_START_ROTATION),
+            BlasterCooldown(SHIP_BLASTER_COOLDOWN),
             Hitbox(true, HitboxType::Ship, Circle::new(0.0, 0.0, poly.radius())),
             poly,
             Lives(SHIP_START_LIVES),
@@ -473,7 +485,6 @@ mod systems {
     }
     
     pub fn handle_hitbox_collisions(ctx: &mut Context, events: &mut Events) {
-
         let hitboxes = ctx.world
             .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
@@ -529,23 +540,24 @@ mod systems {
         events.despawn.extend(to_despawn);
     }
     
-    pub fn update_ship_blasters(ctx: &mut Context, player_id: Entity) {
-        let (timer, circ, angle) = ctx.world
-            .query_one_mut::<(&mut BlasterCooldown, &Position, &Hitbox, &Rotation)>(player_id)
-            .map(|(BlasterCooldown(timer), &Position(pos), &Hitbox(.., circ), &Rotation(angle))| {
-                (timer, circ.offset(pos), angle)
+    pub fn update_ship_blasters(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<(&mut BlasterCooldown, &Position, &Hitbox, &Rotation, &ShipState)>()
+            .into_iter()
+            .map(|(_, (cooldown, position, hitbox, rotation, state))| {
+                let (BlasterCooldown(timer), &Position(pos)) = (cooldown, position);
+                let (&Hitbox(.., circ), &Rotation(rot)) = (hitbox, rotation);
+                (timer, circ.offset(pos), rot, state)
             })
-            .unwrap();
-        
-        match timer.update() {
-            TimerResult::Running => (),
-            TimerResult::Elapsed => timer.stop(),
-            TimerResult::Stopped => if is_key_down(KeyCode::Space) {
-                let pos = pos_outside_hitbox(circ, angle);
-                ctx.command_buffer.spawn(entities::spawn_missile(pos, angle));
-                timer.restart();                
-            },
-        }
+            .for_each(|(timer, circ, angle, state)| match (timer.update(), state) {
+                (TimerResult::Elapsed, _) => timer.stop(),
+                (TimerResult::Stopped, ShipState::Active) => if is_key_down(KeyCode::Space) {
+                    let pos = pos_outside_hitbox(circ, angle);
+                    ctx.command_buffer.spawn(entities::spawn_missile(pos, angle));
+                    timer.restart();                
+                },
+                _ => (),
+            });
     }
     
     pub fn steer_ship(ctx: &mut Context, player_id: Entity) {
@@ -638,16 +650,34 @@ mod systems {
 
     pub fn run_dead_ship_timer(ctx: &mut Context) {
         ctx.world 
-            .query_mut::<(&mut ShipState, &mut Position)>()
+            .query_mut::<(&mut ShipState, &mut Position, &mut Rotation)>()
             .into_iter()
-            .for_each(|(_, (state, Position(pos)))| if let ShipState::Dead(timer) = state {
-                match timer.update() {
-                    TimerResult::Elapsed => {
-                        state.to_respawning();
-                        *pos = SCREEN_RECT.center();
-                    },
-                    _ => (),
+            .for_each(|(_, (state, Position(pos), Rotation(rot)))| {
+                if let ShipState::Dead(timer) = state {
+                    match timer.update() {
+                        TimerResult::Elapsed => {
+                            state.to_respawning();
+                            *pos = entities::SHIP_START_POSITION;
+                            *rot = entities::SHIP_START_ROTATION;
+                        },
+                        _ => (),
+                    }
                 }
+            });
+    }
+
+    pub fn run_respawning_timer(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<(&mut ShipState, &Poly)>()
+            .into_iter()
+            .filter_map(|(_, (state, poly))| match state {
+                ShipState::Respawning { blink_timer, blink_count } => {
+                    Some((blink_timer, blink_count, poly))
+                },
+                _ => None,
+            })
+            .for_each(|(blink_timer, blink_count, poly)| {
+                // TODO: Blink!
             });
     }
 
