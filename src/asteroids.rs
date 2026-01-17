@@ -6,14 +6,122 @@ use macroquad::input::{
 };
 use crate::{
     Context,
-    SCREEN_RECT,
-    draw::{TextBox, draw_buffer::Text},
+    draw::{TextBox, draw_buffer::Text}, 
+    utils::{Timer, TimerResult},
 };
+use consts::*;
+
+mod consts {
+    use macroquad::math::{Rect, Vec2, vec2};
+    use crate::utils::{Timer, TimerBuilder};
+
+    pub const PLAY_AREA: Rect = crate::SCREEN_RECT;
+
+    pub const SHIP_POLY_INDICIES: &[[usize; 2]] = &[
+        [0, 1], [1, 2], [2, 3], [3, 0]
+    ];
+    pub const SHIP_START_LIVES: u8 = 5;
+    pub const SHIP_START_ROTATION: f32 = f32::to_radians(-90.0);
+    pub const SHIP_START_POSITION: Vec2 = Vec2 {
+        x: PLAY_AREA.x + PLAY_AREA.w * 0.5,
+        y: PLAY_AREA.y + PLAY_AREA.h * 0.5,
+    };
+    pub const SHIP_DEAD_TIMER: Timer = TimerBuilder::new(1.0).build();
+    pub const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(0.2).build();
+    pub const SHIP_RESPAWN_BLINK_COUNT: u8 = 5;    
+    pub const SHIP_STEER_SPEED: f32 = 5.0;
+    pub const SHIP_THRUST_FORCE: f32 = 80.0;
+    pub const SHIP_MAX_VEL: Vec2 = Vec2::splat(100.0);
+    
+    pub const MISSILE_SPEED: f32 = 200.0;
+    pub const MISSILE_LIFESPAN: f32 = 0.6;
+    pub const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.2).build();
+    pub const SHIP_POLY_POINTS: &[Vec2] = &[
+        vec2(6.0, 0.0),
+        vec2(-6.0, -3.0),
+        vec2(-3.0, 0.0),
+        vec2(-6.0, 3.0),
+    ];
+
+    pub const SAUCER_POLY_INDICIES: &[[usize; 2]] = &[
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 4],
+        [4, 5],
+        [5, 6],
+        [6, 7],
+        [7, 8],
+        [8, 9],
+        [9, 5],
+        [9, 0],
+        [0, 10],
+        [10, 3],
+    ];
+    pub const SAUCER_POLY_POINTS: &[Vec2] = &[
+        vec2(8.0, 0.0),
+        vec2(4.0, 3.0),
+        vec2(-4.0, 3.0),
+        vec2(-8.0, 0.0),
+        vec2(-4.0, -3.0),
+        vec2(-3.0, -3.0),
+        vec2(-1.0, -5.0),
+        vec2(1.0, -5.0),
+        vec2(3.0, -3.0),
+        vec2(4.0, -3.0),
+        vec2(0.0, 0.0),
+    ];
+    pub const SAUCER_SHOT_TIMER_LARGE: Timer = TimerBuilder::new(3.0).build();
+    pub const SAUCER_SHOT_TIMER_SMALL: Timer = TimerBuilder::new(1.5).build();
+    pub const SAUCER_MOVESPEED: f32 = 6.0;
+    pub const SAUCER_SPAWN_Y_MIN: f32 = PLAY_AREA.top() + PLAY_AREA.h * 0.2;
+    pub const SAUCER_SPAWN_Y_MAX: f32 = PLAY_AREA.top() + PLAY_AREA.h * 0.8;
+    pub const SAUCER_SPAWN_BUFFER_RADIUS: f32 = SAUCER_POLY_POINTS[0].x * 2.5;
+    pub const SAUCER_SPAWN_TIMER: Timer = TimerBuilder::new(3.0).build();
+    pub const SAUCER_SPAWN_RETRY_TIMER: Timer = TimerBuilder::new(1.0).build();
+
+    pub const LINE_SPEED_RANGE: (f32, f32) = (50.0, 80.0);
+    pub const LINE_LINEAR_DAMPING_RANGE: (f32, f32) = (0.7, 1.0);
+}
+
+pub struct SaucerSpawnTimer {
+    timer: Timer,
+    retry_timer: Timer,
+}
+
+impl SaucerSpawnTimer {
+    pub fn new() -> Self {
+        Self {
+            timer: SAUCER_SPAWN_TIMER,
+            retry_timer: SAUCER_SPAWN_RETRY_TIMER,
+        }
+    }
+
+    pub fn update(&mut self) -> TimerResult {
+        // Will update timer and return result as normal. Once primary timer elapses, it will stop.
+        // After which point, the retry_timer will take over until everything is restarted
+        // This is so that if the Saucer has nowhere to spawn, it will try again at shorter 
+        // intervals until it can spawn successfully
+        match self.timer.update() {            
+            TimerResult::Running => TimerResult::Running,
+            TimerResult::Elapsed => {
+                self.timer.stop();
+                TimerResult::Elapsed
+            },
+            TimerResult::Stopped => self.retry_timer.update(),
+        }
+    }
+
+    pub fn restart(&mut self) {
+        self.timer.restart();
+        self.retry_timer.restart();
+    }
+}
 
 enum State {
     Title,
     SetupLevel,
-    Play,
+    Play(SaucerSpawnTimer),
     Gameover,
 }
 
@@ -46,22 +154,20 @@ impl Asteroids {
         let events = &mut self.events;
         let player_id = self.player_id;
 
-        match &self.state {
+        match &mut self.state {
             State::Title => {                
                 if is_key_pressed(KeyCode::Space) {
                     self.state = State::SetupLevel;
                 }
             }
-
+            
             State::SetupLevel => {
                 let asteroid_count = usize::min(2 + self.waves_cleared_count * 2, 12);
                 ctx.world.spawn_batch(entities::spawn_asteroid_wave(asteroid_count));
-                ctx.world.despawn(self.player_id).unwrap();
-                self.player_id = ctx.world.spawn(entities::spawn_ship());
-                self.state = State::Play;
+                self.state = State::Play(SaucerSpawnTimer::new());
             }
             
-            State::Play => {
+            State::Play(saucer_spawn_timer) => {
                 systems::update_ship_blasters(ctx);
                 systems::apply_velocity(ctx);
                 systems::apply_radial_velocity(ctx);
@@ -75,6 +181,7 @@ impl Asteroids {
                 systems::run_shot_timers(ctx, player_id);
                 systems::run_dead_ship_timer(ctx);
                 systems::run_respawning_timer(ctx);
+                systems::run_saucer_spawn_timer(saucer_spawn_timer, ctx);
                 systems::flush_events(ctx, events);
 
                 systems::_debug(ctx);
@@ -98,10 +205,10 @@ impl Asteroids {
 
         match &self.state {
             State::Title => {                
-                ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), SCREEN_RECT.center());
+                ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), consts::PLAY_AREA.center());
             },
             State::SetupLevel => (),
-            State::Play => {
+            State::Play(..) => {
                 systems::draw_wrapping_polygons(ctx);
                 systems::draw_missiles(ctx);
                 systems::draw_lines(ctx);
@@ -109,7 +216,7 @@ impl Asteroids {
                 // systems::_draw_poly_bounds(ctx);
             },
             State::Gameover => {                
-                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), SCREEN_RECT.center());
+                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), consts::PLAY_AREA.center());
             },
         }
         
@@ -121,21 +228,15 @@ impl Asteroids {
 }
 
 mod components {
-    use macroquad::{ 
-        math::{Circle, Vec2}, 
-    };
-    use crate::utils::{TimerBuilder, TimerResult};
+    use macroquad::math::{Circle, Vec2};
     pub use crate::{
-        utils::Timer,
+        utils::{TimerResult, Timer},
         common::{
             Position,
             Velocity,
         },
     };
-
-    const SHIP_DEAD_TIMER: Timer = TimerBuilder::new(1.0).build();
-    const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(0.2).build();
-    const SHIP_RESPAWN_BLINK_COUNT: u8 = 5;
+    use super::consts::*;
     
     pub struct Missile;
     pub struct Rotation(pub f32);
@@ -310,30 +411,8 @@ mod entities {
         rand::gen_range as rnd,
         math::{ vec2, Vec2, Circle },
     };
-    use crate::{ 
-        SCREEN_RECT, 
-        utils::{Timer, TimerBuilder},
-    };
-    use super::components::*;
-    
-    const MISSILE_SPEED: f32 = 200.0;
-    const MISSILE_LIFESPAN: f32 = 0.6;
-    const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.2).build();
-    const SHIP_POLY_POINTS: &[Vec2] = &[
-        vec2(6.0, 0.0),
-        vec2(-6.0, -3.0),
-        vec2(-3.0, 0.0),
-        vec2(-6.0, 3.0),
-    ];
-    const SHIP_POLY_INDICIES: &[[usize; 2]] = &[
-        [0, 1], [1, 2], [2, 3], [3, 0]
-    ];
-    const SHIP_START_LIVES: u8 = 5;
-    pub const SHIP_START_ROTATION: f32 = f32::to_radians(-90.0);
-    pub const SHIP_START_POSITION: Vec2 = Vec2 {
-        x: SCREEN_RECT.x + SCREEN_RECT.w * 0.5,
-        y: SCREEN_RECT.y + SCREEN_RECT.h * 0.5,
-    };
+    use crate::utils::{Timer, TimerBuilder};
+    use super::{components::*, consts::*};
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
         (
@@ -406,45 +485,12 @@ mod entities {
         )
     }
 
-    const SAUCER_MOVESPEED: f32 = 6.0;
-    const SAUCER_SPAWN_Y_MIN: f32 = SCREEN_RECT.top() + SCREEN_RECT.h * 0.2;
-    const SAUCER_SPAWN_Y_MAX: f32 = SCREEN_RECT.top() + SCREEN_RECT.h * 0.8;
-    const SAUCER_POLY_POINTS: &[Vec2] = &[
-        vec2(8.0, 0.0),
-        vec2(4.0, 3.0),
-        vec2(-4.0, 3.0),
-        vec2(-8.0, 0.0),
-        vec2(-4.0, -3.0),
-        vec2(-3.0, -3.0),
-        vec2(-1.0, -5.0),
-        vec2(1.0, -5.0),
-        vec2(3.0, -3.0),
-        vec2(4.0, -3.0),
-        vec2(0.0, 0.0),
-    ];
-    const SAUCER_POLY_INDICIES: &[[usize; 2]] = &[
-        [0, 1],
-        [1, 2],
-        [2, 3],
-        [3, 4],
-        [4, 5],
-        [5, 6],
-        [6, 7],
-        [7, 8],
-        [8, 9],
-        [9, 5],
-        [9, 0],
-        [0, 10],
-        [10, 3],
-    ];
-    const SAUCER_SHOT_TIMER: Timer = TimerBuilder::new(3.0).build();
-    pub fn spawn_saucer(size: Saucer) -> impl Bundle {
-        let (x, x_dir) = match rnd(0, 2) {
-            0 => (SCREEN_RECT.left(), Vec2::X),
-            _ => (SCREEN_RECT.right(), Vec2::NEG_X),
+    pub fn spawn_saucer(size: Saucer, position: Vec2) -> impl Bundle {
+        let x_dir = match position.x < PLAY_AREA.center().x {
+            true => Vec2::X,
+            false => Vec2::NEG_X,
         };
         let vel = x_dir * SAUCER_MOVESPEED;
-        let y = rnd(SAUCER_SPAWN_Y_MIN, SAUCER_SPAWN_Y_MAX);
         let poly_points = {
             let scale = match size {
                 Saucer::Large => 2.0,
@@ -455,20 +501,22 @@ mod entities {
         };
         let polygon = Poly::new(&poly_points, SAUCER_POLY_INDICIES.iter().map(|&e| e));
         let hitbox = Circle::new(0.0, 0.0, polygon.radius());
+        let shot_timer = match size {
+            Saucer::Large => SAUCER_SHOT_TIMER_LARGE,
+            Saucer::Small => SAUCER_SHOT_TIMER_SMALL,
+        };
         
         (
             size, 
-            Position(vec2(x, y)),
+            Position(position),
             Velocity(vel),
             Hitbox(true, HitboxType::Saucer, hitbox),
             polygon, 
             Rotation(0.0),
-            ShotTimer(SAUCER_SHOT_TIMER),
+            ShotTimer(shot_timer),
         )
     }
 
-    const LINE_SPEED_RANGE: (f32, f32) = (50.0, 80.0);
-    const LINE_LINEAR_DAMPING_RANGE: (f32, f32) = (0.5, 1.0);
     // Spawns a line entity from a Polygon
     // poly_pos: position of the polygon
     // line: position of the line points relative to polygon
@@ -486,7 +534,7 @@ mod entities {
         let (linear_damping, lifespan) = {
             let (min, max) = LINE_LINEAR_DAMPING_RANGE;
             let damping = rnd(min, max);
-            let lifespan = TimerBuilder::new(max + 1.0 - damping).build();
+            let lifespan = TimerBuilder::new(max + 0.3 - damping).build();
             (damping, lifespan)
         };
 
@@ -510,19 +558,64 @@ mod systems {
     };
     use hecs::Entity;
     use crate::{
-        Context, SCREEN_RECT, utils::{TimerResult}
+        Context, asteroids::SaucerSpawnTimer, utils::TimerResult
     };
     pub use crate::common::apply_velocity;
     use super::{
         Events,
         entities,
         components::*,
+        consts::*,
     };
-    
-    const STEER_SPEED: f32 = 5.0;
-    const THRUST_FORCE: f32 = 80.0;
-    const MAX_VEL: Vec2 = Vec2::splat(100.0);
 
+    // Gets a random spawn location for a saucer, clear of any asteroids, if any exist.
+    fn get_valid_saucer_spawn_location(ctx: &mut Context) -> Option<Vec2> {
+        let asteroids = ctx.world 
+            .query_mut::<(&Position, &Hitbox)>()
+            .with::<&Asteroid>()
+            .into_iter()
+            .map(|(_, (&Position(pos), &Hitbox(.., circ)))| circ.offset(pos))
+            .collect::<Vec<_>>();
+
+        let spawn_range = SAUCER_SPAWN_Y_MAX - SAUCER_SPAWN_Y_MIN;
+        let check_count = 10;
+        let spawn_check_interval = spawn_range / check_count as f32;
+        let mut check_y_positions = (0..check_count)
+            .map(|i| SAUCER_SPAWN_Y_MIN + i as f32 * spawn_check_interval)
+            // .inspect(|&y| { // testing
+            //     let l = Circle::new(PLAY_AREA.left(), y, SAUCER_SPAWN_BUFFER_RADIUS);
+            //     let r = Circle::new(PLAY_AREA.right(), y, SAUCER_SPAWN_BUFFER_RADIUS);
+            //     ctx.draw.circle_lines(l.point(), l.radius(), 2.0, RED, None);
+            //     ctx.draw.circle_lines(r.point(), r.radius(), 2.0, RED, None);
+            // })
+            .collect::<Vec<_>>();
+
+        crate::utils::shuffle(&mut check_y_positions);
+
+        check_y_positions
+            .into_iter()
+            .map(|y| (
+                Circle::new(PLAY_AREA.left(), y, SAUCER_SPAWN_BUFFER_RADIUS),
+                Circle::new(PLAY_AREA.right(), y, SAUCER_SPAWN_BUFFER_RADIUS),
+            ))
+            .find_map(|(l, r)| match asteroids.iter().any(|a| l.overlaps(a) || r.overlaps(a)) {
+                true => None,
+                false => match crate::utils::rnd_sign() == 1.0 {
+                    true => Some(l.point()),
+                    false => Some(r.point()),
+                }
+            })
+    }
+    
+    pub fn run_saucer_spawn_timer(saucer_spawn_timer: &mut SaucerSpawnTimer, ctx: &mut Context) {
+        let TimerResult::Elapsed = saucer_spawn_timer.update() else { return };
+
+        if let Some(pos) = get_valid_saucer_spawn_location(ctx) {
+            saucer_spawn_timer.restart();
+            ctx.world.spawn(entities::spawn_saucer(Saucer::Large, pos));
+        }
+    }
+    
     fn active_hitbox(ent: (Entity, (&Hitbox, &Position))) -> Option<(Entity, HitboxType, Circle)> {
         let (id, (&Hitbox(is_active, typ, circ), &Position(pos))) = ent;
         match is_active {
@@ -618,8 +711,8 @@ mod systems {
         let Rotation(rot) = query.unwrap();
         
         *rot += match steer_left {
-            true => -STEER_SPEED * get_frame_time(),
-            false => STEER_SPEED * get_frame_time(),
+            true => -SHIP_STEER_SPEED * get_frame_time(),
+            false => SHIP_STEER_SPEED * get_frame_time(),
         };
     }
     
@@ -629,10 +722,10 @@ mod systems {
         let query = ctx.world.query_one_mut::<(&Rotation, &mut Velocity)>(player_id);
         let (Rotation(ref rot), Velocity(ref mut vel)) = query.unwrap();
         
-        let fx = THRUST_FORCE * rot.cos();
-        let fy = THRUST_FORCE * rot.sin();
+        let fx = SHIP_THRUST_FORCE * rot.cos();
+        let fy = SHIP_THRUST_FORCE * rot.sin();
         *vel += vec2(fx, fy) * get_frame_time();
-        *vel = vel.clamp(-MAX_VEL, MAX_VEL);
+        *vel = vel.clamp(-SHIP_MAX_VEL, SHIP_MAX_VEL);
     }
     
     pub fn wrap_position(ctx: &mut Context) {
@@ -704,8 +797,8 @@ mod systems {
                     match timer.update() {
                         TimerResult::Elapsed => {
                             state.to_respawning();
-                            *pos = entities::SHIP_START_POSITION;
-                            *rot = entities::SHIP_START_ROTATION;
+                            *pos = SHIP_START_POSITION;
+                            *rot = SHIP_START_ROTATION;
                             *vel = Vec2::ZERO;
                             poly.is_visible = true;
                         },
@@ -859,10 +952,11 @@ mod systems {
     }
 
     pub fn _debug(ctx: &mut Context) {
+        let m_pos = crate::get_virtual_mouse();
         if is_key_pressed(KeyCode::Key1) {
-            ctx.world.spawn(entities::spawn_saucer(Saucer::Large));
+            ctx.world.spawn(entities::spawn_saucer(Saucer::Large, m_pos));
         } else if is_key_pressed(KeyCode::Key2) {
-            ctx.world.spawn(entities::spawn_saucer(Saucer::Small));
+            ctx.world.spawn(entities::spawn_saucer(Saucer::Small, m_pos));
         }
     }
 
@@ -871,28 +965,28 @@ mod systems {
     // Wraps objects into 4 when partially offscreen in any corner.
     fn wrapping_positions(pos1: Vec2, radius: f32) -> impl Iterator<Item=Vec2> {
         let Vec2 { x, y } = pos1;
-        let is_left = x - radius < SCREEN_RECT.left();
-        let is_right = x + radius > SCREEN_RECT.right();
-        let is_above = y - radius < SCREEN_RECT.top();
-        let is_below = y + radius > SCREEN_RECT.bottom();
+        let is_left = x - radius < PLAY_AREA.left();
+        let is_right = x + radius > PLAY_AREA.right();
+        let is_above = y - radius < PLAY_AREA.top();
+        let is_below = y + radius > PLAY_AREA.bottom();
 
         let pos2 = match (is_left, is_right) {
-            (true, false) => Some(pos1 + vec2(SCREEN_RECT.w, 0.0)),
-            (false, true) => Some(pos1 + vec2(-SCREEN_RECT.w, 0.0)),
+            (true, false) => Some(pos1 + vec2(PLAY_AREA.w, 0.0)),
+            (false, true) => Some(pos1 + vec2(-PLAY_AREA.w, 0.0)),
             _ => None,
         };
 
         let pos3 = match (is_above, is_below) {
-            (true, false) => Some(pos1 + vec2(0.0, SCREEN_RECT.h)),
-            (false, true) => Some(pos1 + vec2(0.0, -SCREEN_RECT.h)),
+            (true, false) => Some(pos1 + vec2(0.0, PLAY_AREA.h)),
+            (false, true) => Some(pos1 + vec2(0.0, -PLAY_AREA.h)),
             _ => None,
         };
 
         let pos4 = match (is_left, is_right, is_above, is_below) {
-            (true, false, true, false) => Some(pos1 + vec2(SCREEN_RECT.w, SCREEN_RECT.h)),
-            (true, false, false, true) => Some(pos1 + vec2(SCREEN_RECT.w, -SCREEN_RECT.h)),
-            (false, true, true, false) => Some(pos1 + vec2(-SCREEN_RECT.w, SCREEN_RECT.h)),
-            (false, true, false, true) => Some(pos1 + vec2(-SCREEN_RECT.w, -SCREEN_RECT.h)),
+            (true, false, true, false) => Some(pos1 + vec2(PLAY_AREA.w, PLAY_AREA.h)),
+            (true, false, false, true) => Some(pos1 + vec2(PLAY_AREA.w, -PLAY_AREA.h)),
+            (false, true, true, false) => Some(pos1 + vec2(-PLAY_AREA.w, PLAY_AREA.h)),
+            (false, true, false, true) => Some(pos1 + vec2(-PLAY_AREA.w, -PLAY_AREA.h)),
             _ => None,
         };
 
