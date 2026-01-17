@@ -74,9 +74,9 @@ mod consts {
     pub const SAUCER_SHOT_TIMER_LARGE: Timer = TimerBuilder::new(3.0).build();
     pub const SAUCER_SHOT_TIMER_SMALL: Timer = TimerBuilder::new(1.5).build();
     pub const SAUCER_MOVESPEED: f32 = 6.0;
-    pub const SAUCER_SPAWN_Y_MIN: f32 = PLAY_AREA.top() + PLAY_AREA.h * 0.2;
-    pub const SAUCER_SPAWN_Y_MAX: f32 = PLAY_AREA.top() + PLAY_AREA.h * 0.8;
     pub const SAUCER_SPAWN_BUFFER_RADIUS: f32 = SAUCER_POLY_POINTS[0].x * 2.5;
+    pub const SAUCER_SPAWN_Y_MIN: f32 = PLAY_AREA.y + SAUCER_SPAWN_BUFFER_RADIUS;
+    pub const SAUCER_SPAWN_Y_MAX: f32 = PLAY_AREA.y + PLAY_AREA.h - SAUCER_SPAWN_BUFFER_RADIUS;
     pub const SAUCER_SPAWN_TIMER: Timer = TimerBuilder::new(3.0).build();
     pub const SAUCER_SPAWN_RETRY_TIMER: Timer = TimerBuilder::new(1.0).build();
 
@@ -206,6 +206,7 @@ impl Asteroids {
         match &self.state {
             State::Title => {                
                 ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), consts::PLAY_AREA.center());
+                systems::_debug_saucer_spawn_positions(ctx);
             },
             State::SetupLevel => (),
             State::Play(..) => {
@@ -568,6 +569,32 @@ mod systems {
         consts::*,
     };
 
+    pub fn _debug_saucer_spawn_positions(ctx: &mut Context) {
+        get_all_saucer_spawn_y_positions()
+            .into_iter()
+            .flat_map(map_y_position_to_saucer_spawn_circle)
+            .for_each(|c| ctx.draw.circle_lines(c.point(), c.radius(), 2.0, RED, None));
+    }
+    
+    fn get_all_saucer_spawn_y_positions() -> Vec<f32> {
+        let spawn_range = SAUCER_SPAWN_Y_MAX - SAUCER_SPAWN_Y_MIN;
+        let check_count = 10;
+        let spawn_check_interval = spawn_range / (check_count - 1) as f32;
+        let mut y_positions = (0..check_count)
+            .map(|i| SAUCER_SPAWN_Y_MIN + i as f32 * spawn_check_interval)
+            .collect::<Vec<_>>();
+
+        crate::utils::shuffle(&mut y_positions);
+
+        y_positions
+    }
+
+    fn map_y_position_to_saucer_spawn_circle(y: f32) -> [Circle; 2] {
+        let l = Circle::new(PLAY_AREA.left(), y, SAUCER_SPAWN_BUFFER_RADIUS);
+        let r = Circle::new(PLAY_AREA.right(), y, SAUCER_SPAWN_BUFFER_RADIUS);
+        [l, r]
+    }
+
     // Gets a random spawn location for a saucer, clear of any asteroids, if any exist.
     fn get_valid_saucer_spawn_location(ctx: &mut Context) -> Option<Vec2> {
         let asteroids = ctx.world 
@@ -577,28 +604,10 @@ mod systems {
             .map(|(_, (&Position(pos), &Hitbox(.., circ)))| circ.offset(pos))
             .collect::<Vec<_>>();
 
-        let spawn_range = SAUCER_SPAWN_Y_MAX - SAUCER_SPAWN_Y_MIN;
-        let check_count = 10;
-        let spawn_check_interval = spawn_range / check_count as f32;
-        let mut check_y_positions = (0..check_count)
-            .map(|i| SAUCER_SPAWN_Y_MIN + i as f32 * spawn_check_interval)
-            // .inspect(|&y| { // testing
-            //     let l = Circle::new(PLAY_AREA.left(), y, SAUCER_SPAWN_BUFFER_RADIUS);
-            //     let r = Circle::new(PLAY_AREA.right(), y, SAUCER_SPAWN_BUFFER_RADIUS);
-            //     ctx.draw.circle_lines(l.point(), l.radius(), 2.0, RED, None);
-            //     ctx.draw.circle_lines(r.point(), r.radius(), 2.0, RED, None);
-            // })
-            .collect::<Vec<_>>();
-
-        crate::utils::shuffle(&mut check_y_positions);
-
-        check_y_positions
+        get_all_saucer_spawn_y_positions()
             .into_iter()
-            .map(|y| (
-                Circle::new(PLAY_AREA.left(), y, SAUCER_SPAWN_BUFFER_RADIUS),
-                Circle::new(PLAY_AREA.right(), y, SAUCER_SPAWN_BUFFER_RADIUS),
-            ))
-            .find_map(|(l, r)| match asteroids.iter().any(|a| l.overlaps(a) || r.overlaps(a)) {
+            .map(map_y_position_to_saucer_spawn_circle)
+            .find_map(|[l, r]| match asteroids.iter().any(|a| l.overlaps(a) || r.overlaps(a)) {
                 true => None,
                 false => match crate::utils::rnd_sign() == 1.0 {
                     true => Some(l.point()),
@@ -608,6 +617,7 @@ mod systems {
     }
     
     pub fn run_saucer_spawn_timer(saucer_spawn_timer: &mut SaucerSpawnTimer, ctx: &mut Context) {
+        let None = ctx.world.query_mut::<&Saucer>().into_iter().next() else { return };
         let TimerResult::Elapsed = saucer_spawn_timer.update() else { return };
 
         if let Some(pos) = get_valid_saucer_spawn_location(ctx) {
