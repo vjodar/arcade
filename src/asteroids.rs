@@ -12,10 +12,14 @@ use crate::{
 use consts::*;
 
 mod consts {
+    use std::f32::consts::PI;
     use macroquad::math::{Rect, Vec2, vec2};
     use crate::utils::{Timer, TimerBuilder};
 
     pub const PLAY_AREA: Rect = crate::SCREEN_RECT;
+    pub const MIN_ASTEROID_COUNT: usize = 2;
+    pub const MAX_EFFECTIVE_WAVE_COUNT: usize = 12;
+    pub const AIM_TARGET_BASE_DEVIATION: f32 = PI * 0.25;
 
     pub const SHIP_POLY_INDICIES: &[[usize; 2]] = &[
         [0, 1], [1, 2], [2, 3], [3, 0]
@@ -134,25 +138,27 @@ struct Events {
 pub struct Asteroids {
     state: State,
     events: Events,
-    player_id: hecs::Entity,
     waves_cleared_count: usize,
 }
 
 impl Asteroids {
     pub fn new(ctx: &mut Context) -> Self {
-        let player_id = ctx.world.spawn(entities::spawn_ship());
+        ctx.world.spawn(entities::spawn_ship());
         
         Self {
             state: State::Title,
             events: Events::default(),
-            player_id,
             waves_cleared_count: 0,
         }
+    }
+
+    fn get_asteroid_count(&self) -> usize {
+        let count = MIN_ASTEROID_COUNT + self.waves_cleared_count * 2;
+        MAX_EFFECTIVE_WAVE_COUNT.min(count)
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         let events = &mut self.events;
-        let player_id = self.player_id;
 
         match &mut self.state {
             State::Title => {                
@@ -162,7 +168,7 @@ impl Asteroids {
             }
             
             State::SetupLevel => {
-                let asteroid_count = usize::min(2 + self.waves_cleared_count * 2, 12);
+                let asteroid_count = self.get_asteroid_count();
                 ctx.world.spawn_batch(entities::spawn_asteroid_wave(asteroid_count));
                 self.state = State::Play(SaucerSpawnTimer::new());
             }
@@ -173,12 +179,12 @@ impl Asteroids {
                 systems::apply_radial_velocity(ctx);
                 systems::apply_linear_damping(ctx);
                 systems::wrap_position(ctx);
-                systems::steer_ship(ctx, player_id);
-                systems::thrust_ship(ctx, player_id);
+                systems::steer_ship(ctx);
+                systems::thrust_ship(ctx);
                 systems::run_lifespans(ctx, events);
                 systems::handle_missile_collisions(ctx, events);
                 systems::handle_hitbox_collisions(ctx, events);
-                systems::run_shot_timers(ctx, player_id);
+                systems::shoot_auto_blasters(ctx, self.waves_cleared_count);
                 systems::run_dead_ship_timer(ctx);
                 systems::run_respawning_timer(ctx);
                 systems::run_saucer_spawn_timer(saucer_spawn_timer, ctx);
@@ -189,7 +195,7 @@ impl Asteroids {
                 if systems::no_more_enemies(ctx) {
                     self.waves_cleared_count += 1;
                     self.state = State::SetupLevel;
-                } else if systems::no_more_lives(ctx, player_id) {
+                } else if systems::no_more_lives(ctx) {
                     self.state = State::Gameover;                    
                 }
                 
@@ -246,9 +252,19 @@ mod components {
     pub struct BlasterCooldown(pub Timer);
     pub struct Lifespan(pub Timer);
     pub struct Lives(pub u8);
-    pub struct ShotTimer(pub Timer);
     pub struct Line(pub Vec2, pub Vec2);
     pub struct LinearDamping(pub f32);
+    
+    #[derive(Copy, Clone)]
+    pub enum Aim {
+        Target,
+        Random,
+    }
+    
+    pub struct AutoBlaster {
+        pub aim: Aim,
+        pub shot_timer: Timer,
+    }
 
     pub enum BlinkTimerResult {
         ToggleOn,
@@ -406,7 +422,7 @@ mod components {
 }
 
 mod entities {
-    use std::f32::consts::TAU;
+    use std::f32::consts::PI;
     use hecs::Bundle;
     use macroquad::{
         rand::gen_range as rnd,
@@ -451,7 +467,7 @@ mod entities {
                 2 => vec2(rand_val, 0.0),
                 _ => vec2(rand_val, 200.0),
             };
-            let dir = Vec2::from_angle(rnd(0.0, TAU));
+            let dir = Vec2::from_angle(rnd(-PI, PI));
             let speed = rnd(8.0, 16.0);
             let vel = speed * dir;
             
@@ -464,7 +480,7 @@ mod entities {
         let hitbox = Circle::new(0.0, 0.0, radius);
         let point_count = size.point_count();
         let poly_points = (0..point_count)
-            .map(|i| i as f32 / point_count as f32 * TAU)
+            .map(|i| i as f32 / point_count as f32 * 2.0 * PI)
             .map(|a| match rnd(0, 4) {
                 0 => (rnd(0.9, 1.1) * a, rnd(0.5, 0.8) * radius),
                 _ => (a, radius),
@@ -502,9 +518,9 @@ mod entities {
         };
         let polygon = Poly::new(&poly_points, SAUCER_POLY_INDICIES.iter().map(|&e| e));
         let hitbox = Circle::new(0.0, 0.0, polygon.radius());
-        let shot_timer = match size {
-            Saucer::Large => SAUCER_SHOT_TIMER_LARGE,
-            Saucer::Small => SAUCER_SHOT_TIMER_SMALL,
+        let (aim, shot_timer) = match size {
+            Saucer::Large => (Aim::Random, SAUCER_SHOT_TIMER_LARGE),
+            Saucer::Small => (Aim::Target, SAUCER_SHOT_TIMER_SMALL),
         };
         
         (
@@ -514,7 +530,7 @@ mod entities {
             Hitbox(true, HitboxType::Saucer, hitbox),
             polygon, 
             Rotation(0.0),
-            ShotTimer(shot_timer),
+            AutoBlaster { aim, shot_timer },
         )
     }
 
@@ -554,8 +570,9 @@ mod systems {
     use macroquad::{
         color::{GREEN, RED, WHITE}, 
         input::{KeyCode, is_key_down, is_key_pressed}, 
-        math::{Circle, Vec2, vec2},
-        time::get_frame_time,
+        math::{Circle, Vec2, vec2}, 
+        rand, 
+        time::get_frame_time
     };
     use hecs::Entity;
     use crate::{
@@ -622,7 +639,7 @@ mod systems {
 
         if let Some(pos) = get_valid_saucer_spawn_location(ctx) {
             saucer_spawn_timer.restart();
-            ctx.world.spawn(entities::spawn_saucer(Saucer::Large, pos));
+            ctx.world.spawn(entities::spawn_saucer(Saucer::Small, pos));
         }
     }
     
@@ -710,32 +727,41 @@ mod systems {
             });
     }
     
-    pub fn steer_ship(ctx: &mut Context, player_id: Entity) {
+    pub fn steer_ship(ctx: &mut Context) {
         let steer_left = is_key_down(KeyCode::Left);
         let steer_right = is_key_down(KeyCode::Right);
         
         // If not steering at all or steering in both directions at the same time, early return.
         if !(steer_left ^ steer_right) { return }
-        
-        let query = ctx.world.query_one_mut::<&mut Rotation>(player_id);
-        let Rotation(rot) = query.unwrap();
-        
-        *rot += match steer_left {
-            true => -SHIP_STEER_SPEED * get_frame_time(),
-            false => SHIP_STEER_SPEED * get_frame_time(),
+
+        let sign = match steer_left {
+            true => -1.0,
+            false => 1.0,
         };
+        let d_rot = SHIP_STEER_SPEED * get_frame_time() * sign;
+
+        ctx.world 
+            .query_mut::<&mut Rotation>()
+            .with::<&ShipState>()
+            .into_iter()
+            .for_each(|(_, Rotation(rot))| *rot += d_rot);
     }
     
-    pub fn thrust_ship(ctx: &mut Context, player_id: Entity) {
+    pub fn thrust_ship(ctx: &mut Context) {
         if !is_key_down(KeyCode::Up) { return }
-        
-        let query = ctx.world.query_one_mut::<(&Rotation, &mut Velocity)>(player_id);
-        let (Rotation(ref rot), Velocity(ref mut vel)) = query.unwrap();
-        
-        let fx = SHIP_THRUST_FORCE * rot.cos();
-        let fy = SHIP_THRUST_FORCE * rot.sin();
-        *vel += vec2(fx, fy) * get_frame_time();
-        *vel = vel.clamp(-SHIP_MAX_VEL, SHIP_MAX_VEL);
+
+        let d_thrust = SHIP_THRUST_FORCE * get_frame_time();
+
+        ctx.world 
+            .query_mut::<(&Rotation, &mut Velocity)>()
+            .with::<&ShipState>()
+            .into_iter()
+            .for_each(|(_, (&Rotation(rot), Velocity(vel)))| {
+                let (fy, fx) = rot.sin_cos();
+                let angle = vec2(fx, fy);
+                *vel += angle * d_thrust;
+                *vel = vel.clamp(-SHIP_MAX_VEL, SHIP_MAX_VEL);
+            })
     }
     
     pub fn wrap_position(ctx: &mut Context) {
@@ -763,29 +789,49 @@ mod systems {
         return no_asteroids && no_saucers
     }
 
-    pub fn no_more_lives(ctx: &mut Context, player_id: Entity) -> bool {
-        let &Lives(remaining) = ctx.world 
-            .query_one_mut::<&Lives>(player_id)
+    pub fn no_more_lives(ctx: &mut Context) -> bool {
+        let remaining = ctx.world 
+            .query_mut::<&Lives>()
+            .with::<&ShipState>()
+            .into_iter()
+            .find_map(|(_, &Lives(lives))| Some(lives))
             .unwrap();
 
         remaining == 0
     }
 
-    pub fn run_shot_timers(ctx: &mut Context, player_id: Entity) {
-        let Context { world, command_buffer: cmd, .. } = ctx;         
-        let &Position(ship_pos) = world.query_one_mut::<&Position>(player_id).unwrap();
-
-        world
-            .query_mut::<(&Position, &Hitbox, &mut ShotTimer)>()
+    pub fn shoot_auto_blasters(ctx: &mut Context, waves_cleared_count: usize) { 
+        let ship_pos = ctx.world
+            .query_mut::<&Position>()
+            .with::<&ShipState>()
             .into_iter()
-            .filter_map(|(_, (&Position(pos), &Hitbox(.., circ), ShotTimer(timer)))| match timer.update() {
-                TimerResult::Elapsed => Some(circ.offset(pos)),
-                _ => None,
+            .find_map(|(_, &Position(pos))| Some(pos))
+            .unwrap();
+
+        ctx.world
+            .query_mut::<(&Position, &Hitbox, &mut AutoBlaster)>()
+            .into_iter()
+            .filter_map(|(_, (&Position(pos), &Hitbox(.., circ), auto_blaster))| {
+                match auto_blaster.shot_timer.update() {
+                    TimerResult::Elapsed => Some((auto_blaster.aim, circ.offset(pos))),
+                    _ => None,
+                }
             })
-            .for_each(|circ| {
-                let angle = (ship_pos - circ.point()).to_angle();
+            .for_each(|(aim, circ)| {
+                let angle = match aim {
+                    Aim::Target => {
+                        let wave_count = waves_cleared_count.min(MAX_EFFECTIVE_WAVE_COUNT);
+                        let progress = wave_count as f32 / MAX_EFFECTIVE_WAVE_COUNT as f32;
+                        let deviation_range = AIM_TARGET_BASE_DEVIATION * (1.0 - progress);
+                        let dev_range_half = deviation_range * 0.5;
+                        let deviation = rand::gen_range(-dev_range_half, dev_range_half);
+                        (ship_pos - circ.point()).to_angle() + deviation
+                    },
+                    Aim::Random => rand::gen_range(-PI, PI),
+                };
                 let pos = pos_outside_hitbox(circ, angle);
-                cmd.spawn(entities::spawn_missile(pos, angle));
+
+                ctx.command_buffer.spawn(entities::spawn_missile(pos, angle));
             });
     }
 
