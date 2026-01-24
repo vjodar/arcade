@@ -34,8 +34,9 @@ mod consts {
     pub const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(0.2).build();
     pub const SHIP_RESPAWN_BLINK_COUNT: u8 = 5;    
     pub const SHIP_STEER_SPEED: f32 = 5.0;
-    pub const SHIP_THRUST_FORCE: f32 = 80.0;
+    pub const SHIP_THRUST_FORCE: f32 = 100.0;
     pub const SHIP_MAX_VEL: Vec2 = Vec2::splat(100.0);
+    pub const SHIP_LINEAR_DAMPING: f32 = 0.2;
     
     pub const MISSILE_SPEED: f32 = 200.0;
     pub const MISSILE_LIFESPAN: f32 = 0.6;
@@ -77,11 +78,12 @@ mod consts {
     ];
     pub const SAUCER_SHOT_TIMER_LARGE: Timer = TimerBuilder::new(3.0).build();
     pub const SAUCER_SHOT_TIMER_SMALL: Timer = TimerBuilder::new(1.5).build();
-    pub const SAUCER_MOVESPEED: f32 = 6.0;
+    pub const SAUCER_MOVESPEED_LARGE: f32 = 15.0;
+    pub const SAUCER_MOVESPEED_SMALL: f32 = SAUCER_MOVESPEED_LARGE * 1.5;
     pub const SAUCER_SPAWN_BUFFER_RADIUS: f32 = SAUCER_POLY_POINTS[0].x * 2.5;
     pub const SAUCER_SPAWN_Y_MIN: f32 = PLAY_AREA.y + SAUCER_SPAWN_BUFFER_RADIUS;
     pub const SAUCER_SPAWN_Y_MAX: f32 = PLAY_AREA.y + PLAY_AREA.h - SAUCER_SPAWN_BUFFER_RADIUS;
-    pub const SAUCER_SPAWN_TIMER: Timer = TimerBuilder::new(3.0).build();
+    pub const SAUCER_SPAWN_TIMER: Timer = TimerBuilder::new(15.0).build();
     pub const SAUCER_SPAWN_RETRY_TIMER: Timer = TimerBuilder::new(1.0).build();
 
     pub const LINE_SPEED_RANGE: (f32, f32) = (50.0, 80.0);
@@ -153,8 +155,8 @@ impl Asteroids {
     }
 
     fn get_asteroid_count(&self) -> usize {
-        let count = MIN_ASTEROID_COUNT + self.waves_cleared_count * 2;
-        MAX_EFFECTIVE_WAVE_COUNT.min(count)
+        let count = MIN_ASTEROID_COUNT + self.waves_cleared_count;
+        count.min(MAX_EFFECTIVE_WAVE_COUNT)
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
@@ -187,7 +189,8 @@ impl Asteroids {
                 systems::shoot_auto_blasters(ctx, self.waves_cleared_count);
                 systems::run_dead_ship_timer(ctx);
                 systems::run_respawning_timer(ctx);
-                systems::run_saucer_spawn_timer(saucer_spawn_timer, ctx);
+                systems::run_saucer_spawn_timer(saucer_spawn_timer, ctx, self.waves_cleared_count);
+                systems::despawn_offscreen_saucers(ctx, events);
                 systems::flush_events(ctx, events);
 
                 systems::_debug(ctx);
@@ -196,10 +199,10 @@ impl Asteroids {
                     self.waves_cleared_count += 1;
                     self.state = State::SetupLevel;
                 } else if systems::no_more_lives(ctx) {
-                    self.state = State::Gameover;                    
+                    self.state = State::Gameover; 
                 }
                 
-                ctx.command_buffer.run_on(&mut ctx.world);                
+                ctx.command_buffer.run_on(&mut ctx.world); 
             },
             
             State::Gameover => {                
@@ -212,7 +215,7 @@ impl Asteroids {
         match &self.state {
             State::Title => {                
                 ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), consts::PLAY_AREA.center());
-                systems::_debug_saucer_spawn_positions(ctx);
+                systems::_draw_saucer_spawn_positions(ctx);
             },
             State::SetupLevel => (),
             State::Play(..) => {
@@ -448,6 +451,7 @@ mod entities {
             ShipState::Active,
             Position(SHIP_START_POSITION),
             Velocity(Vec2::ZERO),
+            LinearDamping(SHIP_LINEAR_DAMPING),
             Rotation(SHIP_START_ROTATION),
             BlasterCooldown(SHIP_BLASTER_COOLDOWN),
             Hitbox(true, HitboxType::Ship, Circle::new(0.0, 0.0, poly.radius())),
@@ -507,7 +511,10 @@ mod entities {
             true => Vec2::X,
             false => Vec2::NEG_X,
         };
-        let vel = x_dir * SAUCER_MOVESPEED;
+        let vel = x_dir * match size {
+            Saucer::Large => SAUCER_MOVESPEED_LARGE,
+            Saucer::Small => SAUCER_MOVESPEED_SMALL,
+        };
         let poly_points = {
             let scale = match size {
                 Saucer::Large => 2.0,
@@ -586,7 +593,23 @@ mod systems {
         consts::*,
     };
 
-    pub fn _debug_saucer_spawn_positions(ctx: &mut Context) {
+    pub fn despawn_offscreen_saucers(ctx: &mut Context, events: &mut Events) {
+        ctx.world 
+            .query_mut::<(&Position, &Hitbox)>()
+            .with::<&Saucer>()
+            .into_iter()
+            .for_each(|(id, (&Position(Vec2 { x, y }), &Hitbox(.., Circle { r, .. })))| {
+                let left = x - r < PLAY_AREA.left();
+                let right = x + r > PLAY_AREA.right();
+                let above = y - r < PLAY_AREA.top();
+                let below = y + r > PLAY_AREA.bottom();
+                if left || right || above || below {
+                    events.despawn.insert(id);
+                }
+            });
+    }
+
+    pub fn _draw_saucer_spawn_positions(ctx: &mut Context) {
         get_all_saucer_spawn_y_positions()
             .into_iter()
             .flat_map(map_y_position_to_saucer_spawn_circle)
@@ -607,8 +630,9 @@ mod systems {
     }
 
     fn map_y_position_to_saucer_spawn_circle(y: f32) -> [Circle; 2] {
-        let l = Circle::new(PLAY_AREA.left(), y, SAUCER_SPAWN_BUFFER_RADIUS);
-        let r = Circle::new(PLAY_AREA.right(), y, SAUCER_SPAWN_BUFFER_RADIUS);
+        let radius = SAUCER_SPAWN_BUFFER_RADIUS;
+        let l = Circle::new(PLAY_AREA.left() + radius, y, radius);
+        let r = Circle::new(PLAY_AREA.right() - radius, y, radius);
         [l, r]
     }
 
@@ -633,13 +657,24 @@ mod systems {
             })
     }
     
-    pub fn run_saucer_spawn_timer(saucer_spawn_timer: &mut SaucerSpawnTimer, ctx: &mut Context) {
+    pub fn run_saucer_spawn_timer(
+        saucer_spawn_timer: &mut SaucerSpawnTimer, 
+        ctx: &mut Context,
+        waves_cleared_count: usize,
+    ) {
         let None = ctx.world.query_mut::<&Saucer>().into_iter().next() else { return };
         let TimerResult::Elapsed = saucer_spawn_timer.update() else { return };
 
         if let Some(pos) = get_valid_saucer_spawn_location(ctx) {
+            // Chance of small saucer increases as waves are cleared.
+            // 0/MAX chance at wave=0, MAX/MAX chance at wave>=MAX
+            let roll = rand::gen_range(0, MAX_EFFECTIVE_WAVE_COUNT + 1);
+            let saucer_size = match roll < waves_cleared_count {
+                true => Saucer::Small,
+                false => Saucer::Large,
+            };
+            ctx.world.spawn(entities::spawn_saucer(saucer_size, pos));
             saucer_spawn_timer.restart();
-            ctx.world.spawn(entities::spawn_saucer(Saucer::Small, pos));
         }
     }
     
@@ -906,6 +941,11 @@ mod systems {
                 events.despawn.insert(id);
 
             } else if world.query_one_mut::<&Saucer>(id).is_ok() {
+                let query = world.query_one_mut::<(&Position, &Poly, &Rotation, &Velocity)>(id);
+                let (&Position(pos), poly, &Rotation(rot), &Velocity(vel)) = query.unwrap();
+                let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
+                lines.for_each(|e| cmd.spawn(e));
+
                 events.despawn.insert(id);
 
             } else {
@@ -944,10 +984,7 @@ mod systems {
                 lines.for_each(|e| cmd.spawn(e));
 
             } else if world.query_one_mut::<&Saucer>(id).is_ok() {
-                let query = world.query_one_mut::<(&Position, &Poly, &Rotation, &Velocity)>(id);
-                let (&Position(pos), poly, &Rotation(rot), &Velocity(vel)) = query.unwrap();
-                let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
-                lines.for_each(|e| cmd.spawn(e));
+                // Nothing
 
             } else {
                 panic!("Despawn event not handled!");
