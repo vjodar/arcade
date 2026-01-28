@@ -39,8 +39,8 @@ mod consts {
     pub const SHIP_LINEAR_DAMPING: f32 = 0.2;
     
     pub const MISSILE_SPEED: f32 = 200.0;
-    pub const MISSILE_LIFESPAN: f32 = 0.6;
-    pub const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.2).build();
+    pub const MISSILE_LIFESPAN: f32 = PLAY_AREA.w.min(PLAY_AREA.h) / MISSILE_SPEED * 0.7;
+    pub const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.3).build();
     pub const SHIP_POLY_POINTS: &[Vec2] = &[
         vec2(6.0, 0.0),
         vec2(-6.0, -3.0),
@@ -88,6 +88,8 @@ mod consts {
 
     pub const LINE_SPEED_RANGE: (f32, f32) = (50.0, 80.0);
     pub const LINE_LINEAR_DAMPING_RANGE: (f32, f32) = (0.7, 1.0);
+    
+    pub const MOVEMENT_AI_DIRECTION_CHANGE_TIMER: Timer = TimerBuilder::new(2.0).build();
 }
 
 pub struct SaucerSpawnTimer {
@@ -190,6 +192,7 @@ impl Asteroids {
                 systems::run_dead_ship_timer(ctx);
                 systems::run_respawning_timer(ctx);
                 systems::run_saucer_spawn_timer(saucer_spawn_timer, ctx, self.waves_cleared_count);
+                systems::change_movement_ai_direction(ctx);
                 systems::despawn_offscreen_saucers(ctx, events);
                 systems::flush_events(ctx, events);
 
@@ -257,6 +260,7 @@ mod components {
     pub struct Lives(pub u8);
     pub struct Line(pub Vec2, pub Vec2);
     pub struct LinearDamping(pub f32);
+    pub struct MovementAI(pub Timer);
     
     #[derive(Copy, Clone)]
     pub enum Aim {
@@ -538,6 +542,7 @@ mod entities {
             polygon, 
             Rotation(0.0),
             AutoBlaster { aim, shot_timer },
+            MovementAI(MOVEMENT_AI_DIRECTION_CHANGE_TIMER),
         )
     }
 
@@ -583,7 +588,9 @@ mod systems {
     };
     use hecs::Entity;
     use crate::{
-        Context, asteroids::SaucerSpawnTimer, utils::TimerResult
+        Context, 
+        asteroids::SaucerSpawnTimer, 
+        utils::TimerResult,
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -593,20 +600,44 @@ mod systems {
         consts::*,
     };
 
+    pub fn change_movement_ai_direction(ctx: &mut Context) {
+        ctx.world   
+            .query_mut::<(&mut Velocity, &mut MovementAI)>()
+            .into_iter()
+            .filter_map(|(_, (Velocity(vel), MovementAI(timer)))| match timer.update() {
+                TimerResult::Elapsed => Some(vel),
+                _ => None,
+            })
+            .for_each(|vel| {
+                let speed = vel.length();
+                let angle = match (rand::gen_range(0, 3), vel.x > 0.0) {
+                    (0, true) => 0.0,           // right
+                    (0, false) => PI,           // left
+                    (1, true) => -0.25 * PI,    // up right
+                    (1, false) => -0.75 * PI,   // up left
+                    (_, true) => 0.25 * PI,     // down right
+                    (_, false) => 0.75 * PI,    // down left
+                };
+
+                *vel = Vec2::from_angle(angle) * speed;
+            });
+    }
+
     pub fn despawn_offscreen_saucers(ctx: &mut Context, events: &mut Events) {
-        ctx.world 
+        let to_despawn = ctx.world 
             .query_mut::<(&Position, &Hitbox)>()
             .with::<&Saucer>()
             .into_iter()
-            .for_each(|(id, (&Position(Vec2 { x, y }), &Hitbox(.., Circle { r, .. })))| {
+            .filter_map(|(id, (&Position(Vec2 { x, .. }), &Hitbox(.., Circle { r, .. })))| {
                 let left = x - r < PLAY_AREA.left();
                 let right = x + r > PLAY_AREA.right();
-                let above = y - r < PLAY_AREA.top();
-                let below = y + r > PLAY_AREA.bottom();
-                if left || right || above || below {
-                    events.despawn.insert(id);
+                match left || right {
+                    true => Some(id),
+                    false => None,
                 }
             });
+
+        events.despawn.extend(to_despawn);
     }
 
     pub fn _draw_saucer_spawn_positions(ctx: &mut Context) {
