@@ -76,11 +76,12 @@ mod consts {
         vec2(4.0, -3.0),
         vec2(0.0, 0.0),
     ];
+    const SAUCER_RADIUS: f32 = SAUCER_POLY_POINTS[0].x;
     pub const SAUCER_SHOT_TIMER_LARGE: Timer = TimerBuilder::new(3.0).build();
     pub const SAUCER_SHOT_TIMER_SMALL: Timer = TimerBuilder::new(1.5).build();
     pub const SAUCER_MOVESPEED_LARGE: f32 = 15.0;
     pub const SAUCER_MOVESPEED_SMALL: f32 = SAUCER_MOVESPEED_LARGE * 1.5;
-    pub const SAUCER_SPAWN_BUFFER_RADIUS: f32 = SAUCER_POLY_POINTS[0].x * 2.5;
+    pub const SAUCER_SPAWN_BUFFER_RADIUS: f32 = SAUCER_RADIUS * 2.5;
     pub const SAUCER_SPAWN_Y_MIN: f32 = PLAY_AREA.y + SAUCER_SPAWN_BUFFER_RADIUS;
     pub const SAUCER_SPAWN_Y_MAX: f32 = PLAY_AREA.y + PLAY_AREA.h - SAUCER_SPAWN_BUFFER_RADIUS;
     pub const SAUCER_SPAWN_TIMER: Timer = TimerBuilder::new(15.0).build();
@@ -90,6 +91,11 @@ mod consts {
     pub const LINE_LINEAR_DAMPING_RANGE: (f32, f32) = (0.7, 1.0);
     
     pub const MOVEMENT_AI_DIRECTION_CHANGE_TIMER: Timer = TimerBuilder::new(2.0).build();
+
+    pub const HYPERSPACE_COOLDOWN_TIMER: Timer = TimerBuilder::new(3.0).build();
+    pub const HYPERSPACE_LARGE_POSITION_RADIUS: f32 = SAUCER_RADIUS * 3.0;
+    pub const HYPERSPACE_MEDIUM_POSITION_RADIUS: f32 = SAUCER_RADIUS * 2.0;
+    pub const HYPERSPACE_SMALL_POSITION_RADIUS: f32 = SAUCER_RADIUS * 1.0;
 }
 
 pub struct SaucerSpawnTimer {
@@ -185,6 +191,8 @@ impl Asteroids {
                 systems::wrap_position(ctx);
                 systems::steer_ship(ctx);
                 systems::thrust_ship(ctx);
+                systems::run_hyperspace_timers(ctx);
+                systems::enter_hyperspace(ctx);
                 systems::run_lifespans(ctx, events);
                 systems::handle_missile_collisions(ctx, events);
                 systems::handle_hitbox_collisions(ctx, events);
@@ -218,7 +226,8 @@ impl Asteroids {
         match &self.state {
             State::Title => {                
                 ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), consts::PLAY_AREA.center());
-                systems::_draw_saucer_spawn_positions(ctx);
+                // systems::_draw_saucer_spawn_positions(ctx);
+                systems::_draw_hyperspace_positions(ctx);
             },
             State::SetupLevel => (),
             State::Play(..) => {
@@ -261,6 +270,7 @@ mod components {
     pub struct Line(pub Vec2, pub Vec2);
     pub struct LinearDamping(pub f32);
     pub struct MovementAI(pub Timer);
+    pub struct Hyperspace(pub Timer);
     
     #[derive(Copy, Clone)]
     pub enum Aim {
@@ -461,6 +471,7 @@ mod entities {
             Hitbox(true, HitboxType::Ship, Circle::new(0.0, 0.0, poly.radius())),
             poly,
             Lives(SHIP_START_LIVES),
+            Hyperspace(HYPERSPACE_COOLDOWN_TIMER),
         )
     }
     
@@ -590,7 +601,7 @@ mod systems {
     use crate::{
         Context, 
         asteroids::SaucerSpawnTimer, 
-        utils::TimerResult,
+        utils::{TimerResult, shuffle},
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -599,6 +610,88 @@ mod systems {
         components::*,
         consts::*,
     };
+
+    fn get_hyperspace_obstacles(ctx: &mut Context) -> Vec<Circle> {
+        let mut obstacles = Vec::new();
+
+        let asteroids_saucers = ctx.world 
+            .query_mut::<(&Hitbox, &Position)>()
+            .into_iter()
+            .filter_map(|(_, (&Hitbox(_, typ, circle), &Position(pos)))| match typ {
+                HitboxType::Asteroid | HitboxType::Saucer => Some(circle.offset(pos)),
+                HitboxType::Ship => None,
+            });
+        obstacles.extend(asteroids_saucers);
+
+        let missiles = ctx.world 
+            .query_mut::<&Position>()
+            .with::<&Missile>()
+            .into_iter()
+            .map(|(_, &Position(Vec2 { x, y }))| Circle::new(x, y, 1.0));
+        obstacles.extend(missiles);
+
+        obstacles
+    }
+
+    fn get_shuffled_hyperspace_positions() -> Vec<Circle> {
+        let mut large_positions = Vec::new();
+        let mut medium_positions = Vec::new();
+        let mut small_positions = Vec::new();
+        shuffle(&mut large_positions);
+        shuffle(&mut medium_positions);
+        shuffle(&mut small_positions);
+        large_positions.into_iter()
+            .chain(medium_positions.into_iter())
+            .chain(small_positions.into_iter())
+            .collect()
+    }
+
+    pub fn _draw_hyperspace_positions(ctx: &mut Context) {
+        get_shuffled_hyperspace_positions()
+            .iter()
+            .for_each(|circ| ctx.draw.circle_lines(circ.point(), circ.radius(), 1.0, GREEN, None))
+    }
+
+    fn get_largest_open_hyperspace_position(obstacles: &[Circle]) -> Option<Vec2> {
+        get_shuffled_hyperspace_positions()
+            .into_iter()
+            .filter_map(|circ| match obstacles.iter().any(|o| circ.overlaps(o)) {
+                true => None,
+                false => Some(circ.point()),
+            })
+            .next()
+    }
+
+    pub fn enter_hyperspace(ctx: &mut Context) {
+        if is_key_pressed(KeyCode::Z) == false { return }
+
+        let obstacles = get_hyperspace_obstacles(ctx);
+
+        ctx.world 
+            .query_mut::<(&mut Position, &mut Hyperspace)>()
+            .into_iter()
+            .filter_map(|(_, (Position(pos), Hyperspace(timer)))| match timer.is_running() {
+                true => None,
+                false => Some((pos, timer)),
+            })
+            .for_each(|(pos, cooldown_timer)| {
+                match get_largest_open_hyperspace_position(&obstacles) {
+                    Some(target_pos) => *pos = target_pos,
+                    None => todo!(),
+                }
+                cooldown_timer.restart();
+            });
+    }
+
+    pub fn run_hyperspace_timers(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<&mut Hyperspace>()
+            .into_iter()
+            .for_each(|(_, Hyperspace(timer))| match timer.update() {
+                TimerResult::Elapsed => timer.stop(),
+                TimerResult::Running | TimerResult::Stopped => (),
+            });
+    }
 
     pub fn change_movement_ai_direction(ctx: &mut Context) {
         ctx.world   
