@@ -1,9 +1,8 @@
 use std::collections::HashSet;
 use hecs::Entity;
-use macroquad::input::{
-    is_key_pressed,
-    KeyCode,
-};
+use macroquad::{input::{
+    KeyCode, is_key_pressed
+}, math::{Circle, Vec2}};
 use crate::{
     Context,
     draw::{TextBox, draw_buffer::Text}, 
@@ -92,10 +91,16 @@ mod consts {
     
     pub const MOVEMENT_AI_DIRECTION_CHANGE_TIMER: Timer = TimerBuilder::new(2.0).build();
 
-    pub const HYPERSPACE_COOLDOWN_TIMER: Timer = TimerBuilder::new(3.0).build();
-    pub const HYPERSPACE_LARGE_POSITION_RADIUS: f32 = SAUCER_RADIUS * 3.0;
-    pub const HYPERSPACE_MEDIUM_POSITION_RADIUS: f32 = SAUCER_RADIUS * 2.0;
-    pub const HYPERSPACE_SMALL_POSITION_RADIUS: f32 = SAUCER_RADIUS * 1.0;
+    pub const HYPERSPACE_COOLDOWN_TIMER: Timer = TimerBuilder::new(1.0).elapse().build();
+    pub const HYPERSPACE_POINT_BUFFER: f32 = SAUCER_RADIUS * 3.0;
+    pub const HYPERSPACE_AREA: Rect = Rect {
+        x: PLAY_AREA.x + HYPERSPACE_POINT_BUFFER,
+        y: PLAY_AREA.y + HYPERSPACE_POINT_BUFFER,
+        w: PLAY_AREA.w - HYPERSPACE_POINT_BUFFER * 2.0,
+        h: PLAY_AREA.h - HYPERSPACE_POINT_BUFFER * 2.0,
+    };
+    pub const HYPERSPACE_POINTS_COUNT_X: usize = 5;
+    pub const HYPERSPACE_POINTS_COUNT_Y: usize = 5;
 }
 
 pub struct SaucerSpawnTimer {
@@ -149,6 +154,25 @@ pub struct Asteroids {
     state: State,
     events: Events,
     waves_cleared_count: usize,
+    hyperspace_positions: [Circle; HYPERSPACE_POINTS_COUNT_X * HYPERSPACE_POINTS_COUNT_Y],
+}
+
+fn get_hyperspace_positions() -> [Circle; HYPERSPACE_POINTS_COUNT_X * HYPERSPACE_POINTS_COUNT_Y] {
+    let mut positions = [Circle::default(); HYPERSPACE_POINTS_COUNT_X * HYPERSPACE_POINTS_COUNT_Y];
+
+    let w = HYPERSPACE_POINTS_COUNT_X as f32;
+    let h = HYPERSPACE_POINTS_COUNT_Y as f32;
+    let dx = HYPERSPACE_AREA.w / (w - 1.0);
+    let dy = HYPERSPACE_AREA.h / (h - 1.0);
+
+    let circles = (0..h as i32)
+        .flat_map(|j| (0..w as i32).map(move |i| (i, j)))
+        .map(|(i, j)| HYPERSPACE_AREA.point() + Vec2::new(i as f32 * dx, j as f32 * dy))
+        .map(|Vec2 { x, y }| Circle::new(x, y, HYPERSPACE_POINT_BUFFER));
+
+    positions.iter_mut().zip(circles).for_each(|(slot, circ)| *slot = circ);
+        
+    positions
 }
 
 impl Asteroids {
@@ -159,6 +183,7 @@ impl Asteroids {
             state: State::Title,
             events: Events::default(),
             waves_cleared_count: 0,
+            hyperspace_positions: get_hyperspace_positions(),
         }
     }
 
@@ -192,7 +217,7 @@ impl Asteroids {
                 systems::steer_ship(ctx);
                 systems::thrust_ship(ctx);
                 systems::run_hyperspace_timers(ctx);
-                systems::enter_hyperspace(ctx);
+                systems::enter_hyperspace(ctx, &self.hyperspace_positions);
                 systems::run_lifespans(ctx, events);
                 systems::handle_missile_collisions(ctx, events);
                 systems::handle_hitbox_collisions(ctx, events);
@@ -227,7 +252,7 @@ impl Asteroids {
             State::Title => {                
                 ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), consts::PLAY_AREA.center());
                 // systems::_draw_saucer_spawn_positions(ctx);
-                systems::_draw_hyperspace_positions(ctx);
+                systems::_draw_hyperspace_positions(ctx, &self.hyperspace_positions);
             },
             State::SetupLevel => (),
             State::Play(..) => {
@@ -601,7 +626,7 @@ mod systems {
     use crate::{
         Context, 
         asteroids::SaucerSpawnTimer, 
-        utils::{TimerResult, shuffle},
+        utils::{TimerResult},
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -627,58 +652,60 @@ mod systems {
             .query_mut::<&Position>()
             .with::<&Missile>()
             .into_iter()
-            .map(|(_, &Position(Vec2 { x, y }))| Circle::new(x, y, 1.0));
+            .map(|(_, &Position(Vec2 { x, y }))| Circle::new(x, y, 0.5));
         obstacles.extend(missiles);
 
         obstacles
     }
 
-    fn get_shuffled_hyperspace_positions() -> Vec<Circle> {
-        let mut large_positions = Vec::new();
-        let mut medium_positions = Vec::new();
-        let mut small_positions = Vec::new();
-        shuffle(&mut large_positions);
-        shuffle(&mut medium_positions);
-        shuffle(&mut small_positions);
-        large_positions.into_iter()
-            .chain(medium_positions.into_iter())
-            .chain(small_positions.into_iter())
-            .collect()
+    pub fn _draw_hyperspace_positions(ctx: &mut Context, positions: &[Circle]) {
+        ctx.draw.rect_lines(HYPERSPACE_AREA, 1.0, RED, None);
+        positions.iter().for_each(|c| ctx.draw.circle_lines(c.point(), c.r, 1.0, GREEN, None));
     }
 
-    pub fn _draw_hyperspace_positions(ctx: &mut Context) {
-        get_shuffled_hyperspace_positions()
+    // Computes distance between closest points on two circles
+    fn circle_distance_squared(a: Circle, b: Circle) -> f32 {
+        let center_dist = a.point().distance_squared(b.point());
+        let radius = a.radius() + b.radius();
+        center_dist + (radius * radius)
+    }
+
+    // Return the position that farthest away from it's nearest obstacle
+    fn get_safest_hyperspace_position(positions: &[Circle], obstacles: &[Circle]) -> Vec2 {
+        positions
             .iter()
-            .for_each(|circ| ctx.draw.circle_lines(circ.point(), circ.radius(), 1.0, GREEN, None))
-    }
-
-    fn get_largest_open_hyperspace_position(obstacles: &[Circle]) -> Option<Vec2> {
-        get_shuffled_hyperspace_positions()
-            .into_iter()
-            .filter_map(|circ| match obstacles.iter().any(|o| circ.overlaps(o)) {
-                true => None,
-                false => Some(circ.point()),
+            .filter_map(|&pos_circ| { // distance to closest circle
+                obstacles
+                    .iter()
+                    .map(|&obs_circ| circle_distance_squared(pos_circ, obs_circ))
+                    .reduce(f32::min)
+                    .map(|min_dist| (pos_circ.point(), min_dist))
             })
-            .next()
+            .reduce(|acc, e| match acc.1 > e.1 { // farthest distance to closest circle
+                true => acc,
+                false => e,
+            })
+            .map(|(pos, _)| pos)
+            .unwrap_or(PLAY_AREA.center())
     }
 
-    pub fn enter_hyperspace(ctx: &mut Context) {
+    pub fn enter_hyperspace(ctx: &mut Context, hyperspace_positions: &[Circle]) {
         if is_key_pressed(KeyCode::Z) == false { return }
 
         let obstacles = get_hyperspace_obstacles(ctx);
 
         ctx.world 
-            .query_mut::<(&mut Position, &mut Hyperspace)>()
+            .query_mut::<(&mut Position, &mut Velocity, &mut Hyperspace)>()
             .into_iter()
-            .filter_map(|(_, (Position(pos), Hyperspace(timer)))| match timer.is_running() {
-                true => None,
-                false => Some((pos, timer)),
-            })
-            .for_each(|(pos, cooldown_timer)| {
-                match get_largest_open_hyperspace_position(&obstacles) {
-                    Some(target_pos) => *pos = target_pos,
-                    None => todo!(),
+            .filter_map(|(_, (Position(pos), Velocity(vel), Hyperspace(timer)))| {
+                match timer.is_running() {
+                    true => None,
+                    false => Some((pos, vel, timer)),
                 }
+            })
+            .for_each(|(pos, vel, cooldown_timer)| {
+                *pos = get_safest_hyperspace_position(hyperspace_positions, &obstacles);
+                *vel = Vec2::ZERO;
                 cooldown_timer.restart();
             });
     }
