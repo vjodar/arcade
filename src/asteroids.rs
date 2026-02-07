@@ -80,6 +80,7 @@ mod consts {
     pub const SAUCER_SHOT_TIMER_SMALL: Timer = TimerBuilder::new(1.5).build();
     pub const SAUCER_MOVESPEED_LARGE: f32 = 15.0;
     pub const SAUCER_MOVESPEED_SMALL: f32 = SAUCER_MOVESPEED_LARGE * 1.5;
+    pub const SAUCER_SPAWN_POSITION_COUNT: usize = 20;
     pub const SAUCER_SPAWN_BUFFER_RADIUS: f32 = SAUCER_RADIUS * 2.5;
     pub const SAUCER_SPAWN_Y_MIN: f32 = PLAY_AREA.y + SAUCER_SPAWN_BUFFER_RADIUS;
     pub const SAUCER_SPAWN_Y_MAX: f32 = PLAY_AREA.y + PLAY_AREA.h - SAUCER_SPAWN_BUFFER_RADIUS;
@@ -156,6 +157,7 @@ pub struct Asteroids {
     events: Events,
     waves_cleared_count: usize,
     hyperspace_positions: [Circle; HYPERSPACE_POINTS_COUNT_X * HYPERSPACE_POINTS_COUNT_Y],
+    saucer_spawn_positions: [Circle; SAUCER_SPAWN_POSITION_COUNT],
 }
 
 fn get_hyperspace_positions() -> [Circle; HYPERSPACE_POINTS_COUNT_X * HYPERSPACE_POINTS_COUNT_Y] {
@@ -176,6 +178,26 @@ fn get_hyperspace_positions() -> [Circle; HYPERSPACE_POINTS_COUNT_X * HYPERSPACE
     positions
 }
 
+fn get_saucer_spawn_positions() -> [Circle; SAUCER_SPAWN_POSITION_COUNT] {
+    let mut positions = [Circle::default(); SAUCER_SPAWN_POSITION_COUNT];
+
+    let spawn_range = SAUCER_SPAWN_Y_MAX - SAUCER_SPAWN_Y_MIN;
+    let check_count = SAUCER_SPAWN_POSITION_COUNT / 2;
+    let spawn_check_interval = spawn_range / (check_count - 1) as f32;
+    let circles = (0..check_count)
+        .map(move |i| SAUCER_SPAWN_Y_MIN + i as f32 * spawn_check_interval)
+        .flat_map(|y| {
+            let radius = SAUCER_SPAWN_BUFFER_RADIUS;
+            let l = Circle::new(PLAY_AREA.left() + radius, y, radius);
+            let r = Circle::new(PLAY_AREA.right() - radius, y, radius);
+            [l, r]
+        });
+
+    positions.iter_mut().zip(circles).for_each(|(slot, circ)| *slot = circ);
+        
+    positions
+}
+
 impl Asteroids {
     pub fn new(ctx: &mut Context) -> Self {
         ctx.world.spawn(entities::spawn_ship());
@@ -185,6 +207,7 @@ impl Asteroids {
             events: Events::default(),
             waves_cleared_count: 0,
             hyperspace_positions: get_hyperspace_positions(),
+            saucer_spawn_positions: get_saucer_spawn_positions(),
         }
     }
 
@@ -225,7 +248,9 @@ impl Asteroids {
                 systems::shoot_auto_blasters(ctx, self.waves_cleared_count);
                 systems::run_dead_ship_timer(ctx);
                 systems::run_respawning_timer(ctx);
-                systems::run_saucer_spawn_timer(saucer_spawn_timer, ctx, self.waves_cleared_count);
+                systems::run_saucer_spawn_timer(
+                    ctx, saucer_spawn_timer, &self.saucer_spawn_positions, self.waves_cleared_count
+                );
                 systems::shrink_lines(ctx);
                 systems::despawn_shrunken_lines(ctx, events);
                 systems::change_movement_ai_direction(ctx);
@@ -255,7 +280,7 @@ impl Asteroids {
             State::Title => {                
                 ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), consts::PLAY_AREA.center());
                 // systems::_draw_saucer_spawn_positions(ctx);
-                systems::_draw_hyperspace_positions(ctx, &self.hyperspace_positions);
+                // systems::_draw_hyperspace_positions(ctx, &self.hyperspace_positions);
             },
             State::SetupLevel => (),
             State::Play(..) => {
@@ -656,26 +681,42 @@ mod systems {
         consts::*,
     };
 
-    fn get_hyperspace_obstacles(ctx: &mut Context) -> Vec<Circle> {
-        let mut obstacles = Vec::new();
-
-        let asteroids_saucers = ctx.world 
+    fn get_asteroid_saucer_circles(ctx: &mut Context) -> impl Iterator<Item=Circle> + use<'_> {
+        ctx.world 
             .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
             .filter_map(|(_, (&Hitbox(_, typ, circle), &Position(pos)))| match typ {
                 HitboxType::Asteroid | HitboxType::Saucer => Some(circle.offset(pos)),
                 HitboxType::Ship => None,
             })
-            .flat_map(|circ| wrapping_circles(circ));
-        obstacles.extend(asteroids_saucers);
+            .flat_map(|circ| wrapping_circles(circ))
+    }
 
-        let missiles = ctx.world 
+    fn get_missile_circles(ctx: &mut Context) -> impl Iterator<Item=Circle> + use<'_> {
+        ctx.world 
             .query_mut::<&Position>()
             .with::<&Missile>()
             .into_iter()
-            .map(|(_, &Position(Vec2 { x, y }))| Circle::new(x, y, 0.5));
-        obstacles.extend(missiles);
+            .map(|(_, &Position(pos))| Circle::new(pos.x, pos.y, 0.5))
+    }
 
+    fn get_saucer_obstacles(ctx: &mut Context) -> Vec<Circle> {
+        let mut obstacles = ctx.world 
+            .query_mut::<(&Position, &Hitbox)>()
+            .into_iter()
+            .map(|(_, (&Position(pos), &Hitbox(.., circ)))| circ.offset(pos))
+            .flat_map(|circ| wrapping_circles(circ))
+            .collect::<Vec<_>>();
+
+        obstacles.extend(get_missile_circles(ctx));
+
+        obstacles
+    }
+
+    fn get_hyperspace_obstacles(ctx: &mut Context) -> Vec<Circle> {
+        let mut obstacles = Vec::new();
+        obstacles.extend(get_asteroid_saucer_circles(ctx));
+        obstacles.extend(get_missile_circles(ctx));
         obstacles
     }
 
@@ -691,8 +732,8 @@ mod systems {
         center_dist + (radius * radius)
     }
 
-    // Return the position farthest away from it's nearest obstacle
-    fn get_safest_hyperspace_position(positions: &[Circle], obstacles: &[Circle]) -> Vec2 {
+    // Return the position farthest away from it's nearest obstacle, and that distance
+    fn get_safest_position(positions: &[Circle], obstacles: &[Circle]) -> Option<(Vec2, f32)> {
         positions
             .iter()
             .filter_map(|&pos_circ| { // distance to closest circle
@@ -706,8 +747,6 @@ mod systems {
                 true => acc,
                 false => e,
             })
-            .map(|(pos, _)| pos)
-            .unwrap_or(PLAY_AREA.center())
     }
 
     pub fn enter_hyperspace(ctx: &mut Context, hyperspace_positions: &[Circle]) {
@@ -726,7 +765,10 @@ mod systems {
             })
             .flat_map(|(pos, vel, timer, points)| {
                 let prev_pos = *pos;
-                let next_pos = get_safest_hyperspace_position(hyperspace_positions, &obstacles);
+                let next_pos = match get_safest_position(hyperspace_positions, &obstacles) {
+                    Some((pos, _)) => pos,
+                    None => PLAY_AREA.center(),
+                };
                 *pos = next_pos;
                 *vel = Vec2::ZERO;
                 timer.restart();
@@ -810,63 +852,38 @@ mod systems {
         events.despawn.extend(to_despawn);
     }
 
-    pub fn _draw_saucer_spawn_positions(ctx: &mut Context) {
-        get_all_saucer_spawn_y_positions()
-            .into_iter()
-            .flat_map(map_y_position_to_saucer_spawn_circle)
-            .for_each(|c| ctx.draw.circle_lines(c.point(), c.radius(), 2.0, RED, None));
-    }
-    
-    fn get_all_saucer_spawn_y_positions() -> Vec<f32> {
-        let spawn_range = SAUCER_SPAWN_Y_MAX - SAUCER_SPAWN_Y_MIN;
-        let check_count = 10;
-        let spawn_check_interval = spawn_range / (check_count - 1) as f32;
-        let mut y_positions = (0..check_count)
-            .map(|i| SAUCER_SPAWN_Y_MIN + i as f32 * spawn_check_interval)
-            .collect::<Vec<_>>();
-
-        crate::utils::shuffle(&mut y_positions);
-
-        y_positions
+    pub fn _draw_saucer_spawn_positions(ctx: &mut Context, positions: &[Circle]) {
+        positions.iter().for_each(|c| ctx.draw.circle_lines(c.point(), c.r, 2.0, RED, None));
     }
 
-    fn map_y_position_to_saucer_spawn_circle(y: f32) -> [Circle; 2] {
-        let radius = SAUCER_SPAWN_BUFFER_RADIUS;
-        let l = Circle::new(PLAY_AREA.left() + radius, y, radius);
-        let r = Circle::new(PLAY_AREA.right() - radius, y, radius);
-        [l, r]
-    }
-
-    // Gets a random spawn location for a saucer, clear of any asteroids, if any exist.
-    fn get_valid_saucer_spawn_location(ctx: &mut Context) -> Option<Vec2> {
-        let asteroids = ctx.world 
-            .query_mut::<(&Position, &Hitbox)>()
-            .with::<&Asteroid>()
-            .into_iter()
-            .map(|(_, (&Position(pos), &Hitbox(.., circ)))| circ.offset(pos))
-            .collect::<Vec<_>>();
-
-        get_all_saucer_spawn_y_positions()
-            .into_iter()
-            .map(map_y_position_to_saucer_spawn_circle)
-            .find_map(|[l, r]| match asteroids.iter().any(|a| l.overlaps(a) || r.overlaps(a)) {
-                true => None,
-                false => match crate::utils::rnd_sign() == 1.0 {
-                    true => Some(l.point()),
-                    false => Some(r.point()),
-                }
-            })
+    // Find the position farthest from the nearest obstacle.
+    // If no obstacles (should never happen), get a random position.
+    // If the safest position is still shorter than the buffer, return None.
+    fn get_valid_saucer_spawn_location(ctx: &mut Context, positions: &[Circle]) -> Option<Vec2> {
+        match get_safest_position(positions, &get_saucer_obstacles(ctx)) {
+            Some((pos, dist)) => match dist > SAUCER_SPAWN_BUFFER_RADIUS {
+                true => Some(pos),
+                false => None,
+            },
+            // No obstacles, return random position
+            None => {
+                let len = positions.len();
+                let pos = positions[rand::gen_range(0, len - 1)].point();
+                Some(pos)
+            }
+        }
     }
     
     pub fn run_saucer_spawn_timer(
-        saucer_spawn_timer: &mut SaucerSpawnTimer, 
         ctx: &mut Context,
+        saucer_spawn_timer: &mut SaucerSpawnTimer, 
+        saucer_spawn_positions: &[Circle],
         waves_cleared_count: usize,
     ) {
         let None = ctx.world.query_mut::<&Saucer>().into_iter().next() else { return };
         let TimerResult::Elapsed = saucer_spawn_timer.update() else { return };
 
-        if let Some(pos) = get_valid_saucer_spawn_location(ctx) {
+        if let Some(pos) = get_valid_saucer_spawn_location(ctx, saucer_spawn_positions) {
             // Chance of small saucer increases as waves are cleared.
             // 0/MAX chance at wave=0, MAX/MAX chance at wave>=MAX
             let roll = rand::gen_range(0, MAX_EFFECTIVE_WAVE_COUNT + 1);
