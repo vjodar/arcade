@@ -101,6 +101,7 @@ mod consts {
     };
     pub const HYPERSPACE_POINTS_COUNT_X: usize = 5;
     pub const HYPERSPACE_POINTS_COUNT_Y: usize = 5;
+    pub const HYPERSPACE_LINE_SHRINK_RATE: f32 = 9.0 * 60.0;
 }
 
 pub struct SaucerSpawnTimer {
@@ -225,6 +226,8 @@ impl Asteroids {
                 systems::run_dead_ship_timer(ctx);
                 systems::run_respawning_timer(ctx);
                 systems::run_saucer_spawn_timer(saucer_spawn_timer, ctx, self.waves_cleared_count);
+                systems::shrink_lines(ctx);
+                systems::despawn_shrunken_lines(ctx, events);
                 systems::change_movement_ai_direction(ctx);
                 systems::despawn_offscreen_saucers(ctx, events);
                 systems::flush_events(ctx, events);
@@ -296,6 +299,7 @@ mod components {
     pub struct LinearDamping(pub f32);
     pub struct MovementAI(pub Timer);
     pub struct Hyperspace(pub Timer);
+    pub struct LineShrinkRate(pub f32);
     
     #[derive(Copy, Clone)]
     pub enum Aim {
@@ -439,6 +443,7 @@ mod components {
     pub struct Poly {
         pub is_visible: bool,
         lines: Vec<(Vec2, Vec2)>,
+        points: Vec<Vec2>,
         radius: f32,
     }
 
@@ -447,8 +452,15 @@ mod components {
             // radius of bounding circle
             let radius = points.iter().fold(0.0, |r, e| e.abs().max_element().max(r));
             let lines = indicies.into_iter().map(|[i0, i1]| (points[i0], points[i1])).collect();
+            let points = points.iter().map(|&p| p).collect();
 
-            Self { is_visible: true, lines, radius }
+            Self { is_visible: true, lines, points, radius }
+        }
+
+        pub fn points(&self, rotation: f32) -> impl Iterator<Item=Vec2> + use<'_> {
+            let (s, c) = rotation.sin_cos();
+            let translate = move |p: Vec2| Vec2::new(p.x * c - p.y * s, p.x * s + p.y * c);
+            self.points.iter().map(move |&p| translate(p))
         }
 
         pub fn radius(&self) -> f32 {
@@ -611,6 +623,14 @@ mod entities {
             Lifespan(lifespan),
         )
     }
+
+    pub fn spawn_hyperspace_line(p0: Vec2, p1: Vec2) -> impl Bundle {
+        (
+            Position(p0),
+            Line(Vec2::ZERO, p1 - p0),
+            LineShrinkRate(HYPERSPACE_LINE_SHRINK_RATE),
+        )
+    }
 }
 
 mod systems {
@@ -645,7 +665,8 @@ mod systems {
             .filter_map(|(_, (&Hitbox(_, typ, circle), &Position(pos)))| match typ {
                 HitboxType::Asteroid | HitboxType::Saucer => Some(circle.offset(pos)),
                 HitboxType::Ship => None,
-            });
+            })
+            .flat_map(|circ| wrapping_circles(circ));
         obstacles.extend(asteroids_saucers);
 
         let missiles = ctx.world 
@@ -670,7 +691,7 @@ mod systems {
         center_dist + (radius * radius)
     }
 
-    // Return the position that farthest away from it's nearest obstacle
+    // Return the position farthest away from it's nearest obstacle
     fn get_safest_hyperspace_position(positions: &[Circle], obstacles: &[Circle]) -> Vec2 {
         positions
             .iter()
@@ -695,19 +716,48 @@ mod systems {
         let obstacles = get_hyperspace_obstacles(ctx);
 
         ctx.world 
-            .query_mut::<(&mut Position, &mut Velocity, &mut Hyperspace)>()
+            .query_mut::<(&ShipState, &mut Hyperspace, &mut Position, &mut Velocity, &Poly, &Rotation)>()
             .into_iter()
-            .filter_map(|(_, (Position(pos), Velocity(vel), Hyperspace(timer)))| {
-                match timer.is_running() {
-                    true => None,
-                    false => Some((pos, vel, timer)),
+            .filter_map(|(_, (state, Hyperspace(timer), Position(pos), Velocity(vel), poly, &Rotation(rot)))| {
+                match (state, timer.is_running()) {
+                    (ShipState::Active, false) => Some((pos, vel, timer, poly.points(rot))),
+                    _ => None,
                 }
             })
-            .for_each(|(pos, vel, cooldown_timer)| {
-                *pos = get_safest_hyperspace_position(hyperspace_positions, &obstacles);
+            .flat_map(|(pos, vel, timer, points)| {
+                let prev_pos = *pos;
+                let next_pos = get_safest_hyperspace_position(hyperspace_positions, &obstacles);
+                *pos = next_pos;
                 *vel = Vec2::ZERO;
-                cooldown_timer.restart();
+                timer.restart();
+                points.map(move |p| entities::spawn_hyperspace_line(p + prev_pos, p + next_pos))
+            })
+            .for_each(|line| ctx.command_buffer.spawn(line));
+
+        ctx.command_buffer.run_on(&mut ctx.world);
+    }
+
+    pub fn shrink_lines(ctx: &mut Context) {
+        let dt = get_frame_time();
+
+        ctx.world 
+            .query_mut::<(&LineShrinkRate, &mut Line)>()
+            .into_iter()
+            .for_each(|(_, (&LineShrinkRate(shrink), Line(p0, p1)))| {
+                *p0 = p0.move_towards(*p1, shrink * dt);
             });
+    }
+
+    pub fn despawn_shrunken_lines(ctx: &mut Context, events: &mut Events) {
+        ctx.world 
+            .query_mut::<&Line>()
+            .with::<&LineShrinkRate>()
+            .into_iter()
+            .filter_map(|(id, &Line(p0, p1))| match p0 == p1 {
+                true => Some(id),
+                false => None,
+            })
+            .for_each(|id| { events.despawn.insert(id); });
     }
 
     pub fn run_hyperspace_timers(ctx: &mut Context) {
