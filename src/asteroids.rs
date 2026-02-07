@@ -287,7 +287,8 @@ impl Asteroids {
                 systems::draw_wrapping_polygons(ctx);
                 systems::draw_missiles(ctx);
                 systems::draw_lines(ctx);
-                // systems::_draw_hitboxes(ctx);
+                systems::_draw_hitboxes(ctx);
+                systems::_draw_missiles(ctx);
                 // systems::_draw_poly_bounds(ctx);
                 // systems::_draw_wrapped_positions(ctx);
             },
@@ -663,7 +664,7 @@ mod systems {
     use std::f32::consts::PI;
     use macroquad::{
         color::{GREEN, RED, WHITE}, 
-        input::{KeyCode, is_key_down, is_key_pressed}, 
+        input::{KeyCode, is_key_down, is_key_pressed, is_mouse_button_pressed}, 
         math::{Circle, Vec2, vec2}, 
         rand, 
         time::get_frame_time
@@ -1255,6 +1256,14 @@ mod systems {
             .for_each(|c| ctx.draw.circle_lines(c.point(), c.radius(), 1.0, RED, None));
     }
 
+    pub fn _draw_missiles(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<&Position>()
+            .with::<&Missile>()
+            .into_iter()
+            .for_each(|(_, &Position(pos))| ctx.draw.circle(pos, 1.0, RED, None));
+    }
+
     pub fn _draw_poly_bounds(ctx: &mut Context) {
         ctx.world   
             .query_mut::<(&Poly, &Position)>()
@@ -1277,6 +1286,8 @@ mod systems {
             ctx.world.spawn(entities::spawn_saucer(Saucer::Large, m_pos));
         } else if is_key_pressed(KeyCode::Key2) {
             ctx.world.spawn(entities::spawn_saucer(Saucer::Small, m_pos));
+        } else if is_mouse_button_pressed(macroquad::input::MouseButton::Left) {
+            ctx.world.spawn(entities::spawn_missile(m_pos, 0.0));
         }
     }
 
@@ -1344,8 +1355,8 @@ mod systems {
     // Given a circle and an angle, return the position just outside the circle.
     fn pos_outside_hitbox(circ: Circle, angle: f32) -> Vec2 {
         let p0 = circ.point();
-        let p1 = Vec2::from_angle(angle) * circ.radius();
-        let error_margin = 0.1;
-        p0 + p1 + error_margin
+        let error_margin = 1.5;
+        let p1 = Vec2::from_angle(angle) * (circ.radius() + error_margin);
+        p0 + p1
     }
 }
