@@ -289,6 +289,7 @@ impl Asteroids {
                 systems::draw_lines(ctx);
                 // systems::_draw_hitboxes(ctx);
                 // systems::_draw_poly_bounds(ctx);
+                // systems::_draw_wrapped_positions(ctx);
             },
             State::Gameover => {                
                 ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), consts::PLAY_AREA.center());
@@ -689,7 +690,6 @@ mod systems {
                 HitboxType::Asteroid | HitboxType::Saucer => Some(circle.offset(pos)),
                 HitboxType::Ship => None,
             })
-            .flat_map(|circ| wrapping_circles(circ))
     }
 
     fn get_missile_circles(ctx: &mut Context) -> impl Iterator<Item=Circle> + use<'_> {
@@ -705,7 +705,6 @@ mod systems {
             .query_mut::<(&Position, &Hitbox)>()
             .into_iter()
             .map(|(_, (&Position(pos), &Hitbox(.., circ)))| circ.offset(pos))
-            .flat_map(|circ| wrapping_circles(circ))
             .collect::<Vec<_>>();
 
         obstacles.extend(get_missile_circles(ctx));
@@ -732,14 +731,16 @@ mod systems {
         center_dist + (radius * radius)
     }
 
-    // Return the position farthest away from it's nearest obstacle, and that distance
+    // Return the position farthest away from it's nearest obstacle, and that distance.
+    // Takes into account the distance to an obstacle, wrapped around the screen.
     fn get_safest_position(positions: &[Circle], obstacles: &[Circle]) -> Option<(Vec2, f32)> {
         positions
             .iter()
             .filter_map(|&pos_circ| { // distance to closest circle
                 obstacles
                     .iter()
-                    .map(|&obs_circ| circle_distance_squared(pos_circ, obs_circ))
+                    .flat_map(|&obs_circ| wrapped_circles(obs_circ))
+                    .map(|obs_circ| circle_distance_squared(pos_circ, obs_circ))
                     .reduce(f32::min)
                     .map(|min_dist| (pos_circ.point(), min_dist))
             })
@@ -752,31 +753,30 @@ mod systems {
     pub fn enter_hyperspace(ctx: &mut Context, hyperspace_positions: &[Circle]) {
         if is_key_pressed(KeyCode::Z) == false { return }
 
-        let obstacles = get_hyperspace_obstacles(ctx);
-
-        ctx.world 
-            .query_mut::<(&ShipState, &mut Hyperspace, &mut Position, &mut Velocity, &Poly, &Rotation)>()
+        let ready_ship = ctx.world
+            .query_mut::<(&ShipState, &mut Hyperspace)>()
             .into_iter()
-            .filter_map(|(_, (state, Hyperspace(timer), Position(pos), Velocity(vel), poly, &Rotation(rot)))| {
-                match (state, timer.is_running()) {
-                    (ShipState::Active, false) => Some((pos, vel, timer, poly.points(rot))),
-                    _ => None,
-                }
-            })
-            .flat_map(|(pos, vel, timer, points)| {
-                let prev_pos = *pos;
-                let next_pos = match get_safest_position(hyperspace_positions, &obstacles) {
-                    Some((pos, _)) => pos,
-                    None => PLAY_AREA.center(),
-                };
-                *pos = next_pos;
-                *vel = Vec2::ZERO;
-                timer.restart();
-                points.map(move |p| entities::spawn_hyperspace_line(p + prev_pos, p + next_pos))
-            })
-            .for_each(|line| ctx.command_buffer.spawn(line));
-
-        ctx.command_buffer.run_on(&mut ctx.world);
+            .find_map(|(id, (state, Hyperspace(timer)))| match (state, timer.is_running()) {
+                (ShipState::Active, false) => {
+                    timer.restart();
+                    Some(id)
+                },
+                _ => None,
+            });
+        let Some(id) = ready_ship else { return };
+        let obstacles = get_hyperspace_obstacles(ctx);
+        let q = ctx.world.query_one_mut::<(&mut Position, &mut Velocity, &Poly, &Rotation)>(id);
+        let Ok((Position(pos), Velocity(vel), poly, &Rotation(rot))) = q else { return };
+        let points = poly.points(rot).collect::<Vec<_>>();
+        let p0 = *pos;
+        let p1 = match get_safest_position(hyperspace_positions, &obstacles) {
+            Some((pos, _)) => pos,
+            None => PLAY_AREA.center(),
+        };
+        *pos = p1;
+        *vel = Vec2::ZERO;
+        let lines = points.into_iter().map(|p| entities::spawn_hyperspace_line(p + p0, p + p1));
+        ctx.world.spawn_batch(lines);
     }
 
     pub fn shrink_lines(ctx: &mut Context) {
@@ -1262,6 +1262,15 @@ mod systems {
             .for_each(|(_, (poly, &Position(pos)))| ctx.draw.circle_lines(pos, poly.radius(), 1.0, GREEN, None));
     }
 
+    pub fn _draw_wrapped_positions(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<&Position>()
+            .with::<&Hitbox>()
+            .into_iter()
+            .flat_map(|(_, &Position(p0))| wrapped_positions(p0).map(move |p1| (p0, p1)))
+            .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, GREEN, None));
+    }
+
     pub fn _debug(ctx: &mut Context) {
         let m_pos = crate::get_virtual_mouse();
         if is_key_pressed(KeyCode::Key1) {
@@ -1307,6 +1316,29 @@ mod systems {
     fn wrapping_circles(circ: Circle) -> impl Iterator<Item=Circle> {
         let r = circ.radius();
         wrapping_positions(circ.point(), r).map(move |p| Circle::new(p.x, p.y, r))
+    }
+
+    // Returns the other 3 positions wrapped around the screen, 
+    // depending on the quadrant of given position.
+    fn wrapped_positions(pos: Vec2) -> [Vec2; 3] {
+        let center = PLAY_AREA.center();
+        let is_left = pos.x < center.x;
+        let is_above = pos.y < center.y;
+        let dx = PLAY_AREA.w * if is_left { 1.0 } else { -1.0 };
+        let dy = PLAY_AREA.h * if is_above { 1.0 } else { -1.0 };
+        let pos2 = pos + vec2(dx, 0.0);
+        let pos3 = pos + vec2(0.0, dy);
+        let pos4 = pos + vec2(dx, dy);
+        
+        [pos2, pos3, pos4]
+    }
+
+    // Iterator over the original circle and the other 3, wrapped around screen.
+    fn wrapped_circles(circ: Circle) -> impl Iterator<Item=Circle> {
+        let r = circ.radius();
+        let others = wrapped_positions(circ.point()).map(|p| Circle::new(p.x, p.y, r));
+        
+        std::iter::once(circ).chain(others)
     }
 
     // Given a circle and an angle, return the position just outside the circle.
