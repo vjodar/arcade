@@ -39,7 +39,7 @@ mod consts {
     
     pub const MISSILE_SPEED: f32 = 250.0;
     pub const MISSILE_LIFESPAN: f32 = PLAY_AREA.w.min(PLAY_AREA.h) / MISSILE_SPEED * 0.6;
-    pub const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.15).build();
+    pub const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.18).build();
     pub const SHIP_POLY_POINTS: &[Vec2] = &[
         vec2(6.0, 0.0),
         vec2(-6.0, -3.0),
@@ -181,7 +181,7 @@ impl SaucerSpawnTimer {
 
     pub fn update(&mut self) -> TimerResult {
         // Will update timer and return result as normal. Once primary timer elapses, it will stop.
-        // After which point, the retry_timer will take over until everything is restarted
+        // After which point, the retry_timer will take over until everything is restarted.
         // This is so that if the Saucer has nowhere to spawn, it will try again at shorter 
         // intervals until it can spawn successfully
         match self.timer.update() {            
@@ -250,13 +250,14 @@ impl Asteroids {
                 systems::apply_radial_velocity(ctx);
                 systems::apply_linear_damping(ctx);
                 systems::wrap_position(ctx);
+                let ship_obstacles = systems::get_ship_obstacles(ctx);
                 systems::steer_ship(ctx);
                 systems::thrust_ship(ctx);
                 systems::update_ship_blasters(ctx);
                 systems::run_hyperspace_timers(ctx);
-                systems::enter_hyperspace(ctx);
+                systems::enter_hyperspace(ctx, &ship_obstacles);
                 systems::run_lifespans(ctx, events);
-                systems::run_dead_ship_timer(ctx);
+                systems::run_dead_ship_timer(ctx, &ship_obstacles);
                 systems::run_respawning_timer(ctx);
                 systems::shrink_lines(ctx);
                 systems::despawn_shrunken_lines(ctx, events);
@@ -274,16 +275,17 @@ impl Asteroids {
                 systems::apply_radial_velocity(ctx);
                 systems::apply_linear_damping(ctx);
                 systems::wrap_position(ctx);
+                let ship_obstacles = systems::get_ship_obstacles(ctx);
                 systems::steer_ship(ctx);
                 systems::thrust_ship(ctx);
                 systems::update_ship_blasters(ctx);
                 systems::run_hyperspace_timers(ctx);
-                systems::enter_hyperspace(ctx);
+                systems::enter_hyperspace(ctx, &ship_obstacles);
                 systems::run_lifespans(ctx, events);
                 systems::handle_missile_collisions(ctx, events);
                 systems::handle_hitbox_collisions(ctx, events);
                 systems::shoot_auto_blasters(ctx, self.waves_cleared_count);
-                systems::run_dead_ship_timer(ctx);
+                systems::run_dead_ship_timer(ctx, &ship_obstacles);
                 systems::run_respawning_timer(ctx);
                 systems::run_saucer_spawn_timer(ctx, saucer_spawn_timer, self.waves_cleared_count);
                 systems::shrink_lines(ctx);
@@ -746,7 +748,7 @@ mod systems {
         obstacles
     }
 
-    fn get_hyperspace_obstacles(ctx: &mut Context) -> Vec<Circle> {
+    pub fn get_ship_obstacles(ctx: &mut Context) -> Vec<Circle> {
         let mut obstacles = Vec::new();
         obstacles.extend(get_asteroid_saucer_circles(ctx));
         obstacles.extend(get_missile_circles(ctx));
@@ -784,33 +786,36 @@ mod systems {
             })
     }
 
-    pub fn enter_hyperspace(ctx: &mut Context) {
+    fn get_safest_ship_position(positions: &[Circle], obstacles: &[Circle]) -> Vec2 {
+        get_safest_position(positions, obstacles)
+            .map(|(pos, _)| pos)
+            .unwrap_or(SHIP_START_POSITION)
+    }
+
+    pub fn enter_hyperspace(ctx: &mut Context, obstacles: &[Circle]) {
         if is_key_pressed(KeyCode::LeftShift) == false { return }
 
-        let ready_ship = ctx.world
-            .query_mut::<(&ShipState, &mut Hyperspace)>()
+        ctx.world
+            .query_mut::<(&ShipState, &mut Hyperspace, &mut Position, &mut Velocity, &Poly, &Rotation)>()
             .into_iter()
-            .find_map(|(id, (state, Hyperspace(timer)))| match (state, timer.is_running()) {
-                (ShipState::Active, false) => {
-                    timer.restart();
-                    Some(id)
-                },
-                _ => None,
+            .filter_map(|(_, (state, Hyperspace(timer), Position(pos), Velocity(vel), poly, &Rotation(rot)))| {
+                match (state, timer.is_running()) {
+                    (ShipState::Active, false) => Some((timer, pos, vel, poly.points(rot))),
+                    _ => None,
+                }
+            })
+            .for_each(|(timer, pos, vel, points)| {
+                timer.restart();
+                let p0 = *pos;
+                let p1 = get_safest_ship_position(&HYPERSPACE_POSITIONS, &obstacles);
+                *pos = p1;
+                *vel = Vec2::ZERO;
+                points.into_iter()
+                    .map(|p| entities::spawn_hyperspace_line(p + p0, p + p1))
+                    .for_each(|line| ctx.command_buffer.spawn(line));
             });
-        let Some(id) = ready_ship else { return };
-        let obstacles = get_hyperspace_obstacles(ctx);
-        let q = ctx.world.query_one_mut::<(&mut Position, &mut Velocity, &Poly, &Rotation)>(id);
-        let Ok((Position(pos), Velocity(vel), poly, &Rotation(rot))) = q else { return };
-        let points = poly.points(rot).collect::<Vec<_>>();
-        let p0 = *pos;
-        let p1 = match get_safest_position(&HYPERSPACE_POSITIONS, &obstacles) {
-            Some((pos, _)) => pos,
-            None => PLAY_AREA.center(),
-        };
-        *pos = p1;
-        *vel = Vec2::ZERO;
-        let lines = points.into_iter().map(|p| entities::spawn_hyperspace_line(p + p0, p + p1));
-        ctx.world.spawn_batch(lines);
+
+        ctx.command_buffer.run_on(&mut ctx.world);
     }
 
     pub fn shrink_lines(ctx: &mut Context) {
@@ -1130,7 +1135,7 @@ mod systems {
             .for_each(|(_, (Velocity(vel), &LinearDamping(ld)))| *vel -= *vel * ld * dt);
     }
 
-    pub fn run_dead_ship_timer(ctx: &mut Context) {
+    pub fn run_dead_ship_timer(ctx: &mut Context, ship_obstacles: &[Circle]) {
         ctx.world 
             .query_mut::<(&mut ShipState, &mut Position, &mut Rotation, &mut Velocity, &mut Poly)>()
             .into_iter()
@@ -1139,10 +1144,10 @@ mod systems {
                     match timer.update() {
                         TimerResult::Elapsed => {
                             state.to_respawning();
-                            *pos = SHIP_START_POSITION;
+                            poly.is_visible = true;
                             *rot = SHIP_START_ROTATION;
                             *vel = Vec2::ZERO;
-                            poly.is_visible = true;
+                            *pos = get_safest_ship_position(&HYPERSPACE_POSITIONS, ship_obstacles);
                         },
                         _ => (),
                     }
