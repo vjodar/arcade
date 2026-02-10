@@ -269,7 +269,7 @@ async fn main() {
     let mut pause_menu = pause_menu::PauseMenu::new();
     
 	loop {
-		// Close program
+        // Close program
 		if is_key_pressed(KeyCode::Escape) { return }
 
         // ------------------------------------------------------------------------

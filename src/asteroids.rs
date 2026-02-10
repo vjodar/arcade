@@ -11,7 +11,7 @@ use consts::*;
 mod consts {
     use std::f32::consts::PI;
     use macroquad::math::{Circle, Rect, Vec2, vec2};
-    use crate::utils::{Timer, TimerBuilder};
+    use crate::{draw::{FontSize, TextBox}, utils::{Timer, TimerBuilder}};
 
     pub const PLAY_AREA: Rect = crate::SCREEN_RECT;
     pub const MIN_ASTEROID_COUNT: usize = 2;
@@ -19,6 +19,17 @@ mod consts {
     pub const SETUP_LEVEL_DELAY_NEW_GAME: Timer = TimerBuilder::new(0.5).build();
     pub const SETUP_LEVEL_DELAY: Timer = TimerBuilder::new(2.0).build();
     pub const AIM_TARGET_BASE_DEVIATION: f32 = PI * 0.25;
+
+    pub const SCORE_ASTEROID_LARGE: u32 = 20;
+    pub const SCORE_ASTEROID_MEDIUM: u32 = 50;
+    pub const SCORE_ASTEROID_SMALL: u32 = 100;
+    pub const SCORE_SAUCER_LARGE: u32 = 200;
+    pub const SCORE_SAUCER_SMALL: u32 = 1000;
+    pub const SCORE_EXTRA_LIFE_THRESHOLD: u32 = 10_000;
+    pub const SCORE_TEXT_BOX: TextBox = TextBox::new()
+        .font_size(FontSize::Big)
+        .align(Vec2::ZERO);
+    pub const SCORE_TEXT_POS: Vec2 = PLAY_AREA.point();
 
     pub const SHIP_POLY_INDICIES: &[[usize; 2]] = &[
         [0, 1], [1, 2], [2, 3], [3, 0]
@@ -213,10 +224,36 @@ struct Events {
     despawn: HashSet<Entity>,
 }
 
+struct Score {
+    text: Text,
+    num: u32,
+}
+
+impl Score {
+    pub fn new() -> Self {
+        let score = 0;
+
+        Self { 
+            text: Text::string(Self::format_score_string(score)),
+            num: score,
+        }
+    }
+
+    pub fn increase(&mut self, inc: u32) {
+        self.num += inc;
+        self.text.set(Self::format_score_string(self.num));
+    }
+
+    fn format_score_string(score: u32) -> String {
+        format!("Score: {score}")
+    }
+}
+
 pub struct Asteroids {
     state: State,
     events: Events,
     waves_cleared_count: usize,
+    player_score: Score,
 }
 
 impl Asteroids {
@@ -227,6 +264,7 @@ impl Asteroids {
             state: State::Title,
             events: Events::default(),
             waves_cleared_count: 0,
+            player_score: Score::new(),
         }
     }
 
@@ -237,6 +275,7 @@ impl Asteroids {
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         let events = &mut self.events;
+        let player_score = &mut self.player_score;
 
         match &mut self.state {
             State::Title => {                
@@ -261,7 +300,7 @@ impl Asteroids {
                 systems::run_respawning_timer(ctx);
                 systems::shrink_lines(ctx);
                 systems::despawn_shrunken_lines(ctx, events);
-                systems::flush_events(ctx, events);
+                systems::flush_events(ctx, events, player_score);
 
                 if let TimerResult::Elapsed = timer.update() {
                     let asteroid_count = self.get_asteroid_count();
@@ -292,7 +331,7 @@ impl Asteroids {
                 systems::despawn_shrunken_lines(ctx, events);
                 systems::change_movement_ai_direction(ctx);
                 systems::despawn_offscreen_saucers(ctx, events);
-                systems::flush_events(ctx, events);
+                systems::flush_events(ctx, events, player_score);
 
                 systems::_debug(ctx);
                 
@@ -323,6 +362,7 @@ impl Asteroids {
                 systems::draw_wrapping_polygons(ctx);
                 systems::draw_missiles(ctx);
                 systems::draw_lines(ctx);
+                systems::draw_ui(ctx, &self.player_score);
                 // systems::_draw_hitboxes(ctx);
                 // systems::_draw_poly_bounds(ctx);
                 // systems::_draw_wrapped_positions(ctx);
@@ -704,11 +744,9 @@ mod systems {
         rand, 
         time::get_frame_time
     };
-    use hecs::Entity;
+    use hecs::{CommandBuffer, Entity, World};
     use crate::{
-        Context, 
-        asteroids::SaucerSpawnTimer, 
-        utils::{TimerResult},
+        Context, asteroids::{SaucerSpawnTimer, Score}, utils::TimerResult
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -717,6 +755,10 @@ mod systems {
         components::*,
         consts::*,
     };
+
+    pub fn draw_ui(ctx: &mut Context, player_score: &Score) {
+        ctx.draw.text(&SCORE_TEXT_BOX, &player_score.text, SCORE_TEXT_POS);
+    }
 
     fn get_asteroid_saucer_circles(ctx: &mut Context) -> impl Iterator<Item=Circle> + use<'_> {
         ctx.world 
@@ -1173,8 +1215,16 @@ mod systems {
             });
     }
 
-    pub fn flush_events(ctx: &mut Context, events: &mut Events) {
+    pub fn flush_events(ctx: &mut Context, events: &mut Events, player_score: &mut Score) {
         let Context { world, command_buffer: cmd, .. } = ctx;
+        let prev_score = player_score.num;
+
+        fn spawn_polygon_lines(id: Entity, world: &mut World, cmd: &mut CommandBuffer) {
+            let query = world.query_one_mut::<(&Position, &Poly, &Rotation, &Velocity)>(id);
+            let (&Position(pos), poly, &Rotation(rot), &Velocity(vel)) = query.unwrap();
+            let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
+            lines.for_each(|e| cmd.spawn(e));
+        }
 
         events.damage.drain(..).for_each(|id| {
             if let Ok(Lives(lives)) = world.query_one_mut::<&mut Lives>(id) {
@@ -1188,19 +1238,26 @@ mod systems {
                 poly.is_visible = false;
                 *hitbox_active = false;
 
-                let query = world.query_one_mut::<(&Position, &Poly, &Rotation, &Velocity)>(id);
-                let (&Position(pos), poly, &Rotation(rot), &Velocity(vel)) = query.unwrap();
-                let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
-                lines.for_each(|e| cmd.spawn(e));
+                spawn_polygon_lines(id, world, cmd);
 
-            } else if world.query_one_mut::<&Asteroid>(id).is_ok() {
+            } else if let Ok(asteroid) = world.query_one_mut::<&Asteroid>(id) {
+                let score_inc = match asteroid {
+                    Asteroid::Large => SCORE_ASTEROID_LARGE,
+                    Asteroid::Medium => SCORE_ASTEROID_MEDIUM,
+                    Asteroid::Small => SCORE_ASTEROID_SMALL,
+                };
+                player_score.increase(score_inc);
+
                 events.despawn.insert(id);
 
-            } else if world.query_one_mut::<&Saucer>(id).is_ok() {
-                let query = world.query_one_mut::<(&Position, &Poly, &Rotation, &Velocity)>(id);
-                let (&Position(pos), poly, &Rotation(rot), &Velocity(vel)) = query.unwrap();
-                let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
-                lines.for_each(|e| cmd.spawn(e));
+            } else if let Ok(saucer) = world.query_one_mut::<&Saucer>(id) {
+                let score_inc = match saucer {
+                    Saucer::Large => SCORE_SAUCER_LARGE,
+                    Saucer::Small => SCORE_SAUCER_SMALL,
+                };
+                player_score.increase(score_inc);
+
+                spawn_polygon_lines(id, world, cmd);
 
                 events.despawn.insert(id);
 
@@ -1232,12 +1289,7 @@ mod systems {
 
                 smaller_asteroids.for_each(|e| cmd.spawn(e));
                 
-                // Spawn destruction particles
-                let query = world.query_one_mut::<(&Poly, &Rotation)>(id);
-                let (poly, &Rotation(rot)) = query.unwrap();
-                let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
-            
-                lines.for_each(|e| cmd.spawn(e));
+                spawn_polygon_lines(id, world, cmd);
 
             } else if world.query_one_mut::<&Saucer>(id).is_ok() {
                 // Nothing
@@ -1248,6 +1300,17 @@ mod systems {
 
             world.despawn(id).unwrap();
         });
+
+        // Reward extra life
+        if player_score.num / SCORE_EXTRA_LIFE_THRESHOLD > prev_score / SCORE_EXTRA_LIFE_THRESHOLD {
+            world
+                .query_mut::<&mut Lives>()
+                .with::<&ShipState>()
+                .into_iter()
+                .for_each(|(_, Lives(lives))| {
+                    *lives += 1; 
+                });
+        }
 
         cmd.run_on(world);
     }
