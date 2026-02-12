@@ -26,10 +26,22 @@ mod consts {
     pub const SCORE_SAUCER_LARGE: u32 = 200;
     pub const SCORE_SAUCER_SMALL: u32 = 1000;
     pub const SCORE_EXTRA_LIFE_THRESHOLD: u32 = 10_000;
-    pub const SCORE_TEXT_BOX: TextBox = TextBox::new()
+
+    pub const UI_SCORE_TEXT_BOX: TextBox = TextBox::new()
         .font_size(FontSize::Big)
         .align(Vec2::ZERO);
-    pub const SCORE_TEXT_POS: Vec2 = PLAY_AREA.point();
+    pub const UI_SCORE_TEXT_POS: Vec2 = PLAY_AREA.point();
+    pub const UI_LIVES_TEXT_BOX: TextBox = TextBox::new()
+        .font_size(FontSize::Big)
+        .align(Vec2::X);
+    pub const UI_LIVES_TEXT_POS: Vec2 = vec2(PLAY_AREA.x + PLAY_AREA.w, PLAY_AREA.y);
+    pub const UI_HYPERSPACE_COOLDOWN_RECT: Rect = {
+        let w = SHIP_RADIUS * 2.0;
+        let h = 3.0;
+        let y = -SHIP_RADIUS - h - 1.0;
+        let x = -w * 0.5;
+        Rect::new(x, y, w, h)
+    };
 
     pub const SHIP_POLY_INDICIES: &[[usize; 2]] = &[
         [0, 1], [1, 2], [2, 3], [3, 0]
@@ -128,7 +140,7 @@ mod consts {
     
     pub const MOVEMENT_AI_DIRECTION_CHANGE_TIMER: Timer = TimerBuilder::new(2.0).build();
 
-    pub const HYPERSPACE_COOLDOWN_TIMER: Timer = TimerBuilder::new(1.0).elapse().build();
+    pub const HYPERSPACE_COOLDOWN_TIMER: Timer = TimerBuilder::new(1.0).elapse().stopped().build();
     pub const HYPERSPACE_POINT_BUFFER: f32 = SHIP_RADIUS * 3.0;
     pub const HYPERSPACE_AREA: Rect = Rect {
         x: PLAY_AREA.x + HYPERSPACE_POINT_BUFFER,
@@ -224,36 +236,20 @@ struct Events {
     despawn: HashSet<Entity>,
 }
 
-struct Score {
-    text: Text,
-    num: u32,
+fn format_score_string(score: u32) -> String {
+    format!("Score: {score}")
 }
 
-impl Score {
-    pub fn new() -> Self {
-        let score = 0;
-
-        Self { 
-            text: Text::string(Self::format_score_string(score)),
-            num: score,
-        }
-    }
-
-    pub fn increase(&mut self, inc: u32) {
-        self.num += inc;
-        self.text.set(Self::format_score_string(self.num));
-    }
-
-    fn format_score_string(score: u32) -> String {
-        format!("Score: {score}")
-    }
+fn format_lives_string(lives: u8) -> String {
+    format!("Lives: {lives}")
 }
 
 pub struct Asteroids {
     state: State,
     events: Events,
     waves_cleared_count: usize,
-    player_score: Score,
+    player_score: (Text, u32),
+    player_lives: (Text, u8),
 }
 
 impl Asteroids {
@@ -264,7 +260,8 @@ impl Asteroids {
             state: State::Title,
             events: Events::default(),
             waves_cleared_count: 0,
-            player_score: Score::new(),
+            player_score: (Text::string(format_score_string(0)), 0),
+            player_lives: (Text::string(format_lives_string(SHIP_START_LIVES)), SHIP_START_LIVES),
         }
     }
 
@@ -274,8 +271,7 @@ impl Asteroids {
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-        let events = &mut self.events;
-        let player_score = &mut self.player_score;
+        let Self { events, player_score, player_lives, .. } = self;
 
         match &mut self.state {
             State::Title => {                
@@ -300,7 +296,7 @@ impl Asteroids {
                 systems::run_respawning_timer(ctx);
                 systems::shrink_lines(ctx);
                 systems::despawn_shrunken_lines(ctx, events);
-                systems::flush_events(ctx, events, player_score);
+                systems::flush_events(ctx, events, player_score, player_lives);
 
                 if let TimerResult::Elapsed = timer.update() {
                     let asteroid_count = self.get_asteroid_count();
@@ -331,14 +327,14 @@ impl Asteroids {
                 systems::despawn_shrunken_lines(ctx, events);
                 systems::change_movement_ai_direction(ctx);
                 systems::despawn_offscreen_saucers(ctx, events);
-                systems::flush_events(ctx, events, player_score);
+                systems::flush_events(ctx, events, player_score, player_lives);
 
                 systems::_debug(ctx);
                 
                 if systems::no_more_enemies(ctx) {
                     self.waves_cleared_count += 1;
                     self.state = State::SetupLevel(SETUP_LEVEL_DELAY);
-                } else if systems::no_more_lives(ctx) {
+                } else if player_lives.1 == 0 {
                     self.state = State::Gameover; 
                 }
                 
@@ -362,7 +358,7 @@ impl Asteroids {
                 systems::draw_wrapping_polygons(ctx);
                 systems::draw_missiles(ctx);
                 systems::draw_lines(ctx);
-                systems::draw_ui(ctx, &self.player_score);
+                systems::draw_ui(ctx, &self.player_score.0, &self.player_lives.0);
                 // systems::_draw_hitboxes(ctx);
                 // systems::_draw_poly_bounds(ctx);
                 // systems::_draw_wrapped_positions(ctx);
@@ -396,7 +392,6 @@ mod components {
     pub struct BlasterCooldown(pub Timer);
     pub struct Hitbox(pub bool, pub HitboxType, pub Circle);
     pub struct Lifespan(pub Timer);
-    pub struct Lives(pub u8);
     pub struct Line(pub Vec2, pub Vec2);
     pub struct LinearDamping(pub f32);
     pub struct MovementAI(pub Timer);
@@ -609,7 +604,6 @@ mod entities {
             BlasterCooldown(SHIP_BLASTER_COOLDOWN),
             Hitbox(true, HitboxType::Ship, Circle::new(0.0, 0.0, poly.radius())),
             poly,
-            Lives(SHIP_START_LIVES),
             Hyperspace(HYPERSPACE_COOLDOWN_TIMER),
         )
     }
@@ -740,13 +734,13 @@ mod systems {
     use macroquad::{
         color::{GREEN, RED, WHITE}, 
         input::{KeyCode, is_key_down, is_key_pressed, is_mouse_button_pressed}, 
-        math::{Circle, Vec2, vec2}, 
+        math::{Circle, Rect, Vec2, vec2}, 
         rand, 
         time::get_frame_time
     };
     use hecs::{CommandBuffer, Entity, World};
     use crate::{
-        Context, asteroids::{SaucerSpawnTimer, Score}, utils::TimerResult
+        Context, asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, draw::draw_buffer::Text, utils::TimerResult
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -756,8 +750,24 @@ mod systems {
         consts::*,
     };
 
-    pub fn draw_ui(ctx: &mut Context, player_score: &Score) {
-        ctx.draw.text(&SCORE_TEXT_BOX, &player_score.text, SCORE_TEXT_POS);
+    pub fn draw_ui(ctx: &mut Context, score_text: &Text, lives_text: &Text) {
+        ctx.draw.text(&UI_SCORE_TEXT_BOX, score_text, UI_SCORE_TEXT_POS);
+        ctx.draw.text(&UI_LIVES_TEXT_BOX, lives_text, UI_LIVES_TEXT_POS);
+
+        let cooldown_progress = ctx.world
+            .query_mut::<(&Hyperspace, &Position)>()
+            .into_iter()
+            .find_map(|(_, (Hyperspace(cooldown), &Position(pos)))| match cooldown.is_running() {
+                true => Some((cooldown.ratio(), pos)),
+                false => None,
+            });
+
+        if let Some((progress, pos)) = cooldown_progress {
+            let r = UI_HYPERSPACE_COOLDOWN_RECT.offset(pos);
+            let r2 = Rect::new(r.x, r.y, r.w * progress, r.h);
+            ctx.draw.rect_lines(r, 1.0, WHITE, None);
+            ctx.draw.rect(r2, WHITE, None);
+        }
     }
 
     fn get_asteroid_saucer_circles(ctx: &mut Context) -> impl Iterator<Item=Circle> + use<'_> {
@@ -1122,17 +1132,6 @@ mod systems {
         return no_asteroids && no_saucers
     }
 
-    pub fn no_more_lives(ctx: &mut Context) -> bool {
-        let remaining = ctx.world 
-            .query_mut::<&Lives>()
-            .with::<&ShipState>()
-            .into_iter()
-            .find_map(|(_, &Lives(lives))| Some(lives))
-            .unwrap();
-
-        remaining == 0
-    }
-
     pub fn shoot_auto_blasters(ctx: &mut Context, waves_cleared_count: usize) { 
         let ship_pos = ctx.world
             .query_mut::<&Position>()
@@ -1215,9 +1214,16 @@ mod systems {
             });
     }
 
-    pub fn flush_events(ctx: &mut Context, events: &mut Events, player_score: &mut Score) {
+    pub fn flush_events(
+        ctx: &mut Context, 
+        events: &mut Events, 
+        player_score: &mut (Text, u32), 
+        player_lives: &mut (Text, u8),
+    ) {
         let Context { world, command_buffer: cmd, .. } = ctx;
-        let prev_score = player_score.num;
+        let (score_text, score_num) = player_score;
+        let (lives_text, lives_num) = player_lives;
+        let prev_score = *score_num;
 
         fn spawn_polygon_lines(id: Entity, world: &mut World, cmd: &mut CommandBuffer) {
             let query = world.query_one_mut::<(&Position, &Poly, &Rotation, &Velocity)>(id);
@@ -1227,16 +1233,16 @@ mod systems {
         }
 
         events.damage.drain(..).for_each(|id| {
-            if let Ok(Lives(lives)) = world.query_one_mut::<&mut Lives>(id) {
-                if *lives > 0 {
-                    *lives -= 1;
-                }
-
-                let query = world.query_one_mut::<(&mut Poly, &mut ShipState, &mut Hitbox)>(id);
-                let (poly, state, Hitbox(hitbox_active, ..)) = query.unwrap();
+            if let Ok(res) = world.query_one_mut::<(&mut Poly, &mut ShipState, &mut Hitbox)>(id) {
+                let (poly, state, Hitbox(hitbox_active, ..)) = res;
                 state.to_dead();
                 poly.is_visible = false;
                 *hitbox_active = false;
+
+                if *lives_num > u8::MIN {
+                    *lives_num -= 1; 
+                    lives_text.set(format_lives_string(*lives_num));
+                }
 
                 spawn_polygon_lines(id, world, cmd);
 
@@ -1246,7 +1252,7 @@ mod systems {
                     Asteroid::Medium => SCORE_ASTEROID_MEDIUM,
                     Asteroid::Small => SCORE_ASTEROID_SMALL,
                 };
-                player_score.increase(score_inc);
+                *score_num += score_inc;
 
                 events.despawn.insert(id);
 
@@ -1255,7 +1261,7 @@ mod systems {
                     Saucer::Large => SCORE_SAUCER_LARGE,
                     Saucer::Small => SCORE_SAUCER_SMALL,
                 };
-                player_score.increase(score_inc);
+                *score_num += score_inc;
 
                 spawn_polygon_lines(id, world, cmd);
 
@@ -1301,15 +1307,17 @@ mod systems {
             world.despawn(id).unwrap();
         });
 
+        let curr_score = *score_num;
+
+        if curr_score > prev_score {
+            score_text.set(format_score_string(curr_score))
+        }
+
         // Reward extra life
-        if player_score.num / SCORE_EXTRA_LIFE_THRESHOLD > prev_score / SCORE_EXTRA_LIFE_THRESHOLD {
-            world
-                .query_mut::<&mut Lives>()
-                .with::<&ShipState>()
-                .into_iter()
-                .for_each(|(_, Lives(lives))| {
-                    *lives += 1; 
-                });
+        let one_up = curr_score / SCORE_EXTRA_LIFE_THRESHOLD > prev_score / SCORE_EXTRA_LIFE_THRESHOLD;
+        if  one_up && *lives_num < u8::MAX {
+            *lives_num += 1;
+            lives_text.set(format_lives_string(*lives_num));
         }
 
         cmd.run_on(world);

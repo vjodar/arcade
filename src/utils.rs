@@ -120,6 +120,10 @@ impl TimerBuilder {
 		Self { elapse: true, ..self }
 	}
 
+	pub const fn stopped(self) -> Self {
+		Self { stopped: true, ..self }
+	}
+
 	pub const fn build(&self) -> Timer {
 		let limit = self.time_limit;
 		let current = match self.elapse {

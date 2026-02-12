@@ -262,7 +262,9 @@ async fn main() {
     let mut render_target_cam = Camera2D::from_display_rect(SCREEN_RECT);
     render_target_cam.render_target = Some(render_target);
 
-    request_new_screen_size(600.0, 600.0);
+    if let Some(scale) = std::env::args().find_map(|arg| arg.parse::<f32>().ok()) {
+        request_new_screen_size(VIRTUAL_WITDH * scale, VIRTUAL_HEIGHT * scale);
+    }
     
     let mut ctx = Context::new().await;
 	let mut app = App::new("MainMenu", &mut ctx);
