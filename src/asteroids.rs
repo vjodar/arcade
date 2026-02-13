@@ -42,6 +42,18 @@ mod consts {
         let x = -w * 0.5;
         Rect::new(x, y, w, h)
     };
+    pub const UI_GAMEOVER_TEXT_BOX: TextBox = TextBox::new().font_size(FontSize::Big);
+    pub const UI_GAMEOVER_TEXT: &'static str = "Game Over!";
+    pub const UI_GAMEOVER_TOP_TEXT_POS: Vec2 = Vec2 {
+        x: PLAY_AREA.x + PLAY_AREA.w * 0.5,
+        y: PLAY_AREA.y + PLAY_AREA.h * 0.5,
+    };
+    pub const UI_GAMEOVER_BOTTOM_TEXT_POS: Vec2 = Vec2 {
+        x: UI_GAMEOVER_TOP_TEXT_POS.x,
+        y: UI_GAMEOVER_TOP_TEXT_POS.y + 10.0,
+    };
+
+    pub const GAMEOVER_ACCEPT_INPUT_DELAY: Timer = TimerBuilder::new(1.5).build();
 
     pub const SHIP_POLY_INDICIES: &[[usize; 2]] = &[
         [0, 1], [1, 2], [2, 3], [3, 0]
@@ -56,7 +68,7 @@ mod consts {
     pub const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(0.2).build();
     pub const SHIP_RESPAWN_BLINK_COUNT: u8 = 5;    
     pub const SHIP_STEER_SPEED: f32 = 5.0;
-    pub const SHIP_THRUST_FORCE: f32 = 100.0;
+    pub const SHIP_THRUST_FORCE: f32 = 120.0;
     pub const SHIP_MAX_VEL: Vec2 = Vec2::splat(100.0);
     pub const SHIP_LINEAR_DAMPING: f32 = 0.2;
     
@@ -100,9 +112,9 @@ mod consts {
         vec2(0.0, 0.0),
     ];
     const SAUCER_RADIUS: f32 = const_max(SAUCER_POLY_POINTS);
-    pub const SAUCER_SHOT_TIMER_LARGE: Timer = TimerBuilder::new(3.0).build();
-    pub const SAUCER_SHOT_TIMER_SMALL: Timer = TimerBuilder::new(1.5).build();
-    pub const SAUCER_MOVESPEED_LARGE: f32 = 15.0;
+    pub const SAUCER_SHOT_TIMER_LARGE: Timer = TimerBuilder::new(2.0).build();
+    pub const SAUCER_SHOT_TIMER_SMALL: Timer = TimerBuilder::new(1.0).build();
+    pub const SAUCER_MOVESPEED_LARGE: f32 = 25.0;
     pub const SAUCER_MOVESPEED_SMALL: f32 = SAUCER_MOVESPEED_LARGE * 1.5;
     pub const SAUCER_SPAWN_TIMER: Timer = TimerBuilder::new(15.0).build();
     pub const SAUCER_SPAWN_RETRY_TIMER: Timer = TimerBuilder::new(1.0).build();
@@ -138,9 +150,9 @@ mod consts {
     pub const LINE_SPEED_RANGE: (f32, f32) = (50.0, 80.0);
     pub const LINE_LINEAR_DAMPING_RANGE: (f32, f32) = (0.7, 1.0);
     
-    pub const MOVEMENT_AI_DIRECTION_CHANGE_TIMER: Timer = TimerBuilder::new(2.0).build();
+    pub const MOVEMENT_AI_DIRECTION_CHANGE_TIMER: Timer = TimerBuilder::new(1.5).build();
 
-    pub const HYPERSPACE_COOLDOWN_TIMER: Timer = TimerBuilder::new(1.0).elapse().stopped().build();
+    pub const HYPERSPACE_COOLDOWN_TIMER: Timer = TimerBuilder::new(5.0).elapse().stopped().build();
     pub const HYPERSPACE_POINT_BUFFER: f32 = SHIP_RADIUS * 3.0;
     pub const HYPERSPACE_AREA: Rect = Rect {
         x: PLAY_AREA.x + HYPERSPACE_POINT_BUFFER,
@@ -227,7 +239,7 @@ enum State {
     Title,
     SetupLevel(Timer),
     Play(SaucerSpawnTimer),
-    Gameover,
+    Gameover(Timer),
 }
 
 #[derive(Default)]
@@ -241,7 +253,11 @@ fn format_score_string(score: u32) -> String {
 }
 
 fn format_lives_string(lives: u8) -> String {
-    format!("Lives: {lives}")
+    let lives_str = match lives > 99 {
+        true => "99+",
+        false => &lives.to_string(),
+    };
+    format!("Lives: {lives_str}")
 }
 
 pub struct Asteroids {
@@ -335,14 +351,33 @@ impl Asteroids {
                     self.waves_cleared_count += 1;
                     self.state = State::SetupLevel(SETUP_LEVEL_DELAY);
                 } else if player_lives.1 == 0 {
-                    self.state = State::Gameover; 
+                    self.state = State::Gameover(GAMEOVER_ACCEPT_INPUT_DELAY);
                 }
                 
                 ctx.command_buffer.run_on(&mut ctx.world); 
             },
             
-            State::Gameover => {                
-                if is_key_pressed(KeyCode::Space) {
+            State::Gameover(timer) => {
+                systems::apply_velocity(ctx);
+                systems::apply_radial_velocity(ctx);
+                systems::apply_linear_damping(ctx);
+                systems::wrap_position(ctx);
+                systems::run_lifespans(ctx, events);
+                systems::handle_missile_collisions(ctx, events);
+                systems::handle_hitbox_collisions(ctx, events);
+                systems::shoot_auto_blasters(ctx, self.waves_cleared_count);
+                systems::shrink_lines(ctx);
+                systems::despawn_shrunken_lines(ctx, events);
+                systems::change_movement_ai_direction(ctx);
+                systems::despawn_offscreen_saucers(ctx, events);
+                systems::flush_events(ctx, events, player_score, player_lives);
+
+                match timer.update() {
+                    TimerResult::Elapsed => timer.stop(),
+                    _ => (),
+                }
+                
+                if timer.is_running() == false && is_key_pressed(KeyCode::Space) {
                     return Some("Asteroids");
                 }
             }
@@ -363,8 +398,21 @@ impl Asteroids {
                 // systems::_draw_poly_bounds(ctx);
                 // systems::_draw_wrapped_positions(ctx);
             },
-            State::Gameover => {                
-                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), consts::PLAY_AREA.center());
+            State::Gameover(timer) => {
+                systems::draw_wrapping_polygons(ctx);
+                systems::draw_missiles(ctx);
+                systems::draw_lines(ctx);
+
+                if timer.is_running() == false {
+                    ctx.draw.text(
+                        &UI_GAMEOVER_TEXT_BOX, 
+                        &Text::Str(UI_GAMEOVER_TEXT), 
+                        UI_GAMEOVER_TOP_TEXT_POS
+                    );
+
+                    let (score_text, _) = &self.player_score;
+                    ctx.draw.text(&UI_GAMEOVER_TEXT_BOX, score_text, UI_GAMEOVER_BOTTOM_TEXT_POS);
+                }                
             },
         }
         
@@ -755,11 +803,11 @@ mod systems {
         ctx.draw.text(&UI_LIVES_TEXT_BOX, lives_text, UI_LIVES_TEXT_POS);
 
         let cooldown_progress = ctx.world
-            .query_mut::<(&Hyperspace, &Position)>()
+            .query_mut::<(&Hyperspace, &Position, &ShipState)>()
             .into_iter()
-            .find_map(|(_, (Hyperspace(cooldown), &Position(pos)))| match cooldown.is_running() {
-                true => Some((cooldown.ratio(), pos)),
-                false => None,
+            .find_map(|(_, (Hyperspace(timer), &Position(pos), s))| match (s, timer.is_running()) {
+                (ShipState::Active, true) => Some((timer.ratio(), pos)),
+                _ => None,
             });
 
         if let Some((progress, pos)) = cooldown_progress {
@@ -1134,11 +1182,12 @@ mod systems {
 
     pub fn shoot_auto_blasters(ctx: &mut Context, waves_cleared_count: usize) { 
         let ship_pos = ctx.world
-            .query_mut::<&Position>()
-            .with::<&ShipState>()
+            .query_mut::<(&Position, &ShipState)>()
             .into_iter()
-            .find_map(|(_, &Position(pos))| Some(pos))
-            .unwrap();
+            .find_map(|(_, (&Position(pos), state))| match state {
+                ShipState::Active => Some(pos),
+                _ => None,
+            });
 
         ctx.world
             .query_mut::<(&Position, &Hitbox, &mut AutoBlaster)>()
@@ -1150,16 +1199,16 @@ mod systems {
                 }
             })
             .for_each(|(aim, circ)| {
-                let angle = match aim {
-                    Aim::Target => {
+                let angle = match (aim, ship_pos) {
+                    (Aim::Target, Some(pos)) => {
                         let wave_count = waves_cleared_count.min(MAX_EFFECTIVE_WAVE_COUNT);
                         let progress = wave_count as f32 / MAX_EFFECTIVE_WAVE_COUNT as f32;
                         let deviation_range = AIM_TARGET_BASE_DEVIATION * (1.0 - progress);
                         let dev_range_half = deviation_range * 0.5;
                         let deviation = rand::gen_range(-dev_range_half, dev_range_half);
-                        (ship_pos - circ.point()).to_angle() + deviation
+                        (pos - circ.point()).to_angle() + deviation
                     },
-                    Aim::Random => rand::gen_range(-PI, PI),
+                    (Aim::Random, _) | (Aim::Target, None) => rand::gen_range(-PI, PI),
                 };
                 let pos = pos_outside_hitbox(circ, angle);
 
@@ -1178,16 +1227,17 @@ mod systems {
 
     pub fn run_dead_ship_timer(ctx: &mut Context, ship_obstacles: &[Circle]) {
         ctx.world 
-            .query_mut::<(&mut ShipState, &mut Position, &mut Rotation, &mut Velocity, &mut Poly)>()
+            .query_mut::<(&mut ShipState, &mut Position, &mut Rotation, &mut Velocity, &mut Poly, &mut Hyperspace)>()
             .into_iter()
-            .for_each(|(_, (state, Position(pos), Rotation(rot), Velocity(vel), poly))| {
+            .for_each(|(_, (state, Position(pos), Rotation(rot), Velocity(vel), poly, Hyperspace(cooldown)))| {
                 if let ShipState::Dead(timer) = state {
                     match timer.update() {
                         TimerResult::Elapsed => {
                             state.to_respawning();
                             poly.is_visible = true;
+                            cooldown.stop(); 
                             *rot = SHIP_START_ROTATION;
-                            *vel = Vec2::ZERO;
+                            *vel = Vec2::ZERO;                            
                             *pos = get_safest_ship_position(&HYPERSPACE_POSITIONS, ship_obstacles);
                         },
                         _ => (),

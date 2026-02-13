@@ -262,7 +262,7 @@ async fn main() {
     let mut render_target_cam = Camera2D::from_display_rect(SCREEN_RECT);
     render_target_cam.render_target = Some(render_target);
 
-    if let Some(scale) = std::env::args().find_map(|arg| arg.parse::<f32>().ok()) {
+    if let Some(scale) = std::env::args().skip(1).find_map(|arg| arg.parse::<f32>().ok()) {
         request_new_screen_size(VIRTUAL_WITDH * scale, VIRTUAL_HEIGHT * scale);
     }
     
