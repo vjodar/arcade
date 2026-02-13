@@ -27,13 +27,12 @@ mod consts {
     pub const SCORE_SAUCER_SMALL: u32 = 1000;
     pub const SCORE_EXTRA_LIFE_THRESHOLD: u32 = 10_000;
 
-    pub const UI_SCORE_TEXT_BOX: TextBox = TextBox::new()
-        .font_size(FontSize::Big)
-        .align(Vec2::ZERO);
+    pub const UI_TEXT_BOX: TextBox = TextBox::new()
+        .font_size(FontSize::Small)
+        .padding(Vec2::ONE);
+    pub const UI_SCORE_TEXT_BOX: TextBox = UI_TEXT_BOX.align(Vec2::ZERO);
     pub const UI_SCORE_TEXT_POS: Vec2 = PLAY_AREA.point();
-    pub const UI_LIVES_TEXT_BOX: TextBox = TextBox::new()
-        .font_size(FontSize::Big)
-        .align(Vec2::X);
+    pub const UI_LIVES_TEXT_BOX: TextBox = UI_TEXT_BOX.align(Vec2::X);
     pub const UI_LIVES_TEXT_POS: Vec2 = vec2(PLAY_AREA.x + PLAY_AREA.w, PLAY_AREA.y);
     pub const UI_HYPERSPACE_COOLDOWN_RECT: Rect = {
         let w = SHIP_RADIUS * 2.0;
@@ -66,8 +65,8 @@ mod consts {
     };
     pub const SHIP_DEAD_TIMER: Timer = TimerBuilder::new(1.0).build();
     pub const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(0.2).build();
-    pub const SHIP_RESPAWN_BLINK_COUNT: u8 = 5;    
-    pub const SHIP_STEER_SPEED: f32 = 5.0;
+    pub const SHIP_RESPAWN_BLINK_COUNT: u8 = 4;
+    pub const SHIP_STEER_SPEED: f32 = 6.0;
     pub const SHIP_THRUST_FORCE: f32 = 120.0;
     pub const SHIP_MAX_VEL: Vec2 = Vec2::splat(100.0);
     pub const SHIP_LINEAR_DAMPING: f32 = 0.2;
@@ -112,8 +111,9 @@ mod consts {
         vec2(0.0, 0.0),
     ];
     const SAUCER_RADIUS: f32 = const_max(SAUCER_POLY_POINTS);
-    pub const SAUCER_SHOT_TIMER_LARGE: Timer = TimerBuilder::new(2.0).build();
-    pub const SAUCER_SHOT_TIMER_SMALL: Timer = TimerBuilder::new(1.0).build();
+    pub const SAUCER_SHOT_START_DELAY: Timer = TimerBuilder::new(1.5).build();
+    pub const SAUCER_SHOT_TIMER_LARGE: Timer = TimerBuilder::new(2.0).elapse().build();
+    pub const SAUCER_SHOT_TIMER_SMALL: Timer = TimerBuilder::new(1.0).elapse().build();
     pub const SAUCER_MOVESPEED_LARGE: f32 = 25.0;
     pub const SAUCER_MOVESPEED_SMALL: f32 = SAUCER_MOVESPEED_LARGE * 1.5;
     pub const SAUCER_SPAWN_TIMER: Timer = TimerBuilder::new(15.0).build();
@@ -454,7 +454,20 @@ mod components {
     
     pub struct AutoBlaster {
         pub aim: Aim,
+        pub start_delay: Timer,
         pub shot_timer: Timer,
+    }
+
+    impl AutoBlaster {
+        pub fn update(&mut self) -> TimerResult {
+            match self.start_delay.update() {
+                TimerResult::Running => (),
+                TimerResult::Elapsed => self.start_delay.stop(),
+                TimerResult::Stopped => return self.shot_timer.update(),
+            };
+
+            TimerResult::Running
+        }
     }
 
     pub enum BlinkTimerResult {
@@ -733,7 +746,7 @@ mod entities {
             Hitbox(true, HitboxType::Saucer, hitbox),
             polygon, 
             Rotation(0.0),
-            AutoBlaster { aim, shot_timer },
+            AutoBlaster { aim, start_delay: SAUCER_SHOT_START_DELAY, shot_timer },
             MovementAI(MOVEMENT_AI_DIRECTION_CHANGE_TIMER),
         )
     }
@@ -1192,11 +1205,9 @@ mod systems {
         ctx.world
             .query_mut::<(&Position, &Hitbox, &mut AutoBlaster)>()
             .into_iter()
-            .filter_map(|(_, (&Position(pos), &Hitbox(.., circ), auto_blaster))| {
-                match auto_blaster.shot_timer.update() {
-                    TimerResult::Elapsed => Some((auto_blaster.aim, circ.offset(pos))),
-                    _ => None,
-                }
+            .filter_map(|(_, (&Position(pos), &Hitbox(.., circ), blaster))| match blaster.update() {
+                TimerResult::Elapsed => Some((blaster.aim, circ.offset(pos))),
+                _ => None,
             })
             .for_each(|(aim, circ)| {
                 let angle = match (aim, ship_pos) {
