@@ -82,7 +82,7 @@ pub mod systems {
         components::{Position, Velocity, Health, Hitbox},
         bullet::{BulletSize, EnemyBullet, PlayerBullet, TunnelingVelocity}, 
         bullet_pattern::BulletPattern, 
-        player::{FireHoldTimer, Player, PlayerState}
+        player::{FireHoldTimer, Player, PlayerState, Beam}
     };
 
     #[derive(Default)]
@@ -145,6 +145,7 @@ pub mod systems {
         match game.state {
             GameState::Play => {
                 draw_sprites(ctx);
+                draw_beam(ctx);
                 _draw_hitboxes(ctx);
             }
         }
@@ -235,13 +236,13 @@ pub mod systems {
         enemies: &[(Entity, Rect)],
         events: &mut Events,
     ) {
-        let query = ctx.world.query_one_mut::<(&mut PlayerState, &Position)>(player);
-        let (state, Position(pos)) = query.unwrap();
+        let query = ctx.world.query_one_mut::<(&mut Beam, &PlayerState, &Position, &Sprite)>(player);
+        let (Beam(beam_rect), state, Position(pos), spr) = query.unwrap();
         
         if let PlayerState::Beam = state {
             let beam_w = Player::BEAM_WIDTH;
             let x = pos.x - beam_w * 0.5;
-            let bottom = pos.y;
+            let bottom = pos.y - spr.size().y * 0.3;
             let mut top = SCREEN_RECT.top();
             let beam = Rect::new(x, bottom, beam_w, 1.0);
             
@@ -258,9 +259,8 @@ pub mod systems {
                 events.damage(enemy, Player::BEAM_DAMAGE);
             }
             
-            // Draw Beam
-            // TODO: move this to the draw() function
-            ctx.draw.rect(Rect::new(x, top, beam_w, bottom - top), WHITE, DrawLayers::PlayerBeam.order(0));
+            // Update Beam rect
+            *beam_rect = Rect::new(x, top, beam_w, bottom - top);
         }
     }
     
@@ -354,6 +354,17 @@ pub mod systems {
             .query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>()
             .into_iter()
             .for_each(|(_, (&Position(pos), spr, &ord))| ctx.draw.sprite(spr, pos, ord));
+    }
+
+    fn draw_beam(ctx: &mut Context) {
+        ctx.world
+            .query_mut::<(&PlayerState, &Beam)>()
+            .into_iter()
+            .filter_map(|(_, (state, &Beam(r)))| match state {
+                PlayerState::Beam => Some(r),
+                _ => None,
+            })
+            .for_each(|r| ctx.draw.rect(r, WHITE, DrawLayers::PlayerBeam.order(0)));
     }
     
     fn _draw_hitboxes(ctx: &mut Context) {

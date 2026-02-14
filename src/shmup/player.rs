@@ -8,6 +8,7 @@ use super::{
 };
 
 // Components
+pub struct Beam(pub Rect);
 pub struct FireHoldTimer(pub Timer);
 pub enum PlayerState {
 	Idle,
@@ -42,6 +43,7 @@ impl Player {
                 Hitbox(Self::HITBOX),
                 bullet_pattern,
                 FireHoldTimer(fire_hold_timer),
+                Beam(Rect::default()),
             )
         )
     }
