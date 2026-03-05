@@ -18,15 +18,16 @@ use crate::{
 
 #[derive(Copy, Clone, Debug)]
 pub enum Aim {
-	Angle(f32),
-	Target,
+	Angle(f32),	// Fixed angle
+	Target,		// Angle toward target at start of emission
+	Follow,		// Angle toward target throughout emission
 }
 
 impl Aim {
 	fn get_angle(&self, position: Vec2, target: Vec2) -> f32 {
 		match self {
 			Aim::Angle(a) => *a,
-			Aim::Target => (target.y - position.y).atan2(target.x - position.x),
+			Aim::Target | Aim::Follow => Vec2::to_angle(target - position),
 		}
 	}
 }
@@ -165,7 +166,7 @@ impl EmitterData {
                 for (timer, pos, b_angle) in data.iter() {
                     let aim_angle = *b_angle + match self.aim {
                         Aim::Angle(a) => a,
-                        Aim::Target => 0.0,
+                        Aim::Target | Aim::Follow => 0.0,
                     };
                     let perp = Vec2::from_angle(aim_angle + angle).perp(); 
                     let inc = length / (count - 1) as f32;
@@ -223,12 +224,16 @@ impl Emitter {
 
 	pub fn update(
         &mut self, 
-        position: &Vec2, 
-        target: &Vec2, 
+        position: Vec2, 
+        target: Vec2, 
         cmd: &mut CommandBuffer,
     ) {
-		match self.state {
+		match &mut self.state {
 			EmitterState::Emit(emit_angle) => { 
+				if let Aim::Follow = self.aim {
+					*emit_angle = self.aim.get_angle(position, target);
+				}
+
                 self.bullet_data
                     .iter_mut()
                     .filter_map(|(timer, pos, angle)| match timer.update() {
@@ -236,8 +241,8 @@ impl Emitter {
                             timer.stop();
                             let sprite = self.bullet_sprite.clone_sprite();
                             let size = self.bullet_size;
-							let position = *position + *pos;
-                            let velocity = Vec2::from_angle(emit_angle + *angle) * self.bullet_speed;
+							let position = position + *pos;
+                            let velocity = Vec2::from_angle(*emit_angle + *angle) * self.bullet_speed;
 							Some(BulletSpawnParams { sprite, size, position, velocity })
                         },
                         _ => None,
@@ -255,7 +260,7 @@ impl Emitter {
 			
 			EmitterState::Cooldown => if let TimerResult::Elapsed = self.cooldown_timer.update() {
 				self.bullet_data.iter_mut().for_each(|(timer, ..)| timer.start());
-				self.state = EmitterState::Emit(self.aim.get_angle(*position, *target));
+				self.state = EmitterState::Emit(self.aim.get_angle(position, target));
 			},
 		}
 	}

@@ -169,7 +169,7 @@ impl ShmupConstructionKit {
                 let mut rebuild = false;
                 let ui = &mut self.ui;
                 
-                emitter.update(&enemy_position, &target, command_buffer);
+                emitter.update(enemy_position, target, command_buffer);
                 draw_bullet_trajectory(draw, emitter, Vec2::ZERO, enemy_position, target);
                 
                 use EditEmitterState as S;
@@ -202,7 +202,8 @@ impl ShmupConstructionKit {
                         ui.tree(&format!("aim: {aim:?}"), |ui| {
                             if ui.btn_press(K::Space, "Toggle Aim Type") {
                                 *aim = match aim {
-                                    Aim::Target => Aim::Angle(0.0),
+                                    Aim::Target => Aim::Follow,
+                                    Aim::Follow => Aim::Angle(0.0),
                                     Aim::Angle(..) => Aim::Target,
                                 };
                                 rebuild = true;
@@ -361,7 +362,7 @@ impl ShmupConstructionKit {
 				let mut rebuild = false;
 				
 				// Update currently selected bullet pattern and all bullets 
-                pattern.update(&enemy_position, &target, command_buffer);
+                pattern.update(enemy_position, target, command_buffer);
                 
                 let ui = &mut self.ui;
                 use EditPatternState as S;
@@ -1350,7 +1351,7 @@ fn draw_bullet_trajectory(
 	let Vec2 { x: target_x, y: target_y } = target_position - (enemy_position + emitter_position);
 	let aim_angle = match emitter.aim {
 		Aim::Angle(a) => a,
-		Aim::Target => f32::atan2(target_y, target_x),
+		Aim::Target | Aim::Follow => f32::atan2(target_y, target_x),
 	};	
 	for (_, b_pos, b_angle) in emitter.bullet_data.iter() {
 		let Vec2 { x, y } = enemy_position + emitter_position + *b_pos;

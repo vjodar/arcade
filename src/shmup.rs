@@ -223,10 +223,10 @@ pub mod systems {
     
     fn update_player_spreadshot_attack(ctx: &mut Context, player: Entity) {
         let query = ctx.world.query_one_mut::<(&PlayerState, &Position, &mut BulletPattern)>(player);
-        let (state, Position(pos), bullet_pattern) = query.unwrap();
+        let (state, &Position(pos), bullet_pattern) = query.unwrap();
         if let PlayerState::Spreadshot = state {
             let target = Vec2::ZERO;
-            bullet_pattern.update(pos, &target, &mut ctx.command_buffer);
+            bullet_pattern.update(pos, target, &mut ctx.command_buffer);
         }
     }
     

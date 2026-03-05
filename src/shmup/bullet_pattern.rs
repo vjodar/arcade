@@ -44,8 +44,8 @@ impl BulletPattern {
 	
 	pub fn update(
         &mut self, 
-        position: &Vec2, 
-        target: &Vec2, 
+        position: Vec2, 
+        target: Vec2, 
         cmd: &mut CommandBuffer,
     ) {
 		let BulletPattern(ref mut pattern) = self;
@@ -55,8 +55,8 @@ impl BulletPattern {
 				TimerResult::Elapsed => timer.stop(),
 				TimerResult::Running => (),
 				TimerResult::Stopped => {
-					let position = *pos + *position;
-					emitter.update(&position, &target, cmd);
+					let position = *pos + position;
+					emitter.update(position, target, cmd);
 				},
 			}
 		}

@@ -104,7 +104,7 @@ impl Ai {
         assets: &Assets,
     ) {
         if let Some(ref mut b_pattern) = self.bullet_pattern {
-            b_pattern.update(position, &target, cmd);
+            b_pattern.update(*position, target, cmd);
         }
 		
 		let current_position = *position;
