@@ -7,16 +7,14 @@ use macroquad::{
     color::{Color, LIME, RED}, 
     input::{KeyCode, is_key_down, is_key_pressed}, 
     math::{Rect, Vec2, vec2}, 
-    time::get_frame_time, 
-    window::request_new_screen_size,
+    time::get_frame_time,
 };
 use crate::{
     SCREEN_RECT, 
     context::Context, 
     draw::{DrawOrder, Sprite, TextBox, draw_buffer::{DrawBuffer, Text}}, 
     shmup::{
-        DrawLayers, ai::*, bullet::{BulletSize, TunnelingVelocity,}, bullet_pattern::*, definitions::ShmupDefinitions, emitter::*, enemy::*, scheduler::*,
-        components::{Hitbox, Position, Velocity}, 
+        DrawLayers, ai::*, bullet::{BulletSize, TunnelingVelocity,}, bullet_pattern::*, components::{Hitbox, Position, Velocity}, definitions::ShmupDefinitions, emitter::*, enemy::*, scheduler::* 
 	}, 
     ui::Ui,
 };
@@ -55,8 +53,6 @@ pub struct ShmupConstructionKit {
 
 impl ShmupConstructionKit {
 	pub fn new(ctx: &mut Context) -> Self {
-        request_new_screen_size(800.0, 800.0);
-        
 		Self {
 			state: State::SelectEditor,
             ui: Ui::new(ctx),
@@ -204,13 +200,33 @@ impl ShmupConstructionKit {
                                 *aim = match aim {
                                     Aim::Target => Aim::Follow,
                                     Aim::Follow => Aim::Angle(0.0),
-                                    Aim::Angle(..) => Aim::Target,
+                                    Aim::Angle(..) => Aim::fixed_angles_default(),
+                                    Aim::FixedAngles {..} => Aim::Target,
                                 };
                                 rebuild = true;
                             }
                         });
-                        if let Aim::Angle(ref mut a) = aim {
-                            if adjust_angle(ui, "aim", a) { rebuild = true }
+                        match aim {
+                            Aim::Angle(a) => if adjust_angle(ui, "aim", a) { rebuild = true },
+                            Aim::Target | Aim::Follow => (),
+                            Aim::FixedAngles { angle, range, count } => {
+                                match (is_key_down(K::Q), is_key_down(K::W), is_key_down(K::E)) {
+                                    (true, _, _) => ui.tree(&format!("Initial Angle: {angle:?}"), |ui| {
+                                        if adjust_angle(ui, "angle", angle) { rebuild = true };
+                                    }),
+                                    (_, true, _) => ui.tree(&format!("Angle Range: {range:?}"), |ui| {
+                                        if adjust_angle(ui, "range", range) { rebuild = true };
+                                    }),
+                                    (_, _, true) => ui.tree(&format!("Angle Count: {count:?}"), |ui| {
+                                        if adjust_bounded_u8(ui, "count", count, 1, 2) { rebuild = true };
+                                    }),
+                                    _ => {
+                                        ui.btn_down(K::Q, "Edit Initial Angle");
+                                        ui.btn_down(K::W, "Edit Angle Range");
+                                        ui.btn_down(K::E, "Edit Angle Count");
+                                    },
+                                }
+                            },
                         }
                         if back_btn(ui) { *substate = S::SelectEmitter }
                     },
@@ -1326,7 +1342,18 @@ fn adjust_bounded_i32(ui: &mut Ui, prop_name: &str, val: &mut i32, inc: i32, min
     } else {
         false                         
     }
-}                          
+}
+fn adjust_bounded_u8(ui: &mut Ui, prop_name: &str, val: &mut u8, inc: u8, min: u8) -> bool {
+    let mut val_f32 = *val as f32;
+    let inc_f32 = inc as f32;
+    let min_f32 = min as f32;
+    if adjust_bounded_f32(ui, prop_name, &mut val_f32, inc_f32, min_f32) {
+        *val = val_f32 as u8;
+        true
+    } else {
+        false                         
+    }
+}        
 fn adjust_position(ui: &mut Ui, title: &str, x: &mut f32, y: &mut f32, inc: Option<f32>) -> bool {
     let (prev_x, prev_y) = (*x, *y);
     let inc = inc.unwrap_or(1.0) * if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
@@ -1347,18 +1374,23 @@ fn draw_bullet_trajectory(
 	enemy_position: Vec2, 
 	target_position: Vec2
 ) {
-	let dist = SCREEN_RECT.w;
-	let Vec2 { x: target_x, y: target_y } = target_position - (enemy_position + emitter_position);
-	let aim_angle = match emitter.aim {
-		Aim::Angle(a) => a,
-		Aim::Target | Aim::Follow => f32::atan2(target_y, target_x),
-	};	
-	for (_, b_pos, b_angle) in emitter.bullet_data.iter() {
-		let Vec2 { x, y } = enemy_position + emitter_position + *b_pos;
-		let x2 = x + (aim_angle + b_angle).cos() * dist;
-		let y2 = y + (aim_angle + b_angle).sin() * dist;
-        let Color { r, g, b, .. } = LIME;
-        draw.line(vec2(x, y), vec2(x2, y2), 1.0, Color::new(r, g, b, 0.4), LINE_DRAW_ORDER);
+	let length = SCREEN_RECT.w;
+    let Color { r, g, b, .. } = LIME;
+    let c1 = Color::new(r, g, b, 0.4);
+    let c2 = Color::new(r, g, b, 0.2);
+    let position = emitter_position + enemy_position;
+
+    if let Aim::FixedAngles { angle, range, count } = emitter.aim {
+        Aim::get_all_angles(angle, range, count)
+            .map(|a| (position, position + Vec2::from_angle(a) * length))
+            .for_each(|(p0, p1)| draw.line(p0, p1, 1.0, c2, LINE_DRAW_ORDER));
+    }
+
+	let aim_angle = emitter.aim.get_angle(position, target_position);
+	for &(_, b_pos, b_angle) in emitter.bullet_data.iter() {
+		let p0 = position + b_pos;
+        let p1 = p0 + Vec2::from_angle(aim_angle + b_angle) * length;        
+        draw.line(p0, p1, 1.0, c1, LINE_DRAW_ORDER);
 	}
 }
 

@@ -19,16 +19,52 @@ use crate::{
 #[derive(Copy, Clone, Debug)]
 pub enum Aim {
 	Angle(f32),	// Fixed angle
+	// This aim type restricts the emitter aim to a fixed amount of angles, evenly spread within a range. 
+	// Aim::get_angle() will return the angle closest to the true angle to target.
+	FixedAngles {
+		angle: f32,
+		range: f32,
+		count: u8,
+	},
 	Target,		// Angle toward target at start of emission
 	Follow,		// Angle toward target throughout emission
 }
 
 impl Aim {
-	fn get_angle(&self, position: Vec2, target: Vec2) -> f32 {
-		match self {
-			Aim::Angle(a) => *a,
-			Aim::Target | Aim::Follow => Vec2::to_angle(target - position),
+	pub fn fixed_angles_default() -> Self {
+		Self::FixedAngles { 
+			angle: 0.0, 
+			range: PI, 
+			count: 2,
 		}
+	}
+
+	pub fn get_angle(&self, position: Vec2, target: Vec2) -> f32 {
+		match self {
+			&Aim::Angle(a) => a,
+			&Aim::Target | &Aim::Follow => Vec2::to_angle(target - position),
+			&Aim::FixedAngles { angle, range, count } => {
+				let angle_to_target = Aim::Target.get_angle(position, target);
+				Self::get_all_angles(angle, range, count)
+					.map(|a| (a, f32::abs(angle_to_target - a)))
+					.reduce(|(a1, d1), (a2, d2)| match d1 < d2 {
+						true => (a1, d1),
+						false => (a2, d2),
+					})
+					.map(|(a, _)| a)
+					.unwrap_or(PI / 2.0)
+			},
+		}
+	}
+
+	// Mostly so that I can have an "angle preview" for Aim::FixedAngles in construction kit
+	pub fn get_all_angles(
+		angle: f32, 
+		range: f32, 
+		count: u8,
+	) -> impl Iterator<Item=f32> {
+		let angle_inc = range / (count as f32 - 1.0);
+		(0..count).map(move |i| angle + angle_inc * i as f32)
 	}
 }
 
@@ -166,7 +202,7 @@ impl EmitterData {
                 for (timer, pos, b_angle) in data.iter() {
                     let aim_angle = *b_angle + match self.aim {
                         Aim::Angle(a) => a,
-                        Aim::Target | Aim::Follow => 0.0,
+                        Aim::Target | Aim::Follow | Aim::FixedAngles {..} => 0.0,
                     };
                     let perp = Vec2::from_angle(aim_angle + angle).perp(); 
                     let inc = length / (count - 1) as f32;
