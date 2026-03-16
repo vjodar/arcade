@@ -1,6 +1,6 @@
 mod data_define;
 
-use std::{ io, fs };
+use std::{ cmp::Ordering, fs, io };
 use hecs::{ World, Entity, CommandBuffer };
 use data_define::*;
 use macroquad::{
@@ -49,6 +49,7 @@ pub struct ShmupConstructionKit {
     ui: Ui,
     cache: Cache,
 	preview_player: Entity,
+    camera_offset: Vec2,
 }
 
 impl ShmupConstructionKit {
@@ -64,6 +65,7 @@ impl ShmupConstructionKit {
                 sprite: "shmup_enemy_00",
             },
 			preview_player: spawn_preview_player(ctx),
+            camera_offset: Vec2::ZERO,
 		}
 	}
 	
@@ -78,6 +80,7 @@ impl ShmupConstructionKit {
 		}
 		let target = *pos; 
         let enemy_position = SCREEN_RECT.center();
+        let camera_offset = &mut self.camera_offset;
         
         use KeyCode as K;
         
@@ -166,7 +169,7 @@ impl ShmupConstructionKit {
                 let ui = &mut self.ui;
                 
                 emitter.update(enemy_position, target, command_buffer);
-                draw_bullet_trajectory(draw, emitter, Vec2::ZERO, enemy_position, target);
+                draw_bullet_trajectory(draw, emitter, Vec2::ZERO, enemy_position, target, *camera_offset);
                 
                 use EditEmitterState as S;
                 match substate {
@@ -405,7 +408,7 @@ impl ShmupConstructionKit {
                             rebuild = true;
                         }
                         
-                        draw_pattern_trajectory(draw, pattern, enemy_position, target);
+                        draw_pattern_trajectory(draw, pattern, enemy_position, target, *camera_offset);
                     },
                     S::EditEnemySprite => { 
                         let sprite_id = &mut self.cache.sprite;
@@ -425,7 +428,7 @@ impl ShmupConstructionKit {
                         let emitter_entries = &mut pattern_data[current_i].emitter_entries;
                         let entry = &mut emitter_entries[*entry_i];
                         let emitter = &pattern.0[*entry_i].0;
-                        draw_bullet_trajectory(draw, emitter, vec2(entry.x, entry.y), enemy_position, target);
+                        draw_bullet_trajectory(draw, emitter, vec2(entry.x, entry.y), enemy_position, target, *camera_offset);
 						
 						use EditEmitterEntryState as ES;
 						match edit_emitter_entry_state {
@@ -518,7 +521,7 @@ impl ShmupConstructionKit {
                 ref mut movement_lines,
                 ref mut substate,
             } => {
-                movement_lines.iter().for_each(|&(v1, v2)| draw.line(v1, v2, 1.0, LIME, None));
+                Systems::draw_movement_lines(draw, movement_lines, *camera_offset);
 				let (ai, pos) = Systems::get_enemy_ai(world, enemy);
 				ai.update(pos, target, command_buffer, shmup_definitions, assets);
                 
@@ -532,15 +535,15 @@ impl ShmupConstructionKit {
                 use EditActionState as EAS;
 				match substate {
 					S::SelectAi => {
-						ui.tree("Select AI", |ui| {
-							let max_i = ai_data.len() - 1;
-							if cycle_index(ui, &mut current_i, max_i) {  rebuild = true }							
-						});
-						if ui.btn_press(K::Space, &format!("Edit AI #{current_i}")) { 
+                        ui.tree("Select AI", |ui| {
+                            let max_i = ai_data.len() - 1;
+                            if cycle_index(ui, &mut current_i, max_i) {  rebuild = true }							
+                        });
+                        if ui.btn_press(K::Space, &format!("Edit AI #{current_i}")) { 
                             *substate = S::EditSequence {
-								sequence_i: 0,
-								edit_substate: EditSequenceState::SelectAction,
-							}; 
+                                sequence_i: 0,
+                                edit_substate: EditSequenceState::SelectAction,
+                            }; 
                         }
                         if ui.btn_press(K::S, "Change Enemy Sprite") { 
                             *substate = S::EditEnemySprite;
@@ -550,13 +553,13 @@ impl ShmupConstructionKit {
                             current_i = ai_data.len() - 1;
                             rebuild = true;
                         }
-						if ai_data.len() > 1 && ui.btn_press(K::B, "Delete AI") {
-							ai_data.remove(current_i);
-							if current_i > 0 {
-								current_i -= 1;
-							}
-							rebuild = true;
-						}
+                        if ai_data.len() > 1 && ui.btn_press(K::B, "Delete AI") {
+                            ai_data.remove(current_i);
+                            if current_i > 0 {
+                                current_i -= 1;
+                            }
+                            rebuild = true;
+                        }
 					},
 					S::EditEnemySprite => {
 						let sprite_id = &mut self.cache.sprite;
@@ -608,7 +611,7 @@ impl ShmupConstructionKit {
                         ES::NewAction(ref operation) => {
                             let sequence = &mut ai_data[current_i].sequence;                            
                             let mut action = None;
-                            let mut back_to_selection = back_btn(ui);
+                            let mut back_to_selection = false;
                             
                             ui.tree("Select New Action", |ui| {
                                 if ui.btn_press(K::Q, "MoveToDestination") {
@@ -649,7 +652,7 @@ impl ShmupConstructionKit {
                                 *edit_substate = ES::EditAction(EAS::SelectProperty); 
                             }
                             
-                            if back_to_selection {
+                            if back_to_selection || back_btn(ui) {
                                 *edit_substate = ES::SelectAction;
                             }
                         },
@@ -859,7 +862,7 @@ impl ShmupConstructionKit {
                 ref mut current_enemy_i,
                 ref mut enemy,
             } => {
-                Systems::draw_hitbox(draw, world, enemy);
+                Systems::draw_hitbox(draw, world, enemy, *camera_offset);
                 
                 let enemy_data = &mut shmup_definitions.enemy_data;
                 let mut current_i = *current_enemy_i;
@@ -1180,8 +1183,18 @@ impl ShmupConstructionKit {
             },
         }
         
+        if self.ui.btn_press(K::Z, "Pan Camera Left/Right/Center") {
+            let left = SCREEN_RECT.left();
+            let inc = SCREEN_RECT.w * 0.5;
+            camera_offset.x = match camera_offset.x.total_cmp(&0.0) {
+                Ordering::Equal => left - inc,
+                Ordering::Less => left + inc,
+                Ordering::Greater => left,
+            };
+        }
+
 		if is_key_pressed(KeyCode::S) && is_key_down(KeyCode::LeftControl) {
-			if let Err(e) = export_definitions(shmup_definitions) { panic!("{e}") }
+			if let Err(e) = export_definitions(shmup_definitions) { println!("{e}") }
 		}
 		
 		if is_key_pressed(KeyCode::Tab) {
@@ -1200,7 +1213,7 @@ impl ShmupConstructionKit {
 		Systems::update_sprites(ctx);
 		Systems::despawn_offscreen_bullets(ctx);
         ctx.command_buffer.run_on(&mut ctx.world);
-		crate::shmup::systems::draw_sprites(ctx);
+		Systems::draw_sprites(ctx, *camera_offset);
         
         // Flush all draw calls, reset UI
         self.ui.flush(&mut ctx.draw);
@@ -1214,11 +1227,22 @@ impl ShmupConstructionKit {
 
 struct Systems;
 impl Systems {
-	fn draw_hitbox(draw: &mut DrawBuffer, world: &mut World, enemy: &Entity) {
+    fn draw_movement_lines(draw: &mut DrawBuffer, movement_lines: &[(Vec2, Vec2)], offset: Vec2) {
+        movement_lines.iter().for_each(|&(v1, v2)| draw.line(v1 + offset, v2 + offset, 1.0, LIME, None));
+    }
+
+    fn draw_sprites(ctx: &mut Context, offset: Vec2) {
+        ctx.world 
+            .query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>()
+            .into_iter()
+            .for_each(|(_, (&Position(pos), spr, &ord))| ctx.draw.sprite(spr, pos + offset, ord));
+    }
+
+	fn draw_hitbox(draw: &mut DrawBuffer, world: &mut World, enemy: &Entity, offset: Vec2) {
         let query = world.query_one_mut::<(&Hitbox, &Position)>(*enemy);
         let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
         let Color { r, g, b, .. } = RED;
-        draw.rect(rect.offset(*pos), Color::new(r, g, b, 0.5), LINE_DRAW_ORDER);
+        draw.rect(rect.offset(*pos + offset), Color::new(r, g, b, 0.5), LINE_DRAW_ORDER);
 	}
 	
 	fn get_enemy_ai<'a>(world: &'a mut World, enemy: &'a Entity) -> (&'a mut Ai, &'a mut Vec2) {
@@ -1372,7 +1396,8 @@ fn draw_bullet_trajectory(
 	emitter: &Emitter, 
 	emitter_position: Vec2, 
 	enemy_position: Vec2, 
-	target_position: Vec2
+	target_position: Vec2,
+    offset: Vec2,
 ) {
 	let length = SCREEN_RECT.w;
     let Color { r, g, b, .. } = LIME;
@@ -1383,14 +1408,14 @@ fn draw_bullet_trajectory(
     if let Aim::FixedAngles { angle, range, count } = emitter.aim {
         Aim::get_all_angles(angle, range, count)
             .map(|a| (position, position + Vec2::from_angle(a) * length))
-            .for_each(|(p0, p1)| draw.line(p0, p1, 1.0, c2, LINE_DRAW_ORDER));
+            .for_each(|(p0, p1)| draw.line(p0 + offset, p1 + offset, 1.0, c2, LINE_DRAW_ORDER));
     }
 
 	let aim_angle = emitter.aim.get_angle(position, target_position);
 	for &(_, b_pos, b_angle) in emitter.bullet_data.iter() {
 		let p0 = position + b_pos;
         let p1 = p0 + Vec2::from_angle(aim_angle + b_angle) * length;        
-        draw.line(p0, p1, 1.0, c1, LINE_DRAW_ORDER);
+        draw.line(p0 + offset, p1 + offset, 1.0, c1, LINE_DRAW_ORDER);
 	}
 }
 
@@ -1400,10 +1425,11 @@ fn draw_pattern_trajectory(
     pattern: &BulletPattern, 
     enemy_position: Vec2, 
     target_position: Vec2,
+    offset: Vec2,
 ) {
     let BulletPattern(ref entries) = pattern;
     for (ref emitter, pos, _) in entries.iter() {
-        draw_bullet_trajectory(draw, emitter, *pos, enemy_position, target_position);
+        draw_bullet_trajectory(draw, emitter, *pos, enemy_position, target_position, offset);
     }
 }
 

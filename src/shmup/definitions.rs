@@ -411,6 +411,44 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 },
             ),
         },
+        EmitterData {
+            aim: FixedAngles {
+                angle: 0.7853984,
+                range: 1.5708023,
+                count: 5,
+            },
+            shot_count: 1,
+            shot_interval: 0.0,
+            loop_interval: 2.0,
+            sweep_angle: 0.0,
+            bullet_sprite: "shmup_bullet_small",
+            bullet_speed: 80.0,
+            bullet_split: Some(
+                Circle {
+                    count: 8,
+                    radius: 6.0,
+                },
+            ),
+        },
+        EmitterData {
+            aim: FixedAngles {
+                angle: 0.7853984,
+                range: 1.5708023,
+                count: 5,
+            },
+            shot_count: 1,
+            shot_interval: 0.0,
+            loop_interval: 2.0,
+            sweep_angle: 0.0,
+            bullet_sprite: "shmup_bullet_large",
+            bullet_speed: 40.0,
+            bullet_split: Some(
+                Circle {
+                    count: 9,
+                    radius: 15.0,
+                },
+            ),
+        },
     ],
     pattern_data: vec![
         PatternData {
