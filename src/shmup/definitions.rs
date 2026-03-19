@@ -586,6 +586,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
     ],
     ai_data: vec![
         AiData {
+            spawn_offset_y: 0.0,
             sequence: vec![
                 MoveToDestination {
                     destination: (
@@ -654,6 +655,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ],
         },
         AiData {
+            spawn_offset_y: 0.0,
             sequence: vec![
                 MoveToDestination {
                     destination: (
@@ -884,6 +886,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ],
         },
         AiData {
+            spawn_offset_y: 0.0,
             sequence: vec![
                 MoveToDestination {
                     destination: (
@@ -964,6 +967,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ],
         },
         AiData {
+            spawn_offset_y: 0.0,
             sequence: vec![
                 MoveToDestination {
                     destination: (
@@ -1016,6 +1020,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ],
         },
         AiData {
+            spawn_offset_y: 0.0,
             sequence: vec![
                 MoveToDestination {
                     destination: (
@@ -1438,14 +1443,15 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ],
         },
         AiData {
+            spawn_offset_y: 15.0,
             sequence: vec![
                 MoveToDestination {
                     destination: (
                         0.0,
-                        40.0,
+                        50.0,
                     ),
                     curve_handle: None,
-                    movespeed: 30.0,
+                    movespeed: 15.0,
                 },
                 FireBulletPattern(
                     5,
@@ -1453,10 +1459,10 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        149.5,
+                        150.0,
                     ),
                     curve_handle: None,
-                    movespeed: 15.0,
+                    movespeed: 20.0,
                 },
             ],
         },

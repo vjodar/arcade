@@ -74,6 +74,7 @@ pub enum EditSequenceState {
 
 pub enum EditAiState {
 	SelectAi,
+    EditSpawnOffsetY,
 	EditEnemySprite,
 	EditSequence {
 		sequence_i: usize,

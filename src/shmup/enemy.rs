@@ -48,11 +48,12 @@ impl Enemy {
 		let data = &defs.enemy_data[id];
         let sprite = assets.get_sprite(data.sprite_id).flip_y(true);
 		let ai = Ai::new(data.ai_id, position, defs);
+        let spawn_position = position + ai.spawn_offset;
 		
 		(
             sprite,
             DrawLayers::Enemy.order(sort_order),
-            Position(position),
+            Position(spawn_position),
             Hitbox(data.hitbox),
             ai,
             Health(data.health),

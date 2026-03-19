@@ -113,13 +113,13 @@ impl ShmupConstructionKit {
                 } else if ui.btn_press(K::E, "Edit AI") {
                     let spawn_pos = vec2(SCREEN_RECT.center().x, SCREEN_RECT.top());
                     let i = self.cache.ai;
-                    let enemy_bundle = Enemy::new(0, spawn_pos, shmup_definitions, assets, 0);
+                    let enemy_bundle = Enemy::new(i, spawn_pos, shmup_definitions, assets, 0);
 					let enemy = world.spawn(enemy_bundle);
 					let sprite = assets.get_sprite(self.cache.sprite);
                     Systems::set_enemy_sprite(world, &enemy, sprite);
 					let (enemy_ai, _) = Systems::get_enemy_ai(world, &enemy);
                     *enemy_ai = Ai::new(i, spawn_pos, shmup_definitions);
-                    let movement_lines = create_movement_lines(enemy_ai);
+                    let movement_lines = create_movement_lines(enemy_ai, spawn_pos);
                     
                     self.state = State::EditAi {
                         current_ai_i: i,
@@ -539,6 +539,9 @@ impl ShmupConstructionKit {
                             let max_i = ai_data.len() - 1;
                             if cycle_index(ui, &mut current_i, max_i) {  rebuild = true }							
                         });
+                        if ui.btn_press(K::Q, "Edit spawn_y_offset") {
+                            *substate = S::EditSpawnOffsetY;
+                        }
                         if ui.btn_press(K::Space, &format!("Edit AI #{current_i}")) { 
                             *substate = S::EditSequence {
                                 sequence_i: 0,
@@ -561,6 +564,15 @@ impl ShmupConstructionKit {
                             rebuild = true;
                         }
 					},
+                    S::EditSpawnOffsetY => {
+                        let spawn_offset_y = &mut ai_data[current_i].spawn_offset_y;
+                        ui.tree(&format!("spawn_offset_y: {spawn_offset_y}"), |ui| {
+                            if adjust_bounded_f32(ui, "spawn_offset_y", spawn_offset_y, 1.0, 0.0) {
+                                rebuild = true;
+                            }
+                        });
+                        if back_btn(ui) { *substate = S::SelectAi }
+                    },
 					S::EditEnemySprite => {
 						let sprite_id = &mut self.cache.sprite;
                         ui.tree(&format!("Current sprite_id: {sprite_id}"), |ui| {                            
@@ -833,8 +845,8 @@ impl ShmupConstructionKit {
                     *current_ai_i = current_i;
 					let (ai, pos) = Systems::get_enemy_ai(world, enemy);
                     *ai = Ai::new(current_i, *spawn_pos, shmup_definitions);
-					*pos = *spawn_pos;
-                    *movement_lines = create_movement_lines(ai);
+					*pos = *spawn_pos + ai.spawn_offset;
+                    *movement_lines = create_movement_lines(ai, *spawn_pos);
                     Systems::clear_bullets(world, command_buffer);
                 }
                 
@@ -1297,14 +1309,13 @@ impl Systems {
 }
 
 // Returns a vec of lines representing all movement patterns in AI
-pub fn create_movement_lines(ai: &mut Ai) -> Vec<(Vec2, Vec2)> {
-	let spawn = ai.spawn_position;
-	let mut current = spawn;
-	let mut prev_point = spawn;
+pub fn create_movement_lines(ai: &mut Ai, position: Vec2) -> Vec<(Vec2, Vec2)> {
+	let mut current = position + ai.spawn_offset;
+	let mut prev_point = current;
 	let mut lines = Vec::new();
 		
 	for action in ai.sequence.iter() {
-		if let AiState::MoveToDestination(pattern) = AiState::from(action, spawn, current) {
+		if let AiState::MoveToDestination(pattern) = AiState::from(action, position, current) {
 			for next_point in pattern.points {
 				lines.push((prev_point, next_point));
 				prev_point = next_point;

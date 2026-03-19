@@ -28,12 +28,14 @@ pub enum AiAction {
 
 #[derive(Debug, Clone, Default)]
 pub struct AiData {
+    pub spawn_offset_y: f32,
     pub sequence: Vec<AiAction>,
 }
 
 impl AiData {
     pub fn new() -> Self {
         Self {
+            spawn_offset_y: 0.0,
             sequence: vec![AiAction::PauseMovement(1.0)],
         }
     }
@@ -73,24 +75,26 @@ struct LoopData {
 pub struct Ai {
     pub state: AiState,
     pub sequence: Vec<AiAction>,
-    pub spawn_position: Vec2,
+    pub position: Vec2,
+    pub spawn_offset: Vec2,
     current_i: usize,
     bullet_pattern: Option<BulletPattern>,
     loop_stack: Vec<LoopData>,
 }
 
 impl Ai {
-    pub fn new(id: usize, spawn: Vec2, defs: &ShmupDefinitions) -> Self {
-        let sequence: Vec<_> = defs.ai_data[id].sequence.clone();
+    pub fn new(id: usize, position: Vec2, defs: &ShmupDefinitions) -> Self {
+        let AiData { spawn_offset_y, sequence } = defs.ai_data[id].clone();
         let current_i = 0;
-        let state = sequence.get(current_i).map(|a| AiState::from(a, spawn, spawn)).unwrap();
+        let state = sequence.get(current_i).map(|a| AiState::from(a, position, position)).unwrap();
         
         Self {
             sequence,
             current_i,
             state,
             bullet_pattern: None,
-            spawn_position: spawn,
+            position,
+            spawn_offset: vec2(0.0, spawn_offset_y),
             loop_stack: Vec::new(),
         }
     }
@@ -163,7 +167,7 @@ impl Ai {
         self.current_i = next_i.unwrap_or(self.current_i + 1);
         match self.sequence.get(self.current_i) {
             None => AiState::Complete,
-            Some(a) => AiState::from(a, self.spawn_position, current_position),
+            Some(a) => AiState::from(a, self.position, current_position),
         }
     }
 }
