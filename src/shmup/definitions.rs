@@ -444,10 +444,100 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             bullet_speed: 40.0,
             bullet_split: Some(
                 Circle {
-                    count: 9,
+                    count: 12,
                     radius: 15.0,
                 },
             ),
+        },
+        EmitterData {
+            aim: FixedAngles {
+                angle: 0.7853984,
+                range: 1.5708023,
+                count: 5,
+            },
+            shot_count: 1,
+            shot_interval: 0.0,
+            loop_interval: 2.0,
+            sweep_angle: 0.0,
+            bullet_sprite: "shmup_bullet_large",
+            bullet_speed: 48.0,
+            bullet_split: Some(
+                Circle {
+                    count: 10,
+                    radius: 13.0,
+                },
+            ),
+        },
+        EmitterData {
+            aim: FixedAngles {
+                angle: 0.7853984,
+                range: 1.5708023,
+                count: 5,
+            },
+            shot_count: 1,
+            shot_interval: 0.0,
+            loop_interval: 2.0,
+            sweep_angle: 0.0,
+            bullet_sprite: "shmup_bullet_large",
+            bullet_speed: 56.0,
+            bullet_split: Some(
+                Circle {
+                    count: 8,
+                    radius: 11.0,
+                },
+            ),
+        },
+        EmitterData {
+            aim: FixedAngles {
+                angle: 0.7853984,
+                range: 1.5708023,
+                count: 5,
+            },
+            shot_count: 1,
+            shot_interval: 0.0,
+            loop_interval: 2.0,
+            sweep_angle: 0.0,
+            bullet_sprite: "shmup_bullet_large",
+            bullet_speed: 64.0,
+            bullet_split: Some(
+                Circle {
+                    count: 6,
+                    radius: 9.0,
+                },
+            ),
+        },
+        EmitterData {
+            aim: FixedAngles {
+                angle: 0.7853984,
+                range: 1.5708023,
+                count: 5,
+            },
+            shot_count: 1,
+            shot_interval: 0.0,
+            loop_interval: 2.0,
+            sweep_angle: 0.0,
+            bullet_sprite: "shmup_bullet_large",
+            bullet_speed: 72.0,
+            bullet_split: Some(
+                Circle {
+                    count: 4,
+                    radius: 7.0,
+                },
+            ),
+        },
+        EmitterData {
+            aim: FixedAngles {
+                angle: 0.7853984,
+                range: 1.5708023,
+                count: 5,
+            },
+            shot_count: 1,
+            shot_interval: 0.0,
+            loop_interval: 2.0,
+            sweep_angle: 0.0,
+            bullet_sprite: "shmup_bullet_large",
+            bullet_speed: 80.0,
+            bullet_split: None,
         },
     ],
     pattern_data: vec![
@@ -577,6 +667,172 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             emitter_entries: vec![
                 EmitterEntry {
                     id: 13,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 16,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 17,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 18,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 19,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 20,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 21,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 22,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 23,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.70000005,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 25,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 26,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 27,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 28,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 29,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 30,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 31,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 32,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 33,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 34,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 35,
                     x: 0.0,
                     y: 0.0,
                     start_time: 0.0,
