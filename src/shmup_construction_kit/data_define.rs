@@ -126,7 +126,7 @@ pub enum State {
         movement_lines: Vec<(Vec2, Vec2)>,
         substate: EditAiState,
     },
-    EditEnemies {
+    EditEnemyBases {
         substate: EditEnemyState,
         current_enemy_i: usize,
         enemy: Entity,

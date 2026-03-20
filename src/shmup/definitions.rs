@@ -3,7 +3,7 @@ use crate::shmup::{
     emitter::{ EmitterData, Aim::*, BulletSplit::* },
     bullet_pattern::{ EmitterEntry, PatternData },
     ai::{ AiData, AiAction::* },
-    enemy::{ EnemyData },
+    enemy::{ EnemyBaseData },
     scheduler::ScheduleData,
 };
 
@@ -12,7 +12,7 @@ pub struct ShmupDefinitions {
     pub emitter_data: Vec<EmitterData>,
     pub pattern_data: Vec<PatternData>,
     pub ai_data: Vec<AiData>,
-    pub enemy_data: Vec<EnemyData>,
+    pub enemy_base_data: Vec<EnemyBaseData>,
     pub schedule_data: Vec<ScheduleData>,
 }
 
@@ -1723,8 +1723,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ],
         },
     ],
-    enemy_data: vec![
-        EnemyData {
+    enemy_base_data: vec![
+        EnemyBaseData {
             sprite_id: "shmup_enemy_03",
             hitbox: Rect {
                 x: -10.5,
@@ -1735,7 +1735,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ai_id: 0,
             health: 10,
         },
-        EnemyData {
+        EnemyBaseData {
             sprite_id: "shmup_boss",
             hitbox: Rect {
                 x: -47.5,
@@ -1746,7 +1746,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ai_id: 4,
             health: 10,
         },
-        EnemyData {
+        EnemyBaseData {
             sprite_id: "shmup_enemy_00",
             hitbox: Rect {
                 x: -9.0,
@@ -1757,7 +1757,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ai_id: 4,
             health: 10,
         },
-        EnemyData {
+        EnemyBaseData {
             sprite_id: "shmup_enemy_04",
             hitbox: Rect {
                 x: -10.0,
@@ -1768,7 +1768,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ai_id: 0,
             health: 10,
         },
-        EnemyData {
+        EnemyBaseData {
             sprite_id: "shmup_enemy_05",
             hitbox: Rect {
                 x: -14.0,
@@ -1779,7 +1779,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ai_id: 0,
             health: 10,
         },
-        EnemyData {
+        EnemyBaseData {
             sprite_id: "shmup_enemy_06",
             hitbox: Rect {
                 x: -13.0,
@@ -1790,7 +1790,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ai_id: 0,
             health: 10,
         },
-        EnemyData {
+        EnemyBaseData {
             sprite_id: "shmup_enemy_07",
             hitbox: Rect {
                 x: -15.0,
@@ -1801,7 +1801,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ai_id: 0,
             health: 10,
         },
-        EnemyData {
+        EnemyBaseData {
             sprite_id: "shmup_enemy_09",
             hitbox: Rect {
                 x: -15.0,

@@ -131,7 +131,7 @@ impl ShmupConstructionKit {
                 } else if ui.btn_press(K::R, "Edit Enemies") {
                     let i = self.cache.enemy;
                     let enemy = Enemy::new(i, enemy_position, shmup_definitions, assets, 0);
-                    self.state = State::EditEnemies {
+                    self.state = State::EditEnemyBases {
                         substate: EditEnemyState::SelectEnemy,
                         current_enemy_i: i,
                         enemy: world.spawn(enemy),
@@ -869,14 +869,14 @@ impl ShmupConstructionKit {
                 }
             }
 			
-			State::EditEnemies {
+			State::EditEnemyBases {
                 ref mut substate,
                 ref mut current_enemy_i,
                 ref mut enemy,
             } => {
                 Systems::draw_hitbox(draw, world, enemy, *camera_offset);
                 
-                let enemy_data = &mut shmup_definitions.enemy_data;
+                let enemy_data = &mut shmup_definitions.enemy_base_data;
                 let mut current_i = *current_enemy_i;
                 let mut rebuild = false;                
                 
@@ -896,7 +896,7 @@ impl ShmupConstructionKit {
                             }
                         });
                         if ui.btn_press(K::N, "Create New Enemy") {
-                            enemy_data.push(EnemyData::new());
+                            enemy_data.push(EnemyBaseData::new());
                             current_i = enemy_data.len() - 1;
                             rebuild = true;
                         }
@@ -1133,7 +1133,7 @@ impl ShmupConstructionKit {
                                     },
                                     (4, SS::EnemyIndex) => {
                                         let mut enemy_i = stamp_grid.enemy_i;
-                                        let max_i = shmup_definitions.enemy_data.len() - 1;
+                                        let max_i = shmup_definitions.enemy_base_data.len() - 1;
                                         ui.tree(&format!("Enemy #{enemy_i}"), |ui| {
                                             if cycle_index(ui, &mut enemy_i, max_i) {
                                                 stamp_grid.set_enemy_i(
@@ -1214,7 +1214,7 @@ impl ShmupConstructionKit {
                 State::EditEmitters { current_emitter_i, .. } => self.cache.emitter = current_emitter_i,
                 State::EditBulletPatterns { current_pattern_i, .. } => self.cache.pattern = current_pattern_i,
                 State::EditAi { current_ai_i, .. } => self.cache.ai = current_ai_i,
-                State::EditEnemies { current_enemy_i, .. } => self.cache.enemy = current_enemy_i,
+                State::EditEnemyBases { current_enemy_i, .. } => self.cache.enemy = current_enemy_i,
                 _ => (),
             }
 			self.state = State::SelectEditor;
@@ -1451,7 +1451,7 @@ use crate::shmup::{{
     emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
     bullet_pattern::{{ EmitterEntry, PatternData }},
     ai::{{ AiData, AiAction::* }},
-    enemy::{{ EnemyData }},
+    enemy::{{ EnemyBaseData }},
     scheduler::ScheduleData,
 }};
 
@@ -1460,7 +1460,7 @@ pub struct ShmupDefinitions {{
     pub emitter_data: Vec<EmitterData>,
     pub pattern_data: Vec<PatternData>,
     pub ai_data: Vec<AiData>,
-    pub enemy_data: Vec<EnemyData>,
+    pub enemy_base_data: Vec<EnemyBaseData>,
     pub schedule_data: Vec<ScheduleData>,
 }}
 
