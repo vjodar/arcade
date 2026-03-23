@@ -12,7 +12,6 @@ use crate::{
 pub struct EnemyBaseData {
     pub sprite_id: &'static str,
     pub hitbox: Rect,
-    pub ai_id: usize,
     pub health: i32,
 }
 
@@ -21,10 +20,15 @@ impl EnemyBaseData {
         Self {
             sprite_id: "shmup_enemy_00",
             hitbox: Rect::new(0.0, 0.0, 20.0, 20.0),
-            ai_id: 0,
             health: 10,
         }
     }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct EnemyData {
+    pub enemy_base_id: usize,
+    pub ai_id: usize,
 }
 
 pub type EnemyBundle = (
@@ -45,18 +49,19 @@ impl Enemy {
         assets: &Assets,
         sort_order: u32,
     ) -> EnemyBundle {
-		let data = &defs.enemy_base_data[id];
-        let sprite = assets.get_sprite(data.sprite_id).flip_y(true);
-		let ai = Ai::new(data.ai_id, position, defs);
+		let EnemyData { enemy_base_id, ai_id } = defs.enemy_data[id];
+        let base_data = &defs.enemy_base_data[enemy_base_id];
+        let sprite = assets.get_sprite(base_data.sprite_id).flip_y(true);
+		let ai = Ai::new(ai_id, position, defs);
         let spawn_position = position + ai.spawn_offset;
 		
 		(
             sprite,
             DrawLayers::Enemy.order(sort_order),
             Position(spawn_position),
-            Hitbox(data.hitbox),
+            Hitbox(base_data.hitbox),
             ai,
-            Health(data.health),
+            Health(base_data.health),
 		)
 	}
 }

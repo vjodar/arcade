@@ -21,10 +21,9 @@ pub enum EditPatternState {
 	}
 }
 
-pub enum EditEnemyState {
-    SelectEnemy,
+pub enum EditEnemyBaseState {
+    SelectEnemyBase,
     EditSpriteId,
-    EditAiId,
     EditHitbox,
 }
 
@@ -127,9 +126,14 @@ pub enum State {
         substate: EditAiState,
     },
     EditEnemyBases {
-        substate: EditEnemyState,
+        substate: EditEnemyBaseState,
         current_enemy_i: usize,
         enemy: Entity,
+    },
+    EditEnemies {
+        current_enemy_i: usize,
+        enemy: Entity,
+        movement_lines: Vec<(Vec2, Vec2)>,
     },
     EditSchedule {
 		substate: EditScheduleState,

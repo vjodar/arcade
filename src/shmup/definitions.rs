@@ -3,7 +3,7 @@ use crate::shmup::{
     emitter::{ EmitterData, Aim::*, BulletSplit::* },
     bullet_pattern::{ EmitterEntry, PatternData },
     ai::{ AiData, AiAction::* },
-    enemy::{ EnemyBaseData },
+    enemy::{ EnemyBaseData, EnemyData },
     scheduler::ScheduleData,
 };
 
@@ -13,6 +13,7 @@ pub struct ShmupDefinitions {
     pub pattern_data: Vec<PatternData>,
     pub ai_data: Vec<AiData>,
     pub enemy_base_data: Vec<EnemyBaseData>,
+    pub enemy_data: Vec<EnemyData>,
     pub schedule_data: Vec<ScheduleData>,
 }
 
@@ -1732,7 +1733,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 22.0,
                 h: 15.5,
             },
-            ai_id: 0,
             health: 10,
         },
         EnemyBaseData {
@@ -1743,7 +1743,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 95.0,
                 h: 20.5,
             },
-            ai_id: 4,
             health: 10,
         },
         EnemyBaseData {
@@ -1754,7 +1753,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 18.0,
                 h: 10.5,
             },
-            ai_id: 4,
             health: 10,
         },
         EnemyBaseData {
@@ -1765,7 +1763,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 20.0,
                 h: 10.5,
             },
-            ai_id: 0,
             health: 10,
         },
         EnemyBaseData {
@@ -1776,7 +1773,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 28.0,
                 h: 11.5,
             },
-            ai_id: 0,
             health: 10,
         },
         EnemyBaseData {
@@ -1787,7 +1783,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 26.0,
                 h: 11.0,
             },
-            ai_id: 0,
             health: 10,
         },
         EnemyBaseData {
@@ -1798,7 +1793,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 30.0,
                 h: 12.0,
             },
-            ai_id: 0,
             health: 10,
         },
         EnemyBaseData {
@@ -1809,8 +1803,41 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 30.0,
                 h: 14.0,
             },
-            ai_id: 0,
             health: 10,
+        },
+    ],
+    enemy_data: vec![
+        EnemyData {
+            enemy_base_id: 0,
+            ai_id: 5,
+        },
+        EnemyData {
+            enemy_base_id: 1,
+            ai_id: 4,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 4,
+        },
+        EnemyData {
+            enemy_base_id: 3,
+            ai_id: 0,
+        },
+        EnemyData {
+            enemy_base_id: 4,
+            ai_id: 0,
+        },
+        EnemyData {
+            enemy_base_id: 5,
+            ai_id: 3,
+        },
+        EnemyData {
+            enemy_base_id: 6,
+            ai_id: 2,
+        },
+        EnemyData {
+            enemy_base_id: 7,
+            ai_id: 1,
         },
     ],
     schedule_data: vec![
