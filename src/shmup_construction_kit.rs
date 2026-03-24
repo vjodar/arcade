@@ -142,11 +142,11 @@ impl ShmupConstructionKit {
                     let top_center = vec2(SCREEN_RECT.center().x, SCREEN_RECT.top());
                     let i = self.cache.enemy;
                     let enemy = world.spawn(Enemy::new(i, top_center, shmup_definitions, assets, 0));
-                    let (ai, pos) = Systems::get_enemy_ai(world, &enemy);
+                    let (ai, _) = Systems::get_enemy_ai(world, &enemy);
                     self.state = State::EditEnemies {
                         current_enemy_i: i,
                         enemy,
-                        movement_lines: create_movement_lines(ai, *pos),
+                        movement_lines: create_movement_lines(ai, top_center),
                     };
                 } else if ui.btn_press(K::Y, "Edit Enemy Schedule") {
                     let scroll = SCREEN_RECT.h;
@@ -1014,8 +1014,8 @@ impl ShmupConstructionKit {
                     Systems::clear_world(world, command_buffer);
                     *current_enemy_i = current_i;
                     *enemy = world.spawn(Enemy::new(current_i, top_center, shmup_definitions, assets, 0));
-                    let (ai, pos) = Systems::get_enemy_ai(world, enemy);
-                    *movement_lines = create_movement_lines(ai, *pos);
+                    let (ai, _) = Systems::get_enemy_ai(world, enemy);
+                    *movement_lines = create_movement_lines(ai, top_center);
                 }
             },
 
