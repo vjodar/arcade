@@ -537,7 +537,7 @@ impl ShmupConstructionKit {
 				let (ai, pos) = Systems::get_enemy_ai(world, enemy);
 				ai.update(pos, target, command_buffer, shmup_definitions, assets);
                 
-                let ai_data =  &mut shmup_definitions.ai_data;
+                let ShmupDefinitions { ai_data, enemy_data, .. } =  shmup_definitions;
                 let mut current_i = *current_ai_i;
                 let mut rebuild = false;
 				let ui = &mut self.ui;
@@ -568,12 +568,41 @@ impl ShmupConstructionKit {
                             current_i = ai_data.len() - 1;
                             rebuild = true;
                         }
+                        if ui.btn_press(K::M, "Duplicate Current AI") {
+                            let duplicate = ai_data[current_i].clone();
+                            ai_data.insert(current_i, duplicate);
+                            shift_enemy_ai_id(current_i, enemy_data, IndexAction::Insert);
+                            current_i += 1;
+                            rebuild = true;
+                        }
                         if ai_data.len() > 1 && ui.btn_press(K::B, "Delete AI") {
                             ai_data.remove(current_i);
+                            shift_enemy_ai_id(current_i, enemy_data, IndexAction::Delete);
                             if current_i > 0 {
                                 current_i -= 1;
                             }
                             rebuild = true;
+                        }
+
+                        #[derive(Copy, Clone)]
+                        enum IndexAction {
+                            Insert,
+                            Delete,
+                        }
+
+                        // Upon deleting or inserting an AI, current_i needs to be adjusted and
+                        // EnemyData.ai_id in ShmupDefinitions needs to be adjusted as necessary.
+                        fn shift_enemy_ai_id(current_i: usize, enemy_data: &mut [EnemyData], action: IndexAction) {
+                            if let (0, IndexAction::Delete) = (current_i, action) { panic!() }
+
+                            enemy_data
+                                .iter_mut()
+                                .for_each(|EnemyData { ai_id, .. }| match (action, current_i.cmp(ai_id)) {
+                                    (IndexAction::Delete, Ordering::Equal) => *ai_id = 0,
+                                    (IndexAction::Delete, Ordering::Less) => *ai_id -= 1,
+                                    (IndexAction::Insert, Ordering::Equal | Ordering::Less) => *ai_id += 1,
+                                    _ => (),
+                                });
                         }
 					},
                     S::EditSpawnOffsetY => {
@@ -1460,10 +1489,10 @@ fn adjust_position(ui: &mut Ui, title: &str, x: &mut f32, y: &mut f32, inc: Opti
     let (prev_x, prev_y) = (*x, *y);
     let inc = inc.unwrap_or(1.0) * if is_key_down(KeyCode::LeftShift) { 10.0 } else { 1.0 };
     ui.tree(title, |ui| {
-        if ui.btn_down(KeyCode::Left, "-x") { *x -= inc }
-        if ui.btn_down(KeyCode::Right, "+x") { *x += inc }
-        if ui.btn_down(KeyCode::Up, "-y") { *y -= inc }
-        if ui.btn_down(KeyCode::Down, "+y") { *y += inc }
+        if ui.btn_press(KeyCode::Left, "-x") { *x -= inc }
+        if ui.btn_press(KeyCode::Right, "+x") { *x += inc }
+        if ui.btn_press(KeyCode::Up, "-y") { *y -= inc }
+        if ui.btn_press(KeyCode::Down, "+y") { *y += inc }
     });
     (prev_x, prev_y) != (*x, *y)
 }

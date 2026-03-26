@@ -1767,7 +1767,109 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     curve_handle: Some(
                         (
                             60.0,
-                            40.0,
+                            25.0,
+                        ),
+                    ),
+                    movespeed: 120.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        20.0,
+                        60.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -15.0,
+                            30.0,
+                        ),
+                    ),
+                    movespeed: 150.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        30.0,
+                        60.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 10.0,
+                },
+                FireBulletPattern(
+                    6,
+                ),
+                MoveToDestination {
+                    destination: (
+                        50.0,
+                        60.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 10.0,
+                },
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -10.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            60.0,
+                            10.0,
+                        ),
+                    ),
+                    movespeed: 120.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        20.0,
+                        40.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -15.0,
+                            20.0,
+                        ),
+                    ),
+                    movespeed: 150.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        30.0,
+                        40.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 10.0,
+                },
+                FireBulletPattern(
+                    6,
+                ),
+                MoveToDestination {
+                    destination: (
+                        50.0,
+                        40.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 10.0,
+                },
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -10.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            60.0,
+                            10.0,
                         ),
                     ),
                     movespeed: 120.0,
