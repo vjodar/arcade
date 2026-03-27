@@ -1,6 +1,6 @@
 mod data_define;
 
-use std::{ cmp::Ordering, fs, io };
+use std::{ cmp::Ordering, fs, io, ops::{AddAssign, SubAssign} };
 use hecs::{ World, Entity, CommandBuffer };
 use data_define::*;
 use macroquad::{
@@ -105,6 +105,8 @@ impl ShmupConstructionKit {
 					let preview_enemy = world.spawn(preview_enemy_bundle);
 					let sprite = assets.get_sprite(self.cache.sprite);
                     Systems::set_enemy_sprite(world, &preview_enemy, sprite);
+                    let (_, enemy_pos) = Systems::get_enemy_ai(world, &preview_enemy);
+                    *enemy_pos = pos;
 					
                     self.state = State::EditBulletPatterns {
                         substate: EditPatternState::SelectPattern,
@@ -115,12 +117,13 @@ impl ShmupConstructionKit {
                 } else if ui.btn_press(K::E, "Edit AI") {
                     let spawn_pos = vec2(SCREEN_RECT.center().x, SCREEN_RECT.top());
                     let i = self.cache.ai;
-                    let enemy_bundle = Enemy::new(i, spawn_pos, shmup_definitions, assets, 0);
+                    let enemy_bundle = Enemy::new(0, spawn_pos, shmup_definitions, assets, 0);
 					let enemy = world.spawn(enemy_bundle);
 					let sprite = assets.get_sprite(self.cache.sprite);
                     Systems::set_enemy_sprite(world, &enemy, sprite);
-					let (enemy_ai, _) = Systems::get_enemy_ai(world, &enemy);
+					let (enemy_ai, pos) = Systems::get_enemy_ai(world, &enemy);
                     *enemy_ai = Ai::new(i, spawn_pos, shmup_definitions);
+                    *pos = spawn_pos + enemy_ai.spawn_offset;
                     let movement_lines = create_movement_lines(enemy_ai, spawn_pos);
                     
                     self.state = State::EditAi {
@@ -132,11 +135,11 @@ impl ShmupConstructionKit {
                     }
                 } else if ui.btn_press(K::R, "Edit Enemy Bases") {
                     let i = self.cache.enemy_base;
-                    let enemy = Enemy::new(i, enemy_position, shmup_definitions, assets, 0);
+                    let enemy = world.spawn(Enemy::from_base_data(i, enemy_position, shmup_definitions, assets));
                     self.state = State::EditEnemyBases {
                         substate: EditEnemyBaseState::SelectEnemyBase,
                         current_enemy_i: i,
-                        enemy: world.spawn(enemy),
+                        enemy,
                     };
                 } else if ui.btn_press(K::T, "Edit Enemies") {
                     let top_center = vec2(SCREEN_RECT.center().x, SCREEN_RECT.top());
@@ -571,13 +574,13 @@ impl ShmupConstructionKit {
                         if ui.btn_press(K::M, "Duplicate Current AI") {
                             let duplicate = ai_data[current_i].clone();
                             ai_data.insert(current_i, duplicate);
-                            shift_enemy_ai_id(current_i, enemy_data, IndexAction::Insert);
+                            IndexAction::Insert.shift_enemy_ai_id(current_i, enemy_data);
                             current_i += 1;
                             rebuild = true;
                         }
                         if ai_data.len() > 1 && ui.btn_press(K::B, "Delete AI") {
                             ai_data.remove(current_i);
-                            shift_enemy_ai_id(current_i, enemy_data, IndexAction::Delete);
+                            IndexAction::Delete.shift_enemy_ai_id(current_i, enemy_data);
                             if current_i > 0 {
                                 current_i -= 1;
                             }
@@ -590,20 +593,23 @@ impl ShmupConstructionKit {
                             Delete,
                         }
 
-                        // Upon deleting or inserting an AI, current_i needs to be adjusted and
-                        // EnemyData.ai_id in ShmupDefinitions needs to be adjusted as necessary.
-                        fn shift_enemy_ai_id(current_i: usize, enemy_data: &mut [EnemyData], action: IndexAction) {
-                            if let (0, IndexAction::Delete) = (current_i, action) { panic!() }
-
-                            enemy_data
-                                .iter_mut()
-                                .for_each(|EnemyData { ai_id, .. }| match (action, current_i.cmp(ai_id)) {
-                                    (IndexAction::Delete, Ordering::Equal) => *ai_id = 0,
-                                    (IndexAction::Delete, Ordering::Less) => *ai_id -= 1,
-                                    (IndexAction::Insert, Ordering::Equal | Ordering::Less) => *ai_id += 1,
-                                    _ => (),
-                                });
+                        impl IndexAction {
+                            // Upon deleting or inserting an AI, current_i needs to be adjusted and
+                            // EnemyData.ai_id in ShmupDefinitions needs to be adjusted as necessary.
+                            fn shift_enemy_ai_id(self, current_i: usize, enemy_data: &mut [EnemyData]) {    
+                                enemy_data
+                                    .iter_mut()
+                                    .filter_map(|EnemyData { ai_id, .. }| match current_i.cmp(ai_id) {
+                                        Ordering::Less | Ordering::Equal => Some(ai_id),
+                                        Ordering::Greater => None,
+                                    })
+                                    .for_each(|ai_id| match self {
+                                        Self::Insert => ai_id.add_assign(1),
+                                        Self::Delete => if *ai_id > 0 { ai_id.sub_assign(1) },
+                                    });
+                            }
                         }
+
 					},
                     S::EditSpawnOffsetY => {
                         let spawn_offset_y = &mut ai_data[current_i].spawn_offset_y;
@@ -734,7 +740,7 @@ impl ShmupConstructionKit {
                                         let title = &format!("Destination: {destination:?}");
                                         let (x, y) = destination;
                                         if adjust_position(ui, title, x, y, None) { rebuild = true }
-                                        draw.circle(*spawn_pos + vec2(*x, *y), 5.0, LIME, None);
+                                        draw.circle(*spawn_pos + *camera_offset + vec2(*x, *y), 5.0, LIME, None);
                                     },
                                     EAS::MovementCurveHandle => { 
                                         ui.tree(&format!("Curve Handle: {curve_handle:?}"), |ui| {
@@ -753,7 +759,7 @@ impl ShmupConstructionKit {
                                                 if adjust_position(ui, "Handle Position", x, y, None) { 
                                                     rebuild = true 
                                                 }
-                                                draw.circle(*spawn_pos + vec2(*x, *y), 5.0, LIME, None);
+                                                draw.circle(*spawn_pos + *camera_offset + vec2(*x, *y), 5.0, LIME, None);
                                             }
                                         });
                                     },
@@ -917,7 +923,7 @@ impl ShmupConstructionKit {
             } => {
                 Systems::draw_hitbox(draw, world, enemy, *camera_offset);
                 
-                let enemy_data = &mut shmup_definitions.enemy_base_data;
+                let enemy_base_data = &mut shmup_definitions.enemy_base_data;
                 let mut current_i = *current_enemy_i;
                 let mut rebuild = false;                
                 
@@ -930,19 +936,19 @@ impl ShmupConstructionKit {
                             if ui.btn_press(K::W, "Edit hitbox") { *substate = S::EditHitbox }
                         });
                         ui.tree("Change Enemy", |ui| {
-                            let max_i = enemy_data.len() - 1;
+                            let max_i = enemy_base_data.len() - 1;
                             if cycle_index(ui, &mut current_i, max_i) {
                                 rebuild = true;
                             }
                         });
                         if ui.btn_press(K::N, "Create New Enemy") {
-                            enemy_data.push(EnemyBaseData::new());
-                            current_i = enemy_data.len() - 1;
+                            enemy_base_data.push(EnemyBaseData::new());
+                            current_i = enemy_base_data.len() - 1;
                             rebuild = true;
                         }
                     },              
                     S::EditSpriteId => {
-                        let sprite_id = &mut enemy_data[current_i].sprite_id;
+                        let sprite_id = &mut enemy_base_data[current_i].sprite_id;
                         ui.tree(&format!("Current sprite_id: {sprite_id}"), |ui| {                            
                             let sprite_names = assets.get_sprite_names("shmup_enemy");
                             let mut spr_i = sprite_names.iter().position(|id| id == sprite_id).unwrap();
@@ -956,7 +962,7 @@ impl ShmupConstructionKit {
                     },
                     S::EditHitbox => {
                         let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
-                        let r = &mut enemy_data[current_i].hitbox;
+                        let r = &mut enemy_base_data[current_i].hitbox;
                         let old = *r;
                         ui.tree(&format!("Hitbox: {r:?}"), |ui| {
                             if ui.btn_press(K::Left, "-x") { r.x -= inc }
@@ -976,9 +982,7 @@ impl ShmupConstructionKit {
                 if rebuild {
                     Systems::clear_world(world, command_buffer);
                     *current_enemy_i = current_i;
-                    *enemy = world.spawn(
-                        Enemy::new(current_i, enemy_position, shmup_definitions, assets, 0)
-                    );
+                    *enemy = world.spawn(Enemy::from_base_data(current_i, enemy_position, shmup_definitions, assets))
                 }
             }
             
@@ -1311,7 +1315,8 @@ impl ShmupConstructionKit {
                 State::EditBulletPatterns { current_pattern_i, .. } => self.cache.pattern = current_pattern_i,
                 State::EditAi { current_ai_i, .. } => self.cache.ai = current_ai_i,
                 State::EditEnemyBases { current_enemy_i, .. } => self.cache.enemy_base = current_enemy_i,
-                _ => (),
+                State::EditEnemies { current_enemy_i, .. } => self.cache.enemy = current_enemy_i,
+                State::SelectEditor | State::EditSchedule { .. } => (),
             }
 			self.state = State::SelectEditor;
             Systems::clear_world(world, command_buffer);
@@ -1324,7 +1329,10 @@ impl ShmupConstructionKit {
 		Systems::draw_sprites(ctx, *camera_offset);
         
         // Flush all draw calls, reset UI
-        self.ui.flush(&mut ctx.draw);
+        match is_key_down(K::H) {
+            true => self.ui.clear(),
+            false => self.ui.flush(&mut ctx.draw),
+        }
 		
 		match is_key_pressed(KeyCode::Backspace) {
             true => Some("Shmup"),
@@ -1348,7 +1356,7 @@ impl Systems {
 
 	fn draw_hitbox(draw: &mut DrawBuffer, world: &mut World, enemy: &Entity, offset: Vec2) {
         let query = world.query_one_mut::<(&Hitbox, &Position)>(*enemy);
-        let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
+        let (Hitbox(ref rect), Position(ref pos)) = query.expect(&format!("unwrap failed for {enemy:?}"));
         let Color { r, g, b, .. } = RED;
         draw.rect(rect.offset(*pos + offset), Color::new(r, g, b, 0.5), LINE_DRAW_ORDER);
 	}
@@ -1381,10 +1389,12 @@ impl Systems {
 		ctx.world.query_mut::<&mut Sprite>().into_iter().for_each(|(_, spr)| spr.update());
 	}
 	
-	fn despawn_offscreen_bullets(ctx: &mut Context) {        
+	fn despawn_offscreen_bullets(ctx: &mut Context) {
+        let Rect { x, y, w, h } = SCREEN_RECT;
+        let screen_with_camera = Rect::new(x - w, y, w * 3.0, h);
         let query = ctx.world.query_mut::<&Position>().with::<&BulletSize>();
         for (id, Position(ref pos)) in query {
-            if SCREEN_RECT.contains(*pos) == false {
+            if screen_with_camera.contains(*pos) == false {
                 ctx.command_buffer.despawn(id);
             }
         }

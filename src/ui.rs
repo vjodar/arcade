@@ -77,6 +77,11 @@ impl Ui {
         self.cursor = Vec2::ZERO;
         self.draw_calls.drain(..).for_each(|(t_box, text, pos)| draw.text(&t_box, &text, pos));
     }
+
+    pub fn clear(&mut self) {
+        self.cursor = Vec2::ZERO;
+        self.draw_calls.clear();
+    }
     
     fn button(&mut self, key: KeyCode, text: &str, action: ButtonAction) -> bool {
         let key_str = &format!("[{key:?}]");

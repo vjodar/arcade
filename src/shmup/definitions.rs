@@ -1788,7 +1788,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                             30.0,
                         ),
                     ),
-                    movespeed: 150.0,
+                    movespeed: 130.0,
                 },
                 MoveToDestination {
                     destination: (
@@ -1821,7 +1821,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                             10.0,
                         ),
                     ),
-                    movespeed: 120.0,
+                    movespeed: 100.0,
                 },
             ],
         },
@@ -1839,7 +1839,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                             20.0,
                         ),
                     ),
-                    movespeed: 150.0,
+                    movespeed: 110.0,
                 },
                 MoveToDestination {
                     destination: (
@@ -1872,7 +1872,43 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                             10.0,
                         ),
                     ),
-                    movespeed: 120.0,
+                    movespeed: 80.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 70.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        40.0,
+                        70.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 30.0,
+                },
+                PauseMovement(
+                    1.0,
+                ),
+                FireBulletPattern(
+                    11,
+                ),
+                PauseMovement(
+                    2.4999995,
+                ),
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -30.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            10.0,
+                        ),
+                    ),
+                    movespeed: 50.0,
                 },
             ],
         },
@@ -1961,7 +1997,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
     ],
     enemy_data: vec![
         EnemyData {
-            enemy_base_id: 0,
+            enemy_base_id: 2,
             ai_id: 5,
         },
         EnemyData {

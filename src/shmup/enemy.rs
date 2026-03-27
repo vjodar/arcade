@@ -64,4 +64,24 @@ impl Enemy {
             Health(base_data.health),
 		)
 	}
+
+    // Create an enemy directly from base data with default AI.
+    // Used for preview enemy when editing EnemyBaseData in Construction Kit.
+    pub fn from_base_data(
+        base_data_id: usize, 
+        position: Vec2,
+        defs: &ShmupDefinitions,
+        assets: &Assets,        
+    ) -> impl hecs::Bundle {
+        let base_data = &defs.enemy_base_data[base_data_id];
+        let sprite = assets.get_sprite(base_data.sprite_id).flip_y(true);
+		
+		(
+            sprite,
+            DrawLayers::Enemy.order(0),
+            Position(position),
+            Hitbox(base_data.hitbox),
+            Health(base_data.health),
+		)
+    }
 }
