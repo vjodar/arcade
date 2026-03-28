@@ -934,6 +934,7 @@ impl ShmupConstructionKit {
                         ui.tree(&format!("Edit Enemy #{current_i}"), |ui| {
                             if ui.btn_press(K::Q, "Edit sprite_id") { *substate = S::EditSpriteId }
                             if ui.btn_press(K::W, "Edit hitbox") { *substate = S::EditHitbox }
+                            if ui.btn_press(K::E, "Edit Health") { *substate = S::EditHealth }
                         });
                         ui.tree("Change Enemy", |ui| {
                             let max_i = enemy_base_data.len() - 1;
@@ -963,7 +964,6 @@ impl ShmupConstructionKit {
                     S::EditHitbox => {
                         let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
                         let r = &mut enemy_base_data[current_i].hitbox;
-                        let old = *r;
                         ui.tree(&format!("Hitbox: {r:?}"), |ui| {
                             if ui.btn_press(K::Left, "-x") { r.x -= inc }
                             if ui.btn_press(K::Right, "+x") { r.x += inc }
@@ -973,8 +973,12 @@ impl ShmupConstructionKit {
                             if ui.btn_press(K::D, "+w") { r.w += inc }
                             if ui.btn_press(K::W, "-h") { r.h = (r.h - inc).max(1.0) }
                             if ui.btn_press(K::S, "+h") { r.h += inc }
-                            if *r != old { rebuild = true }
                         });
+                        if back_btn(ui) { *substate = S::SelectEnemyBase }
+                    },
+                    S::EditHealth => {
+                        let health = &mut enemy_base_data[current_i].health;
+                        adjust_bounded_i32(ui, "Health", health, 1, 1);
                         if back_btn(ui) { *substate = S::SelectEnemyBase }
                     },
                 }
