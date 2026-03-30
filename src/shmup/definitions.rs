@@ -275,7 +275,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             aim: Target,
             shot_count: 3,
             shot_interval: 0.13,
-            loop_interval: 2.0,
+            loop_interval: 4.999997,
             sweep_angle: 0.0,
             bullet_sprite: "shmup_bullet_large",
             bullet_speed: 80.0,
@@ -319,7 +319,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ),
             shot_count: 8,
             shot_interval: 0.0,
-            loop_interval: 2.0,
+            loop_interval: 4.999997,
             sweep_angle: 5.497769,
             bullet_sprite: "shmup_bullet_medium",
             bullet_speed: 30.0,
@@ -331,7 +331,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ),
             shot_count: 8,
             shot_interval: 0.0,
-            loop_interval: 2.0,
+            loop_interval: 4.999997,
             sweep_angle: 5.497769,
             bullet_sprite: "shmup_bullet_medium",
             bullet_speed: 30.0,
@@ -540,6 +540,16 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             bullet_speed: 80.0,
             bullet_split: None,
         },
+        EmitterData {
+            aim: Target,
+            shot_count: 1,
+            shot_interval: 0.25,
+            loop_interval: 1.5000001,
+            sweep_angle: 0.0,
+            bullet_sprite: "shmup_bullet_small",
+            bullet_speed: 60.0,
+            bullet_split: None,
+        },
     ],
     pattern_data: vec![
         PatternData {
@@ -746,7 +756,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     id: 23,
                     x: 0.0,
                     y: 0.0,
-                    start_time: 0.70000005,
+                    start_time: 0.3,
                 },
             ],
         },
@@ -796,7 +806,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     id: 29,
                     x: 0.0,
                     y: 0.0,
-                    start_time: 0.0,
+                    start_time: 1.0,
                 },
             ],
         },
@@ -837,6 +847,16 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     x: 0.0,
                     y: 0.0,
                     start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 36,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 1.0,
                 },
             ],
         },
@@ -1913,6 +1933,114 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ],
         },
         AiData {
+            spawn_offset_y: 70.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        -40.0,
+                        70.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 30.0,
+                },
+                PauseMovement(
+                    1.0,
+                ),
+                FireBulletPattern(
+                    11,
+                ),
+                PauseMovement(
+                    2.4999995,
+                ),
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -30.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -40.0,
+                            10.0,
+                        ),
+                    ),
+                    movespeed: 50.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 70.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        40.0,
+                        70.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 30.0,
+                },
+                PauseMovement(
+                    1.0,
+                ),
+                FireBulletPattern(
+                    12,
+                ),
+                PauseMovement(
+                    2.4999995,
+                ),
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -30.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            40.0,
+                            10.0,
+                        ),
+                    ),
+                    movespeed: 50.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 70.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        60.0,
+                        70.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 30.0,
+                },
+                PauseMovement(
+                    1.0,
+                ),
+                FireBulletPattern(
+                    12,
+                ),
+                PauseMovement(
+                    2.4999995,
+                ),
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        20.0,
+                        -30.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            60.0,
+                            20.0,
+                        ),
+                    ),
+                    movespeed: 50.0,
+                },
+            ],
+        },
+        AiData {
             spawn_offset_y: 60.0,
             sequence: vec![
                 MoveToDestination {
@@ -1951,11 +2079,49 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ],
         },
         AiData {
+            spawn_offset_y: 60.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        -70.0,
+                        70.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 70.0,
+                },
+                FireBulletPattern(
+                    10,
+                ),
+                MoveToDestination {
+                    destination: (
+                        -140.0,
+                        80.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 70.0,
+                },
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        -230.0,
+                        60.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -178.0,
+                            79.0,
+                        ),
+                    ),
+                    movespeed: 100.0,
+                },
+            ],
+        },
+        AiData {
             spawn_offset_y: 0.0,
             sequence: vec![
                 MoveToDestination {
                     destination: (
-                        0.0,
+                        -6.0,
                         90.0,
                     ),
                     curve_handle: Some(
@@ -1969,9 +2135,14 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 FireBulletPattern(
                     6,
                 ),
-                PauseMovement(
-                    2.0,
-                ),
+                MoveToDestination {
+                    destination: (
+                        6.0,
+                        90.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
                 MoveToDestination {
                     destination: (
                         0.0,
@@ -2000,7 +2171,57 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             sequence: vec![
                 MoveToDestination {
                     destination: (
+                        -6.0,
+                        90.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -30.0,
+                            45.0,
+                        ),
+                    ),
+                    movespeed: 100.0,
+                },
+                FireBulletPattern(
+                    7,
+                ),
+                MoveToDestination {
+                    destination: (
+                        6.0,
+                        90.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
+                MoveToDestination {
+                    destination: (
                         0.0,
+                        0.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            30.0,
+                            45.0,
+                        ),
+                    ),
+                    movespeed: 100.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -30.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 120.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        -6.0,
                         60.0,
                     ),
                     curve_handle: Some(
@@ -2014,9 +2235,14 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 FireBulletPattern(
                     6,
                 ),
-                PauseMovement(
-                    2.0,
-                ),
+                MoveToDestination {
+                    destination: (
+                        6.0,
+                        60.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
                 MoveToDestination {
                     destination: (
                         0.0,
@@ -2045,7 +2271,57 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             sequence: vec![
                 MoveToDestination {
                     destination: (
+                        -6.0,
+                        60.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -30.0,
+                            30.0,
+                        ),
+                    ),
+                    movespeed: 100.0,
+                },
+                FireBulletPattern(
+                    7,
+                ),
+                MoveToDestination {
+                    destination: (
+                        6.0,
+                        60.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
+                MoveToDestination {
+                    destination: (
                         0.0,
+                        0.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            30.0,
+                            30.0,
+                        ),
+                    ),
+                    movespeed: 100.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -30.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 120.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        -6.0,
                         40.0,
                     ),
                     curve_handle: Some(
@@ -2059,9 +2335,64 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 FireBulletPattern(
                     6,
                 ),
-                PauseMovement(
-                    2.0,
+                MoveToDestination {
+                    destination: (
+                        6.0,
+                        40.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        0.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            30.0,
+                            20.0,
+                        ),
+                    ),
+                    movespeed: 100.0,
+                },
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -30.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 120.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        -6.0,
+                        40.0,
+                    ),
+                    curve_handle: Some(
+                        (
+                            -30.0,
+                            20.0,
+                        ),
+                    ),
+                    movespeed: 100.0,
+                },
+                FireBulletPattern(
+                    7,
                 ),
+                MoveToDestination {
+                    destination: (
+                        6.0,
+                        40.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
                 MoveToDestination {
                     destination: (
                         0.0,
@@ -2110,6 +2441,268 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     ),
                     curve_handle: None,
                     movespeed: 40.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        10.0,
+                        90.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 90.0,
+                },
+                FireBulletPattern(
+                    8,
+                ),
+                MoveToDestination {
+                    destination: (
+                        10.0,
+                        80.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -10.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 80.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        10.0,
+                        75.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 90.0,
+                },
+                FireBulletPattern(
+                    8,
+                ),
+                MoveToDestination {
+                    destination: (
+                        10.0,
+                        65.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -10.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 80.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        10.0,
+                        60.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 90.0,
+                },
+                FireBulletPattern(
+                    8,
+                ),
+                MoveToDestination {
+                    destination: (
+                        10.0,
+                        50.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -10.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 80.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        -10.0,
+                        90.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 90.0,
+                },
+                FireBulletPattern(
+                    8,
+                ),
+                MoveToDestination {
+                    destination: (
+                        -10.0,
+                        80.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -10.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 80.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        -10.0,
+                        75.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 90.0,
+                },
+                FireBulletPattern(
+                    8,
+                ),
+                MoveToDestination {
+                    destination: (
+                        -10.0,
+                        65.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -10.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 80.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                MoveToDestination {
+                    destination: (
+                        -10.0,
+                        60.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 90.0,
+                },
+                FireBulletPattern(
+                    8,
+                ),
+                MoveToDestination {
+                    destination: (
+                        -10.0,
+                        50.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 5.0,
+                },
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        -10.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 80.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                FireBulletPattern(
+                    17,
+                ),
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        230.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 20.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 90.0,
+            sequence: vec![
+                FireBulletPattern(
+                    19,
+                ),
+                MoveToDestination {
+                    destination: (
+                        -230.0,
+                        110.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 50.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 60.0,
+            sequence: vec![
+                FireBulletPattern(
+                    19,
+                ),
+                MoveToDestination {
+                    destination: (
+                        -230.0,
+                        80.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 50.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 30.0,
+            sequence: vec![
+                FireBulletPattern(
+                    19,
+                ),
+                MoveToDestination {
+                    destination: (
+                        -230.0,
+                        50.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 50.0,
                 },
             ],
         },
