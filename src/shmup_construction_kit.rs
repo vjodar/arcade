@@ -392,6 +392,7 @@ impl ShmupConstructionKit {
             } => { 
                 let enemy_position = enemy_position - vec2(0.0, SCREEN_RECT.h * 0.25);
                 let pattern_data = &mut shmup_definitions.pattern_data;
+                let ai_data = &mut shmup_definitions.ai_data;
 				let mut current_i = *current_pattern_i;
 				let mut rebuild = false;
 				
@@ -420,6 +421,21 @@ impl ShmupConstructionKit {
                         if ui.btn_press(K::N, "Create New Bullet Pattern") {
                             pattern_data.push(PatternData::new());
                             current_i = pattern_data.len() - 1;
+                            rebuild = true;
+                        }
+                        if ui.btn_press(K::M, "Duplicate Bullet Pattern") {
+                            let duplicate = pattern_data[current_i].clone();
+                            pattern_data.insert(current_i, duplicate);
+                            IndexAction::Insert.shift_bullet_pattern_ai(current_i, ai_data);
+                            current_i += 1;
+                            rebuild = true;
+                        }
+                        if pattern_data.len() > 1 && ui.btn_press(K::B, "Delete Bullet Pattern") {
+                            pattern_data.remove(current_i);
+                            IndexAction::Delete.shift_bullet_pattern_ai(current_i, ai_data);
+                            if current_i > 0 {
+                                current_i -= 1;
+                            }
                             rebuild = true;
                         }
                         
@@ -586,30 +602,6 @@ impl ShmupConstructionKit {
                             }
                             rebuild = true;
                         }
-
-                        #[derive(Copy, Clone)]
-                        enum IndexAction {
-                            Insert,
-                            Delete,
-                        }
-
-                        impl IndexAction {
-                            // Upon deleting or inserting an AI, current_i needs to be adjusted and
-                            // EnemyData.ai_id in ShmupDefinitions needs to be adjusted as necessary.
-                            fn shift_enemy_ai_id(self, current_i: usize, enemy_data: &mut [EnemyData]) {    
-                                enemy_data
-                                    .iter_mut()
-                                    .filter_map(|EnemyData { ai_id, .. }| match current_i.cmp(ai_id) {
-                                        Ordering::Less | Ordering::Equal => Some(ai_id),
-                                        Ordering::Greater => None,
-                                    })
-                                    .for_each(|ai_id| match self {
-                                        Self::Insert => ai_id.add_assign(1),
-                                        Self::Delete => if *ai_id > 0 { ai_id.sub_assign(1) },
-                                    });
-                            }
-                        }
-
 					},
                     S::EditSpawnOffsetY => {
                         let spawn_offset_y = &mut ai_data[current_i].spawn_offset_y;
@@ -1415,6 +1407,45 @@ impl Systems {
         for (id, _) in world.query_mut::<&Position>().without::<&PreviewPlayer>() {
             cmd.despawn(id);
         }
+    }
+}
+
+#[derive(Copy, Clone)]
+enum IndexAction {
+    Insert,
+    Delete,
+}
+
+impl IndexAction {
+    /// Inserting or deleting at i=n means i=>n need to be modified 
+    fn shift_indexes<'a>(self, current_i: usize, iter: impl Iterator<Item=&'a mut usize>) {
+        iter.filter_map(|i| match current_i.cmp(i) {
+                Ordering::Less | Ordering::Equal => Some(i),
+                Ordering::Greater => None,
+            })
+            .for_each(|i| match self {
+                Self::Insert => i.add_assign(1),
+                Self::Delete => if *i > 0 { i.sub_assign(1) },
+            });
+    }
+
+    /// Upon deleting or inserting an AI, EnemyData.ai_id needs to be adjusted as necessary.
+    fn shift_enemy_ai_id(self, current_i: usize, enemy_data: &mut [EnemyData]) {
+        let ai_id_iter = enemy_data.iter_mut().map(|EnemyData { ai_id, .. }| ai_id);
+        self.shift_indexes(current_i, ai_id_iter);
+    }
+
+    /// Upon insert/delete of BulletPattern, all AiAction::FireBulletPattern in
+    /// AiData sequences needs to be adjusted as necessary.
+    fn shift_bullet_pattern_ai(self, current_i: usize, ai_data: &mut [AiData]) {
+        let pattern_id_iter = ai_data
+            .iter_mut()
+            .flat_map(|ai_data| ai_data.sequence.iter_mut())
+            .filter_map(|ai_action| match ai_action {
+                AiAction::FireBulletPattern(id) => Some(id),
+                _ => None,
+            });
+        self.shift_indexes(current_i, pattern_id_iter);
     }
 }
 

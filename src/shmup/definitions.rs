@@ -763,6 +763,22 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         PatternData {
             emitter_entries: vec![
                 EmitterEntry {
+                    id: 22,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 1.0,
+                },
+                EmitterEntry {
+                    id: 23,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 1.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
                     id: 25,
                     x: 0.0,
                     y: 0.0,
@@ -2646,7 +2662,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             spawn_offset_y: 0.0,
             sequence: vec![
                 FireBulletPattern(
-                    17,
+                    18,
                 ),
                 MoveToDestination {
                     destination: (
@@ -2662,7 +2678,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             spawn_offset_y: 90.0,
             sequence: vec![
                 FireBulletPattern(
-                    19,
+                    20,
                 ),
                 MoveToDestination {
                     destination: (
@@ -2678,7 +2694,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             spawn_offset_y: 60.0,
             sequence: vec![
                 FireBulletPattern(
-                    19,
+                    20,
                 ),
                 MoveToDestination {
                     destination: (
@@ -2694,7 +2710,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             spawn_offset_y: 30.0,
             sequence: vec![
                 FireBulletPattern(
-                    19,
+                    20,
                 ),
                 MoveToDestination {
                     destination: (
@@ -2703,6 +2719,22 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     ),
                     curve_handle: None,
                     movespeed: 50.0,
+                },
+            ],
+        },
+        AiData {
+            spawn_offset_y: 0.0,
+            sequence: vec![
+                FireBulletPattern(
+                    13,
+                ),
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        250.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 20.0,
                 },
             ],
         },
