@@ -3478,6 +3478,26 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             },
             health: 10,
         },
+        EnemyBaseData {
+            sprite_id: "shmup_enemy_11",
+            hitbox: Rect {
+                x: -13.0,
+                y: -8.0,
+                w: 26.0,
+                h: 15.0,
+            },
+            health: 10,
+        },
+        EnemyBaseData {
+            sprite_id: "shmup_enemy_12",
+            hitbox: Rect {
+                x: -25.0,
+                y: -12.0,
+                w: 50.0,
+                h: 20.0,
+            },
+            health: 10,
+        },
     ],
     enemy_data: vec![
         EnemyData {
@@ -3511,6 +3531,182 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             enemy_base_id: 7,
             ai_id: 1,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 6,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 7,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 8,
+        },
+        EnemyData {
+            enemy_base_id: 6,
+            ai_id: 9,
+        },
+        EnemyData {
+            enemy_base_id: 6,
+            ai_id: 10,
+        },
+        EnemyData {
+            enemy_base_id: 6,
+            ai_id: 12,
+        },
+        EnemyData {
+            enemy_base_id: 4,
+            ai_id: 13,
+        },
+        EnemyData {
+            enemy_base_id: 4,
+            ai_id: 14,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 15,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 16,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 17,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 18,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 19,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 20,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 21,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 22,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 23,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 24,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 25,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 26,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 27,
+        },
+        EnemyData {
+            enemy_base_id: 8,
+            ai_id: 28,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 29,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 30,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 31,
+        },
+        EnemyData {
+            enemy_base_id: 6,
+            ai_id: 32,
+        },
+        EnemyData {
+            enemy_base_id: 9,
+            ai_id: 33,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 34,
+        },
+        EnemyData {
+            enemy_base_id: 4,
+            ai_id: 35,
+        },
+        EnemyData {
+            enemy_base_id: 6,
+            ai_id: 36,
+        },
+        EnemyData {
+            enemy_base_id: 6,
+            ai_id: 37,
+        },
+        EnemyData {
+            enemy_base_id: 5,
+            ai_id: 38,
+        },
+        EnemyData {
+            enemy_base_id: 5,
+            ai_id: 39,
+        },
+        EnemyData {
+            enemy_base_id: 4,
+            ai_id: 40,
+        },
+        EnemyData {
+            enemy_base_id: 4,
+            ai_id: 41,
+        },
+        EnemyData {
+            enemy_base_id: 4,
+            ai_id: 42,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 44,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 45,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 46,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 47,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 48,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 49,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 50,
+        },
+        EnemyData {
+            enemy_base_id: 2,
+            ai_id: 51,
         },
     ],
     schedule_data: vec![

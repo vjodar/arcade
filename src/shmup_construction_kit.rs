@@ -957,6 +957,7 @@ impl ShmupConstructionKit {
                         let inc = if is_key_down(KeyCode::LeftShift) { 10. } else { 1. };
                         let r = &mut enemy_base_data[current_i].hitbox;
                         ui.tree(&format!("Hitbox: {r:?}"), |ui| {
+                            let old = *r;
                             if ui.btn_press(K::Left, "-x") { r.x -= inc }
                             if ui.btn_press(K::Right, "+x") { r.x += inc }
                             if ui.btn_press(K::Up, "-y") { r.y -= inc }
@@ -965,6 +966,7 @@ impl ShmupConstructionKit {
                             if ui.btn_press(K::D, "+w") { r.w += inc }
                             if ui.btn_press(K::W, "-h") { r.h = (r.h - inc).max(1.0) }
                             if ui.btn_press(K::S, "+h") { r.h += inc }
+                            if old != *r { rebuild = true }
                         });
                         if back_btn(ui) { *substate = S::SelectEnemyBase }
                     },
@@ -1016,6 +1018,7 @@ impl ShmupConstructionKit {
                         })
                     },
                     (false, false) => {
+                        let schedule_data = &mut shmup_definitions.schedule_data;
                         ui.tree(&format!("Edit EnemyData #{current_i}"), |ui| {
                             if cycle_index(ui, &mut current_i, enemy_data.len() - 1) {
                                 rebuild = true;
@@ -1028,8 +1031,16 @@ impl ShmupConstructionKit {
                             current_i = enemy_data.len() - 1;
                             rebuild = true;
                         }
-                        if enemy_data.len() > 1 && ui.btn_press(K::B, "Delete AI") {
+                        if ui.btn_press(K::M, "Duplicate Enemy") {
+                            let duplicate = enemy_data[current_i].clone();
+                            enemy_data.insert(current_i, duplicate);
+                            IndexAction::Insert.shift_enemy(current_i, schedule_data);
+                            current_i += 1;
+                            rebuild = true;
+                        }
+                        if enemy_data.len() > 1 && ui.btn_press(K::B, "Delete Enemy") {
                             enemy_data.remove(current_i);
+                            IndexAction::Delete.shift_enemy(current_i, schedule_data);
                             if current_i > 0 {
                                 current_i -= 1;
                             }
@@ -1446,6 +1457,12 @@ impl IndexAction {
                 _ => None,
             });
         self.shift_indexes(current_i, pattern_id_iter);
+    }
+
+    /// Upon insert/delete of EnemyData, ScheduleData.enemy_id needs to be adjusted as necessary.
+    fn shift_enemy(self, current_i: usize, schedule_data: &mut [ScheduleData]) {
+        let enemy_id_iter = schedule_data. iter_mut().map(|data| &mut data.enemy_id);
+        self.shift_indexes(current_i, enemy_id_iter);
     }
 }
 

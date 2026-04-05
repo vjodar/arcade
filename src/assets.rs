@@ -87,6 +87,8 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
             ("shmup_enemy_08", None),
             ("shmup_enemy_09", None),
             ("shmup_enemy_10", None),
+            ("shmup_enemy_11", None),
+            ("shmup_enemy_12", None),
             ("shmup_boss", None),
         ]);
         
