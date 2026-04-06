@@ -179,6 +179,7 @@ impl ShmupConstructionKit {
                 ref mut emitter,
             } => {
                 let emitter_data = &mut shmup_definitions.emitter_data;
+                let pattern_data = &mut shmup_definitions.pattern_data;
                 let mut current_i = *current_emitter_i;
                 let mut rebuild = false;
                 let ui = &mut self.ui;
@@ -208,6 +209,21 @@ impl ShmupConstructionKit {
                         if ui.btn_press(K::N, "Create New Emitter") {
                             emitter_data.push(EmitterData::new());
                             current_i = emitter_data.len() - 1;
+                            rebuild = true;
+                        }
+                        if ui.btn_press(K::M, "Duplicate Emitter") {
+                            let duplicate = emitter_data[current_i].clone();
+                            emitter_data.insert(current_i, duplicate);
+                            IndexAction::Insert.shift_emitter(current_i, pattern_data);
+                            current_i += 1;
+                            rebuild = true;
+                        }
+                        if emitter_data.len() > 1 && ui.btn_press(K::B, "Delete Emitter") {
+                            emitter_data.remove(current_i);
+                            IndexAction::Delete.shift_emitter(current_i, pattern_data);
+                            if current_i > 0 {
+                                current_i -= 1;
+                            }
                             rebuild = true;
                         }
                     },
@@ -1089,7 +1105,8 @@ impl ShmupConstructionKit {
                             *substate = ESS::Select(SS::EditSelectionRect(ESRS::RectTopLeft(SCREEN_RECT.center())));
                         }
                         if ui.btn_press(K::W, "Stamp Tool") {
-                            *substate = ESS::Stamp(StampState::Position);
+                            let lines = enemy_id_to_movement_lines(shmup_definitions, stamp_grid.enemy_i);
+                            *substate = ESS::Stamp(StampState::Position, lines);
                         }
                     },
                     ESS::Select(ref mut select_state) => {
@@ -1197,7 +1214,8 @@ impl ShmupConstructionKit {
                         
                         if back_btn(ui) { *substate = ESS::Scroll }
                     },
-                    ESS::Stamp(ref mut stamp_state) => {
+                    ESS::Stamp(ref mut stamp_state, movement_lines) => {
+                        stamp_grid.position_iter().for_each(|pos| Systems::draw_movement_lines(draw, movement_lines, pos));
                         stamp_grid.draw(&mut ctx.draw);
                         
                         use StampState as SS;
@@ -1240,12 +1258,13 @@ impl ShmupConstructionKit {
                                     },
                                     (4, SS::EnemyIndex) => {
                                         let mut enemy_i = stamp_grid.enemy_i;
-                                        let max_i = shmup_definitions.enemy_base_data.len() - 1;
+                                        let max_i = shmup_definitions.enemy_data.len() - 1;
                                         ui.tree(&format!("Enemy #{enemy_i}"), |ui| {
                                             if cycle_index(ui, &mut enemy_i, max_i) {
                                                 stamp_grid.set_enemy_i(
                                                     enemy_i, shmup_definitions, assets,
                                                 );
+                                                *movement_lines = enemy_id_to_movement_lines(shmup_definitions, enemy_i);
                                             }
                                         });
                                     },
@@ -1430,14 +1449,24 @@ enum IndexAction {
 impl IndexAction {
     /// Inserting or deleting at i=n means i=>n need to be modified 
     fn shift_indexes<'a>(self, current_i: usize, iter: impl Iterator<Item=&'a mut usize>) {
-        iter.filter_map(|i| match current_i.cmp(i) {
-                Ordering::Less | Ordering::Equal => Some(i),
-                Ordering::Greater => None,
+        iter.filter_map(|i| match (self, current_i.cmp(i)) {
+                (Self::Insert, Ordering::Less) => Some(i),
+                (Self::Delete, Ordering::Less | Ordering::Equal) => Some(i),
+                _ => None,
             })
             .for_each(|i| match self {
                 Self::Insert => i.add_assign(1),
                 Self::Delete => if *i > 0 { i.sub_assign(1) },
             });
+    }
+
+    /// Upon insert/delete of Emitter, all BulletPattern EmitterEntry.id needs to be adjusted as necessary. 
+    fn shift_emitter(self, current_i: usize, pattern_data: &mut [PatternData]) {
+        let entry_id_iter = pattern_data
+            .iter_mut()
+            .flat_map(|p| p.emitter_entries.iter_mut())
+            .map(|EmitterEntry { id, .. }| id);
+        self.shift_indexes(current_i, entry_id_iter);
     }
 
     /// Upon deleting or inserting an AI, EnemyData.ai_id needs to be adjusted as necessary.
@@ -1484,6 +1513,12 @@ pub fn create_movement_lines(ai: &mut Ai, position: Vec2) -> Vec<(Vec2, Vec2)> {
 	}
 	
 	lines
+}
+
+fn enemy_id_to_movement_lines(shmup_definitions: &ShmupDefinitions, enemy_id: usize) -> Vec<(Vec2, Vec2)> {
+    let ai_id = shmup_definitions.enemy_data[enemy_id].ai_id;
+    let mut ai = Ai::new(ai_id, Vec2::ZERO, shmup_definitions);
+    create_movement_lines(&mut ai, Vec2::ZERO)
 }
 
 fn back_btn(ui: &mut Ui) -> bool {

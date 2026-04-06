@@ -20,15 +20,22 @@ impl Scheduler {
     pub const SCROLL_SPEED: f32 = 15.0; // Speed (px/sec) at which the screen scrolls
     pub const START_DELAY: f32 = 0.0; 
     
-    pub fn new(ctx: &mut Context) -> Self {        
+    /// Creates the schedule of Enemy spawns. Can jump ahead in the schedule using start_y.
+    pub fn new(ctx: &mut Context, start_y: f32) -> Self {
         let enemies: Vec<_> = ctx
             .shmup_definitions 
             .schedule_data
             .iter()
             .enumerate()
-            .map(|(i, d)| {
+            .filter_map(|(i, d)| {
+                let timer_duration = ((d.y + start_y) / -Self::SCROLL_SPEED) + Self::START_DELAY;
+                match timer_duration > 0.0 {
+                    true => Some((i, d, Timer::new(timer_duration, true))),
+                    false => None,
+                }
+            })
+            .map(|(i, d, t)| {
                 // Create Spawn Timer using the SpawnData.y and SCROLL_SPEED
-                let spawn_timer = Timer::new((d.y / -Self::SCROLL_SPEED) + Self::START_DELAY, true);
                 let enemy = Enemy::new(
                     d.enemy_id, 
                     vec2(d.x, 0.0), 
@@ -36,7 +43,7 @@ impl Scheduler {
                     &ctx.assets,
                     i as u32,
                 );
-                Some((enemy, spawn_timer))
+                Some((enemy, t))
             })
             .collect();
         

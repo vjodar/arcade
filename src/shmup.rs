@@ -41,10 +41,16 @@ pub struct Shmup {
 
 impl Shmup {	
 	pub fn new(ctx: &mut Context) -> Self {
+        // Testing
+        let schedule_start_y = match false {
+            true => 600.0,
+            false => 0.0,
+        };
+
 		Self {
 			state: GameState::Play,
             player: Player::new(ctx),
-            scheduler: Scheduler::new(ctx),
+            scheduler: Scheduler::new(ctx, schedule_start_y),
 		}
 	}
 	
@@ -146,7 +152,7 @@ pub mod systems {
             GameState::Play => {
                 draw_sprites(ctx);
                 draw_beam(ctx);
-                _draw_hitboxes(ctx);
+                // _draw_hitboxes(ctx);
             }
         }
     }

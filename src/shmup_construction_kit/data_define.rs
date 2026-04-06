@@ -102,7 +102,7 @@ pub enum SelectState {
 
 pub enum EditScheduleState {
     Scroll,
-	Stamp(StampState),
+	Stamp(StampState, Vec<(Vec2, Vec2)>),
 	Select(SelectState),
 }
 
@@ -198,15 +198,17 @@ impl StampGrid {
         };
         
         let sprite = &self.enemy_sprite;
-        for offset in self.array.iter() {
-            let position = self.position + *offset;
-            
+        self.position_iter().for_each(|position| {
             draw_buffer.sprite(&sprite, position, draw_order());
             
             let Vec2 { x, y } = position - sprite.size() * 0.5;
             let [w, h] = sprite.size().to_array();
             draw_buffer.rect_lines(Rect::new(x, y, w, h), 2.0, LIME, draw_order());
-        }
+        })
+    }
+
+    pub fn position_iter(&self) -> impl Iterator<Item=Vec2> + use<'_> {
+        self.array.iter().map(|&offset| self.position + offset)
     }
     
     pub fn set_enemy_i(
