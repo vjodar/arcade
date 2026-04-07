@@ -42,8 +42,8 @@ pub struct Shmup {
 impl Shmup {	
 	pub fn new(ctx: &mut Context) -> Self {
         // Testing
-        let schedule_start_y = match false {
-            true => 600.0,
+        let schedule_start_y = match true {
+            true => 1250.0,
             false => 0.0,
         };
 

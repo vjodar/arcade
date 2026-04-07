@@ -411,7 +411,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             aim: Target,
             shot_count: 5,
             shot_interval: 0.25,
-            loop_interval: 1.0,
+            loop_interval: 1.7000002,
             sweep_angle: 0.0,
             bullet_sprite: "shmup_bullet_large",
             bullet_speed: 60.0,
@@ -2991,7 +2991,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                         250.0,
                     ),
                     curve_handle: None,
-                    movespeed: 10.0,
+                    movespeed: 15.0,
                 },
             ],
         },
@@ -3168,7 +3168,6 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     curve_handle: None,
                     movespeed: 20.0,
                 },
-                StopFiring,
                 MoveToDestination {
                     destination: (
                         -70.0,
@@ -3182,6 +3181,15 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     ),
                     movespeed: 30.0,
                 },
+                MoveToDestination {
+                    destination: (
+                        -70.0,
+                        130.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 30.0,
+                },
+                StopFiring,
                 MoveToDestination {
                     destination: (
                         -70.0,
@@ -4446,6 +4454,181 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             enemy_id: 35,
             x: 151.0,
             y: -970.0,
+        },
+        ScheduleData {
+            enemy_id: 40,
+            x: 75.0,
+            y: -1063.0,
+        },
+        ScheduleData {
+            enemy_id: 15,
+            x: 1.0,
+            y: -1153.0,
+        },
+        ScheduleData {
+            enemy_id: 40,
+            x: 150.0,
+            y: -1173.0,
+        },
+        ScheduleData {
+            enemy_id: 40,
+            x: 50.0,
+            y: -1229.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1295.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1290.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1285.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1280.0,
+        },
+        ScheduleData {
+            enemy_id: 42,
+            x: 80.0,
+            y: -1310.0,
+        },
+        ScheduleData {
+            enemy_id: 42,
+            x: 114.0,
+            y: -1313.3334,
+        },
+        ScheduleData {
+            enemy_id: 42,
+            x: 148.0,
+            y: -1316.6666,
+        },
+        ScheduleData {
+            enemy_id: 15,
+            x: 0.0,
+            y: -1320.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1381.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1373.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1365.0,
+        },
+        ScheduleData {
+            enemy_id: 40,
+            x: 50.0,
+            y: -1360.0,
+        },
+        ScheduleData {
+            enemy_id: 40,
+            x: 150.0,
+            y: -1380.0,
+        },
+        ScheduleData {
+            enemy_id: 40,
+            x: 100.0,
+            y: -1420.0,
+        },
+        ScheduleData {
+            enemy_id: 43,
+            x: 200.0,
+            y: -1470.0,
+        },
+        ScheduleData {
+            enemy_id: 44,
+            x: 0.0,
+            y: -1490.0,
+        },
+        ScheduleData {
+            enemy_id: 43,
+            x: 200.0,
+            y: -1512.0,
+        },
+        ScheduleData {
+            enemy_id: 45,
+            x: 150.0,
+            y: -1530.0,
+        },
+        ScheduleData {
+            enemy_id: 35,
+            x: 50.0,
+            y: -1588.0,
+        },
+        ScheduleData {
+            enemy_id: 35,
+            x: 100.0,
+            y: -1588.0,
+        },
+        ScheduleData {
+            enemy_id: 35,
+            x: 150.0,
+            y: -1588.0,
+        },
+        ScheduleData {
+            enemy_id: 44,
+            x: 0.0,
+            y: -1629.0,
+        },
+        ScheduleData {
+            enemy_id: 43,
+            x: 200.0,
+            y: -1639.0,
+        },
+        ScheduleData {
+            enemy_id: 35,
+            x: 75.0,
+            y: -1646.0,
+        },
+        ScheduleData {
+            enemy_id: 35,
+            x: 125.0,
+            y: -1646.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1715.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1712.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1709.0,
+        },
+        ScheduleData {
+            enemy_id: 41,
+            x: 200.0,
+            y: -1706.0,
+        },
+        ScheduleData {
+            enemy_id: 45,
+            x: 170.0,
+            y: -1710.0,
+        },
+        ScheduleData {
+            enemy_id: 45,
+            x: 100.0,
+            y: -1720.0,
         },
     ],
 } }
