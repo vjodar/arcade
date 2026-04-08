@@ -170,4 +170,11 @@ impl Ai {
             Some(a) => AiState::from(a, self.position, current_position),
         }
     }
+
+    pub fn is_complete(&self) -> bool {
+        match self.state {
+            AiState::Complete => true,
+            _ => false,
+        }
+    }
 }

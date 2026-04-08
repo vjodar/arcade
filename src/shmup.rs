@@ -8,9 +8,10 @@ pub mod ai;
 pub mod enemy;
 pub mod scheduler;
 
+use std::collections::{HashSet, HashMap};
 use hecs::Entity;
 use macroquad::input::{KeyCode, is_key_pressed};
-use crate::{context::Context, draw::DrawOrder, shmup::{player::Player, scheduler::Scheduler}};
+use crate::{context::Context, draw::DrawOrder, shmup::{player::Player, scheduler::Scheduler, components::Health}};
 
 #[derive(Copy, Clone)]
 pub enum DrawLayers {
@@ -29,6 +30,34 @@ impl DrawLayers {
     }
 }
 
+#[derive(Default)]
+struct Events {
+    damage: HashMap<Entity, i32>,
+    despawn: HashSet<Entity>,
+}
+
+impl Events {
+    fn damage(&mut self, id: Entity, dmg: i32) {
+        let current_damage = self.damage.entry(id).or_insert(0);
+        *current_damage += dmg;
+    }
+
+    fn despawn(&mut self, id: Entity) {
+        self.despawn.insert(id);
+    }
+
+    fn flush(&mut self, ctx: &mut Context) {
+        self.damage
+            .drain()
+            .for_each(|(id, dmg)| match ctx.world.query_one_mut::<&mut Health>(id) {
+                Ok(Health(hp)) => *hp -= dmg,
+                _ => (),
+            });
+
+        self.despawn.drain().for_each(|id| ctx.world.despawn(id).unwrap());
+    }
+}
+
 enum GameState {
 	Play,
 }
@@ -37,13 +66,14 @@ pub struct Shmup {
 	state: GameState,
     player: Entity,
     scheduler: Scheduler,
+    events: Events,
 }
 
 impl Shmup {	
 	pub fn new(ctx: &mut Context) -> Self {
         // Testing
         let schedule_start_y = match true {
-            true => 1250.0,
+            true => 2100.0,
             false => 0.0,
         };
 
@@ -51,6 +81,7 @@ impl Shmup {
 			state: GameState::Play,
             player: Player::new(ctx),
             scheduler: Scheduler::new(ctx, schedule_start_y),
+            events: Events::default(),
 		}
 	}
 	
@@ -75,11 +106,10 @@ pub mod components {
 }
 
 pub mod systems {
-    use std::collections::{ HashMap, HashSet };
     use hecs::Entity;
     use macroquad::{color::{LIME, RED, WHITE}, input::{KeyCode, is_key_down}, math::{Rect, Vec2, vec2}, time::get_frame_time};
     use crate::{
-        SCREEN_RECT, collision, context::Context, draw::{DrawOrder, Sprite}, shmup::DrawLayers, utils::TimerResult
+        SCREEN_RECT, collision, context::Context, draw::{DrawOrder, Sprite}, shmup::{DrawLayers, Events}, utils::TimerResult
     };
     use super::{
         GameState, 
@@ -91,53 +121,26 @@ pub mod systems {
         player::{FireHoldTimer, Player, PlayerState, Beam}
     };
 
-    #[derive(Default)]
-    struct Events {
-        damage: HashMap<Entity, i32>,
-        despawn: HashSet<Entity>,
-    }
-
-    impl Events {
-        fn damage(&mut self, id: Entity, dmg: i32) {
-            let current_damage = self.damage.entry(id).or_insert(0);
-            *current_damage += dmg;
-        }
-
-        fn despawn(&mut self, id: Entity) {
-            self.despawn.insert(id);
-        }
-
-        fn flush(self, ctx: &mut Context) {
-            self.damage
-                .into_iter()
-                .for_each(|(id, dmg)| match ctx.world.query_one_mut::<&mut Health>(id) {
-                    Ok(Health(hp)) => *hp -= dmg,
-                    _ => (),
-                });
-
-            self.despawn.into_iter().for_each(|id| ctx.world.despawn(id).unwrap());            
-        }
-    }
-
     pub fn update(game: &mut Shmup, ctx: &mut Context) {
         match game.state { 
 			GameState::Play => {
                 let player = game.player;
                 let enemy_hitboxes = &get_enemy_hitboxes(ctx);
-                let mut events = Events::default();
+                let events = &mut game.events;
                 
                 update_sprites(ctx);
                 apply_velocity(ctx);
                 process_player_attack_input(ctx, player);
                 process_player_movement_input(ctx, player);
                 update_player_spreadshot_attack(ctx, player);
-                update_player_beam_attack(ctx, player, enemy_hitboxes, &mut events);
+                update_player_beam_attack(ctx, player, enemy_hitboxes, events);
                 update_enemy_ai(ctx, player);
                 clamp_player_to_screen(ctx, player);
-                move_and_collide_player_bullets(ctx, enemy_hitboxes, &mut events);
-                collide_enemy_bullets(ctx, player, &mut events);                
-                despawn_offscreen_bullets(ctx, &mut events);
-                despawn_dead_enemies(ctx, &mut events);
+                move_and_collide_player_bullets(ctx, enemy_hitboxes, events);
+                collide_enemy_bullets(ctx, player, events);                
+                despawn_offscreen_bullets(ctx, events);
+                despawn_dead_enemies(ctx, events);
+                despawn_completed_ai_enemies(ctx, events);
                 
                 ctx.command_buffer.run_on(&mut ctx.world);
 				
@@ -401,5 +404,16 @@ pub mod systems {
                 ..1 => events.despawn(id),
                 1.. => (),
             });
+    }
+
+    fn despawn_completed_ai_enemies(ctx: &mut Context, events: &mut Events) {
+        ctx.world 
+            .query_mut::<&Ai>()
+            .into_iter()
+            .filter_map(|(id, ai)| match ai.is_complete() {
+                true => Some(id),
+                false => None,
+            })
+            .for_each(|id| events.despawn(id));
     }
 }
