@@ -3,16 +3,17 @@ use macroquad::math::{Rect, Vec2};
 use crate::{
     assets::Assets,
     draw::{ DrawOrder, Sprite },
+    utils::{Timer, TimerBuilder},
     shmup::{
-        DrawLayers, ai::Ai, components::{Health, Hitbox, Position}, definitions::ShmupDefinitions
-    },
+        DrawLayers, ai::Ai, components::{Health, Hitbox, Position, SpawnInvulnerability}, definitions::ShmupDefinitions
+    }, 
 };
 
 #[derive(Debug, Clone)]
 pub struct EnemyBaseData {
     pub sprite_id: &'static str,
     pub hitbox: Rect,
-    pub health: i32,
+    pub health: f32,
 }
 
 impl EnemyBaseData {
@@ -20,7 +21,7 @@ impl EnemyBaseData {
         Self {
             sprite_id: "shmup_enemy_00",
             hitbox: Rect::new(0.0, 0.0, 20.0, 20.0),
-            health: 10,
+            health: 1.0,
         }
     }
 }
@@ -38,10 +39,13 @@ pub type EnemyBundle = (
     Hitbox,
     Ai,
     Health,
+    SpawnInvulnerability,
 );
 
 pub struct Enemy;
 impl Enemy {
+    const SPAWN_INVULNERABILITY_TIMER: Timer = TimerBuilder::new(0.2).build();
+
 	pub fn new(
         id: usize, 
         position: Vec2, 
@@ -62,6 +66,7 @@ impl Enemy {
             Hitbox(base_data.hitbox),
             ai,
             Health(base_data.health),
+            SpawnInvulnerability(Self::SPAWN_INVULNERABILITY_TIMER),
 		)
 	}
 

@@ -18,11 +18,11 @@ pub enum PlayerState {
 
 pub struct Player;
 impl Player {
-    pub const FULL_MOVESPEED: f32 = 1.5 * FRAMERATE;
+    pub const FULL_MOVESPEED: f32 = 1.8 * FRAMERATE;
 	pub const BEAM_MOVESPEED: f32 = Self::FULL_MOVESPEED * 0.6;	
-	pub const SHOT_DAMAGE: i32 = 0;	
+	pub const SHOT_DAMAGE: f32 = 0.04;
 	pub const BEAM_WIDTH: f32 = 10.0;
-	pub const BEAM_DAMAGE: i32 = 0;
+	pub const BEAM_DAMAGE: f32 = 1.0;
     
     const HITBOX: Rect = Rect { x: -1.0, y: -5.0, w: 2.0, h: 2.0 };
     const FIRE_HOLD_DURATION: f32 = 0.5;
