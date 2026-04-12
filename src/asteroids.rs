@@ -426,7 +426,7 @@ impl Asteroids {
 mod components {
     use macroquad::math::{Circle, Vec2};
     pub use crate::{
-        utils::{TimerResult, Timer},
+        utils::{TimerResult, Timer, BlinkTimer},
         common::{
             Position,
             Velocity,
@@ -467,56 +467,6 @@ mod components {
             };
 
             TimerResult::Running
-        }
-    }
-
-    pub enum BlinkTimerResult {
-        ToggleOn,
-        ToggleOff,
-        Complete,
-        Running,
-    }
-
-    pub struct BlinkTimer {
-        toggle_timer: Timer,
-        blink_count: u8,
-        is_on: bool,
-        is_complete: bool,
-    }
-
-    impl BlinkTimer {
-        pub fn new(toggle_timer: Timer, blink_count: u8) -> Self {
-            assert!(blink_count > 0);
-
-            Self {
-                toggle_timer,
-                blink_count,
-                is_on: true,
-                is_complete: false,
-            }
-        }
-
-        pub fn update(&mut self) -> BlinkTimerResult {
-            if self.is_complete { return BlinkTimerResult::Complete }
-
-            match self.toggle_timer.update() {
-                TimerResult::Elapsed => {
-                    self.is_on = !self.is_on;
-    
-                    match self.is_on {
-                        true => {
-                            self.blink_count -= 1;
-                            if self.blink_count == 0 {
-                                self.is_complete = true;
-                            }
-                            
-                            BlinkTimerResult::ToggleOn
-                        }
-                        false => BlinkTimerResult::ToggleOff,
-                    }
-                },
-                _ => BlinkTimerResult::Running,
-            }
         }
     }
 
@@ -801,7 +751,7 @@ mod systems {
     };
     use hecs::{CommandBuffer, Entity, World};
     use crate::{
-        Context, asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, draw::draw_buffer::Text, utils::TimerResult
+        Context, asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, draw::draw_buffer::Text, utils::{TimerResult, BlinkTimerResult}
     };
     pub use crate::common::apply_velocity;
     use super::{

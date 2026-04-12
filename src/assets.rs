@@ -57,22 +57,22 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     }
 
     {
-        let shmup_bullet_animation_def = |w, h| AnimatedSprite::new(
+        let shmup_bullet_animation_def = |w, h, fps| AnimatedSprite::new(
             w, h, &[
                 Animation {
                     name: String::new(),
                     row: 0,
                     frames: 2,
-                    fps: 12,
+                    fps,
                 }
             ], true
         );
         
         defs.insert("shmup_bullet", vec![
-            ("shmup_bullet_small", Some(shmup_bullet_animation_def(5, 5))),
-            ("shmup_bullet_medium", Some(shmup_bullet_animation_def(7, 7))),
-            ("shmup_bullet_large", Some(shmup_bullet_animation_def(8, 8))),
-            ("shmup_bullet_player", Some(shmup_bullet_animation_def(9, 17))),
+            ("shmup_bullet_small", Some(shmup_bullet_animation_def(5, 5, 12))),
+            ("shmup_bullet_medium", Some(shmup_bullet_animation_def(7, 7, 12))),
+            ("shmup_bullet_large", Some(shmup_bullet_animation_def(8, 8, 12))),
+            ("shmup_bullet_player", Some(shmup_bullet_animation_def(9, 12, 60))),
         ]);
         
         defs.insert("shmup_enemy", vec![
