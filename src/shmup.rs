@@ -21,6 +21,7 @@ pub enum DrawLayers {
     PlayerBeam,
     BulletPlayer,
     Player,
+    Particle,
     BulletLarge,
     BulletMedium,
     BulletSmall,    
@@ -56,16 +57,16 @@ impl Events {
     fn flush(&mut self, ctx: &mut Context, player_id: Entity) {
         if self.is_player_killed {
             self.is_player_killed = false;
-            // TODO: Death explosion
-
+            
             // Transition Player to dead state
             let query = ctx.world.query_one_mut::<(&mut PlayerState, &mut Position, &mut Velocity, &mut BlinkTimer)>(player_id);
             let (state, Position(pos), Velocity(vel), blink_timer) = query.unwrap();
+            ctx.particle_emitter.emit("breakout_bomb_big", *pos, DrawLayers::Particle.order(0));
             *state = PlayerState::Dead(Player::DEAD_TIMER, Vec2::new(pos.x, Player::START_POS_Y));
             pos.y = Player::SPAWN_POS_Y;
             *vel = Vec2::ZERO;
             *blink_timer = Player::RESPAWN_BLINK_TIMER;
-
+            
             // Despawn all bullets
             let to_despawn = ctx.world
                 .query_mut::<&EnemyBullet>()
@@ -77,12 +78,12 @@ impl Events {
         self.damage_enemy
             .drain()
             .for_each(|(id, dmg)| {
-                let query = ctx.world.query_one_mut::<(&Ai, &SpawnInvulnerability, &mut Health)>(id);
-                if let Ok((_, SpawnInvulnerability(timer), Health(hp))) = query {
+                let query = ctx.world.query_one_mut::<(&Ai, &SpawnInvulnerability, &mut Health, &Position)>(id);
+                if let Ok((_, SpawnInvulnerability(timer), Health(hp), &Position(pos))) = query {
                     if timer.is_running() == false {
                         *hp -= dmg;
                         if *hp <= 0.0 {
-                            // TODO: dealth explosion particles or something.
+                            ctx.particle_emitter.emit("breakout_bomb_big", pos, DrawLayers::Particle.order(0));
                             self.despawn.insert(id);
                         }
                     }
@@ -149,7 +150,8 @@ pub mod systems {
     use macroquad::{color::{LIME, WHITE}, input::{KeyCode, is_key_down}, math::{Rect, Vec2, vec2}, time::get_frame_time};
     use crate::{
         collision, context::Context, draw::{DrawOrder, Sprite}, 
-        utils::{BlinkTimer, BlinkTimerResult, TimerResult}
+        utils::{BlinkTimer, BlinkTimerResult, TimerResult},
+        particles::systems as particle_systems,
     };
     use super::{
         PLAY_AREA,
@@ -189,11 +191,12 @@ pub mod systems {
                 despawn_offscreen_bullets(ctx, events);
                 despawn_completed_ai_enemies(ctx, events);
                 blink_sprites(ctx);
+                particle_systems::update_particles(ctx);
                 
-                ctx.command_buffer.run_on(&mut ctx.world);
-				
 				game.scheduler.update(ctx);
                 events.flush(ctx, player);
+                ctx.command_buffer.run_on(&mut ctx.world);
+                ctx.particle_emitter.run_on(&mut ctx.world);
 			}
 		}
     }
@@ -203,6 +206,7 @@ pub mod systems {
             GameState::Play => {
                 draw_sprites(ctx);
                 draw_beam(ctx);
+                particle_systems::draw_particles(ctx);
                 // _draw_hitboxes(ctx);
             }
         }

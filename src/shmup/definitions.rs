@@ -4521,12 +4521,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         },
         ScheduleData {
             enemy_id: 39,
-            x: 30.0,
+            x: 40.0,
             y: -537.0,
         },
         ScheduleData {
             enemy_id: 39,
-            x: 170.0,
+            x: 160.0,
             y: -527.0,
         },
         ScheduleData {
