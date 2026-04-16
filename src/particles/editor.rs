@@ -441,7 +441,7 @@ pub const EMITTERS: [(&'static str, Emitter); {len}] = {emitters:#?};");
 // Create the Enum
 fn write_emitter_name_enum(src: &mut String, emitters: &[(String, Emitter)]) {
     src.push_str("\n");
-    src.push_str("\n#[derive(Copy, Clone)]");
+    src.push_str("\n#[derive(Copy, Clone, Debug)]");
     src.push_str("\n#[allow(unused)]");
     src.push_str("\npub enum EmitterName {");
     emitters.iter().for_each(|(n, _)| src.push_str(&format!("\n    {n},")));
@@ -449,7 +449,7 @@ fn write_emitter_name_enum(src: &mut String, emitters: &[(String, Emitter)]) {
 }
 
 fn new_emitter_entry(i: usize) -> (String, Emitter) {
-    (format!("emitter_{i}"), Emitter::new())
+    (format!("Emitter{i}"), Emitter::new())
 }
 
 trait Adjust {

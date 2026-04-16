@@ -196,12 +196,12 @@ impl ParticleEmitter {
     }
 
     pub fn run_on(&mut self, world: &mut World) {
+        let defs = &self.definitions;
         let spawn_iter = self.spawn_queue
             .drain(..)
-            .flat_map(|(name, pos, draw_order, params)| {
-                let (_, emitter) = &self.definitions[name as usize];
-                emitter.emit_ex(pos, draw_order, params)
-            });
+            .map(|(n, pos, ord, p)| (n as usize, pos, ord, p))
+            .filter_map(|(n, pos, ord, p)| defs.get(n).map(|(_, e)| e.emit_ex(pos, ord, p)))
+            .flatten();
             
         world.spawn_batch(spawn_iter);
     }

@@ -943,7 +943,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
     ),
 ];
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 #[allow(unused)]
 pub enum EmitterName {
     MyTestEmitter,
