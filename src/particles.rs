@@ -11,7 +11,7 @@ use macroquad::prelude::{
     rand::{ RandomRange, gen_range },
 };
 use hecs::{ World, Bundle };
-use crate::{FRAMERATE, draw::DrawOrder};
+use crate::{FRAMERATE, draw::DrawOrder, particles::emitters::EmitterName};
 use components::*;
 
 const DAMPING_FACTOR: f32 = 0.005 * FRAMERATE; // 100% damping at 150.0
@@ -149,6 +149,41 @@ impl Emitter {
 #[derive(Default, Debug)]
 pub struct EmitParams {
     pub direction_offset: f32,
+}
+
+pub struct ParticleEmitter2 {
+    definitions: Vec<(&'static str, Emitter)>,
+    spawn_queue: Vec<(EmitterName, Vec2, Option<DrawOrder>, EmitParams)>,
+}
+
+impl ParticleEmitter2 {
+    pub fn new() -> Self {
+        Self {
+            definitions: Vec::from(emitters::EMITTERS),
+            spawn_queue: Vec::new(),
+        }
+    }
+
+    pub fn emit_ex(
+        &mut self, 
+        emitter_name: EmitterName,
+        pos: Vec2, 
+        draw_order: Option<DrawOrder>,
+        params: EmitParams,
+    ) {
+        self.spawn_queue.push((emitter_name, pos, draw_order, params));
+    }
+
+    pub fn run_on(&mut self, world: &mut World) {
+        let spawn_iter = self.spawn_queue
+            .drain(..)
+            .flat_map(|(name, pos, draw_order, params)| {
+                let (_, emitter) = &self.definitions[name as usize];
+                emitter.emit_ex(pos, draw_order, params)
+            });
+            
+        world.spawn_batch(spawn_iter);
+    }
 }
 
 // Struct to manage particle emission for use in Context

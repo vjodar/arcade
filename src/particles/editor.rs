@@ -433,13 +433,24 @@ fn back_btn(ui: &mut Ui) -> bool {
 
 fn save(emitters: &[(String, Emitter)]) {
     let len = emitters.len();
-    let contents = format!(
+    let mut contents = format!(
 "use super::{{ *, EmissionArea::*, ParticleDrawtype::*, }};
-pub const EMITTERS: [(&'static str, Emitter); {len}] = {emitters:#?};"
-    );
+pub const EMITTERS: [(&'static str, Emitter); {len}] = {emitters:#?};");
+    write_emitter_name_enum(&mut contents, emitters);
     let path = "src/particles/emitters.rs";
-	std::fs::write(path, contents).unwrap();
-	println!("{path} saved successfully!");
+	match std::fs::write(path, &contents).is_ok() {
+        true => println!("{path} saved successfully!"),
+        false => println!("{path} write failed! Output: {contents}"),
+    };	
+}
+
+// Create the Enum
+fn write_emitter_name_enum(src: &mut String, emitters: &[(String, Emitter)]) {
+    src.push_str("\n");
+    src.push_str("\n#[derive(Copy, Clone)]");
+    src.push_str("\npub enum EmitterName {");
+    emitters.iter().for_each(|(n, _)| src.push_str(&format!("\n    {n},")));
+    src.push_str("\n}");
 }
 
 fn new_emitter_entry(i: usize) -> (String, Emitter) {

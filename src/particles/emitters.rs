@@ -942,3 +942,26 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
 ];
+
+#[derive(Copy, Clone)]
+pub enum EmitterName {
+    my_test_emitter_1,
+    test_emitter_1,
+    test_emitter_2,
+    test_emitter_3,
+    test_emitter_4,
+    breakout_bomb_big,
+    breakout_bomb_small,
+    breakout_death_paddle,
+    breakout_death_main,
+    breakout_death_mini,
+    breakout_death_balloon,
+    breakout_ball_main,
+    breakout_ball_mini,
+    breakout_ball_balloon,
+    bejeweled_effect_bomb,
+    bejeweled_effect_star,
+    bejeweled_effect_adapt,
+    bejeweled_adapt_missile,
+    bejeweled_bomb_explosion,
+}
