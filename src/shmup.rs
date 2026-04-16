@@ -10,15 +10,18 @@ pub mod scheduler;
 
 use std::collections::{HashSet, HashMap};
 use hecs::Entity;
-use macroquad::input::{KeyCode, is_key_pressed};
-use crate::{context::Context, draw::DrawOrder, shmup::{player::Player, scheduler::Scheduler, components::Health}};
+use macroquad::{input::{KeyCode, is_key_pressed}, math::{Rect, Vec2}};
+use crate::{context::Context, draw::DrawOrder, shmup::{ai::Ai, bullet::EnemyBullet, components::{Health, Position, SpawnInvulnerability, Velocity}, player::{Player, PlayerState}, scheduler::Scheduler}, utils::BlinkTimer};
+
+pub const PLAY_AREA: Rect = crate::SCREEN_RECT;
 
 #[derive(Copy, Clone)]
 pub enum DrawLayers {
     Enemy,
     PlayerBeam,
-    Player,
     BulletPlayer,
+    Player,
+    Particle,
     BulletLarge,
     BulletMedium,
     BulletSmall,    
@@ -32,13 +35,18 @@ impl DrawLayers {
 
 #[derive(Default)]
 struct Events {
-    damage: HashMap<Entity, i32>,
+    damage_enemy: HashMap<Entity, f32>,
+    is_player_killed: bool,
     despawn: HashSet<Entity>,
 }
 
 impl Events {
-    fn damage(&mut self, id: Entity, dmg: i32) {
-        let current_damage = self.damage.entry(id).or_insert(0);
+    fn kill_player(&mut self) {
+        self.is_player_killed = true;
+    }
+
+    fn damage_enemy(&mut self, id: Entity, dmg: f32) {
+        let current_damage = self.damage_enemy.entry(id).or_insert(f32::default());
         *current_damage += dmg;
     }
 
@@ -46,12 +54,42 @@ impl Events {
         self.despawn.insert(id);
     }
 
-    fn flush(&mut self, ctx: &mut Context) {
-        self.damage
+    fn flush(&mut self, ctx: &mut Context, player_id: Entity) {
+        if self.is_player_killed {
+            self.is_player_killed = false;
+            
+            // Transition Player to dead state
+            let query = ctx.world.query_one_mut::<(&mut PlayerState, &mut Position, &mut Velocity, &mut BlinkTimer)>(player_id);
+            let (state, Position(pos), Velocity(vel), blink_timer) = query.unwrap();
+            ctx.particle_emitter.emit("breakout_bomb_big", *pos, DrawLayers::Particle.order(0));
+            *state = PlayerState::Dead(Player::DEAD_TIMER, Vec2::new(pos.x, Player::START_POS_Y));
+            pos.y = Player::SPAWN_POS_Y;
+            *vel = Vec2::ZERO;
+            *blink_timer = Player::RESPAWN_BLINK_TIMER;
+            
+            // Despawn all bullets
+            let to_despawn = ctx.world
+                .query_mut::<&EnemyBullet>()
+                .into_iter()
+                .map(|(id, _)| id);
+            self.despawn.extend(to_despawn);
+        }
+
+        self.damage_enemy
             .drain()
-            .for_each(|(id, dmg)| match ctx.world.query_one_mut::<&mut Health>(id) {
-                Ok(Health(hp)) => *hp -= dmg,
-                _ => (),
+            .for_each(|(id, dmg)| {
+                let query = ctx.world.query_one_mut::<(&Ai, &SpawnInvulnerability, &mut Health, &Position)>(id);
+                if let Ok((_, SpawnInvulnerability(timer), Health(hp), &Position(pos))) = query {
+                    if timer.is_running() == false {
+                        *hp -= dmg;
+                        if *hp <= 0.0 {
+                            ctx.particle_emitter.emit("breakout_bomb_big", pos, DrawLayers::Particle.order(0));
+                            self.despawn.insert(id);
+                        }
+                    }
+
+                    return;
+                };
             });
 
         self.despawn.drain().for_each(|id| ctx.world.despawn(id).unwrap());
@@ -72,8 +110,8 @@ pub struct Shmup {
 impl Shmup {	
 	pub fn new(ctx: &mut Context) -> Self {
         // Testing
-        let schedule_start_y = match true {
-            true => 2100.0,
+        let schedule_start_y = match false {
+            true => 1900.0,
             false => 0.0,
         };
 
@@ -97,25 +135,31 @@ impl Shmup {
 }
 
 pub mod components {
-    use macroquad::math::{Rect, Vec2};    
+    use macroquad::math::{Rect, Vec2};
+    use crate::utils::Timer;
 
     pub struct Position(pub Vec2);
     pub struct Velocity(pub Vec2);
-    pub struct Health(pub i32);
+    pub struct Health(pub f32);
     pub struct Hitbox(pub Rect);
+    pub struct SpawnInvulnerability(pub Timer);
 }
 
 pub mod systems {
     use hecs::Entity;
-    use macroquad::{color::{LIME, RED, WHITE}, input::{KeyCode, is_key_down}, math::{Rect, Vec2, vec2}, time::get_frame_time};
+    use macroquad::{color::{LIME, WHITE}, input::{KeyCode, is_key_down}, math::{Rect, Vec2, vec2}, time::get_frame_time};
     use crate::{
-        SCREEN_RECT, collision, context::Context, draw::{DrawOrder, Sprite}, shmup::{DrawLayers, Events}, utils::TimerResult
+        collision, context::Context, draw::{DrawOrder, Sprite}, 
+        utils::{BlinkTimer, BlinkTimerResult, TimerResult},
+        particles::systems as particle_systems,
     };
     use super::{
+        PLAY_AREA,
         GameState, 
         Shmup, 
         ai::Ai, 
-        components::{Position, Velocity, Health, Hitbox},
+        DrawLayers, Events, components::SpawnInvulnerability,
+        components::{Position, Velocity, Hitbox},
         bullet::{BulletSize, EnemyBullet, PlayerBullet, TunnelingVelocity}, 
         bullet_pattern::BulletPattern, 
         player::{FireHoldTimer, Player, PlayerState, Beam}
@@ -125,27 +169,34 @@ pub mod systems {
         match game.state { 
 			GameState::Play => {
                 let player = game.player;
-                let enemy_hitboxes = &get_enemy_hitboxes(ctx);
                 let events = &mut game.events;
                 
-                update_sprites(ctx);
+                update_respawn_player_position(ctx, player);
+                transition_respawn_player_to_idle(ctx, player);
                 apply_velocity(ctx);
+                update_enemy_ai(ctx, player);
+                clamp_player_to_screen(ctx, player);
+                let enemy_hitboxes = &get_enemy_hitboxes(ctx);
+                let player_hitbox = get_player_hitbox(ctx, player);
+                update_sprites(ctx);
                 process_player_attack_input(ctx, player);
                 process_player_movement_input(ctx, player);
                 update_player_spreadshot_attack(ctx, player);
                 update_player_beam_attack(ctx, player, enemy_hitboxes, events);
-                update_enemy_ai(ctx, player);
-                clamp_player_to_screen(ctx, player);
                 move_and_collide_player_bullets(ctx, enemy_hitboxes, events);
-                collide_enemy_bullets(ctx, player, events);                
+                collide_enemy_bullets(ctx, player_hitbox, events);
+                update_spawn_inveulnerability_timers(ctx);
+                handle_player_to_enemy_collisions(enemy_hitboxes, player_hitbox, events);
+                run_dead_player_timer(ctx, player);
                 despawn_offscreen_bullets(ctx, events);
-                despawn_dead_enemies(ctx, events);
                 despawn_completed_ai_enemies(ctx, events);
+                blink_sprites(ctx);
+                particle_systems::update_particles(ctx);
                 
-                ctx.command_buffer.run_on(&mut ctx.world);
-				
 				game.scheduler.update(ctx);
-                events.flush(ctx);
+                events.flush(ctx, player);
+                ctx.command_buffer.run_on(&mut ctx.world);
+                ctx.particle_emitter.run_on(&mut ctx.world);
 			}
 		}
     }
@@ -155,6 +206,7 @@ pub mod systems {
             GameState::Play => {
                 draw_sprites(ctx);
                 draw_beam(ctx);
+                particle_systems::draw_particles(ctx);
                 // _draw_hitboxes(ctx);
             }
         }
@@ -170,6 +222,49 @@ pub mod systems {
             .collect()
     }
 
+    // Returns the player hitbox rect. Used in muliple systems, so just calculate once.
+    // If player is Blinking (invulnerable while spawning), return None
+    fn get_player_hitbox(ctx: &mut Context, player: Entity) -> Option<Rect> {
+        ctx.world 
+            .query_one_mut::<(&BlinkTimer, &Hitbox, &Position)>(player)
+            .ok()
+            .and_then(|(timer, &Hitbox(rect), &Position(pos))| match timer.is_complete() {
+                true => Some(rect.offset(pos)),
+                false => None,
+            })
+    }
+
+    fn update_respawn_player_position(ctx: &mut Context, player: Entity) {
+        let query = ctx.world.query_one_mut::<(&PlayerState, &mut Position)>(player);
+        let (state, Position(pos)) = query.unwrap();
+
+        if let &PlayerState::Spawn(target) = state {
+            *pos = pos.move_towards(target, Player::FULL_MOVESPEED * get_frame_time());
+        }
+    }
+
+    fn transition_respawn_player_to_idle(ctx: &mut Context, player: Entity) {
+        let query = ctx.world.query_one_mut::<(&mut PlayerState, &Position)>(player);
+        let (state, Position(pos)) = query.unwrap();
+
+        if let &mut PlayerState::Spawn(target) = state {
+            if *pos == target {
+                *state = PlayerState::Idle;
+            }
+        }
+    }
+
+    fn run_dead_player_timer(ctx: &mut Context, player: Entity) {
+        let query = ctx.world.query_one_mut::<&mut PlayerState>(player);
+        let state = query.unwrap();
+
+        if let PlayerState::Dead(timer, target) = state {
+            if let TimerResult::Elapsed = timer.update() {                
+                *state = PlayerState::Spawn(*target);
+            }
+        }
+    }
+
     fn apply_velocity(ctx: &mut Context) {
         let dt = get_frame_time();
 
@@ -179,14 +274,14 @@ pub mod systems {
             .for_each(|(_, (Position(pos), &Velocity(vel)))| *pos += vel * dt);
     }
     
-    // Systems
     fn process_player_movement_input(ctx: &mut Context, player: Entity) {
         let query = ctx.world.query_one_mut::<(&PlayerState, &mut Velocity)>(player);
         let (player_state, Velocity(ref mut vel)) = query.unwrap();
         
         let speed = match player_state {
             PlayerState::Beam => Player::BEAM_MOVESPEED,
-            _ => Player::FULL_MOVESPEED,
+            PlayerState::Idle | PlayerState::Spreadshot => Player::FULL_MOVESPEED,
+            PlayerState::Spawn(..) | PlayerState::Dead(..) => return,
         };
         
         let (mut vx, mut vy) = (0.0, 0.0);
@@ -223,6 +318,7 @@ pub mod systems {
             },
             (PlayerState::Beam, _, true) => None,
             (PlayerState::Beam, _, false) => Some(PlayerState::Idle),
+            (PlayerState::Spawn(..) | PlayerState::Dead(..), ..) => None,
         };
         
         if let Some(state) = next_state {
@@ -252,7 +348,7 @@ pub mod systems {
             let beam_w = Player::BEAM_WIDTH;
             let x = pos.x - beam_w * 0.5;
             let bottom = pos.y - spr.size().y * 0.3;
-            let mut top = SCREEN_RECT.top();
+            let mut top = PLAY_AREA.top();
             let beam = Rect::new(x, bottom, beam_w, 1.0);
             
             // Use collision::check() to get the first enemy contacting beam, if any 
@@ -265,7 +361,7 @@ pub mod systems {
             
             // Damage the beamed enemy 
             if let Some(enemy) = damaged_enemy {
-                events.damage(enemy, Player::BEAM_DAMAGE);
+                events.damage_enemy(enemy, Player::BEAM_DAMAGE * get_frame_time());
             }
             
             // Update Beam rect
@@ -287,12 +383,16 @@ pub mod systems {
     }
     
     fn clamp_player_to_screen(ctx: &mut Context, player: Entity) {
-        let query = ctx.world.query_one_mut::<(&mut Position, &Sprite)>(player);
-        let (Position(ref mut pos), spr) = query.unwrap();
+        let query = ctx.world.query_one_mut::<(&PlayerState, &mut Position, &Sprite)>(player);
+        let (state, Position(ref mut pos), spr) = query.unwrap();
+        match state {
+            PlayerState::Idle | PlayerState::Beam | PlayerState::Spreadshot => (),
+            PlayerState::Dead(..) | PlayerState::Spawn(..) => return,
+        }
         let [w, h] = spr.size().to_array();
         let Rect { x, y, w, h } = Rect::new(pos.x - w * 0.5, pos.y - h * 0.5, w, h);
-        let min = SCREEN_RECT.point();
-        let max = vec2(SCREEN_RECT.right() - w, SCREEN_RECT.bottom() - h);
+        let min = PLAY_AREA.point();
+        let max = vec2(PLAY_AREA.right() - w, PLAY_AREA.bottom() - h);
         let old = vec2(x, y);
         let new = old.clamp(min, max);
         let delta = new - old;
@@ -321,18 +421,15 @@ pub mod systems {
                     Some(result) => {
                         let (enemy_id, _) = enemies[result.index];
                         *pos = result.position;  
-                        events.damage(enemy_id, Player::SHOT_DAMAGE);
+                        events.damage_enemy(enemy_id, Player::SHOT_DAMAGE);
                         events.despawn(bullet_id);
                     }
                 }
             })
     }
     
-    fn collide_enemy_bullets(ctx: &mut Context, player: Entity, events: &mut Events) {
-        let player_hitbox = ctx.world 
-            .query_one_mut::<(&Hitbox, &Position)>(player)
-            .map(|(&Hitbox(rect), &Position(pos))| rect.offset(pos))
-            .unwrap();
+    fn collide_enemy_bullets(ctx: &mut Context, player_hitbox: Option<Rect>, events: &mut Events) {
+        let Some(player_hitbox) = player_hitbox else { return };
 
         ctx.world 
             .query_mut::<(&Hitbox, &Position)>()
@@ -345,9 +442,41 @@ pub mod systems {
                 }
             })
             .for_each(|bullet| {
-                ctx.draw.rect(SCREEN_RECT, RED, None); println!("hit player!"); // TODO
-                events.damage(player, EnemyBullet::DAMAGE);
+                events.kill_player();
                 events.despawn(bullet);
+            });
+    }
+
+    fn handle_player_to_enemy_collisions(
+        enemies: &[(Entity, Rect)],
+        player_hitbox: Option<Rect>, 
+        events: &mut Events,
+    ) {
+        let Some(player_hitbox) = player_hitbox else { return };
+
+        if enemies.iter().any(|(_, r)| player_hitbox.overlaps(r)) {
+            events.kill_player();
+        }
+    }
+
+    fn update_spawn_inveulnerability_timers(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<&mut SpawnInvulnerability>()
+            .into_iter()
+            .for_each(|(_, SpawnInvulnerability(timer))| match timer.update() {
+                TimerResult::Elapsed => timer.stop(),
+                _ => (),
+            });
+    }
+
+    fn blink_sprites(ctx: &mut Context) {
+        ctx.world
+            .query_mut::<(&mut Sprite, &mut BlinkTimer)>()
+            .into_iter()
+            .for_each(|(_, (spr, blink))| match blink.update() {
+                BlinkTimerResult::Running | BlinkTimerResult::Complete => (),
+                BlinkTimerResult::ToggleOn => spr.set_visible(true),
+                BlinkTimerResult::ToggleOff => spr.set_visible(false),
             });
     }
     
@@ -389,20 +518,9 @@ pub mod systems {
             .query_mut::<&Position>()
             .with::<&BulletSize>()
             .into_iter()
-            .for_each(|(id, &Position(pos))| match SCREEN_RECT.contains(pos) {
+            .for_each(|(id, &Position(pos))| match PLAY_AREA.contains(pos) {
                 true => (),
                 false => events.despawn(id),
-            });
-    }
-    
-    fn despawn_dead_enemies(ctx: &mut Context, events: &mut Events) {
-        ctx.world
-            .query_mut::<&Health>()
-            .with::<&Ai>()
-            .into_iter()
-            .for_each(|(id, &Health(hp))| match hp {
-                ..1 => events.despawn(id),
-                1.. => (),
             });
     }
 

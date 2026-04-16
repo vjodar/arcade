@@ -46,6 +46,14 @@ impl Timer {
 			is_running: start_immediately,
 		}
 	}
+
+	pub const fn default() -> Self {
+		Self {
+			current: 0.0,
+			limit: 0.0,
+			is_running: false,
+		}
+	}
 	
 	// Runs timer if running, resets timer and returns true when timer is elapsed
 	pub fn update(&mut self) -> TimerResult {
@@ -133,5 +141,68 @@ impl TimerBuilder {
 		let is_running = !self.stopped;
 
 		Timer { limit, current, is_running }
+	}
+}
+
+pub enum BlinkTimerResult {
+	ToggleOn,
+	ToggleOff,
+	Complete,
+	Running,
+}
+
+pub struct BlinkTimer {
+	toggle_timer: Timer,
+	blink_count: u8,
+	is_on: bool,
+	is_complete: bool,
+}
+
+impl BlinkTimer {
+	pub const fn new(toggle_timer: Timer, blink_count: u8) -> Self {
+		assert!(blink_count > 0);
+
+		Self {
+			toggle_timer,
+			blink_count,
+			is_on: true,
+			is_complete: false,
+		}
+	}
+
+	pub const fn default() -> Self {
+		Self {
+			toggle_timer: Timer::default(),
+			blink_count: 0,
+			is_on: true,
+			is_complete: true,
+		}
+	}
+
+	pub fn update(&mut self) -> BlinkTimerResult {
+		if self.is_complete { return BlinkTimerResult::Complete }
+
+		match self.toggle_timer.update() {
+			TimerResult::Elapsed => {
+				self.is_on = !self.is_on;
+
+				match self.is_on {
+					true => {
+						self.blink_count -= 1;
+						if self.blink_count == 0 {
+							self.is_complete = true;
+						}
+						
+						BlinkTimerResult::ToggleOn
+					}
+					false => BlinkTimerResult::ToggleOff,
+				}
+			},
+			_ => BlinkTimerResult::Running,
+		}
+	}
+
+	pub fn is_complete(&self) -> bool {
+		self.is_complete
 	}
 }

@@ -1,8 +1,9 @@
 use macroquad::prelude::*;
 use crate::{
-    FRAMERATE, SCREEN_RECT, context::Context, shmup::DrawLayers, utils::Timer
+    FRAMERATE, context::Context, shmup::DrawLayers, utils::{BlinkTimer, Timer, TimerBuilder}
 };
 use super::{
+    PLAY_AREA,
     bullet_pattern::BulletPattern,
     components::{Position, Velocity, Hitbox},
 };
@@ -14,36 +15,46 @@ pub enum PlayerState {
 	Idle,
 	Spreadshot,	
 	Beam,
+    Dead(Timer, Vec2),
+    Spawn(Vec2),
 }
 
 pub struct Player;
 impl Player {
-    pub const FULL_MOVESPEED: f32 = 1.5 * FRAMERATE;
+    pub const FULL_MOVESPEED: f32 = 1.8 * FRAMERATE;
 	pub const BEAM_MOVESPEED: f32 = Self::FULL_MOVESPEED * 0.6;	
-	pub const SHOT_DAMAGE: i32 = 0;	
+	pub const SHOT_DAMAGE: f32 = 0.04;
 	pub const BEAM_WIDTH: f32 = 10.0;
-	pub const BEAM_DAMAGE: i32 = 0;
+	pub const BEAM_DAMAGE: f32 = 1.0;
+    pub const DEAD_TIMER: Timer = TimerBuilder::new(0.5).build();
+    pub const RESPAWN_BLINK_TIMER: BlinkTimer = BlinkTimer::new(TimerBuilder::new(0.1).build(), 10);
     
+    const SPAWN_POS_X: f32 = PLAY_AREA.x + PLAY_AREA.w * 0.5;
+    pub const SPAWN_POS_Y: f32 = PLAY_AREA.y + PLAY_AREA.w * 1.1;
+    const SPAWN_POS: Vec2 = vec2(Self::SPAWN_POS_X, Self::SPAWN_POS_Y);
+    const START_POS_X: f32 = Self::SPAWN_POS_X;
+    pub const START_POS_Y: f32 = PLAY_AREA.y + PLAY_AREA.h * 0.75;
+    const START_POS: Vec2 = vec2(Self::START_POS_X, Self::START_POS_Y);
     const HITBOX: Rect = Rect { x: -1.0, y: -5.0, w: 2.0, h: 2.0 };
     const FIRE_HOLD_DURATION: f32 = 0.5;
     
     pub fn new(ctx: &mut Context) -> hecs::Entity {
-        let spawn = SCREEN_RECT.center();
         let sprite = ctx.assets.get_sprite("shmup_player");
         let bullet_pattern = BulletPattern::new(0, &ctx.shmup_definitions, &ctx.assets);
         let fire_hold_timer = Timer::new(Self::FIRE_HOLD_DURATION, false);
         
         ctx.world.spawn(
             (
-                PlayerState::Idle,
+                PlayerState::Spawn(Self::START_POS),
                 sprite,
                 DrawLayers::Player.order(0),
-                Position(spawn),
+                Position(Self::SPAWN_POS),
                 Velocity(Vec2::ZERO),
                 Hitbox(Self::HITBOX),
                 bullet_pattern,
                 FireHoldTimer(fire_hold_timer),
                 Beam(Rect::default()),
+                BlinkTimer::default(),
             )
         )
     }

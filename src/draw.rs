@@ -24,6 +24,7 @@ pub struct Sprite {
 	animation: Option<AnimatedSprite>,
 	scale: Vec2,
 	flip_y: bool,
+    is_visible: bool,
 }
 
 impl Sprite {
@@ -33,6 +34,7 @@ impl Sprite {
             animation,
             scale: vec2(1.0, 1.0),
             flip_y: false,
+            is_visible: true,
         }
     }
     
@@ -41,8 +43,14 @@ impl Sprite {
 			a.update();
 		}
 	}
+
+    pub fn set_visible(&mut self, is_visible: bool) {
+        self.is_visible = is_visible;
+    }
 	
-	pub fn draw_call(&self, position: Vec2) -> DrawCall {
+	pub fn draw_call(&self, position: Vec2) -> Option<DrawCall> {
+        if self.is_visible == false { return None }
+
 		let texture = &self.texture;
 		let (source, size) = match self.animation {
 			Some(ref a) => (Some(a.frame().source_rect), a.frame().dest_size),
@@ -52,7 +60,7 @@ impl Sprite {
         let dest_size = Some(size);
 		let flip_y = self.flip_y;
         let params = DrawTextureParams { source, dest_size, flip_y, ..Default::default() };
-        DrawCall::Sprite(texture.clone(), position - size * 0.5, params)
+        Some(DrawCall::Sprite(texture.clone(), position - size * 0.5, params))
 	}
 	
 	pub fn size(&self) -> Vec2 {
@@ -336,8 +344,9 @@ pub mod draw_buffer {
         }
 
         pub fn sprite(&mut self, sprite: &Sprite, pos: Vec2, draw_order: Option<DrawOrder>) {
-            let call = sprite.draw_call(pos);
-            self.draw_or_buffer(call, draw_order);
+            if let Some(call) = sprite.draw_call(pos) {
+                self.draw_or_buffer(call, draw_order);
+            }
         }
 
         pub fn rect(&mut self, rect: Rect, color: Color, draw_order: Option<DrawOrder>) {

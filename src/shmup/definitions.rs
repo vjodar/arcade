@@ -23,10 +23,34 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             aim: Angle(
                 -1.5707964,
             ),
-            shot_count: 4,
+            shot_count: 2,
             shot_interval: 0.0,
-            loop_interval: 0.1499999,
-            sweep_angle: 0.78539824,
+            loop_interval: 0.12,
+            sweep_angle: 0.13962619,
+            bullet_sprite: "shmup_bullet_player",
+            bullet_speed: 500.0,
+            bullet_split: None,
+        },
+        EmitterData {
+            aim: Angle(
+                -1.7453295,
+            ),
+            shot_count: 1,
+            shot_interval: 0.0,
+            loop_interval: 0.18999997,
+            sweep_angle: 0.52359855,
+            bullet_sprite: "shmup_bullet_player",
+            bullet_speed: 500.0,
+            bullet_split: None,
+        },
+        EmitterData {
+            aim: Angle(
+                -1.3962632,
+            ),
+            shot_count: 1,
+            shot_interval: 0.0,
+            loop_interval: 0.18999997,
+            sweep_angle: 0.54105186,
             bullet_sprite: "shmup_bullet_player",
             bullet_speed: 500.0,
             bullet_split: None,
@@ -587,7 +611,19 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 EmitterEntry {
                     id: 0,
                     x: 0.0,
-                    y: -6.0,
+                    y: -10.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 1,
+                    x: -7.5,
+                    y: -8.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 2,
+                    x: 7.5,
+                    y: -8.0,
                     start_time: 0.0,
                 },
             ],
@@ -595,35 +631,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         PatternData {
             emitter_entries: vec![
                 EmitterEntry {
-                    id: 2,
-                    x: 40.0,
-                    y: 5.0,
-                    start_time: 0.0,
-                },
-                EmitterEntry {
-                    id: 2,
-                    x: -40.0,
-                    y: 5.0,
-                    start_time: 0.0,
-                },
-                EmitterEntry {
-                    id: 1,
-                    x: 30.0,
-                    y: 10.0,
-                    start_time: 1.5000002,
-                },
-                EmitterEntry {
-                    id: 1,
-                    x: -30.0,
-                    y: 10.0,
-                    start_time: 1.5000002,
-                },
-            ],
-        },
-        PatternData {
-            emitter_entries: vec![
-                EmitterEntry {
-                    id: 3,
+                    id: 4,
                     x: 40.0,
                     y: 5.0,
                     start_time: 0.0,
@@ -635,25 +643,53 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     start_time: 0.0,
                 },
                 EmitterEntry {
+                    id: 3,
+                    x: 30.0,
+                    y: 10.0,
+                    start_time: 1.5000002,
+                },
+                EmitterEntry {
+                    id: 3,
+                    x: -30.0,
+                    y: 10.0,
+                    start_time: 1.5000002,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
                     id: 5,
-                    x: 40.0,
-                    y: 5.0,
-                    start_time: 1.3,
-                },
-                EmitterEntry {
-                    id: 11,
-                    x: -40.0,
-                    y: 5.0,
-                    start_time: 1.3,
-                },
-                EmitterEntry {
-                    id: 9,
                     x: 40.0,
                     y: 5.0,
                     start_time: 0.0,
                 },
                 EmitterEntry {
-                    id: 10,
+                    id: 6,
+                    x: -40.0,
+                    y: 5.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 7,
+                    x: 40.0,
+                    y: 5.0,
+                    start_time: 1.3,
+                },
+                EmitterEntry {
+                    id: 13,
+                    x: -40.0,
+                    y: 5.0,
+                    start_time: 1.3,
+                },
+                EmitterEntry {
+                    id: 11,
+                    x: 40.0,
+                    y: 5.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 12,
                     x: -40.0,
                     y: 5.0,
                     start_time: 0.0,
@@ -663,19 +699,19 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         PatternData {
             emitter_entries: vec![
                 EmitterEntry {
-                    id: 7,
+                    id: 9,
                     x: 30.0,
                     y: 10.0,
                     start_time: 0.0,
                 },
                 EmitterEntry {
-                    id: 6,
+                    id: 8,
                     x: -30.0,
                     y: 10.0,
                     start_time: 1.2000002,
                 },
                 EmitterEntry {
-                    id: 8,
+                    id: 10,
                     x: 0.0,
                     y: 0.0,
                     start_time: 4.0,
@@ -685,19 +721,19 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         PatternData {
             emitter_entries: vec![
                 EmitterEntry {
-                    id: 12,
+                    id: 14,
                     x: 0.0,
                     y: 0.0,
                     start_time: 0.0,
                 },
                 EmitterEntry {
-                    id: 14,
+                    id: 16,
                     x: 22.0,
                     y: 6.5,
                     start_time: 2.0,
                 },
                 EmitterEntry {
-                    id: 15,
+                    id: 17,
                     x: -22.0,
                     y: 6.5,
                     start_time: 1.0,
@@ -707,27 +743,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         PatternData {
             emitter_entries: vec![
                 EmitterEntry {
-                    id: 13,
-                    x: 0.0,
-                    y: 0.0,
-                    start_time: 0.0,
-                },
-            ],
-        },
-        PatternData {
-            emitter_entries: vec![
-                EmitterEntry {
-                    id: 16,
-                    x: 0.0,
-                    y: 0.0,
-                    start_time: 0.0,
-                },
-            ],
-        },
-        PatternData {
-            emitter_entries: vec![
-                EmitterEntry {
-                    id: 17,
+                    id: 15,
                     x: 0.0,
                     y: 0.0,
                     start_time: 0.0,
@@ -747,6 +763,16 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         PatternData {
             emitter_entries: vec![
                 EmitterEntry {
+                    id: 19,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
                     id: 20,
                     x: 0.0,
                     y: 0.0,
@@ -757,36 +783,10 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         PatternData {
             emitter_entries: vec![
                 EmitterEntry {
-                    id: 21,
-                    x: 0.0,
-                    y: 0.0,
-                    start_time: 0.0,
-                },
-            ],
-        },
-        PatternData {
-            emitter_entries: vec![
-                EmitterEntry {
                     id: 22,
                     x: 0.0,
                     y: 0.0,
                     start_time: 0.0,
-                },
-            ],
-        },
-        PatternData {
-            emitter_entries: vec![
-                EmitterEntry {
-                    id: 22,
-                    x: 0.0,
-                    y: 0.0,
-                    start_time: 0.5,
-                },
-                EmitterEntry {
-                    id: 19,
-                    x: 0.0,
-                    y: 0.0,
-                    start_time: 1.5000001,
                 },
             ],
         },
@@ -808,8 +808,44 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     y: 0.0,
                     start_time: 0.0,
                 },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 24,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.5,
+                },
+                EmitterEntry {
+                    id: 21,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 1.5000001,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
                 EmitterEntry {
                     id: 25,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 26,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.0,
+                },
+                EmitterEntry {
+                    id: 27,
                     x: 0.0,
                     y: 0.0,
                     start_time: 0.3,
@@ -819,36 +855,16 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         PatternData {
             emitter_entries: vec![
                 EmitterEntry {
-                    id: 24,
+                    id: 26,
                     x: 0.0,
                     y: 0.0,
                     start_time: 1.0,
                 },
-                EmitterEntry {
-                    id: 25,
-                    x: 0.0,
-                    y: 0.0,
-                    start_time: 1.0,
-                },
-            ],
-        },
-        PatternData {
-            emitter_entries: vec![
                 EmitterEntry {
                     id: 27,
                     x: 0.0,
                     y: 0.0,
-                    start_time: 0.0,
-                },
-            ],
-        },
-        PatternData {
-            emitter_entries: vec![
-                EmitterEntry {
-                    id: 28,
-                    x: 0.0,
-                    y: 0.0,
-                    start_time: 0.0,
+                    start_time: 1.0,
                 },
             ],
         },
@@ -878,7 +894,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     id: 31,
                     x: 0.0,
                     y: 0.0,
-                    start_time: 1.0,
+                    start_time: 0.0,
                 },
             ],
         },
@@ -888,14 +904,22 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     id: 32,
                     x: 0.0,
                     y: 0.0,
-                    start_time: 1.0,
+                    start_time: 0.0,
                 },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
                 EmitterEntry {
                     id: 33,
                     x: 0.0,
                     y: 0.0,
                     start_time: 1.0,
                 },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
                 EmitterEntry {
                     id: 34,
                     x: 0.0,
@@ -920,12 +944,14 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                     y: 0.0,
                     start_time: 1.0,
                 },
-            ],
-        },
-        PatternData {
-            emitter_entries: vec![
                 EmitterEntry {
                     id: 38,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 1.0,
+                },
+                EmitterEntry {
+                    id: 39,
                     x: 0.0,
                     y: 0.0,
                     start_time: 1.0,
@@ -935,7 +961,17 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         PatternData {
             emitter_entries: vec![
                 EmitterEntry {
-                    id: 39,
+                    id: 40,
+                    x: 0.0,
+                    y: 0.0,
+                    start_time: 0.29999992,
+                },
+            ],
+        },
+        PatternData {
+            emitter_entries: vec![
+                EmitterEntry {
+                    id: 41,
                     x: 0.0,
                     y: 0.0,
                     start_time: 0.4999999,
@@ -3008,10 +3044,19 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 MoveToDestination {
                     destination: (
                         0.0,
-                        250.0,
+                        150.0,
                     ),
                     curve_handle: None,
                     movespeed: 15.0,
+                },
+                StopFiring,
+                MoveToDestination {
+                    destination: (
+                        0.0,
+                        250.0,
+                    ),
+                    curve_handle: None,
+                    movespeed: 30.0,
                 },
             ],
         },
@@ -3833,7 +3878,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 22.0,
                 h: 15.5,
             },
-            health: 10,
+            health: 10.0,
         },
         EnemyBaseData {
             sprite_id: "shmup_boss",
@@ -3843,17 +3888,17 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 95.0,
                 h: 20.5,
             },
-            health: 10,
+            health: 120.0,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_00",
             hitbox: Rect {
                 x: -9.0,
-                y: -2.5,
+                y: -5.5,
                 w: 18.0,
-                h: 10.5,
+                h: 12.5,
             },
-            health: 10,
+            health: 0.08,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_04",
@@ -3863,37 +3908,37 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 20.0,
                 h: 10.5,
             },
-            health: 10,
+            health: 10.0,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_05",
             hitbox: Rect {
                 x: -14.0,
-                y: -2.0,
+                y: -3.0,
                 w: 28.0,
-                h: 11.5,
+                h: 8.5,
             },
-            health: 10,
+            health: 0.3,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_06",
             hitbox: Rect {
-                x: -13.0,
-                y: -4.5,
-                w: 26.0,
-                h: 11.0,
+                x: -12.0,
+                y: -8.5,
+                w: 24.0,
+                h: 14.0,
             },
-            health: 10,
+            health: 0.8000001,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_07",
             hitbox: Rect {
                 x: -15.0,
-                y: -6.5,
+                y: -8.5,
                 w: 30.0,
-                h: 12.0,
+                h: 14.0,
             },
-            health: 10,
+            health: 0.7999997,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_09",
@@ -3903,7 +3948,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 30.0,
                 h: 14.0,
             },
-            health: 10,
+            health: 0.99999976,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_11",
@@ -3913,17 +3958,17 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 26.0,
                 h: 15.0,
             },
-            health: 10,
+            health: 3.0,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_12",
             hitbox: Rect {
                 x: -25.0,
-                y: -12.0,
+                y: -15.0,
                 w: 50.0,
-                h: 20.0,
+                h: 21.0,
             },
-            health: 10,
+            health: 2.5000005,
         },
     ],
     enemy_data: vec![
@@ -4068,7 +4113,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             ai_id: 32,
         },
         EnemyData {
-            enemy_base_id: 8,
+            enemy_base_id: 7,
             ai_id: 33,
         },
         EnemyData {
@@ -4242,22 +4287,22 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         ScheduleData {
             enemy_id: 28,
             x: 50.0,
-            y: -73.0,
+            y: -93.0,
         },
         ScheduleData {
             enemy_id: 28,
             x: 74.0,
-            y: -69.0,
+            y: -89.0,
         },
         ScheduleData {
             enemy_id: 28,
             x: 98.0,
-            y: -65.0,
+            y: -85.0,
         },
         ScheduleData {
             enemy_id: 28,
             x: 122.0,
-            y: -61.0,
+            y: -81.0,
         },
         ScheduleData {
             enemy_id: 16,
@@ -4442,12 +4487,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         ScheduleData {
             enemy_id: 57,
             x: 30.0,
-            y: -458.0,
+            y: -453.0,
         },
         ScheduleData {
             enemy_id: 58,
             x: 30.0,
-            y: -471.0,
+            y: -461.0,
         },
         ScheduleData {
             enemy_id: 61,
@@ -4457,12 +4502,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         ScheduleData {
             enemy_id: 62,
             x: 170.0,
-            y: -462.0,
+            y: -457.0,
         },
         ScheduleData {
             enemy_id: 63,
             x: 170.0,
-            y: -475.0,
+            y: -465.0,
         },
         ScheduleData {
             enemy_id: 35,
@@ -4476,12 +4521,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         },
         ScheduleData {
             enemy_id: 39,
-            x: 30.0,
+            x: 40.0,
             y: -537.0,
         },
         ScheduleData {
             enemy_id: 39,
-            x: 170.0,
+            x: 160.0,
             y: -527.0,
         },
         ScheduleData {
@@ -4692,12 +4737,12 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         ScheduleData {
             enemy_id: 40,
             x: 75.0,
-            y: -1063.0,
+            y: -1073.0,
         },
         ScheduleData {
             enemy_id: 15,
             x: 1.0,
-            y: -1153.0,
+            y: -1143.0,
         },
         ScheduleData {
             enemy_id: 40,
@@ -4981,138 +5026,143 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         },
         ScheduleData {
             enemy_id: 46,
-            x: 80.0,
-            y: -1990.0,
-        },
-        ScheduleData {
-            enemy_id: 46,
-            x: 120.0,
+            x: 100.0,
             y: -1995.0,
         },
         ScheduleData {
             enemy_id: 44,
             x: 0.0,
-            y: -2000.0,
+            y: -2063.0,
         },
         ScheduleData {
             enemy_id: 43,
             x: 200.0,
-            y: -2010.0,
+            y: -2000.0,
         },
         ScheduleData {
             enemy_id: 46,
             x: 50.0,
-            y: -2021.0,
+            y: -2036.0,
         },
         ScheduleData {
             enemy_id: 46,
             x: 150.0,
-            y: -2031.0,
-        },
-        ScheduleData {
-            enemy_id: 44,
-            x: 0.0,
             y: -2051.0,
         },
         ScheduleData {
             enemy_id: 43,
             x: 200.0,
-            y: -2066.0,
+            y: -2097.0,
         },
         ScheduleData {
             enemy_id: 40,
             x: 100.0,
-            y: -2016.0,
+            y: -2026.0,
         },
         ScheduleData {
             enemy_id: 39,
             x: 100.0,
-            y: -2077.0,
+            y: -2107.0,
         },
         ScheduleData {
             enemy_id: 28,
             x: 60.0,
-            y: -2097.0,
+            y: -2137.0,
         },
         ScheduleData {
             enemy_id: 28,
             x: 80.0,
-            y: -2099.0,
+            y: -2139.0,
         },
         ScheduleData {
             enemy_id: 28,
             x: 100.0,
-            y: -2101.0,
+            y: -2141.0,
         },
         ScheduleData {
             enemy_id: 28,
             x: 120.0,
-            y: -2103.0,
+            y: -2143.0,
         },
         ScheduleData {
             enemy_id: 28,
             x: 140.0,
-            y: -2105.0,
+            y: -2145.0,
         },
         ScheduleData {
             enemy_id: 59,
             x: 15.0,
-            y: -2133.0,
+            y: -2173.0,
         },
         ScheduleData {
             enemy_id: 58,
             x: 20.0,
-            y: -2129.0,
+            y: -2169.0,
         },
         ScheduleData {
             enemy_id: 57,
             x: 25.0,
-            y: -2126.0,
+            y: -2166.0,
         },
         ScheduleData {
             enemy_id: 56,
             x: 30.0,
-            y: -2123.0,
+            y: -2163.0,
         },
         ScheduleData {
             enemy_id: 55,
             x: 35.0,
-            y: -2120.0,
+            y: -2160.0,
         },
         ScheduleData {
             enemy_id: 60,
             x: 160.0,
-            y: -2120.0,
+            y: -2160.0,
         },
         ScheduleData {
             enemy_id: 61,
             x: 165.0,
-            y: -2123.0,
+            y: -2163.0,
         },
         ScheduleData {
             enemy_id: 62,
             x: 170.0,
-            y: -2126.0,
+            y: -2166.0,
         },
         ScheduleData {
             enemy_id: 63,
             x: 175.0,
-            y: -2129.0,
+            y: -2169.0,
         },
         ScheduleData {
             enemy_id: 64,
             x: 180.0,
-            y: -2132.0,
+            y: -2172.0,
         },
         ScheduleData {
             enemy_id: 40,
-            x: 120.0,
-            y: -2141.0,
+            x: 100.0,
+            y: -2181.0,
         },
         ScheduleData {
             enemy_id: 1,
             x: 100.0,
-            y: -2293.0,
+            y: -2313.0,
+        },
+        ScheduleData {
+            enemy_id: 46,
+            x: 70.0,
+            y: -2084.0,
+        },
+        ScheduleData {
+            enemy_id: 35,
+            x: 70.0,
+            y: -2158.0,
+        },
+        ScheduleData {
+            enemy_id: 35,
+            x: 130.0,
+            y: -2158.0,
         },
     ],
 } }

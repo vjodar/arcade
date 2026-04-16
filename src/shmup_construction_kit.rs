@@ -988,7 +988,7 @@ impl ShmupConstructionKit {
                     },
                     S::EditHealth => {
                         let health = &mut enemy_base_data[current_i].health;
-                        adjust_bounded_i32(ui, "Health", health, 1, 1);
+                        adjust_bounded_f32(ui, "Health", health, 0.1, 0.1);
                         if back_btn(ui) { *substate = S::SelectEnemyBase }
                     },
                 }
