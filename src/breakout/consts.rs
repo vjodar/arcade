@@ -1,5 +1,5 @@
 use macroquad::prelude::{ Vec2, Rect };
-use crate::{ SCREEN_RECT, draw::{ TextBox, FontSize } };
+use crate::{ SCREEN_RECT, draw::{ TextBox, FontSize }, particles::emitters::EmitterName };
 use super::{ components::EmissionTimer, Timer };
 
 pub const GRID_W: usize = 11;
@@ -94,15 +94,15 @@ pub const SCORE_TEXT_BOX: TextBox = LIVES_TEXT_BOX;
 pub const SCORE_INCREMENT: i32 = 10;
 pub const EMISSION_TIMER_BALL_MAIN: EmissionTimer = EmissionTimer {
     timer: Timer::new(0.02, false),
-    emitter_name: "breakout_ball_main",
+    emitter_name: EmitterName::BreakoutBallMain,
 };
 pub const EMISSION_TIMER_BALL_MINI: EmissionTimer = EmissionTimer {
     timer: Timer::new(0.015, true),
-    emitter_name: "breakout_ball_mini",
+    emitter_name: EmitterName::BreakoutBallMini,
 };
 pub const EMISSION_TIMER_BALL_BALLOON: EmissionTimer = EmissionTimer {
     timer: Timer::new(0.06, true),
-    emitter_name: "breakout_ball_balloon",
+    emitter_name: EmitterName::BreakoutBallBalloon,
 };
 pub const BRICK_SHRINK_RATE: Vec2 = Vec2::new(-1.0 * 60.0, -0.5 * 60.0);
 pub const BLINK_DURATION: f32 = 0.15;

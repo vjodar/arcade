@@ -3,7 +3,8 @@ use hecs::Entity;
 use super::consts::*;
 use crate::{ 
     assets::Assets,
-    collision::MAX_SUBSTEP_COUNT,
+    collision::MAX_SUBSTEP_COUNT, 
+    particles::emitters::EmitterName,
 };
 
 pub use crate::{
@@ -51,7 +52,7 @@ impl DespawnQueue {
 
 pub struct EmissionTimer {
     pub timer: Timer,
-    pub emitter_name: &'static str,
+    pub emitter_name: EmitterName,
 }
 
 pub enum Blink {
@@ -75,10 +76,10 @@ impl ExplosionSize {
         rect.offset(pos)
     }
     
-    pub fn get_emitter_name(&self) -> &'static str {
+    pub fn get_emitter_name(&self) -> EmitterName {
         match self {
-            Self::Small => "breakout_bomb_small",
-            Self::Big => "breakout_bomb_big",
+            Self::Small => EmitterName::BreakoutBombSmall,
+            Self::Big => EmitterName::BreakoutBombBig,
         }
     }
 }

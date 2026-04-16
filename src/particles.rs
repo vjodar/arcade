@@ -4,7 +4,6 @@ pub mod editor;
 use std::{
     cmp::PartialOrd,
     f32::consts::TAU,
-    collections::HashMap,
 };
 use macroquad::prelude::{ 
     Vec2, 
@@ -151,17 +150,32 @@ pub struct EmitParams {
     pub direction_offset: f32,
 }
 
-pub struct ParticleEmitter2 {
-    definitions: Vec<(&'static str, Emitter)>,
+pub struct ParticleEmitter {
+    definitions: Vec<(String, Emitter)>,
     spawn_queue: Vec<(EmitterName, Vec2, Option<DrawOrder>, EmitParams)>,
 }
 
-impl ParticleEmitter2 {
+impl ParticleEmitter {
     pub fn new() -> Self {
+        let emitters = &emitters::EMITTERS;
+        let definitions = match emitters.len() {
+            0 => panic!("No Emitter definitions found!"),
+            _ => emitters.iter().cloned().map(|(n, e)| (n.into(), e)).collect(),
+        };
+
         Self {
-            definitions: Vec::from(emitters::EMITTERS),
+            definitions,
             spawn_queue: Vec::new(),
         }
+    }
+
+    pub fn emit(
+        &mut self, 
+        emitter_name: EmitterName,
+        pos: Vec2, 
+        draw_order: Option<DrawOrder>,
+    ) {
+        self.emit_ex(emitter_name, pos, draw_order, EmitParams::default());
     }
 
     pub fn emit_ex(
@@ -174,66 +188,19 @@ impl ParticleEmitter2 {
         self.spawn_queue.push((emitter_name, pos, draw_order, params));
     }
 
+    pub fn emit_batch_ex(
+        &mut self,
+        iter: impl Iterator<Item=(EmitterName, Vec2, Option<DrawOrder>, EmitParams)>,
+    ) {
+        self.spawn_queue.extend(iter);
+    }
+
     pub fn run_on(&mut self, world: &mut World) {
         let spawn_iter = self.spawn_queue
             .drain(..)
             .flat_map(|(name, pos, draw_order, params)| {
                 let (_, emitter) = &self.definitions[name as usize];
                 emitter.emit_ex(pos, draw_order, params)
-            });
-            
-        world.spawn_batch(spawn_iter);
-    }
-}
-
-// Struct to manage particle emission for use in Context
-pub struct ParticleEmitter {
-    emitter_map: HashMap<&'static str, Emitter>,
-    spawn_queue: Vec<(&'static str, Vec2, Option<DrawOrder>, EmitParams)>,
-}
-
-impl ParticleEmitter {
-    pub fn new() -> Self {
-        Self {
-            emitter_map: HashMap::from(emitters::EMITTERS),
-            spawn_queue: Vec::new(),            
-        }
-    }
-
-    pub fn emit(
-        &mut self, 
-        emitter_name: &'static str,
-        pos: Vec2, 
-        draw_order: Option<DrawOrder>,
-    ) {
-        self.emit_ex(emitter_name, pos, draw_order, EmitParams::default());
-    }
-
-    pub fn emit_ex(
-        &mut self, 
-        emitter_name: &'static str,
-        pos: Vec2, 
-        draw_order: Option<DrawOrder>,
-        params: EmitParams,
-    ) {
-        self.spawn_queue.push((emitter_name, pos, draw_order, params));
-    }
-
-    pub fn emit_batch_ex(
-        &mut self,
-        iter: impl Iterator<Item=(&'static str, Vec2, Option<DrawOrder>, EmitParams)>,
-    ) {
-        self.spawn_queue.extend(iter);
-    }
-    
-    pub fn run_on(&mut self, world: &mut World) {
-        let spawn_iter = self.spawn_queue
-            .drain(..)
-            .flat_map(|(name, pos, draw_order, params)| {
-                self.emitter_map
-                    .get(name)
-                    .expect(&format!("Emitter not found: {name}"))
-                    .emit_ex(pos, draw_order, params)
             });
             
         world.spawn_batch(spawn_iter);

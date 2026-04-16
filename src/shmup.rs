@@ -11,7 +11,13 @@ pub mod scheduler;
 use std::collections::{HashSet, HashMap};
 use hecs::Entity;
 use macroquad::{input::{KeyCode, is_key_pressed}, math::{Rect, Vec2}};
-use crate::{context::Context, draw::DrawOrder, shmup::{ai::Ai, bullet::EnemyBullet, components::{Health, Position, SpawnInvulnerability, Velocity}, player::{Player, PlayerState}, scheduler::Scheduler}, utils::BlinkTimer};
+use crate::{
+    context::Context, 
+    draw::DrawOrder, 
+    particles::emitters::EmitterName, 
+    utils::BlinkTimer
+};
+use {ai::Ai, bullet::EnemyBullet, components::{Health, Position, SpawnInvulnerability, Velocity}, player::{Player, PlayerState}, scheduler::Scheduler};
 
 pub const PLAY_AREA: Rect = crate::SCREEN_RECT;
 
@@ -61,7 +67,7 @@ impl Events {
             // Transition Player to dead state
             let query = ctx.world.query_one_mut::<(&mut PlayerState, &mut Position, &mut Velocity, &mut BlinkTimer)>(player_id);
             let (state, Position(pos), Velocity(vel), blink_timer) = query.unwrap();
-            ctx.particle_emitter.emit("breakout_bomb_big", *pos, DrawLayers::Particle.order(0));
+            ctx.particle_emitter.emit(EmitterName::BreakoutBombBig, *pos, DrawLayers::Particle.order(0));
             *state = PlayerState::Dead(Player::DEAD_TIMER, Vec2::new(pos.x, Player::START_POS_Y));
             pos.y = Player::SPAWN_POS_Y;
             *vel = Vec2::ZERO;
@@ -83,7 +89,7 @@ impl Events {
                     if timer.is_running() == false {
                         *hp -= dmg;
                         if *hp <= 0.0 {
-                            ctx.particle_emitter.emit("breakout_bomb_big", pos, DrawLayers::Particle.order(0));
+                            ctx.particle_emitter.emit(EmitterName::BreakoutBombBig, pos, DrawLayers::Particle.order(0));
                             self.despawn.insert(id);
                         }
                     }

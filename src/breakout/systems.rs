@@ -10,7 +10,7 @@ use crate::{
     SCREEN_RECT, 
     draw::draw_buffer::Text, 
     get_virtual_mouse, 
-    particles::systems as particle_systems, 
+    particles::{systems as particle_systems, emitters::EmitterName}, 
     utils::{ TimerResult, shuffle }
 };
 use super::{
@@ -1130,9 +1130,9 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
                 let query = ctx.world.query_one_mut::<(&BallType, &Position)>(id);
                 if let Ok((ball_type, &Position(pos))) = query {
                     let emitter_name = match ball_type {
-                        BallType::Main => "breakout_death_main",
-                        BallType::Mini => "breakout_death_mini",
-                        BallType::Balloon => "breakout_death_balloon",
+                        BallType::Main => EmitterName::BreakoutDeathMain,
+                        BallType::Mini => EmitterName::BreakoutDeathMini,
+                        BallType::Balloon => EmitterName::BreakoutDeathBalloon,
                     };
                     
                     ctx.particle_emitter.emit(emitter_name, pos, None);
@@ -1140,7 +1140,7 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
             },
             
             DespawnActivity::Brick => {
-                let Context { world, command_buffer: cmd, assets, particle_emitter, .. } = ctx;
+                let Context { world, command_buffer: cmd, assets, particle_emitter: particle_emitter2, .. } = ctx;
                 
                 if let Ok((&Position(pos), bomb)) = world.query_one_mut::<(&Position, &Bomb)>(id) {
                     if let Some(powerup) = drop_rate.roll_brick() {
@@ -1149,7 +1149,7 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
                     
                     match bomb {
                         &Bomb::Explode(size) => {
-                            particle_emitter.emit(size.get_emitter_name(), pos, None);
+                            particle_emitter2.emit(size.get_emitter_name(), pos, None);
                             phys.query_rect(size.get_rect(pos))
                                 .filter(|&other| other != id)
                                 .for_each(|id| {
@@ -1187,7 +1187,7 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
             
             DespawnActivity::Paddle => {
                 if let Ok(&Position(pos)) = ctx.world.query_one_mut::<&Position>(id) {
-                    ctx.particle_emitter.emit("breakout_death_paddle", pos, None);
+                    ctx.particle_emitter.emit(EmitterName::BreakoutDeathPaddle, pos, None);
                 }
             },
         }

@@ -3,6 +3,7 @@ use crate::{
     SCREEN_RECT,
     utils::{ Timer, TimerBuilder },
     draw::{ TextBox, FontSize, DrawOrder },
+    particles::emitters::EmitterName,
 };
 
 pub const GRID_W: i32 = 8;
@@ -49,13 +50,13 @@ pub const RAY_SHOOT_DURATION: Vec2 = {
 pub const ACTIVATOR_MOVESPEED: f32 = 4.0 * 60.0;
 pub const ADAPT_MISSILE_SPEED: f32 = 10.0 * 60.0;
 pub const ADAPT_MISSILE_EMITTER_TIMER: Timer = TimerBuilder::new(0.01).elapse().build();
-pub const ADAPT_MISSILE_EMITTER_NAME: &'static str = "bejeweled_adapt_missile";
+pub const ADAPT_MISSILE_EMITTER_NAME: EmitterName = EmitterName::BejeweledAdaptMissile;
 
 pub const BOMB_EXPLOSION_RECT: Rect = {
     let [w, h] = Vec2::new(CELL_SIZE.x * 2.6, CELL_SIZE.y * 2.6).to_array();
     Rect { x: w * -0.5, y: h * -0.5, w, h }
 };
-pub const BOMB_EXPLOSION_EMITTER_NAME: &'static str = "bejeweled_bomb_explosion";
+pub const BOMB_EXPLOSION_EMITTER_NAME: EmitterName = EmitterName::BejeweledBombExplosion;
 
 // Offsets used to determine if a given GridPosition is part of a Match3
 pub const MATCH3_CONFIGURATIONS: [[(i32, i32); 2]; 6] = [
@@ -121,9 +122,9 @@ pub const TEXT_BAR_TEXT_PAUSE_DURATION: f32 = 0.5;
 pub const PARTICLE_EMIITER_TIMER_BOMB: Timer = TimerBuilder::new(0.2).elapse().build();
 pub const PARTICLE_EMIITER_TIMER_STAR: Timer = TimerBuilder::new(0.08).elapse().build();
 pub const PARTICLE_EMIITER_TIMER_ADAPT: Timer = TimerBuilder::new(0.35).elapse().build();
-pub const PARTICLE_EMITTER_NAME_BOMB: &'static str = "bejeweled_effect_bomb";
-pub const PARTICLE_EMITTER_NAME_ADAPT: &'static str = "bejeweled_effect_adapt";
-pub const PARTICLE_EMITTER_NAME_STAR: &'static str = "bejeweled_effect_star";
+pub const PARTICLE_EMITTER_NAME_BOMB: EmitterName= EmitterName::BejeweledEffectBomb;
+pub const PARTICLE_EMITTER_NAME_ADAPT: EmitterName = EmitterName::BejeweledEffectAdapt;
+pub const PARTICLE_EMITTER_NAME_STAR: EmitterName = EmitterName::BejeweledEffectStar;
 
 pub const DROP_PIECE_BASE_SPEED: f32 = 5.0 * 60.0;
 pub const DROP_PIECE_ACCELERATION: f32 = 3.0 * 60.0;

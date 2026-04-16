@@ -1,7 +1,7 @@
 use super::{ *, EmissionArea::*, ParticleDrawtype::*, };
 pub const EMITTERS: [(&'static str, Emitter); 19] = [
     (
-        "my_test_emitter_1",
+        "MyTestEmitter",
         Emitter {
             emission_area: Circle(
                 1.0,
@@ -52,7 +52,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "test_emitter_1",
+        "TestEmitter1",
         Emitter {
             emission_area: Rect(
                 20.0,
@@ -104,7 +104,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "test_emitter_2",
+        "TestEmitter2",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -153,7 +153,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "test_emitter_3",
+        "TestEmitter3",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -202,7 +202,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "test_emitter_4",
+        "TestEmitter4",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -251,7 +251,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "breakout_bomb_big",
+        "BreakoutBombBig",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -300,7 +300,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "breakout_bomb_small",
+        "BreakoutBombSmall",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -349,7 +349,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "breakout_death_paddle",
+        "BreakoutDeathPaddle",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -398,7 +398,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "breakout_death_main",
+        "BreakoutDeathMain",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -447,7 +447,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "breakout_death_mini",
+        "BreakoutDeathMini",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -496,7 +496,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "breakout_death_balloon",
+        "BreakoutDeathBalloon",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -545,7 +545,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "breakout_ball_main",
+        "BreakoutBallMain",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -594,7 +594,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "breakout_ball_mini",
+        "BreakoutBallMini",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -643,7 +643,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "breakout_ball_balloon",
+        "BreakoutBallBalloon",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -692,7 +692,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "bejeweled_effect_bomb",
+        "BejeweledEffectBomb",
         Emitter {
             emission_area: Circle(
                 3.0,
@@ -743,7 +743,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "bejeweled_effect_star",
+        "BejeweledEffectStar",
         Emitter {
             emission_area: Rect(
                 7.0,
@@ -795,7 +795,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "bejeweled_effect_adapt",
+        "BejeweledEffectAdapt",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -844,7 +844,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "bejeweled_adapt_missile",
+        "BejeweledAdaptMissile",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -893,7 +893,7 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
         },
     ),
     (
-        "bejeweled_bomb_explosion",
+        "BejeweledBombExplosion",
         Emitter {
             emission_area: Point,
             emission_count: Range(
@@ -944,24 +944,25 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
 ];
 
 #[derive(Copy, Clone)]
+#[allow(unused)]
 pub enum EmitterName {
-    my_test_emitter_1,
-    test_emitter_1,
-    test_emitter_2,
-    test_emitter_3,
-    test_emitter_4,
-    breakout_bomb_big,
-    breakout_bomb_small,
-    breakout_death_paddle,
-    breakout_death_main,
-    breakout_death_mini,
-    breakout_death_balloon,
-    breakout_ball_main,
-    breakout_ball_mini,
-    breakout_ball_balloon,
-    bejeweled_effect_bomb,
-    bejeweled_effect_star,
-    bejeweled_effect_adapt,
-    bejeweled_adapt_missile,
-    bejeweled_bomb_explosion,
+    MyTestEmitter,
+    TestEmitter1,
+    TestEmitter2,
+    TestEmitter3,
+    TestEmitter4,
+    BreakoutBombBig,
+    BreakoutBombSmall,
+    BreakoutDeathPaddle,
+    BreakoutDeathMain,
+    BreakoutDeathMini,
+    BreakoutDeathBalloon,
+    BreakoutBallMain,
+    BreakoutBallMini,
+    BreakoutBallBalloon,
+    BejeweledEffectBomb,
+    BejeweledEffectStar,
+    BejeweledEffectAdapt,
+    BejeweledAdaptMissile,
+    BejeweledBombExplosion,
 }

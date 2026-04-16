@@ -16,7 +16,6 @@ use super::{
     ParticleDrawtype,
     ParticleSize,
     systems,
-    emitters::EMITTERS,
 };
 
 enum EditVectorState {
@@ -48,30 +47,22 @@ pub struct ParticleEditor {
     state: State,
     ui: Ui,
     current_i: usize, // Index of currently selected editor
-    emitters: Vec<(String, Emitter)>,
 }
 
 impl ParticleEditor {
-    pub fn new(ctx: &Context) -> Self {
-        macroquad::window::request_new_screen_size(600.0, 600.0);
-    
-        let emitters = match EMITTERS.len() {
-            0 => Vec::from([new_emitter_entry(0)]),
-            _ => Vec::from(EMITTERS).into_iter().map(|(n, e)| (n.into(), e)).collect(),
-        };
-        
+    pub fn new(ctx: &Context) -> Self {        
         Self {
             state: State::SelectEmitter,
             ui: Ui::new(ctx),
             current_i: 0,
-            emitters,
         }
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         let ui = &mut self.ui;
-        let emitters_len = self.emitters.len();
-        let (emitter_name, emitter) = &mut self.emitters[self.current_i];
+        let emitters = &mut ctx.particle_emitter.definitions;
+        let emitters_len = emitters.len();
+        let (emitter_name, emitter) = &mut emitters[self.current_i];
 
         if is_key_pressed(K::Space) {
             ctx.world.spawn_batch(emitter.emit(vec2(100.0, 100.0), None));
@@ -80,10 +71,6 @@ impl ParticleEditor {
         if is_key_down(K::RightShift) {
             ctx.draw.rect(SCREEN_RECT, WHITE, None)
         }
-
-        ctx.command_buffer.run_on(&mut ctx.world);        
-        systems::update_particles(ctx);            
-        systems::draw_particles(ctx);
         
         match &mut self.state {
             State::SelectEmitter => {
@@ -132,15 +119,15 @@ impl ParticleEditor {
                     };
                 } else if new {
                     self.current_i = emitters_len;
-                    self.emitters.push(new_emitter_entry(self.current_i));
+                    emitters.push(new_emitter_entry(self.current_i));
                     
                 } else if duplicate {
                     self.current_i += 1;
-                    let duplicate = (format!("{emitter_name}_copy"), emitter.clone());
-                    self.emitters.insert(self.current_i, duplicate);
+                    let duplicate = (format!("{emitter_name}Copy"), emitter.clone());
+                    emitters.insert(self.current_i, duplicate);
                     
                 } else if emitters_len > 1 && delete {
-                    self.emitters.remove(self.current_i);
+                    emitters.remove(self.current_i);
                     if self.current_i > 0 {
                         self.current_i -= 1;
                     }
@@ -211,34 +198,35 @@ impl ParticleEditor {
             State::RenameEmitter(name) => {
                 let mut back = back_btn(ui);
                 ui.tree("Rename Emitter", |ui| {
-                    ui.label(&format!("New Name: {name}"));                    
+                    ui.label(&format!("New Name: {name}"));
+                    let mut letter = None;              
                     match get_last_key_pressed() {
-                        Some(K::A) => name.push('a'),
-                        Some(K::B) => name.push('b'),
-                        Some(K::C) => name.push('c'),
-                        Some(K::D) => name.push('d'),
-                        Some(K::E) => name.push('e'),
-                        Some(K::F) => name.push('f'),
-                        Some(K::G) => name.push('g'),
-                        Some(K::H) => name.push('h'),
-                        Some(K::I) => name.push('i'),
-                        Some(K::J) => name.push('j'),
-                        Some(K::K) => name.push('k'),
-                        Some(K::L) => name.push('l'),
-                        Some(K::M) => name.push('m'),
-                        Some(K::N) => name.push('n'),
-                        Some(K::O) => name.push('o'),
-                        Some(K::P) => name.push('p'),
-                        Some(K::Q) => name.push('q'),
-                        Some(K::R) => name.push('r'),
-                        Some(K::S) => name.push('s'),
-                        Some(K::T) => name.push('t'),
-                        Some(K::U) => name.push('u'),
-                        Some(K::V) => name.push('v'),
-                        Some(K::W) => name.push('w'),
-                        Some(K::X) => name.push('x'),
-                        Some(K::Y) => name.push('y'),
-                        Some(K::Z) => name.push('z'),
+                        Some(K::A) => letter = Some('a'),
+                        Some(K::B) => letter = Some('b'),
+                        Some(K::C) => letter = Some('c'),
+                        Some(K::D) => letter = Some('d'),
+                        Some(K::E) => letter = Some('e'),
+                        Some(K::F) => letter = Some('f'),
+                        Some(K::G) => letter = Some('g'),
+                        Some(K::H) => letter = Some('h'),
+                        Some(K::I) => letter = Some('i'),
+                        Some(K::J) => letter = Some('j'),
+                        Some(K::K) => letter = Some('k'),
+                        Some(K::L) => letter = Some('l'),
+                        Some(K::M) => letter = Some('m'),
+                        Some(K::N) => letter = Some('n'),
+                        Some(K::O) => letter = Some('o'),
+                        Some(K::P) => letter = Some('p'),
+                        Some(K::Q) => letter = Some('q'),
+                        Some(K::R) => letter = Some('r'),
+                        Some(K::S) => letter = Some('s'),
+                        Some(K::T) => letter = Some('t'),
+                        Some(K::U) => letter = Some('u'),
+                        Some(K::V) => letter = Some('v'),
+                        Some(K::W) => letter = Some('w'),
+                        Some(K::X) => letter = Some('x'),
+                        Some(K::Y) => letter = Some('y'),
+                        Some(K::Z) => letter = Some('z'),
                         Some(K::Key1) => name.push('1'),
                         Some(K::Key2) => name.push('2'),
                         Some(K::Key3) => name.push('3'),
@@ -249,13 +237,15 @@ impl ParticleEditor {
                         Some(K::Key8) => name.push('8'),
                         Some(K::Key9) => name.push('9'),
                         Some(K::Key0) => name.push('0'),
-                        Some(K::Minus) if is_key_down(K::LeftShift) => name.push('_'),
                         Some(K::Backspace) => { name.pop(); },
                         Some(K::Enter) => {
                             *emitter_name = name.to_string();
                             back = true;
                         },
                         _ => (),
+                    }
+                    if let Some(l) = letter {
+                        name.push(if is_key_down(K::LeftShift) { l.to_ascii_uppercase() } else { l });
                     }
                 });
                 if back { self.state = State::SelectEmitter }
@@ -265,8 +255,12 @@ impl ParticleEditor {
         ui.flush(&mut ctx.draw);
         
         if is_key_pressed(K::S) && is_control_down() {
-            save(&self.emitters);
+            save(&emitters);
         }
+
+        ctx.command_buffer.run_on(&mut ctx.world);
+        systems::update_particles(ctx);
+        systems::draw_particles(ctx);
         
         match is_key_pressed(K::Delete) {
             true => Some("Breakout"),
@@ -448,6 +442,7 @@ pub const EMITTERS: [(&'static str, Emitter); {len}] = {emitters:#?};");
 fn write_emitter_name_enum(src: &mut String, emitters: &[(String, Emitter)]) {
     src.push_str("\n");
     src.push_str("\n#[derive(Copy, Clone)]");
+    src.push_str("\n#[allow(unused)]");
     src.push_str("\npub enum EmitterName {");
     emitters.iter().for_each(|(n, _)| src.push_str(&format!("\n    {n},")));
     src.push_str("\n}");
