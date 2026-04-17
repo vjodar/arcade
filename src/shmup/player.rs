@@ -9,7 +9,7 @@ use super::{
 };
 
 // Components
-pub struct Beam(pub Rect);
+pub struct Beam(pub Rect, pub Timer);
 pub struct FireHoldTimer(pub Timer);
 pub enum PlayerState {
 	Idle,
@@ -37,6 +37,8 @@ impl Player {
     const START_POS: Vec2 = vec2(Self::START_POS_X, Self::START_POS_Y);
     const HITBOX: Rect = Rect { x: -1.0, y: -5.0, w: 2.0, h: 2.0 };
     const FIRE_HOLD_DURATION: f32 = 0.5;
+
+    const BEAM_PARTICLE_EMISSION_TIMER: Timer = TimerBuilder::new(0.05).elapse().build();
     
     pub fn new(ctx: &mut Context) -> hecs::Entity {
         let sprite = ctx.assets.get_sprite("shmup_player");
@@ -53,7 +55,7 @@ impl Player {
                 Hitbox(Self::HITBOX),
                 bullet_pattern,
                 FireHoldTimer(fire_hold_timer),
-                Beam(Rect::default()),
+                Beam(Rect::default(), Self::BEAM_PARTICLE_EMISSION_TIMER),
                 BlinkTimer::default(),
             )
         )

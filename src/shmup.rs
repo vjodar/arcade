@@ -17,7 +17,7 @@ use crate::{
     particles::emitters::EmitterName, 
     utils::BlinkTimer
 };
-use {ai::Ai, bullet::EnemyBullet, components::{Health, Position, SpawnInvulnerability, Velocity}, player::{Player, PlayerState}, scheduler::Scheduler};
+use {ai::Ai, bullet::EnemyBullet, components::*, player::{Player, PlayerState}, scheduler::Scheduler};
 
 pub const PLAY_AREA: Rect = crate::SCREEN_RECT;
 
@@ -63,33 +63,40 @@ impl Events {
     fn flush(&mut self, ctx: &mut Context, player_id: Entity) {
         if self.is_player_killed {
             self.is_player_killed = false;
-            
+
             // Transition Player to dead state
             let query = ctx.world.query_one_mut::<(&mut PlayerState, &mut Position, &mut Velocity, &mut BlinkTimer)>(player_id);
             let (state, Position(pos), Velocity(vel), blink_timer) = query.unwrap();
-            ctx.particle_emitter.emit(EmitterName::BreakoutBombBig, *pos, DrawLayers::Particle.order(0));
+            let emitter_name = EmitterName::BreakoutBombBig;
+            let draw_order = DrawLayers::Particle.order(0);
+            ctx.particle_emitter.emit(emitter_name, *pos, draw_order);
             *state = PlayerState::Dead(Player::DEAD_TIMER, Vec2::new(pos.x, Player::START_POS_Y));
             pos.y = Player::SPAWN_POS_Y;
             *vel = Vec2::ZERO;
             *blink_timer = Player::RESPAWN_BLINK_TIMER;
             
-            // Despawn all bullets
-            let to_despawn = ctx.world
-                .query_mut::<&EnemyBullet>()
+            // Clear all enemy bullets
+            ctx.world
+                .query_mut::<&Position>()
+                .with::<&EnemyBullet>()
                 .into_iter()
-                .map(|(id, _)| id);
-            self.despawn.extend(to_despawn);
+                .for_each(|(id, &Position(pos))| {
+                    let emitter_name = EmitterName::ShmupBulletClear;
+                    let draw_order = DrawLayers::Particle.order(0);
+                    ctx.particle_emitter.emit(emitter_name, pos, draw_order);
+                    self.despawn.insert(id);
+                });
         }
 
         self.damage_enemy
             .drain()
             .for_each(|(id, dmg)| {
-                let query = ctx.world.query_one_mut::<(&Ai, &SpawnInvulnerability, &mut Health, &Position)>(id);
-                if let Ok((_, SpawnInvulnerability(timer), Health(hp), &Position(pos))) = query {
+                let query = ctx.world.query_one_mut::<(&Ai, &SpawnInvulnerability, &mut Health, &Position, &DeathParticle)>(id);
+                if let Ok((_, SpawnInvulnerability(timer), Health(hp), &Position(pos), &DeathParticle(emitter_name))) = query {
                     if timer.is_running() == false {
                         *hp -= dmg;
                         if *hp <= 0.0 {
-                            ctx.particle_emitter.emit(EmitterName::BreakoutBombBig, pos, DrawLayers::Particle.order(0));
+                            ctx.particle_emitter.emit(emitter_name, pos, DrawLayers::Particle.order(0));
                             self.despawn.insert(id);
                         }
                     }
@@ -142,13 +149,14 @@ impl Shmup {
 
 pub mod components {
     use macroquad::math::{Rect, Vec2};
-    use crate::utils::Timer;
+    use crate::{particles::emitters::EmitterName, utils::Timer};
 
     pub struct Position(pub Vec2);
     pub struct Velocity(pub Vec2);
     pub struct Health(pub f32);
     pub struct Hitbox(pub Rect);
     pub struct SpawnInvulnerability(pub Timer);
+    pub struct DeathParticle(pub EmitterName);
 }
 
 pub mod systems {
@@ -157,7 +165,7 @@ pub mod systems {
     use crate::{
         collision, context::Context, draw::{DrawOrder, Sprite}, 
         utils::{BlinkTimer, BlinkTimerResult, TimerResult},
-        particles::systems as particle_systems,
+        particles::{emitters::EmitterName, systems as particle_systems},
     };
     use super::{
         PLAY_AREA,
@@ -348,7 +356,7 @@ pub mod systems {
         events: &mut Events,
     ) {
         let query = ctx.world.query_one_mut::<(&mut Beam, &PlayerState, &Position, &Sprite)>(player);
-        let (Beam(beam_rect), state, Position(pos), spr) = query.unwrap();
+        let (Beam(beam_rect, emission_timer), state, Position(pos), spr) = query.unwrap();
         
         if let PlayerState::Beam = state {
             let beam_w = Player::BEAM_WIDTH;
@@ -368,6 +376,11 @@ pub mod systems {
             // Damage the beamed enemy 
             if let Some(enemy) = damaged_enemy {
                 events.damage_enemy(enemy, Player::BEAM_DAMAGE * get_frame_time());
+                if let TimerResult::Elapsed = emission_timer.update() {
+                    let name = EmitterName::ShmupBeam;
+                    let order = DrawLayers::Particle.order(0);
+                    ctx.particle_emitter.emit(name, vec2(pos.x, top), order);
+                }
             }
             
             // Update Beam rect
@@ -429,6 +442,11 @@ pub mod systems {
                         *pos = result.position;  
                         events.damage_enemy(enemy_id, Player::SHOT_DAMAGE);
                         events.despawn(bullet_id);
+                        ctx.particle_emitter.emit(
+                            EmitterName::ShmupBullet, 
+                            vec2(pos.x + bullet.w * 0.5, pos.y), 
+                            DrawLayers::Particle.order(0)
+                        );
                     }
                 }
             })
@@ -504,7 +522,7 @@ pub mod systems {
         ctx.world
             .query_mut::<(&PlayerState, &Beam)>()
             .into_iter()
-            .filter_map(|(_, (state, &Beam(r)))| match state {
+            .filter_map(|(_, (state, &Beam(r, _)))| match state {
                 PlayerState::Beam => Some(r),
                 _ => None,
             })

@@ -1,5 +1,5 @@
 use super::{ *, EmissionArea::*, ParticleDrawtype::*, };
-pub const EMITTERS: [(&'static str, Emitter); 19] = [
+pub const EMITTERS: [(&'static str, Emitter); 24] = [
     (
         "MyTestEmitter",
         Emitter {
@@ -941,6 +941,257 @@ pub const EMITTERS: [(&'static str, Emitter); 19] = [
             ),
         },
     ),
+    (
+        "ShmupBulletClear",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                1,
+                1,
+            ),
+            particle_lifespan: Range(
+                0.4,
+                0.4,
+            ),
+            particle_drawtype: DrawCircleOutline,
+            particle_size: ParticleSize {
+                start: Range(
+                    0.0,
+                    0.0,
+                ),
+                end: Range(
+                    7.0,
+                    7.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                0.0,
+                0.0,
+            ),
+        },
+    ),
+    (
+        "ShmupBeam",
+        Emitter {
+            emission_area: Rect(
+                12.0,
+                5.0,
+            ),
+            emission_count: Range(
+                3,
+                6,
+            ),
+            particle_lifespan: Range(
+                0.4,
+                0.8,
+            ),
+            particle_drawtype: DrawCircleBordered,
+            particle_size: ParticleSize {
+                start: Range(
+                    5.0,
+                    8.0,
+                ),
+                end: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                0.0,
+                0.0,
+            ),
+        },
+    ),
+    (
+        "ShmupBullet",
+        Emitter {
+            emission_area: Rect(
+                2.0,
+                2.0,
+            ),
+            emission_count: Range(
+                1,
+                1,
+            ),
+            particle_lifespan: Range(
+                0.4,
+                0.8,
+            ),
+            particle_drawtype: DrawCircleBordered,
+            particle_size: ParticleSize {
+                start: Range(
+                    5.0,
+                    8.0,
+                ),
+                end: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                0.0,
+                0.0,
+            ),
+        },
+    ),
+    (
+        "ShmupExplosionBig",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                15,
+                30,
+            ),
+            particle_lifespan: Range(
+                0.2,
+                1.0,
+            ),
+            particle_drawtype: DrawCircleBordered,
+            particle_size: ParticleSize {
+                start: Range(
+                    4.0,
+                    12.0,
+                ),
+                end: Range(
+                    0.0,
+                    1.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    100.0,
+                    200.0,
+                ),
+                direction: Range(
+                    0.0,
+                    360.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    60.0,
+                    180.0,
+                ),
+                direction: Range(
+                    240.0,
+                    300.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                15.0,
+                40.0,
+            ),
+        },
+    ),
+    (
+        "ShmupExplosionSmall",
+        Emitter {
+            emission_area: Point,
+            emission_count: Range(
+                8,
+                13,
+            ),
+            particle_lifespan: Range(
+                0.39999992,
+                1.0,
+            ),
+            particle_drawtype: DrawCircleBordered,
+            particle_size: ParticleSize {
+                start: Range(
+                    5.0,
+                    7.0,
+                ),
+                end: Range(
+                    0.0,
+                    1.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    50.0,
+                    150.0,
+                ),
+                direction: Range(
+                    0.0,
+                    360.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    100.0,
+                    140.0,
+                ),
+                direction: Range(
+                    270.0,
+                    270.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                20.0,
+                40.0,
+            ),
+        },
+    ),
 ];
 
 #[derive(Copy, Clone, Debug)]
@@ -965,4 +1216,9 @@ pub enum EmitterName {
     BejeweledEffectAdapt,
     BejeweledAdaptMissile,
     BejeweledBombExplosion,
+    ShmupBulletClear,
+    ShmupBeam,
+    ShmupBullet,
+    ShmupExplosionBig,
+    ShmupExplosionSmall,
 }

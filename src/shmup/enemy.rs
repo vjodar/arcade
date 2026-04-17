@@ -1,13 +1,13 @@
 use macroquad::math::{Rect, Vec2};
-
 use crate::{
-    assets::Assets,
-    draw::{ DrawOrder, Sprite },
+    assets::Assets, 
+    draw::{ DrawOrder, Sprite }, 
+    particles::emitters::EmitterName, 
     utils::{Timer, TimerBuilder},
-    shmup::{
-        DrawLayers, ai::Ai, components::{Health, Hitbox, Position, SpawnInvulnerability}, definitions::ShmupDefinitions
-    }, 
 };
+use super::{
+    DrawLayers, ai::Ai, components::*, definitions::ShmupDefinitions
+}; 
 
 #[derive(Debug, Clone)]
 pub struct EnemyBaseData {
@@ -40,6 +40,7 @@ pub type EnemyBundle = (
     Ai,
     Health,
     SpawnInvulnerability,
+    DeathParticle,
 );
 
 pub struct Enemy;
@@ -58,6 +59,10 @@ impl Enemy {
         let sprite = assets.get_sprite(base_data.sprite_id).flip_y(true);
 		let ai = Ai::new(ai_id, position, defs);
         let spawn_position = position + ai.spawn_offset;
+        let death_particle_emitter = match sprite.size().x {
+            ..26.0 => EmitterName::ShmupExplosionSmall,
+            _ => EmitterName::ShmupExplosionBig,
+        };
 		
 		(
             sprite,
@@ -67,6 +72,7 @@ impl Enemy {
             ai,
             Health(base_data.health),
             SpawnInvulnerability(Self::SPAWN_INVULNERABILITY_TIMER),
+            DeathParticle(death_particle_emitter),
 		)
 	}
 
