@@ -10,7 +10,7 @@ use macroquad::prelude::{
     rand::{ RandomRange, gen_range },
 };
 use hecs::{ World, Bundle };
-use crate::{FRAMERATE, draw::DrawOrder, particles::emitters::EmitterName};
+use crate::{FRAMERATE, draw::DrawOrder, particles::emitters::{EMITTERS, EmitterName}};
 use components::*;
 
 const DAMPING_FACTOR: f32 = 0.005 * FRAMERATE; // 100% damping at 150.0
@@ -157,14 +157,11 @@ pub struct ParticleEmitter {
 
 impl ParticleEmitter {
     pub fn new() -> Self {
-        let emitters = &emitters::EMITTERS;
-        let definitions = match emitters.len() {
-            0 => panic!("No Emitter definitions found!"),
-            _ => emitters.iter().cloned().map(|(n, e)| (n.into(), e)).collect(),
-        };
-
         Self {
-            definitions,
+            definitions: match EMITTERS.len() {
+                0 => panic!("No Emitter definitions found!"),
+                _ => EMITTERS.iter().cloned().map(|(n, e)| (n.into(), e)).collect(),
+            },
             spawn_queue: Vec::new(),
         }
     }

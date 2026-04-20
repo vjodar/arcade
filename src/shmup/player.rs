@@ -1,11 +1,12 @@
 use macroquad::prelude::*;
 use crate::{
-    FRAMERATE, context::Context, shmup::DrawLayers, utils::{BlinkTimer, Timer, TimerBuilder}
+    FRAMERATE, context::Context, utils::{BlinkTimer, Timer, TimerBuilder}
 };
 use super::{
     PLAY_AREA,
+    DrawLayers,
     bullet_pattern::BulletPattern,
-    components::{Position, Velocity, Hitbox},
+    components::{Position, Velocity, Hitbox, Lives},
 };
 
 // Components
@@ -27,8 +28,7 @@ impl Player {
 	pub const BEAM_WIDTH: f32 = 10.0;
 	pub const BEAM_DAMAGE: f32 = 1.0;
     pub const DEAD_TIMER: Timer = TimerBuilder::new(0.5).build();
-    pub const RESPAWN_BLINK_TIMER: BlinkTimer = BlinkTimer::new(TimerBuilder::new(0.1).build(), 10);
-    
+    pub const RESPAWN_BLINK_TIMER: BlinkTimer = BlinkTimer::new(TimerBuilder::new(0.1).build(), 10);    
     const SPAWN_POS_X: f32 = PLAY_AREA.x + PLAY_AREA.w * 0.5;
     pub const SPAWN_POS_Y: f32 = PLAY_AREA.y + PLAY_AREA.w * 1.1;
     const SPAWN_POS: Vec2 = vec2(Self::SPAWN_POS_X, Self::SPAWN_POS_Y);
@@ -37,8 +37,8 @@ impl Player {
     const START_POS: Vec2 = vec2(Self::START_POS_X, Self::START_POS_Y);
     const HITBOX: Rect = Rect { x: -1.0, y: -5.0, w: 2.0, h: 2.0 };
     const FIRE_HOLD_DURATION: f32 = 0.5;
-
     const BEAM_PARTICLE_EMISSION_TIMER: Timer = TimerBuilder::new(0.05).elapse().build();
+    const STARTING_LIVES: i8 = 0;
     
     pub fn new(ctx: &mut Context) -> hecs::Entity {
         let sprite = ctx.assets.get_sprite("shmup_player");
@@ -57,6 +57,7 @@ impl Player {
                 FireHoldTimer(fire_hold_timer),
                 Beam(Rect::default(), Self::BEAM_PARTICLE_EMISSION_TIMER),
                 BlinkTimer::default(),
+                Lives(Self::STARTING_LIVES),
             )
         )
     }

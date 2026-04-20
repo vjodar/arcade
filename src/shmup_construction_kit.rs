@@ -13,6 +13,7 @@ use crate::{
     SCREEN_RECT, 
     context::Context, 
     draw::{DrawOrder, Sprite, TextBox, draw_buffer::{DrawBuffer, Text}}, 
+    particles::emitters::EmitterName,
     shmup::{
         DrawLayers, ai::*, bullet::{BulletSize, TunnelingVelocity,}, bullet_pattern::*, components::{Hitbox, Position, Velocity}, definitions::ShmupDefinitions, emitter::*, enemy::*, scheduler::* 
 	}, 
@@ -943,6 +944,7 @@ impl ShmupConstructionKit {
                             if ui.btn_press(K::Q, "Edit sprite_id") { *substate = S::EditSpriteId }
                             if ui.btn_press(K::W, "Edit hitbox") { *substate = S::EditHitbox }
                             if ui.btn_press(K::E, "Edit Health") { *substate = S::EditHealth }
+                            if ui.btn_press(K::R, "Edit Death Particle") { *substate = S::EditDeathParticle }
                         });
                         ui.tree("Change Enemy", |ui| {
                             let max_i = enemy_base_data.len() - 1;
@@ -989,6 +991,26 @@ impl ShmupConstructionKit {
                     S::EditHealth => {
                         let health = &mut enemy_base_data[current_i].health;
                         adjust_bounded_f32(ui, "Health", health, 0.1, 0.1);
+                        if back_btn(ui) { *substate = S::SelectEnemyBase }
+                    },
+                    S::EditDeathParticle => {
+                        let death_particle = &mut enemy_base_data[current_i].death_particle;
+                        ui.tree(&format!("DeathParticle: {death_particle:?}"), |ui| {
+                            use EmitterName as EN;
+                            let left = ui.btn_press(K::Left, "prev emitter");
+                            let right = ui.btn_press(K::Right, "next emitter");
+                            let next = match (*death_particle, left, right) {
+                                (EN::ShmupExplosionSmall, true, false) => Some(EN::ShmupExplosionBig),
+                                (EN::ShmupExplosionSmall, false, true) => Some(EN::ShmupExplosionBig),
+                                (EN::ShmupExplosionBig, true, false) => Some(EN::ShmupExplosionSmall),
+                                (EN::ShmupExplosionBig, false, true) => Some(EN::ShmupExplosionSmall),
+                                _ => None,
+                            };
+                            if let Some(new) = next { 
+                                *death_particle = new;
+                                rebuild = true; 
+                            };
+                        });
                         if back_btn(ui) { *substate = S::SelectEnemyBase }
                     },
                 }
@@ -1639,8 +1661,9 @@ fn draw_pattern_trajectory(
 
 fn export_definitions(defs: &ShmupDefinitions) -> io::Result<()> {    
 	let mut contents = format!(
-"use macroquad::prelude::Rect;
-use crate::shmup::{{
+"use macroquad::math::Rect;
+use crate::particles::emitters::EmitterName::*;
+use super::{{
     emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
     bullet_pattern::{{ EmitterEntry, PatternData }},
     ai::{{ AiData, AiAction::* }},

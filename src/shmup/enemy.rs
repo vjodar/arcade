@@ -6,7 +6,10 @@ use crate::{
     utils::{Timer, TimerBuilder},
 };
 use super::{
-    DrawLayers, ai::Ai, components::*, definitions::ShmupDefinitions
+    definitions::ShmupDefinitions,
+    DrawLayers, 
+    ai::Ai, 
+    components::{Position, Hitbox, Health, SpawnInvulnerability, DeathParticle, Boss}, 
 }; 
 
 #[derive(Debug, Clone)]
@@ -14,6 +17,7 @@ pub struct EnemyBaseData {
     pub sprite_id: &'static str,
     pub hitbox: Rect,
     pub health: f32,
+    pub death_particle: EmitterName,
 }
 
 impl EnemyBaseData {
@@ -22,6 +26,7 @@ impl EnemyBaseData {
             sprite_id: "shmup_enemy_00",
             hitbox: Rect::new(0.0, 0.0, 20.0, 20.0),
             health: 1.0,
+            death_particle: EmitterName::ShmupExplosionSmall,
         }
     }
 }
@@ -30,6 +35,7 @@ impl EnemyBaseData {
 pub struct EnemyData {
     pub enemy_base_id: usize,
     pub ai_id: usize,
+    pub is_boss: bool,
 }
 
 pub type EnemyBundle = (
@@ -41,6 +47,7 @@ pub type EnemyBundle = (
     Health,
     SpawnInvulnerability,
     DeathParticle,
+    Boss,
 );
 
 pub struct Enemy;
@@ -54,15 +61,11 @@ impl Enemy {
         assets: &Assets,
         sort_order: u32,
     ) -> EnemyBundle {
-		let EnemyData { enemy_base_id, ai_id } = defs.enemy_data[id];
+		let EnemyData { enemy_base_id, ai_id, is_boss } = defs.enemy_data[id];
         let base_data = &defs.enemy_base_data[enemy_base_id];
         let sprite = assets.get_sprite(base_data.sprite_id).flip_y(true);
 		let ai = Ai::new(ai_id, position, defs);
         let spawn_position = position + ai.spawn_offset;
-        let death_particle_emitter = match sprite.size().x {
-            ..26.0 => EmitterName::ShmupExplosionSmall,
-            _ => EmitterName::ShmupExplosionBig,
-        };
 		
 		(
             sprite,
@@ -72,7 +75,8 @@ impl Enemy {
             ai,
             Health(base_data.health),
             SpawnInvulnerability(Self::SPAWN_INVULNERABILITY_TIMER),
-            DeathParticle(death_particle_emitter),
+            DeathParticle(base_data.death_particle),
+            Boss(is_boss),
 		)
 	}
 

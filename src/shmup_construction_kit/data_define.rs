@@ -26,6 +26,7 @@ pub enum EditEnemyBaseState {
     EditSpriteId,
     EditHitbox,
     EditHealth,
+    EditDeathParticle,
 }
 
 pub enum EditBulletSplitState {
