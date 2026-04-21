@@ -3987,327 +3987,326 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             enemy_base_id: 2,
             ai_id: 5,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 1,
             ai_id: 4,
-            is_boss: true,
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 4,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 3,
             ai_id: 0,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 0,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 5,
             ai_id: 3,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 2,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 7,
             ai_id: 1,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 6,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 7,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 8,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 9,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 10,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 12,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 13,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 11,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 14,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 15,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 16,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 17,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 18,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 19,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 20,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 21,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 22,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 23,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 24,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 25,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 26,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 27,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 28,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 29,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 30,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 31,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 32,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 7,
             ai_id: 33,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 34,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 35,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 36,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 37,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 9,
             ai_id: 38,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 39,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 40,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 41,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 42,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 5,
             ai_id: 43,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 5,
             ai_id: 44,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 45,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 46,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 47,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 48,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 49,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 50,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 51,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 52,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 53,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 54,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 55,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 56,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 57,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 58,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 59,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 60,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 61,
-            is_boss: false,
+            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 62,
-            is_boss: false,
+            
         },
     ],
     schedule_data: vec![

@@ -15,14 +15,13 @@ use crate::{
     context::Context, 
     draw::DrawOrder, 
     particles::emitters::EmitterName, 
-    utils::{Timer, TimerBuilder, BlinkTimer},
+    utils::BlinkTimer,
 };
 use {
     ai::Ai, 
     components::*,
     player::{Player, PlayerState}, 
     scheduler::Scheduler,
-    systems::BossDefeated,
 };
 
 pub const PLAY_AREA: Rect = crate::SCREEN_RECT;
@@ -66,9 +65,7 @@ impl Events {
         self.despawn.insert(id);
     }
 
-    fn flush(&mut self, ctx: &mut Context, player_id: Entity) -> Option<BossDefeated> {
-        let mut result = None;
-
+    fn flush(&mut self, ctx: &mut Context, player_id: Entity) {
         if self.is_player_killed {
             self.is_player_killed = false;
 
@@ -89,21 +86,16 @@ impl Events {
         self.damage_enemy
             .drain()
             .for_each(|(id, dmg)| {
-                let query = ctx.world.query_one_mut::<(&Ai, &SpawnInvulnerability, &mut Health, &Position, &DeathParticle, &Boss)>(id);
-                if let Ok((_, SpawnInvulnerability(timer), Health(hp), &Position(pos), &DeathParticle(emitter_name), &Boss(is_boss))) = query {
+                let query = ctx.world.query_one_mut::<(&Ai, &SpawnInvulnerability, &mut Health, &Position, &DeathParticle)>(id);
+                if let Ok((_, SpawnInvulnerability(timer), Health(hp), &Position(pos), &DeathParticle(emitter_name))) = query {
                     if timer.is_running() == false {
                         *hp -= dmg;
-                        match dbg!(*hp <= 0.0, is_boss) {
-                            (true, true) => {
-                                self.despawn.extend(systems::clear_bullets(ctx));
-                                result = Some(BossDefeated(id));
-                            },
-                            (true, false) => {
-                                ctx.particle_emitter.emit(emitter_name, pos, DrawLayers::Particle.order(0));
-                                self.despawn.insert(id);
-                            },
-                            (false, _) => (),
+                        if *hp <= 0.0 {
+                            ctx.particle_emitter.emit(emitter_name, pos, DrawLayers::Particle.order(0));
+                            self.despawn.insert(id);
                         }
+                        // TODO: if last enemy is now dead, clear bullets
+                        // self.despawn.extend(systems::clear_bullets(ctx));
                     }
 
                     return;
@@ -111,27 +103,12 @@ impl Events {
             });
 
         self.despawn.drain().for_each(|id| ctx.world.despawn(id).unwrap());
-
-        result
     }
 }
 
 enum GameState {
 	Play,
-    BlowUpBoss { 
-        boss_id: Entity, 
-        explosion_timer: Timer,
-    },
     GameOver,
-}
-
-impl GameState {
-    pub fn blow_up_boss(boss_id: Entity) -> Self {
-        Self::BlowUpBoss { 
-            boss_id, 
-            explosion_timer: TimerBuilder::new(0.1).elapse().build(),
-        }
-    }
 }
 
 pub struct Shmup {
@@ -179,13 +156,21 @@ pub mod components {
     pub struct SpawnInvulnerability(pub Timer);
     pub struct DeathParticle(pub EmitterName);
     pub struct Lives(pub i8);
-    pub struct Boss(pub bool);
+    pub struct DeathBehavior {
+        pub final_explosion: EmitterName,
+        pub explosion: Option<DeathExplosion>,
+    }
+
+    struct DeathExplosion {
+        emitter: EmitterName,
+        explosion_interval: Timer,
+        duration: Timer,
+    }
 }
 
 pub mod systems {
     use hecs::Entity;
     use macroquad::{
-        rand,
         color::{LIME, WHITE}, 
         input::{KeyCode, is_key_down, is_key_pressed}, 
         math::{Rect, Vec2, vec2}, 
@@ -209,7 +194,6 @@ pub mod systems {
     };
 
     struct NoMorePlayerLives;
-    pub struct BossDefeated(pub Entity);
 
     pub fn update(game: &mut Shmup, ctx: &mut Context) {
         match &mut game.state { 
@@ -242,31 +226,29 @@ pub mod systems {
                 particle_systems::update_particles(ctx);
                 
 				game.scheduler.update(ctx);
-                if let Some(BossDefeated(boss_id)) = events.flush(ctx, player) {
-                    game.state = GameState::blow_up_boss(boss_id);
-                }
+                events.flush(ctx, player);
                 ctx.command_buffer.run_on(&mut ctx.world);
                 ctx.particle_emitter.run_on(&mut ctx.world);
 			},
-            GameState::BlowUpBoss { boss_id, explosion_timer } => {
-                particle_systems::update_particles(ctx);
+            // GameState::BlowUpBoss { boss_id, explosion_timer } => {
+            //     particle_systems::update_particles(ctx);
 
-                // TODO: Move Boss to PALY_AREA.center()
-                if let TimerResult::Elapsed = explosion_timer.update() {
-                    let query = ctx.world.query_one_mut::<(&Position, &Sprite)>(*boss_id);
-                    let (&Position(pos), sprite) = query.unwrap();
-                    let size = sprite.size();
-                    let (min, max) = (pos - size * 0.5, pos + size * 0.5);
-                    let x = rand::gen_range(min.x, max.x);
-                    let y = rand::gen_range(min.y, max.y);
-                    let emitter_names = [EmitterName::ShmupExplosionBig, EmitterName::ShmupExplosionSmall];
-                    let emitter_name = emitter_names[rand::gen_range(0, emitter_names.len())];
-                    let draw_order = DrawLayers::Particle.order(0);
-                    ctx.particle_emitter.emit(emitter_name, vec2(x, y), draw_order);
-                }
+            //     // TODO: Move Boss to PALY_AREA.center()
+            //     if let TimerResult::Elapsed = explosion_timer.update() {
+            //         let query = ctx.world.query_one_mut::<(&Position, &Sprite)>(*boss_id);
+            //         let (&Position(pos), sprite) = query.unwrap();
+            //         let size = sprite.size();
+            //         let (min, max) = (pos - size * 0.5, pos + size * 0.5);
+            //         let x = rand::gen_range(min.x, max.x);
+            //         let y = rand::gen_range(min.y, max.y);
+            //         let emitter_names = [EmitterName::ShmupExplosionBig, EmitterName::ShmupExplosionSmall];
+            //         let emitter_name = emitter_names[rand::gen_range(0, emitter_names.len())];
+            //         let draw_order = DrawLayers::Particle.order(0);
+            //         ctx.particle_emitter.emit(emitter_name, vec2(x, y), draw_order);
+            //     }
 
-                ctx.particle_emitter.run_on(&mut ctx.world);
-            },
+            //     ctx.particle_emitter.run_on(&mut ctx.world);
+            // },
             GameState::GameOver => {
                 if is_key_pressed(KeyCode::Space) {
 
@@ -282,10 +264,6 @@ pub mod systems {
                 draw_beam(ctx);
                 particle_systems::draw_particles(ctx);
                 // _draw_hitboxes(ctx);
-            },
-            GameState::BlowUpBoss {..} => {
-                draw_sprites(ctx);
-                particle_systems::draw_particles(ctx);
             },
             GameState::GameOver => {
 

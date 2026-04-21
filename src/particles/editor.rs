@@ -426,15 +426,14 @@ fn back_btn(ui: &mut Ui) -> bool {
 }
 
 fn save(emitters: &[(String, Emitter)]) {
-    let len = emitters.len();
     let mut contents = format!(
 "use super::{{ *, EmissionArea::*, ParticleDrawtype::*, }};
-pub const EMITTERS: [(&'static str, Emitter); {len}] = {emitters:#?};");
+pub const EMITTERS: &[(&'static str, Emitter)] = {emitters:#?};");
     write_emitter_name_enum(&mut contents, emitters);
     let path = "src/particles/emitters.rs";
-	match std::fs::write(path, &contents).is_ok() {
-        true => println!("{path} saved successfully!"),
-        false => println!("{path} write failed! Output: {contents}"),
+	match std::fs::write(path, &contents) {
+        Ok(()) => println!("{path} saved successfully!"),
+        Err(e) => println!("{path} write failed with error: {e:?} Output: {contents}"),
     };	
 }
 

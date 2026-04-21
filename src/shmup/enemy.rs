@@ -9,7 +9,7 @@ use super::{
     definitions::ShmupDefinitions,
     DrawLayers, 
     ai::Ai, 
-    components::{Position, Hitbox, Health, SpawnInvulnerability, DeathParticle, Boss}, 
+    components::{Position, Hitbox, Health, SpawnInvulnerability, DeathParticle}, 
 }; 
 
 #[derive(Debug, Clone)]
@@ -35,7 +35,6 @@ impl EnemyBaseData {
 pub struct EnemyData {
     pub enemy_base_id: usize,
     pub ai_id: usize,
-    pub is_boss: bool,
 }
 
 pub type EnemyBundle = (
@@ -47,7 +46,6 @@ pub type EnemyBundle = (
     Health,
     SpawnInvulnerability,
     DeathParticle,
-    Boss,
 );
 
 pub struct Enemy;
@@ -61,7 +59,7 @@ impl Enemy {
         assets: &Assets,
         sort_order: u32,
     ) -> EnemyBundle {
-		let EnemyData { enemy_base_id, ai_id, is_boss } = defs.enemy_data[id];
+		let EnemyData { enemy_base_id, ai_id } = defs.enemy_data[id];
         let base_data = &defs.enemy_base_data[enemy_base_id];
         let sprite = assets.get_sprite(base_data.sprite_id).flip_y(true);
 		let ai = Ai::new(ai_id, position, defs);
@@ -76,7 +74,6 @@ impl Enemy {
             Health(base_data.health),
             SpawnInvulnerability(Self::SPAWN_INVULNERABILITY_TIMER),
             DeathParticle(base_data.death_particle),
-            Boss(is_boss),
 		)
 	}
 

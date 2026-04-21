@@ -1,5 +1,5 @@
 use super::{ *, EmissionArea::*, ParticleDrawtype::*, };
-pub const EMITTERS: [(&'static str, Emitter); 24] = [
+pub const EMITTERS: &[(&'static str, Emitter)] = &[
     (
         "MyTestEmitter",
         Emitter {
