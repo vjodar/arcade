@@ -4,7 +4,7 @@ use super::{
     emitter::{ EmitterData, Aim::*, BulletSplit::* },
     bullet_pattern::{ EmitterEntry, PatternData },
     ai::{ AiData, AiAction::* },
-    enemy::{ EnemyBaseData, EnemyData },
+    enemy::{ EnemyBaseData, EnemyData, DyingExplosionsData },
     scheduler::ScheduleData,
 };
 
@@ -3880,7 +3880,14 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 h: 15.5,
             },
             health: 10.0,
-            death_particle: ShmupExplosionSmall,
+            final_explosion: ShmupExplosionSmall,
+            dying_explosions: Some(
+                DyingExplosionsData {
+                    emitter: ShmupExplosionSmall,
+                    interval: 0.1,
+                    duration: 1.0,
+                },
+            ),
         },
         EnemyBaseData {
             sprite_id: "shmup_boss",
@@ -3890,9 +3897,15 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 w: 95.0,
                 h: 20.5,
             },
-            // health: 120.0,
-            health: 1.0,
-            death_particle: ShmupExplosionBig,
+            health: 120.0,
+            final_explosion: ShmupExplosionBoss,
+            dying_explosions: Some(
+                DyingExplosionsData {
+                    emitter: ShmupExplosionBig,
+                    interval: 0.08,
+                    duration: 3.0,
+                },
+            ),
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_00",
@@ -3903,7 +3916,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 h: 10.5,
             },
             health: 0.08,
-            death_particle: ShmupExplosionSmall,
+            final_explosion: ShmupExplosionSmall,
+            dying_explosions: None,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_04",
@@ -3914,7 +3928,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 h: 10.5,
             },
             health: 10.0,
-            death_particle: ShmupExplosionSmall,
+            final_explosion: ShmupExplosionSmall,
+            dying_explosions: None,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_05",
@@ -3925,7 +3940,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 h: 8.5,
             },
             health: 0.3,
-            death_particle: ShmupExplosionBig,
+            final_explosion: ShmupExplosionBig,
+            dying_explosions: None,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_06",
@@ -3936,7 +3952,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 h: 10.0,
             },
             health: 0.8,
-            death_particle: ShmupExplosionBig,
+            final_explosion: ShmupExplosionBig,
+            dying_explosions: None,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_07",
@@ -3947,7 +3964,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 h: 11.0,
             },
             health: 0.8,
-            death_particle: ShmupExplosionBig,
+            final_explosion: ShmupExplosionBig,
+            dying_explosions: None,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_09",
@@ -3958,7 +3976,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 h: 13.0,
             },
             health: 1.0,
-            death_particle: ShmupExplosionBig,
+            final_explosion: ShmupExplosionBig,
+            dying_explosions: None,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_11",
@@ -3969,7 +3988,8 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 h: 15.0,
             },
             health: 3.0,
-            death_particle: ShmupExplosionBig,
+            final_explosion: ShmupExplosionBig,
+            dying_explosions: None,
         },
         EnemyBaseData {
             sprite_id: "shmup_enemy_12",
@@ -3980,14 +4000,20 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
                 h: 17.0,
             },
             health: 2.5,
-            death_particle: ShmupExplosionBig,
+            final_explosion: ShmupExplosionBig,
+            dying_explosions: Some(
+                DyingExplosionsData {
+                    emitter: ShmupExplosionSmall,
+                    interval: 0.1,
+                    duration: 1.0,
+                },
+            ),
         },
     ],
     enemy_data: vec![
         EnemyData {
             enemy_base_id: 2,
             ai_id: 5,
-            
         },
         EnemyData {
             enemy_base_id: 1,
@@ -3996,317 +4022,254 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         EnemyData {
             enemy_base_id: 2,
             ai_id: 4,
-            
         },
         EnemyData {
             enemy_base_id: 3,
             ai_id: 0,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 0,
-            
         },
         EnemyData {
             enemy_base_id: 5,
             ai_id: 3,
-            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 2,
-            
         },
         EnemyData {
             enemy_base_id: 7,
             ai_id: 1,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 6,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 7,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 8,
-            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 9,
-            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 10,
-            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 12,
-            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 13,
-            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 11,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 14,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 15,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 16,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 17,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 18,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 19,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 20,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 21,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 22,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 23,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 24,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 25,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 26,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 27,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 28,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 29,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 30,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 31,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 32,
-            
         },
         EnemyData {
             enemy_base_id: 7,
             ai_id: 33,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 34,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 35,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 36,
-            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 37,
-            
         },
         EnemyData {
             enemy_base_id: 9,
             ai_id: 38,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 39,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 40,
-            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 41,
-            
         },
         EnemyData {
             enemy_base_id: 6,
             ai_id: 42,
-            
         },
         EnemyData {
             enemy_base_id: 5,
             ai_id: 43,
-            
         },
         EnemyData {
             enemy_base_id: 5,
             ai_id: 44,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 45,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 46,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 47,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 48,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 49,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 50,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 51,
-            
         },
         EnemyData {
             enemy_base_id: 4,
             ai_id: 52,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 53,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 54,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 55,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 56,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 57,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 58,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 59,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 60,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 61,
-            
         },
         EnemyData {
             enemy_base_id: 2,
             ai_id: 62,
-            
         },
     ],
     schedule_data: vec![

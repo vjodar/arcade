@@ -428,7 +428,7 @@ fn back_btn(ui: &mut Ui) -> bool {
 fn save(emitters: &[(String, Emitter)]) {
     let mut contents = format!(
 "use super::{{ *, EmissionArea::*, ParticleDrawtype::*, }};
-pub const EMITTERS: &[(&'static str, Emitter)] = {emitters:#?};");
+pub const EMITTERS: &[(&'static str, Emitter)] = &{emitters:#?};");
     write_emitter_name_enum(&mut contents, emitters);
     let path = "src/particles/emitters.rs";
 	match std::fs::write(path, &contents) {
@@ -503,6 +503,6 @@ impl Adjust for f32 {
 
 // KeyCode::LeftControl on Windows is KeyCode::LeftSuper on Mac
 fn is_control_down() -> bool {
-    use macroquad::prelude::KeyCode::{ LeftControl, LeftSuper };
-    is_key_down(LeftControl) || is_key_down(LeftSuper)
+    use macroquad::prelude::KeyCode as K;
+    is_key_down(K::LeftControl) || is_key_down(K::LeftSuper) || is_key_down(K::Z)
 }

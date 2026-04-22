@@ -1144,6 +1144,57 @@ pub const EMITTERS: &[(&'static str, Emitter)] = &[
         },
     ),
     (
+        "ShmupExplosionBoss",
+        Emitter {
+            emission_area: Circle(
+                1.0,
+            ),
+            emission_count: Range(
+                255,
+                255,
+            ),
+            particle_lifespan: Range(
+                0.6,
+                2.0,
+            ),
+            particle_drawtype: DrawCircleBordered,
+            particle_size: ParticleSize {
+                start: Range(
+                    12.0,
+                    17.0,
+                ),
+                end: Range(
+                    2.0,
+                    5.0,
+                ),
+            },
+            particle_velocity: Vector {
+                magnitude: Range(
+                    50.0,
+                    230.0,
+                ),
+                direction: Range(
+                    0.0,
+                    360.0,
+                ),
+            },
+            particle_acceleration: Vector {
+                magnitude: Range(
+                    0.0,
+                    0.0,
+                ),
+                direction: Range(
+                    0.0,
+                    0.0,
+                ),
+            },
+            particle_linear_damping: Range(
+                3.0,
+                14.0,
+            ),
+        },
+    ),
+    (
         "ShmupExplosionSmall",
         Emitter {
             emission_area: Point,
@@ -1220,5 +1271,6 @@ pub enum EmitterName {
     ShmupBeam,
     ShmupBullet,
     ShmupExplosionBig,
+    ShmupExplosionBoss,
     ShmupExplosionSmall,
 }

@@ -65,7 +65,7 @@ impl Events {
         self.despawn.insert(id);
     }
 
-    fn flush(&mut self, ctx: &mut Context, player_id: Entity) {
+    fn flush(&mut self, ctx: &mut Context, player_id: Entity, scheduler: &Scheduler) {
         if self.is_player_killed {
             self.is_player_killed = false;
 
@@ -80,25 +80,23 @@ impl Events {
             *vel = Vec2::ZERO;
             *blink_timer = Player::RESPAWN_BLINK_TIMER;
             
-            self.despawn.extend(systems::clear_bullets(ctx));
+            self.despawn.extend(systems::clear_enemy_bullets(ctx));
         }
 
         self.damage_enemy
             .drain()
             .for_each(|(id, dmg)| {
-                let query = ctx.world.query_one_mut::<(&Ai, &SpawnInvulnerability, &mut Health, &Position, &DeathParticle)>(id);
-                if let Ok((_, SpawnInvulnerability(timer), Health(hp), &Position(pos), &DeathParticle(emitter_name))) = query {
-                    if timer.is_running() == false {
-                        *hp -= dmg;
-                        if *hp <= 0.0 {
-                            ctx.particle_emitter.emit(emitter_name, pos, DrawLayers::Particle.order(0));
-                            self.despawn.insert(id);
-                        }
-                        // TODO: if last enemy is now dead, clear bullets
-                        // self.despawn.extend(systems::clear_bullets(ctx));
-                    }
+                let query = ctx.world.query_one_mut::<(&Ai, &SpawnInvulnerability, &mut Health, &mut Death)>(id);
+                if let Ok((_, SpawnInvulnerability(timer), Health(hp), Death { is_dead, .. })) = query {
+                    if timer.is_running() { return }
+                    *hp -= dmg;
+                    if *hp > 0.0 { return }
+                    *is_dead = true;
 
-                    return;
+                    // Last enemy now dead, clear bullets
+                    if !scheduler.has_remining_enemies() {
+                        self.despawn.extend(systems::clear_enemy_bullets(ctx));
+                    } 
                 };
             });
 
@@ -121,10 +119,10 @@ pub struct Shmup {
 impl Shmup {	
 	pub fn new(ctx: &mut Context) -> Self {
         // Testing
-        let schedule_start_y = match true {
-            true => 2300.0,
-            false => 0.0,
-        };
+        let _start = 0.0;
+        let _boss = 2300.0;
+        let _act2 = 1100.0;
+        let schedule_start_y = _start;
 
 		Self {
 			state: GameState::Play,
@@ -154,17 +152,17 @@ pub mod components {
     pub struct Health(pub f32);
     pub struct Hitbox(pub Rect);
     pub struct SpawnInvulnerability(pub Timer);
-    pub struct DeathParticle(pub EmitterName);
     pub struct Lives(pub i8);
-    pub struct DeathBehavior {
+    pub struct Death {
+        pub is_dead: bool,
         pub final_explosion: EmitterName,
-        pub explosion: Option<DeathExplosion>,
+        pub dying_explosions: Option<DyingExplosions>,
     }
 
-    struct DeathExplosion {
-        emitter: EmitterName,
-        explosion_interval: Timer,
-        duration: Timer,
+    pub struct DyingExplosions {
+        pub emitter: EmitterName,
+        pub interval: Timer,
+        pub duration: Timer,
     }
 }
 
@@ -175,11 +173,14 @@ pub mod systems {
         input::{KeyCode, is_key_down, is_key_pressed}, 
         math::{Rect, Vec2, vec2}, 
         time::get_frame_time,
+        rand::gen_range,
     };
     use crate::{
-        collision, context::Context, draw::{DrawOrder, Sprite}, 
-        utils::{BlinkTimer, BlinkTimerResult, TimerResult},
+        collision, 
+        context::Context, 
+        draw::{DrawOrder, Sprite}, 
         particles::{emitters::EmitterName, systems as particle_systems},
+        utils::{BlinkTimer, BlinkTimerResult, TimerResult}
     };
     use super::{
         PLAY_AREA,
@@ -187,7 +188,7 @@ pub mod systems {
         Shmup, 
         ai::Ai, 
         DrawLayers, Events, components::SpawnInvulnerability,
-        components::{Position, Velocity, Hitbox, Lives},
+        components::{Position, Velocity, Hitbox, Lives, Death, DyingExplosions},
         bullet::{BulletSize, EnemyBullet, PlayerBullet, TunnelingVelocity}, 
         bullet_pattern::BulletPattern, 
         player::{FireHoldTimer, Player, PlayerState, Beam}
@@ -217,6 +218,7 @@ pub mod systems {
                 collide_enemy_bullets(ctx, player_hitbox, events);
                 update_spawn_inveulnerability_timers(ctx);
                 handle_player_to_enemy_collisions(enemy_hitboxes, player_hitbox, events);
+                update_death(ctx, events);
                 if let Some(NoMorePlayerLives) = run_dead_player_timer(ctx, player) {
                     game.state = GameState::GameOver;
                 }
@@ -226,29 +228,10 @@ pub mod systems {
                 particle_systems::update_particles(ctx);
                 
 				game.scheduler.update(ctx);
-                events.flush(ctx, player);
+                events.flush(ctx, player, &game.scheduler);
                 ctx.command_buffer.run_on(&mut ctx.world);
                 ctx.particle_emitter.run_on(&mut ctx.world);
 			},
-            // GameState::BlowUpBoss { boss_id, explosion_timer } => {
-            //     particle_systems::update_particles(ctx);
-
-            //     // TODO: Move Boss to PALY_AREA.center()
-            //     if let TimerResult::Elapsed = explosion_timer.update() {
-            //         let query = ctx.world.query_one_mut::<(&Position, &Sprite)>(*boss_id);
-            //         let (&Position(pos), sprite) = query.unwrap();
-            //         let size = sprite.size();
-            //         let (min, max) = (pos - size * 0.5, pos + size * 0.5);
-            //         let x = rand::gen_range(min.x, max.x);
-            //         let y = rand::gen_range(min.y, max.y);
-            //         let emitter_names = [EmitterName::ShmupExplosionBig, EmitterName::ShmupExplosionSmall];
-            //         let emitter_name = emitter_names[rand::gen_range(0, emitter_names.len())];
-            //         let draw_order = DrawLayers::Particle.order(0);
-            //         ctx.particle_emitter.emit(emitter_name, vec2(x, y), draw_order);
-            //     }
-
-            //     ctx.particle_emitter.run_on(&mut ctx.world);
-            // },
             GameState::GameOver => {
                 if is_key_pressed(KeyCode::Space) {
 
@@ -271,10 +254,10 @@ pub mod systems {
         }
     }
 
-    pub fn clear_bullets(ctx: &mut Context) -> impl Iterator<Item=Entity> + use<'_> {
+    pub fn clear_enemy_bullets(ctx: &mut Context) -> impl Iterator<Item=Entity> + use<'_> {
         ctx.world
             .query_mut::<&Position>()
-            .with::<&BulletSize>()
+            .with::<&EnemyBullet>()
             .into_iter()
             .map(|(id, &Position(pos))| {
                 let emitter_name = EmitterName::ShmupBulletClear;
@@ -287,10 +270,13 @@ pub mod systems {
     // Gets all enemy id, hitbox pairs this frame. Used for multiple systems, so just calculate once.
     fn get_enemy_hitboxes(ctx: &mut Context) -> Vec<(Entity, Rect)> {
         ctx.world
-            .query_mut::<(&Position, &Hitbox)>()
+            .query_mut::<(&Position, &Hitbox, &Death)>()
             .with::<&Ai>()
             .into_iter()
-            .map(|(id, (Position(p), Hitbox(r)))| (id, r.offset(*p)))
+            .filter_map(|(id, (&Position(p), Hitbox(r), &Death { is_dead, .. }))| match is_dead {
+                false => Some((id, r.offset(p))),
+                true => None,
+            })
             .collect()
     }
 
@@ -455,16 +441,21 @@ pub mod systems {
     }
     
     fn update_enemy_ai(ctx: &mut Context, player: Entity) {
-        let Context { world, command_buffer, shmup_definitions, assets, .. } = ctx;
+        let Context { world, command_buffer: cmd, shmup_definitions, assets, .. } = ctx;
         
-        let query = world.query_one_mut::<(&Hitbox, &Position)>(player);
-        let (Hitbox(ref rect), Position(ref pos)) = query.unwrap();
-        let player_position = rect.offset(*pos).center();
-        
-        let query = world.query_mut::<(&mut Ai, &mut Position)>();
-        for (_, (ai, Position(ref mut pos))) in query {
-            ai.update(pos, player_position, command_buffer, shmup_definitions, assets);
-        }
+        let player_pos = world
+            .query_one_mut::<(&Hitbox, &Position)>(player)
+            .map(|(&Hitbox(rect), &Position(pos))| rect.offset(pos).center())
+            .unwrap();
+
+        world 
+            .query_mut::<(&mut Ai, &mut Position, &Death)>()
+            .into_iter()
+            .filter_map(|(_, (ai, Position(pos), &Death { is_dead, .. }))| match is_dead {
+                true => None,
+                false => Some((ai, pos)),
+            })
+            .for_each(|(ai, pos)| ai.update(pos, player_pos, cmd, shmup_definitions, assets));
     }
     
     fn clamp_player_to_screen(ctx: &mut Context, player: Entity) {
@@ -575,6 +566,40 @@ pub mod systems {
             .query_mut::<&mut Sprite>()
             .into_iter()
             .for_each(|(_, spr)| spr.update());
+    }
+
+    fn update_death(ctx: &mut Context, events: &mut Events) {
+        let draw_order = DrawLayers::Particle.order(0);
+
+        ctx.world 
+            .query_mut::<(&Position, &mut Death, &Sprite)>()
+            .into_iter()
+            .filter_map(|(id, (&Position(pos), death, spr))| match death.is_dead {
+                true => Some((id, pos, death, spr.size())),
+                false => None,
+            })
+            .for_each(|(id, pos, death, size)| {
+                let completed = match &mut death.dying_explosions {
+                    Some(DyingExplosions { emitter, interval, duration }) => {
+                        if let TimerResult::Elapsed = interval.update() {
+                            let (min, max) = (pos - size * 0.5, pos + size * 0.5);
+                            let pos = vec2(gen_range(min.x, max.x), gen_range(min.y, max.y));
+                            ctx.particle_emitter.emit(*emitter, pos, draw_order);
+                        }
+                        
+                        match duration.update() {
+                            TimerResult::Elapsed => true,
+                            _ => false,
+                        }
+                    },
+                    None => true,
+                };
+
+                if completed {
+                    ctx.particle_emitter.emit(death.final_explosion, pos, draw_order);
+                    events.despawn(id);
+                }
+            });
     }
     
     pub fn draw_sprites(ctx: &mut Context) {

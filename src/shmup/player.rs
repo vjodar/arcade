@@ -38,7 +38,7 @@ impl Player {
     const HITBOX: Rect = Rect { x: -1.0, y: -5.0, w: 2.0, h: 2.0 };
     const FIRE_HOLD_DURATION: f32 = 0.5;
     const BEAM_PARTICLE_EMISSION_TIMER: Timer = TimerBuilder::new(0.05).elapse().build();
-    const STARTING_LIVES: i8 = 0;
+    const STARTING_LIVES: i8 = 3;
     
     pub fn new(ctx: &mut Context) -> hecs::Entity {
         let sprite = ctx.assets.get_sprite("shmup_player");

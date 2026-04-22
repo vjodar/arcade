@@ -9,15 +9,43 @@ use super::{
     definitions::ShmupDefinitions,
     DrawLayers, 
     ai::Ai, 
-    components::{Position, Hitbox, Health, SpawnInvulnerability, DeathParticle}, 
+    components::{Position, Hitbox, Health, SpawnInvulnerability, Death, DyingExplosions}, 
 }; 
+
+#[derive(Debug, Clone, Copy)]
+pub struct DyingExplosionsData {
+    pub emitter: EmitterName,
+    pub interval: f32,
+    pub duration: f32,
+}
+
+impl DyingExplosionsData {
+    pub fn new() -> Self {
+        Self {
+            emitter: EmitterName::ShmupExplosionSmall,
+            interval: 0.1,
+            duration: 1.0,
+        }
+    }
+}
+
+impl Into<DyingExplosions> for DyingExplosionsData {
+    fn into(self) -> DyingExplosions {
+        DyingExplosions {
+            emitter: self.emitter,
+            interval: TimerBuilder::new(self.interval).build(),
+            duration: TimerBuilder::new(self.duration).build(),
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct EnemyBaseData {
     pub sprite_id: &'static str,
     pub hitbox: Rect,
     pub health: f32,
-    pub death_particle: EmitterName,
+    pub final_explosion: EmitterName,
+    pub dying_explosions: Option<DyingExplosionsData>,
 }
 
 impl EnemyBaseData {
@@ -26,7 +54,8 @@ impl EnemyBaseData {
             sprite_id: "shmup_enemy_00",
             hitbox: Rect::new(0.0, 0.0, 20.0, 20.0),
             health: 1.0,
-            death_particle: EmitterName::ShmupExplosionSmall,
+            final_explosion: EmitterName::ShmupExplosionSmall,
+            dying_explosions: None,
         }
     }
 }
@@ -45,7 +74,7 @@ pub type EnemyBundle = (
     Ai,
     Health,
     SpawnInvulnerability,
-    DeathParticle,
+    Death,
 );
 
 pub struct Enemy;
@@ -73,8 +102,12 @@ impl Enemy {
             ai,
             Health(base_data.health),
             SpawnInvulnerability(Self::SPAWN_INVULNERABILITY_TIMER),
-            DeathParticle(base_data.death_particle),
-		)
+            Death {
+                is_dead: false,
+                final_explosion: base_data.final_explosion,
+                dying_explosions: base_data.dying_explosions.map(Into::into),
+            },
+        )
 	}
 
     // Create an enemy directly from base data with default AI.

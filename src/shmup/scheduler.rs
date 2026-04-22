@@ -15,7 +15,11 @@ pub struct ScheduleData {
 // Scheduler will create all Enemies and pair them with spawn timers.
 // Spawn timers are calculated using the ScheduleData.y and Schedulers' scroll speed.
 // Once an enemy's spawn timer elapses, it will simply be moved from the Scheduler into the World.
-pub struct Scheduler(pub Vec<Option<(EnemyBundle, Timer)>>);
+pub struct Scheduler {
+    enemies: Vec<Option<(EnemyBundle, Timer)>>,
+    remaining_enemy_count: usize,
+}
+
 impl Scheduler {
     pub const SCROLL_SPEED: f32 = 15.0; // Speed (px/sec) at which the screen scrolls
     pub const START_DELAY: f32 = 0.0; 
@@ -46,14 +50,18 @@ impl Scheduler {
                 Some((enemy, t))
             })
             .collect();
+        let remaining_enemy_count = enemies.len();
         
-        Self(enemies)
+        Self { enemies, remaining_enemy_count }
     }
     
     pub fn update(&mut self, ctx: &mut Context) {		
-		let iter = self.0.iter_mut().filter_map(|entry| match entry.take() {
+		let iter = self.enemies.iter_mut().filter_map(|entry| match entry.take() {
 			Some((enemy, ref mut timer)) => match timer.update() {
-				TimerResult::Elapsed => Some(enemy),
+				TimerResult::Elapsed => {
+                    self.remaining_enemy_count -= 1;
+                    Some(enemy)
+                },
 				_ => {
 					*entry = Some((enemy, *timer));
 					None
@@ -63,5 +71,9 @@ impl Scheduler {
 		});
         
 		ctx.world.spawn_batch(iter);
+    }
+
+    pub fn has_remining_enemies(&self) -> bool {
+        self.remaining_enemy_count > 0
     }
 }

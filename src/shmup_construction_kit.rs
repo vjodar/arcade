@@ -944,7 +944,8 @@ impl ShmupConstructionKit {
                             if ui.btn_press(K::Q, "Edit sprite_id") { *substate = S::EditSpriteId }
                             if ui.btn_press(K::W, "Edit hitbox") { *substate = S::EditHitbox }
                             if ui.btn_press(K::E, "Edit Health") { *substate = S::EditHealth }
-                            if ui.btn_press(K::R, "Edit Death Particle") { *substate = S::EditDeathParticle }
+                            if ui.btn_press(K::R, "Edit Final Explosion") { *substate = S::EditFinalExplosion }
+                            if ui.btn_press(K::T, "Edit Dying Explosions") { *substate = S::EditDyingExplosions }
                         });
                         ui.tree("Change Enemy", |ui| {
                             let max_i = enemy_base_data.len() - 1;
@@ -993,26 +994,75 @@ impl ShmupConstructionKit {
                         adjust_bounded_f32(ui, "Health", health, 0.1, 0.1);
                         if back_btn(ui) { *substate = S::SelectEnemyBase }
                     },
-                    S::EditDeathParticle => {
-                        let death_particle = &mut enemy_base_data[current_i].death_particle;
-                        ui.tree(&format!("DeathParticle: {death_particle:?}"), |ui| {
-                            use EmitterName as EN;
-                            let left = ui.btn_press(K::Left, "prev emitter");
-                            let right = ui.btn_press(K::Right, "next emitter");
-                            let next = match (*death_particle, left, right) {
-                                (EN::ShmupExplosionSmall, true, false) => Some(EN::ShmupExplosionBig),
-                                (EN::ShmupExplosionSmall, false, true) => Some(EN::ShmupExplosionBig),
-                                (EN::ShmupExplosionBig, true, false) => Some(EN::ShmupExplosionSmall),
-                                (EN::ShmupExplosionBig, false, true) => Some(EN::ShmupExplosionSmall),
-                                _ => None,
-                            };
-                            if let Some(new) = next { 
-                                *death_particle = new;
-                                rebuild = true; 
-                            };
+                    S::EditFinalExplosion => {
+                        let final_explosion = &mut enemy_base_data[current_i].final_explosion;
+                        ui.tree(&format!("Final Explosion: {final_explosion:?}"), |ui| {
+                            if cycle_emitter(ui, final_explosion) {
+                                rebuild = true;
+                            }
                         });
                         if back_btn(ui) { *substate = S::SelectEnemyBase }
                     },
+                    S::EditDyingExplosions => {
+                        let dying_explosions = &mut enemy_base_data[current_i].dying_explosions;
+                        ui.tree(&format!("Dying Explosions: {dying_explosions:?}"), |ui| {
+                            let min = f32::recip(60.0);
+                            match dying_explosions {
+                                Some(DyingExplosionsData { emitter, interval, duration }) => {
+                                    let btns = (K::Q, K::W, K::E);
+                                    if is_key_down(btns.0) {
+                                        ui.tree(&format!("Emitter: {emitter:?}"), |ui| {
+                                            if cycle_emitter(ui, emitter) {
+                                                rebuild = true;
+                                            }                                            
+                                        });
+                                    } else if is_key_down(btns.1) {
+                                        if adjust_bounded_f32(ui, "Interval", interval, 0.1, min) {
+                                            rebuild = true;
+                                        }
+                                    } else if is_key_down(btns.2) {
+                                        if adjust_bounded_f32(ui, "Duration", duration, 0.1, min) {
+                                            rebuild = true;
+                                        }
+                                    } else {
+                                        ui.btn_down(btns.0, "Edit Emitter");
+                                        ui.btn_down(btns.1, "Edit Interval");
+                                        ui.btn_down(btns.2, "Edit Duration");
+                                    }
+                                }
+                                None => (),
+                            }
+                            if ui.btn_press(K::Space, "Toggle on/off") {
+                                *dying_explosions = match dying_explosions.is_some() {
+                                    true => None,
+                                    false => Some(DyingExplosionsData::new()),
+                                }
+                            }
+                        });
+                        if back_btn(ui) { *substate = S::SelectEnemyBase }
+                    }
+                }
+
+                fn cycle_emitter(ui: &mut Ui, emitter: &mut EmitterName) -> bool {
+                    use EmitterName as EN;
+                    let left = ui.btn_press(K::Left, "prev emitter");
+                    let right = ui.btn_press(K::Right, "next emitter");
+                    let next = match (*emitter, left, right) {
+                        (EN::ShmupExplosionSmall, true, false) => Some(EN::ShmupExplosionBig),
+                        (EN::ShmupExplosionSmall, false, true) => Some(EN::ShmupExplosionBig),
+                        (EN::ShmupExplosionBig, true, false) => Some(EN::ShmupExplosionSmall),
+                        (EN::ShmupExplosionBig, false, true) => Some(EN::ShmupExplosionBoss),
+                        (EN::ShmupExplosionBoss, true, false) => Some(EN::ShmupExplosionBig),
+                        (EN::ShmupExplosionBoss, false, true) => Some(EN::ShmupExplosionSmall),
+                        _ => None,
+                    };
+                    match next { 
+                        Some(new) => {
+                            *emitter = new;
+                            true
+                        },
+                        None => false,
+                    }
                 }
                 
                 if rebuild {
@@ -1667,7 +1717,7 @@ use super::{{
     emitter::{{ EmitterData, Aim::*, BulletSplit::* }},
     bullet_pattern::{{ EmitterEntry, PatternData }},
     ai::{{ AiData, AiAction::* }},
-    enemy::{{ EnemyBaseData, EnemyData }},
+    enemy::{{ EnemyBaseData, EnemyData, DyingExplosionsData }},
     scheduler::ScheduleData,
 }};
 
