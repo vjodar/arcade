@@ -9,8 +9,8 @@ pub mod enemy;
 pub mod scheduler;
 
 use std::collections::{HashSet, HashMap};
-use hecs::Entity;
-use macroquad::{input::{KeyCode, is_key_pressed}, math::{Rect, Vec2}};
+use hecs::{Bundle, Entity};
+use macroquad::{input::{KeyCode, is_key_pressed}, math::{Rect, Vec2}, rand::gen_range};
 use crate::{
     context::Context, 
     draw::DrawOrder, 
@@ -28,6 +28,7 @@ pub const PLAY_AREA: Rect = crate::SCREEN_RECT;
 
 #[derive(Copy, Clone)]
 pub enum DrawLayers {
+    Star,
     Enemy,
     PlayerBeam,
     BulletPlayer,
@@ -125,6 +126,8 @@ impl Shmup {
         let _act2 = 1100.0;
         let schedule_start_y = _start;
 
+        ctx.world.spawn_batch(spawn_stars());
+
 		Self {
 			state: GameState::Play,
             player: Player::new(ctx),
@@ -146,6 +149,40 @@ impl Shmup {
 	}
 }
 
+fn spawn_stars() -> impl Iterator<Item=impl Bundle> {
+    const STAR_VELOCITY: Vec2 = Vec2::new(0.0, 50.0);
+
+    let rand_pos = || Vec2 {
+        x: gen_range(PLAY_AREA.left(), PLAY_AREA.right()),
+        y: gen_range(PLAY_AREA.top(), PLAY_AREA.bottom()),
+    };
+
+    (0..40).flat_map(move |_| {
+        [
+            (
+                Star,
+                Position(rand_pos()),
+                Velocity(STAR_VELOCITY),
+            ),
+            (
+                Star,
+                Position(rand_pos()),
+                Velocity(STAR_VELOCITY * 0.8),
+            ),
+            (
+                Star, 
+                Position(rand_pos()),
+                Velocity(STAR_VELOCITY * 0.6),
+            ),
+            (
+                Star, 
+                Position(rand_pos()),
+                Velocity(STAR_VELOCITY * 0.4),
+            ),
+        ]
+    })
+}
+
 pub mod components {
     use macroquad::math::{Rect, Vec2, vec2};
     use crate::{
@@ -155,6 +192,7 @@ pub mod components {
         shmup::{PLAY_AREA, DrawLayers}, 
     };
 
+    pub struct Star;
     pub struct Position(pub Vec2);
     pub struct Velocity(pub Vec2);
     pub struct Health(pub f32);
@@ -230,7 +268,7 @@ pub mod systems {
         ai::Ai, 
         scheduler::Scheduler,
         DrawLayers, Events, components::SpawnInvulnerability,
-        components::{Position, Velocity, Hitbox, Lives, Death, DyingExplosions},
+        components::{Position, Velocity, Hitbox, Lives, Death, DyingExplosions, Star},
         bullet::{BulletSize, EnemyBullet, PlayerBullet, TunnelingVelocity}, 
         bullet_pattern::BulletPattern, 
         player::{FireHoldTimer, Player, PlayerState, Beam}
@@ -269,6 +307,7 @@ pub mod systems {
                 update_spawn_inveulnerability_timers(ctx);
                 handle_player_to_enemy_collisions(enemy_hitboxes, player_hitbox, events);
                 update_death(ctx, events);
+                reset_star_position(ctx);
                 if let Some(NoMorePlayerLives) = run_dead_player_timer(ctx, player) {
                     game.state = GameState::GameOver;
                 }
@@ -308,6 +347,7 @@ pub mod systems {
     pub fn draw(game: &Shmup, ctx: &mut Context) {
         match game.state {
             GameState::Play => {
+                draw_stars(ctx);
                 draw_sprites(ctx);
                 draw_beam(ctx);
                 draw_lives_ui(ctx);
@@ -318,6 +358,21 @@ pub mod systems {
 
             },
         }
+    }
+
+    fn reset_star_position(ctx: &mut Context) {
+        ctx.world   
+            .query_mut::<&mut Position>()
+            .with::<&Star>()
+            .into_iter()
+            .filter_map(|(_, Position(pos))| match pos.y > PLAY_AREA.bottom() {
+                true => Some(pos),
+                false => None,
+            })
+            .for_each(|pos| {
+                pos.y = PLAY_AREA.top();
+                pos.x = gen_range(PLAY_AREA.left(), PLAY_AREA.right());
+            });
     }
 
     pub fn clear_enemy_bullets(ctx: &mut Context) -> impl Iterator<Item=Entity> + use<'_> {
@@ -693,6 +748,14 @@ pub mod systems {
             .next()
             .map(|(_, lives)| ctx.draw.text(&Lives::TEXT_BOX, &lives.text, Lives::UI_POS))
             .unwrap();
+    }
+
+    fn draw_stars(ctx: &mut Context) {
+        ctx.world
+            .query_mut::<&Position>()
+            .with::<&Star>()
+            .into_iter()
+            .for_each(|(_, &Position(pos))| ctx.draw.point(pos, WHITE, DrawLayers::Star.order(0)));
     }
     
     fn _draw_hitboxes(ctx: &mut Context) {
