@@ -204,7 +204,7 @@ impl ParticleEmitter {
     }
 }
 
-mod components {
+pub mod components {
     use macroquad::prelude::Vec2;
     
     pub struct Particle;

@@ -35,7 +35,8 @@ pub enum DrawLayers {
     Particle,
     BulletLarge,
     BulletMedium,
-    BulletSmall,    
+    BulletSmall,
+    Ui,
 }
 
 impl DrawLayers {
@@ -133,7 +134,9 @@ impl Shmup {
 	}
 	
 	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-		systems::update(self, ctx);
+		if let systems::UpdateResult::ResetGame = systems::update(self, ctx) {
+            return Some("Shmup");
+        }
         systems::draw(self, ctx);
 		
 		match is_key_pressed(KeyCode::Backspace) {
@@ -144,15 +147,53 @@ impl Shmup {
 }
 
 pub mod components {
-    use macroquad::math::{Rect, Vec2};
-    use crate::{particles::emitters::EmitterName, utils::Timer};
+    use macroquad::math::{Rect, Vec2, vec2};
+    use crate::{
+        draw::{FontSize, TextBox, draw_buffer::Text}, 
+        particles::emitters::EmitterName, 
+        utils::Timer,
+        shmup::{PLAY_AREA, DrawLayers}, 
+    };
 
     pub struct Position(pub Vec2);
     pub struct Velocity(pub Vec2);
     pub struct Health(pub f32);
     pub struct Hitbox(pub Rect);
     pub struct SpawnInvulnerability(pub Timer);
-    pub struct Lives(pub i8);
+
+    pub struct Lives {
+        pub num: i8,
+        pub text: Text,
+    }
+    impl Lives {
+        pub const UI_POS: Vec2 = vec2(PLAY_AREA.x, PLAY_AREA.y + PLAY_AREA.w);
+        pub const TEXT_BOX: TextBox = TextBox::new()
+            .align(vec2(0.0, 1.0))
+            .padding(vec2(2.0, 2.0))
+            .font_size(FontSize::Small)
+            .draw_order(DrawLayers::Ui.order(0));
+
+        pub fn new(lives: i8) -> Self {
+            Self {
+                num: lives,
+                text: Text::string(Self::string(lives)),
+            }
+        }
+
+        pub fn dec(&mut self) {
+            self.set(self.num - 1);
+        }
+
+        pub fn set(&mut self, lives: i8) {
+            self.num = lives;
+            self.text.set(Self::string(lives));
+        }
+
+        fn string(lives: i8) -> String {
+            format!("Lives: {lives}")
+        }
+    }
+
     pub struct Death {
         pub is_dead: bool,
         pub final_explosion: EmitterName,
@@ -178,8 +219,8 @@ pub mod systems {
     use crate::{
         collision, 
         context::Context, 
-        draw::{DrawOrder, Sprite}, 
-        particles::{emitters::EmitterName, systems as particle_systems},
+        draw::{DrawOrder, Sprite, TextBox, draw_buffer::Text, FontSize}, 
+        particles::{emitters::EmitterName, systems as particle_systems, components::Particle},
         utils::{BlinkTimer, BlinkTimerResult, TimerResult}
     };
     use super::{
@@ -187,6 +228,7 @@ pub mod systems {
         GameState, 
         Shmup, 
         ai::Ai, 
+        scheduler::Scheduler,
         DrawLayers, Events, components::SpawnInvulnerability,
         components::{Position, Velocity, Hitbox, Lives, Death, DyingExplosions},
         bullet::{BulletSize, EnemyBullet, PlayerBullet, TunnelingVelocity}, 
@@ -194,9 +236,17 @@ pub mod systems {
         player::{FireHoldTimer, Player, PlayerState, Beam}
     };
 
-    struct NoMorePlayerLives;
+    const GAME_OVER_TEXT_BOX: TextBox = TextBox::new()
+        .font_size(FontSize::Big)
+        .draw_order(DrawLayers::Ui.order(0));
 
-    pub fn update(game: &mut Shmup, ctx: &mut Context) {
+    struct NoMorePlayerLives;
+    pub enum UpdateResult {
+        ResetGame,
+        None,
+    }
+
+    pub fn update(game: &mut Shmup, ctx: &mut Context) -> UpdateResult {
         match &mut game.state { 
 			GameState::Play => {
                 let player = game.player;
@@ -231,13 +281,28 @@ pub mod systems {
                 events.flush(ctx, player, &game.scheduler);
                 ctx.command_buffer.run_on(&mut ctx.world);
                 ctx.particle_emitter.run_on(&mut ctx.world);
-			},
-            GameState::GameOver => {
-                if is_key_pressed(KeyCode::Space) {
 
+                if is_game_complete(ctx, &game.scheduler) {
+                    game.state = GameState::GameOver;
+                }
+
+                UpdateResult::None
+			},
+            GameState::GameOver => {                
+                ctx.draw.text(&GAME_OVER_TEXT_BOX, &Text::Str("Game Over"), PLAY_AREA.center());
+
+                match is_key_pressed(KeyCode::Space) {
+                    true => UpdateResult::ResetGame,
+                    false => UpdateResult::None,
                 }
             },
 		}
+    }
+
+    fn is_game_complete(ctx: &mut Context, scheduler: &Scheduler) -> bool {
+        scheduler.has_remining_enemies() == false
+        && ctx.world.query_mut::<&Particle>().into_iter().next().is_none()
+        && ctx.world.query_mut::<&Ai>().into_iter().next().is_none()
     }
     
     pub fn draw(game: &Shmup, ctx: &mut Context) {
@@ -245,6 +310,7 @@ pub mod systems {
             GameState::Play => {
                 draw_sprites(ctx);
                 draw_beam(ctx);
+                draw_lives_ui(ctx);
                 particle_systems::draw_particles(ctx);
                 // _draw_hitboxes(ctx);
             },
@@ -314,14 +380,14 @@ pub mod systems {
 
     fn run_dead_player_timer(ctx: &mut Context, player: Entity) -> Option<NoMorePlayerLives> {
         let query = ctx.world.query_one_mut::<(&mut PlayerState, &mut Lives)>(player);
-        let (state, Lives(lives)) = query.unwrap();
+        let (state, lives) = query.unwrap();
 
         if let PlayerState::Dead(timer, target) = state {
             if let TimerResult::Elapsed = timer.update() {
-                match *lives {
+                match lives.num {
                     0 => return Some(NoMorePlayerLives),
                     _ => {
-                        *lives -= 1;
+                        lives.dec();
                         *state = PlayerState::Spawn(*target);
                     }
                 }              
@@ -618,6 +684,15 @@ pub mod systems {
                 _ => None,
             })
             .for_each(|r| ctx.draw.rect(r, WHITE, DrawLayers::PlayerBeam.order(0)));
+    }
+
+    fn draw_lives_ui(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<&Lives>()
+            .into_iter()
+            .next()
+            .map(|(_, lives)| ctx.draw.text(&Lives::TEXT_BOX, &lives.text, Lives::UI_POS))
+            .unwrap();
     }
     
     fn _draw_hitboxes(ctx: &mut Context) {

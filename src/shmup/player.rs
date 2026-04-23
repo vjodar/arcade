@@ -24,9 +24,9 @@ pub struct Player;
 impl Player {
     pub const FULL_MOVESPEED: f32 = 1.8 * FRAMERATE;
 	pub const BEAM_MOVESPEED: f32 = Self::FULL_MOVESPEED * 0.6;	
-	pub const SHOT_DAMAGE: f32 = 0.04;
-	pub const BEAM_WIDTH: f32 = 10.0;
 	pub const BEAM_DAMAGE: f32 = 1.0;
+	pub const SHOT_DAMAGE: f32 = 0.04 * Self::BEAM_DAMAGE;
+	pub const BEAM_WIDTH: f32 = 10.0;
     pub const DEAD_TIMER: Timer = TimerBuilder::new(0.5).build();
     pub const RESPAWN_BLINK_TIMER: BlinkTimer = BlinkTimer::new(TimerBuilder::new(0.1).build(), 10);    
     const SPAWN_POS_X: f32 = PLAY_AREA.x + PLAY_AREA.w * 0.5;
@@ -57,7 +57,7 @@ impl Player {
                 FireHoldTimer(fire_hold_timer),
                 Beam(Rect::default(), Self::BEAM_PARTICLE_EMISSION_TIMER),
                 BlinkTimer::default(),
-                Lives(Self::STARTING_LIVES),
+                Lives::new(Self::STARTING_LIVES),
             )
         )
     }
