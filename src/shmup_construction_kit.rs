@@ -942,10 +942,11 @@ impl ShmupConstructionKit {
                     S::SelectEnemyBase => {
                         ui.tree(&format!("Edit Enemy #{current_i}"), |ui| {
                             if ui.btn_press(K::Q, "Edit sprite_id") { *substate = S::EditSpriteId }
-                            if ui.btn_press(K::W, "Edit hitbox") { *substate = S::EditHitbox }
+                            if ui.btn_press(K::W, "Edit Hitbox") { *substate = S::EditHitbox }
                             if ui.btn_press(K::E, "Edit Health") { *substate = S::EditHealth }
                             if ui.btn_press(K::R, "Edit Final Explosion") { *substate = S::EditFinalExplosion }
                             if ui.btn_press(K::T, "Edit Dying Explosions") { *substate = S::EditDyingExplosions }
+                            if ui.btn_press(K::Y, "Edit Death Score") { *substate = S::EditDeathScore }
                         });
                         ui.tree("Change Enemy", |ui| {
                             let max_i = enemy_base_data.len() - 1;
@@ -1041,6 +1042,11 @@ impl ShmupConstructionKit {
                         });
                         if back_btn(ui) { *substate = S::SelectEnemyBase }
                     }
+                    S::EditDeathScore => {
+                        let death_score = &mut enemy_base_data[current_i].death_score;
+                        adjust_bounded_u16(ui, "Death Score", death_score, 1, 1);
+                        if back_btn(ui) { *substate = S::SelectEnemyBase }
+                    },
                 }
 
                 fn cycle_emitter(ui: &mut Ui, emitter: &mut EmitterName) -> bool {
@@ -1638,6 +1644,17 @@ fn adjust_bounded_i32(ui: &mut Ui, prop_name: &str, val: &mut i32, inc: i32, min
     let min_f32 = min as f32;
     if adjust_bounded_f32(ui, prop_name, &mut val_f32, inc_f32, min_f32) {
         *val = val_f32 as i32;
+        true
+    } else {
+        false                         
+    }
+}
+fn adjust_bounded_u16(ui: &mut Ui, prop_name: &str, val: &mut u16, inc: u16, min: u16) -> bool {
+    let mut val_f32 = *val as f32;
+    let inc_f32 = inc as f32;
+    let min_f32 = min as f32;
+    if adjust_bounded_f32(ui, prop_name, &mut val_f32, inc_f32, min_f32) {
+        *val = val_f32 as u16;
         true
     } else {
         false                         

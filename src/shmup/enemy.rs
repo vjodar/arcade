@@ -46,6 +46,7 @@ pub struct EnemyBaseData {
     pub health: f32,
     pub final_explosion: EmitterName,
     pub dying_explosions: Option<DyingExplosionsData>,
+    pub death_score: u16,
 }
 
 impl EnemyBaseData {
@@ -56,6 +57,7 @@ impl EnemyBaseData {
             health: 1.0,
             final_explosion: EmitterName::ShmupExplosionSmall,
             dying_explosions: None,
+            death_score: 10,
         }
     }
 }
@@ -106,6 +108,7 @@ impl Enemy {
                 is_dead: false,
                 final_explosion: base_data.final_explosion,
                 dying_explosions: base_data.dying_explosions.map(Into::into),
+                score: base_data.death_score,
             },
         )
 	}

@@ -1,6 +1,7 @@
 use macroquad::prelude::*;
 
-const ERROR_MARGIN: f32 = 1e-5;
+const ERROR_MARGIN_RECT: f32 = 1e-1;
+const ERROR_MARGIN_CIRCLE: f32 = 1e-5;
 
 pub const MAX_SUBSTEP_COUNT: usize = 3;
 
@@ -76,7 +77,7 @@ fn check_collision(
             let entry_time = f32::max(entry_time_x, entry_time_y);
             let horizontal_entry = entry_time == entry_time_x;
 
-            match entry_time < exit_time && entry_time >= 0.0 && entry_time <= 1.0 {
+            match entry_time < exit_time && entry_time > -ERROR_MARGIN_RECT && entry_time <= 1.0 {
                 true => Some((i, entry_time, horizontal_entry)),
                 false => None,
             }
@@ -120,7 +121,7 @@ pub fn resolve_circle(
 ) -> Option<ResolutionResult> {
     check_circle(circ, dest, others).map(|CheckResultCircle { position, minkowsky, index }| {
         let direction = (position - minkowsky.point()).normalize();
-        let position = minkowsky.point() + direction * (minkowsky.r + ERROR_MARGIN);
+        let position = minkowsky.point() + direction * (minkowsky.r + ERROR_MARGIN_CIRCLE);
         ResolutionResult { position, index }
     })
 }

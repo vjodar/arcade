@@ -6,7 +6,7 @@ use super::{
     PLAY_AREA,
     DrawLayers,
     bullet_pattern::BulletPattern,
-    components::{Position, Velocity, Hitbox, Lives},
+    components::{Position, Velocity, Hitbox, Lives, Score},
 };
 
 // Components
@@ -22,8 +22,8 @@ pub enum PlayerState {
 
 pub struct Player;
 impl Player {
-    pub const FULL_MOVESPEED: f32 = 1.8 * FRAMERATE;
-	pub const BEAM_MOVESPEED: f32 = Self::FULL_MOVESPEED * 0.6;	
+	pub const BEAM_MOVESPEED: f32 = FRAMERATE;	
+    pub const FULL_MOVESPEED: f32 = 2.0 * Self::BEAM_MOVESPEED;
 	pub const BEAM_DAMAGE: f32 = 1.0;
 	pub const SHOT_DAMAGE: f32 = 0.04 * Self::BEAM_DAMAGE;
 	pub const BEAM_WIDTH: f32 = 10.0;
@@ -58,6 +58,7 @@ impl Player {
                 Beam(Rect::default(), Self::BEAM_PARTICLE_EMISSION_TIMER),
                 BlinkTimer::default(),
                 Lives::new(Self::STARTING_LIVES),
+                Score::new(),
             )
         )
     }

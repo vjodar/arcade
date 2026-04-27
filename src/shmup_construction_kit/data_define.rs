@@ -28,6 +28,7 @@ pub enum EditEnemyBaseState {
     EditHealth,
     EditFinalExplosion,
     EditDyingExplosions,
+    EditDeathScore,
 }
 
 pub enum EditBulletSplitState {

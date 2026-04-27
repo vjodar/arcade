@@ -13,7 +13,7 @@ use hecs::{Bundle, Entity};
 use macroquad::{input::{KeyCode, is_key_pressed}, math::{Rect, Vec2}, rand::gen_range};
 use crate::{
     context::Context, 
-    draw::DrawOrder, 
+    draw::{DrawOrder, draw_buffer::Text}, 
     particles::emitters::EmitterName, 
     utils::BlinkTimer,
 };
@@ -85,15 +85,18 @@ impl Events {
             self.despawn.extend(systems::clear_enemy_bullets(ctx));
         }
 
+        let mut score_inc = 0;
+
         self.damage_enemy
             .drain()
             .for_each(|(id, dmg)| {
                 let query = ctx.world.query_one_mut::<(&Ai, &SpawnInvulnerability, &mut Health, &mut Death)>(id);
-                if let Ok((_, SpawnInvulnerability(timer), Health(hp), Death { is_dead, .. })) = query {
+                if let Ok((_, SpawnInvulnerability(timer), Health(hp), Death { is_dead, score, .. })) = query {
                     if timer.is_running() { return }
                     *hp -= dmg;
                     if *hp > 0.0 { return }
                     *is_dead = true;
+                    score_inc += *score;
 
                     // Last enemy now dead, clear bullets
                     if !scheduler.has_remining_enemies() {
@@ -102,13 +105,34 @@ impl Events {
                 };
             });
 
+        if score_inc > 0 {
+            ctx.world.query_one_mut::<&mut Score>(player_id).unwrap().inc(score_inc);
+        }
+
         self.despawn.drain().for_each(|id| ctx.world.despawn(id).unwrap());
     }
 }
 
 enum GameState {
 	Play,
-    GameOver,
+    GameOver {
+        score: Text,
+        lives: Option<Text>, // None for no lives (player lost)
+    },
+}
+
+impl GameState {
+    pub fn game_over(ctx: &mut Context, player_id: Entity) -> Self {        
+        let (score, lives) = ctx.world.query_one_mut::<(&Score, &Lives)>(player_id).unwrap();
+
+        Self::GameOver { 
+            score: score.completed_text(), 
+            lives: match lives.num > 0 {
+                true => Some(lives.text.clone()),
+                false => None,
+            }
+        }
+    }
 }
 
 pub struct Shmup {
@@ -157,38 +181,21 @@ fn spawn_stars() -> impl Iterator<Item=impl Bundle> {
         y: gen_range(PLAY_AREA.top(), PLAY_AREA.bottom()),
     };
 
-    (0..40).flat_map(move |_| {
-        [
-            (
-                Star,
-                Position(rand_pos()),
-                Velocity(STAR_VELOCITY),
-            ),
-            (
-                Star,
-                Position(rand_pos()),
-                Velocity(STAR_VELOCITY * 0.8),
-            ),
-            (
-                Star, 
-                Position(rand_pos()),
-                Velocity(STAR_VELOCITY * 0.6),
-            ),
-            (
-                Star, 
-                Position(rand_pos()),
-                Velocity(STAR_VELOCITY * 0.4),
-            ),
-        ]
-    })
+    (0..40).flat_map(move |_| [1.0, 0.9, 0.8].map(|frac| {
+        (
+            Star, 
+            Position(rand_pos()),
+            Velocity(STAR_VELOCITY * frac)
+        )
+    }))
 }
 
 pub mod components {
-    use macroquad::math::{Rect, Vec2, vec2};
+    use macroquad::{math::{Rect, Vec2, vec2}};
     use crate::{
         draw::{FontSize, TextBox, draw_buffer::Text}, 
         particles::emitters::EmitterName, 
-        utils::Timer,
+        utils::{Timer, TimerBuilder, TimerResult},
         shmup::{PLAY_AREA, DrawLayers}, 
     };
 
@@ -199,14 +206,27 @@ pub mod components {
     pub struct Hitbox(pub Rect);
     pub struct SpawnInvulnerability(pub Timer);
 
+    pub struct Death {
+        pub is_dead: bool,
+        pub final_explosion: EmitterName,
+        pub dying_explosions: Option<DyingExplosions>,
+        pub score: u16,
+    }
+
+    pub struct DyingExplosions {
+        pub emitter: EmitterName,
+        pub interval: Timer,
+        pub duration: Timer,
+    }
+
     pub struct Lives {
         pub num: i8,
         pub text: Text,
     }
     impl Lives {
-        pub const UI_POS: Vec2 = vec2(PLAY_AREA.x, PLAY_AREA.y + PLAY_AREA.w);
+        pub const UI_POS: Vec2 = vec2(PLAY_AREA.x + PLAY_AREA.w, PLAY_AREA.y + PLAY_AREA.w);
         pub const TEXT_BOX: TextBox = TextBox::new()
-            .align(vec2(0.0, 1.0))
+            .align(Vec2::ONE)
             .padding(vec2(2.0, 2.0))
             .font_size(FontSize::Small)
             .draw_order(DrawLayers::Ui.order(0));
@@ -232,16 +252,61 @@ pub mod components {
         }
     }
 
-    pub struct Death {
-        pub is_dead: bool,
-        pub final_explosion: EmitterName,
-        pub dying_explosions: Option<DyingExplosions>,
+    pub struct Score {
+        score: u16,
+        display_score: u16,
+        pub text: Text, 
+        inc_timer: Timer,
     }
 
-    pub struct DyingExplosions {
-        pub emitter: EmitterName,
-        pub interval: Timer,
-        pub duration: Timer,
+    impl Score {
+        pub const UI_POS: Vec2 = vec2(PLAY_AREA.x, PLAY_AREA.y + PLAY_AREA.w);
+        pub const TEXT_BOX: TextBox = TextBox::new()
+            .align(vec2(0.0, 1.0))
+            .padding(vec2(2.0, 2.0))
+            .font_size(FontSize::Small)
+            .draw_order(DrawLayers::Ui.order(0));
+        const INC_TIMER_FRAMES: f32 = 3.0;
+        const INC_TIMER_PERIOD: f32 = Self::INC_TIMER_FRAMES / crate::FRAMERATE;
+        const INC_TIMER: Timer = TimerBuilder::new(Self::INC_TIMER_PERIOD).elapse().build();
+        
+        pub fn new() -> Self {
+            let score = 0;
+
+            Self {
+                score,
+                display_score: score,
+                text: Text::string(Self::string(score)),
+                inc_timer: Self::INC_TIMER,
+            }
+        }
+
+        pub fn inc(&mut self, score_inc: u16) {
+            self.score += score_inc;
+        }
+
+        pub fn update(&mut self) {
+            if self.score == self.display_score { return }
+
+            // Roll display_score up to actual score.
+            // The greater the delta, the higher the increment. 
+            if let TimerResult::Elapsed = self.inc_timer.update() {
+                let delta = (self.score - self.display_score) as f32;
+                let inc = u16::max(1, (delta / Self::INC_TIMER_FRAMES) as u16);
+                self.display_score = u16::min(self.score, self.display_score + inc);
+                self.text.set(Self::string(self.display_score));
+            }
+        }
+
+        // Get the completed text without having to wait for update() to roll up to actual score.
+        // Mainly to get real score text for game over.
+        pub fn completed_text(&self) -> Text {
+            Text::string(Self::string(self.score))
+        }
+
+        fn string(score: u16) -> String {
+            format!("Score: {score}")
+        }
     }
 }
 
@@ -268,7 +333,7 @@ pub mod systems {
         ai::Ai, 
         scheduler::Scheduler,
         DrawLayers, Events, components::SpawnInvulnerability,
-        components::{Position, Velocity, Hitbox, Lives, Death, DyingExplosions, Star},
+        components::{Position, Velocity, Hitbox, Lives, Score, Death, DyingExplosions, Star},
         bullet::{BulletSize, EnemyBullet, PlayerBullet, TunnelingVelocity}, 
         bullet_pattern::BulletPattern, 
         player::{FireHoldTimer, Player, PlayerState, Beam}
@@ -307,9 +372,10 @@ pub mod systems {
                 update_spawn_inveulnerability_timers(ctx);
                 handle_player_to_enemy_collisions(enemy_hitboxes, player_hitbox, events);
                 update_death(ctx, events);
+                update_score(ctx);
                 reset_star_position(ctx);
                 if let Some(NoMorePlayerLives) = run_dead_player_timer(ctx, player) {
-                    game.state = GameState::GameOver;
+                    game.state = GameState::game_over(ctx, player);
                 }
                 despawn_offscreen_bullets(ctx, events);
                 despawn_completed_ai_enemies(ctx, events);
@@ -322,14 +388,12 @@ pub mod systems {
                 ctx.particle_emitter.run_on(&mut ctx.world);
 
                 if is_game_complete(ctx, &game.scheduler) {
-                    game.state = GameState::GameOver;
+                    game.state = GameState::game_over(ctx, player);
                 }
 
                 UpdateResult::None
 			},
-            GameState::GameOver => {                
-                ctx.draw.text(&GAME_OVER_TEXT_BOX, &Text::Str("Game Over"), PLAY_AREA.center());
-
+            GameState::GameOver {..} => {
                 match is_key_pressed(KeyCode::Space) {
                     true => UpdateResult::ResetGame,
                     false => UpdateResult::None,
@@ -345,17 +409,23 @@ pub mod systems {
     }
     
     pub fn draw(game: &Shmup, ctx: &mut Context) {
-        match game.state {
+        match &game.state {
             GameState::Play => {
                 draw_stars(ctx);
                 draw_sprites(ctx);
                 draw_beam(ctx);
                 draw_lives_ui(ctx);
+                draw_score_ui(ctx);
                 particle_systems::draw_particles(ctx);
                 // _draw_hitboxes(ctx);
             },
-            GameState::GameOver => {
-
+            GameState::GameOver { score, lives } => {                
+                let Vec2 { x, y } = PLAY_AREA.center();
+                ctx.draw.text(&GAME_OVER_TEXT_BOX, &Text::Str("Game Over"), vec2(x, y * 0.9));
+                ctx.draw.text(&GAME_OVER_TEXT_BOX, score, vec2(x, y));
+                if let Some(lives) = lives {
+                    ctx.draw.text(&GAME_OVER_TEXT_BOX, lives, vec2(x, y * 1.1));
+                }
             },
         }
     }
@@ -707,11 +777,8 @@ pub mod systems {
                             let pos = vec2(gen_range(min.x, max.x), gen_range(min.y, max.y));
                             ctx.particle_emitter.emit(*emitter, pos, draw_order);
                         }
-                        
-                        match duration.update() {
-                            TimerResult::Elapsed => true,
-                            _ => false,
-                        }
+
+                        duration.elapsed()
                     },
                     None => true,
                 };
@@ -721,6 +788,13 @@ pub mod systems {
                     events.despawn(id);
                 }
             });
+    }
+
+    fn update_score(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<&mut Score>()
+            .into_iter()
+            .for_each(|(_, score)| score.update());
     }
     
     pub fn draw_sprites(ctx: &mut Context) {
@@ -747,6 +821,15 @@ pub mod systems {
             .into_iter()
             .next()
             .map(|(_, lives)| ctx.draw.text(&Lives::TEXT_BOX, &lives.text, Lives::UI_POS))
+            .unwrap();
+    }
+
+    fn draw_score_ui(ctx: &mut Context) {
+        ctx.world   
+            .query_mut::<&Score>()
+            .into_iter()
+            .next()
+            .map(|(_, score)| ctx.draw.text(&Score::TEXT_BOX, &score.text, Score::UI_POS))
             .unwrap();
     }
 
