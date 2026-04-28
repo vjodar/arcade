@@ -14,9 +14,22 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
     
     {
         defs.insert("flappy_bird", vec![
-            ("flappy_bird", None),
+            ("flappy_bird", Some(
+                AnimatedSprite::new(
+                    17, 12, 
+                    &[Animation { name: String::new(), row: 0, frames: 4, fps: 24 }],
+                    true
+                )
+            )),
             ("flappy_pipe_end", None),
             ("flappy_pipe_base", None),
+            ("flappy_ground", Some(
+                    AnimatedSprite::new(
+                    6, 5, 
+                    &[Animation { name: String::new(), row: 0, frames: 6, fps: 12 }],
+                    true
+                )
+            )),
         ]);         
     }
     

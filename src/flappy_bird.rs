@@ -261,6 +261,7 @@ impl FlappyBird {
             }
 		};
         
+        update_sprites(ctx);
         draw_sprites(ctx);
         draw_text(ctx);
 		
@@ -282,6 +283,13 @@ fn draw_sprites(ctx: &mut Context) {
     let query = ctx.world.query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>();
     for (_, (Position(ref pos), spr, ord)) in query {
         ctx.draw.sprite(spr, *pos, *ord);
+    }
+}
+
+fn update_sprites(ctx: &mut Context) {
+    let query = ctx.world.query_mut::<&mut Sprite>();
+    for (_, spr) in query {
+        spr.update();
     }
 }
 
