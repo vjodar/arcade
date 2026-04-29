@@ -26,7 +26,7 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
             ("flappy_ground", Some(
                     AnimatedSprite::new(
                     6, 5, 
-                    &[Animation { name: String::new(), row: 0, frames: 6, fps: 12 }],
+                    &[Animation { name: String::new(), row: 0, frames: 6, fps: 48 }],
                     true
                 )
             )),

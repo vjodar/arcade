@@ -21,7 +21,7 @@ pub struct DrawOrder(pub u32, pub u32);
 #[derive(Clone)]
 pub struct Sprite {
 	texture: Texture2D,
-	animation: Option<AnimatedSprite>,
+	animation: Option<(AnimatedSprite, bool)>,
 	scale: Vec2,
 	flip_y: bool,
     is_visible: bool,
@@ -31,7 +31,7 @@ impl Sprite {
 	pub fn new(texture: Texture2D, animation: Option<AnimatedSprite>) -> Self {
         Self {
             texture,
-            animation,
+            animation: animation.map(|a| (a, true)),
             scale: vec2(1.0, 1.0),
             flip_y: false,
             is_visible: true,
@@ -39,7 +39,7 @@ impl Sprite {
     }
     
 	pub fn update(&mut self) {
-		if let Some(a) = &mut self.animation {
+		if let Some((a, true)) = &mut self.animation {
 			a.update();
 		}
 	}
@@ -52,8 +52,8 @@ impl Sprite {
         if self.is_visible == false { return None }
 
 		let texture = &self.texture;
-		let (source, size) = match self.animation {
-			Some(ref a) => (Some(a.frame().source_rect), a.frame().dest_size),
+		let (source, size) = match &self.animation {
+			Some((a, _)) => (Some(a.frame().source_rect), a.frame().dest_size),
 			None => (None, texture.size()),
 		};
         let size = size * self.scale;
@@ -64,8 +64,8 @@ impl Sprite {
 	}
 	
 	pub fn size(&self) -> Vec2 {
-		let size = match self.animation {
-			Some(ref a) => a.frame().dest_size,
+		let size = match &self.animation {
+			Some((a, _)) => a.frame().dest_size,
 			None => self.texture.size(),
 		};
 		
@@ -99,6 +99,12 @@ impl Sprite {
     
     pub fn set_scale(&mut self, scale: Vec2) {
         self.scale = scale;
+    }
+
+    pub fn set_animating(&mut self, is_animating: bool) {
+        if let Some((_, boolean)) = &mut self.animation {
+            *boolean = is_animating;
+        }
     }
 }
 

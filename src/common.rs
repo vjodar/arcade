@@ -5,7 +5,6 @@ use crate::context::Context;
 
 // Components
 pub struct Position(pub Vec2);
-pub struct Hitbox(pub Rect);
 pub struct Velocity(pub Vec2);
 // pub struct Acceleration(pub Vec2);
 
