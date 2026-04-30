@@ -1,5 +1,5 @@
 use macroquad::prelude::{
-    BLACK, LIME,
+    BLACK, LIME, WHITE,
     Rect, Vec2, rand, KeyCode, Color, Circle,
     vec2, is_key_pressed, get_frame_time,
 };
@@ -151,22 +151,27 @@ fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
 	ctx.world.spawn(checkpoint);
 }
 
-const GROUND_Y: f32 = SCREEN_RECT.h - 10.0;
+const GROUND_Y: f32 = SCREEN_RECT.h - 10.0 + SCREEN_RECT.y;
 fn spawn_ground(ctx: &mut Context) {
     let sprite = ctx.assets.get_sprite("flappy_ground");
     let [w, h]= sprite.size().to_array();
     let count = (SCREEN_RECT.w / w) as usize + 1;
     let grounds = (0..count).map(|i| {
-        let pos = vec2(i as f32 * w, GROUND_Y);
-
         (
             Ground,
-            Position(pos),
+            Position(vec2(i as f32 * w, GROUND_Y + h * 0.5)),
             sprite.clone_sprite(),
             DrawLayer::Ground.order(),
         )
     });
     ctx.world.spawn_batch(grounds);
+
+    let ground_bottom_y = GROUND_Y + h;
+    let ground_bottom = (
+        Ground,
+        dbg!(Rect::new(SCREEN_RECT.x, ground_bottom_y, SCREEN_RECT.w, SCREEN_RECT.h - ground_bottom_y)),
+    );
+    ctx.world.spawn(ground_bottom);
 }
 
 fn spawn_gameover_text(ctx: &mut Context) {
@@ -296,6 +301,7 @@ impl FlappyBird {
         
         update_sprites(ctx);
         draw_sprites(ctx);
+        draw_ground_bottom(ctx);
         draw_text(ctx);
 		
 		match is_key_pressed(KeyCode::Backspace) {
@@ -317,6 +323,16 @@ fn draw_sprites(ctx: &mut Context) {
         .query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>()
         .into_iter()
         .for_each(|(_, (Position(ref pos), spr, ord))| ctx.draw.sprite(spr, *pos, *ord));
+}
+
+fn draw_ground_bottom(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<&Rect>()
+        .with::<&Ground>()
+        .into_iter()
+        .next()
+        .map(|(_, &r)| ctx.draw.rect(r, WHITE, DrawLayer::Ground.order()))
+        .unwrap();
 }
 
 fn update_sprites(ctx: &mut Context) {
@@ -364,10 +380,10 @@ fn clamp_bird_to_ground(ctx: &mut Context, player_id: Entity) -> bool {
     let query = ctx.world.query_one_mut::<(&mut Position, &Hitbox, &mut Velocity)>(player_id);
     let (Position(pos), &Hitbox::Circ(circ), Velocity(vel)) = query.unwrap() else { panic!() };
     let bird = circ.offset(*pos);
-    let collided = bird.y + circ.r > SCREEN_RECT.bottom();
+    let collided = bird.y + circ.r > GROUND_Y;
     
     if collided {
-        pos.y += SCREEN_RECT.bottom() - bird.y - circ.r;
+        pos.y += GROUND_Y - bird.y - circ.r;
         vel.y = 0.0;
     } 
 
