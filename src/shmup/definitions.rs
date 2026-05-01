@@ -5218,5 +5218,10 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
             x: 200.0,
             y: -1105.0,
         },
+        ScheduleData {
+            enemy_id: 14,
+            x: 0.0,
+            y: -301.0,
+        },
     ],
 } }

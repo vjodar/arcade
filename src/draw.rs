@@ -208,7 +208,7 @@ pub mod pixel_perfect_drawing {
 
     impl SnapToGrid for Vec2 {
         fn snap(self) -> [f32; 2] {
-            self.as_ivec2().as_vec2().to_array()
+            self.round().to_array()
         }
     }
 
