@@ -27,6 +27,9 @@ use crate::{
 
 const PLAY_AREA: Rect = crate::SCREEN_RECT;
 const BIRD_SPAWN_POS: Vec2 = vec2(PLAY_AREA.x + 50.0, PLAY_AREA.y + 50.0);
+const BIRD_SPRITE_ROTATION_LIMIT: (f32, f32) = (f32::to_radians(-5.0), f32::to_radians(60.0));
+const SPRITE_ROTATION_ACCELERATION: f32 = 25.0;
+const JUMP_SPRITE_ROTATION_RATE: f32 = -10.0;
 const PIPE_GAP: f32 = 50.0;
 const PIPE_SPAWN_MIN: f32 = PLAY_AREA.y + PIPE_GAP * 1.4;
 const PIPE_SPAWN_MAX: f32 = GROUND_RECT.y - PIPE_GAP * 0.5;
@@ -73,6 +76,21 @@ struct Title;
 struct Score(u32);
 struct GravityAffected;
 struct PositionReset(Vec2);
+struct SpriteRotation {
+    rate: f32,
+    min: f32,
+    max: f32,
+}
+
+impl SpriteRotation {
+    fn new(min: f32, max: f32) -> Self {
+        Self { rate: 0.0, min, max }
+    }
+
+    fn apply_to(&self, rot: &mut f32, dt: f32) {
+        *rot = f32::clamp(*rot + self.rate * dt, self.min, self.max)
+    }
+}
 
 #[derive(Copy, Clone)]
 enum Hitbox {
@@ -100,6 +118,7 @@ impl Hitbox {
 fn spawn_bird(ctx: &mut Context) -> Entity {
     let sprite = ctx.assets.get_sprite("flappy_bird");
     let radius = sprite.size().min_element() * 0.5;
+    let (rot_min, rot_max) = BIRD_SPRITE_ROTATION_LIMIT;
     
     ctx.world.spawn(
         (
@@ -110,6 +129,7 @@ fn spawn_bird(ctx: &mut Context) -> Entity {
             Velocity(Vec2::ZERO),
             DrawLayer::Bird.order(),
             GravityAffected,
+            SpriteRotation::new(rot_min, rot_max),
         )        
     )
 }
@@ -288,6 +308,8 @@ impl FlappyBird {
                 apply_jump_input(ctx, player_id);
                 apply_velocity(ctx);
                 clamp_bird_to_ceiling(ctx, player_id);
+                apply_sprite_rotation(ctx);
+                apply_sprite_rotation_acceleration(ctx);
                 score_passed_pipes(ctx, player_id);
                 despawn_offscreen_pipes(ctx);
                 reset_ground_piece_position(ctx);
@@ -390,12 +412,31 @@ fn apply_gravity(ctx: &mut Context) {
         });
 }
 
+fn apply_sprite_rotation(ctx: &mut Context) {
+    let dt = get_frame_time();
+
+    ctx.world
+        .query_mut::<(&mut Sprite, &SpriteRotation)>()
+        .into_iter()
+        .for_each(|(_, (spr, spr_rot))| spr_rot.apply_to(spr.get_rotation_mut(), dt));
+}
+
+fn apply_sprite_rotation_acceleration(ctx: &mut Context) {
+    let acceleration = SPRITE_ROTATION_ACCELERATION * get_frame_time();
+
+    ctx.world 
+        .query_mut::<&mut SpriteRotation>()
+        .into_iter()
+        .for_each(|(_, spr_rot)| spr_rot.rate += acceleration);
+}
+
 fn apply_jump_input(ctx: &mut Context, player_id: Entity) {
     if !is_key_pressed(JUMP_BTN) { return }
     
-    let query = ctx.world.query_one_mut::<&mut Velocity>(player_id);
-    let Velocity(ref mut vel) = query.unwrap();
+    let query = ctx.world.query_one_mut::<(&mut Velocity, &mut SpriteRotation)>(player_id);
+    let (Velocity(vel), spr_rot) = query.unwrap();
     vel.y = JUMP_VEL;
+    spr_rot.rate = JUMP_SPRITE_ROTATION_RATE;
 }
 
 fn clamp_bird_to_ceiling(ctx: &mut Context, player_id: Entity) {
@@ -510,11 +551,13 @@ fn transition_to_gameover(ctx: &mut Context, player_id: Entity) -> State {
         *vel = Vec2::ZERO;
     }
     
-    // Mario like death bounce for bird
+    // Mario like death bounce for bird and stop animation
     let query = ctx.world.query_one_mut::<(&mut Velocity, &mut Sprite)>(player_id);
     let (Velocity(ref mut vel), spr) = query.unwrap();
     vel.y = DEATH_JUMP_VEL;
     spr.set_flip_y(true);
+    spr.set_animating(false);
+    *spr.get_rotation_mut() = 0.0;
     
     // Spawn Game over text, move scoreboard text below it
     spawn_gameover_text(ctx);

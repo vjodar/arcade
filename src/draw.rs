@@ -24,6 +24,7 @@ pub struct Sprite {
 	animation: Option<(AnimatedSprite, bool)>,
 	scale: Vec2,
 	flip_y: bool,
+    rotation: f32,
     is_visible: bool,
 }
 
@@ -34,6 +35,7 @@ impl Sprite {
             animation: animation.map(|a| (a, true)),
             scale: vec2(1.0, 1.0),
             flip_y: false,
+            rotation: 0.0,
             is_visible: true,
         }
     }
@@ -51,16 +53,19 @@ impl Sprite {
 	pub fn draw_call(&self, position: Vec2) -> Option<DrawCall> {
         if self.is_visible == false { return None }
 
-		let texture = &self.texture;
 		let (source, size) = match &self.animation {
 			Some((a, _)) => (Some(a.frame().source_rect), a.frame().dest_size),
-			None => (None, texture.size()),
+			None => (None, self.texture.size()),
 		};
         let size = size * self.scale;
-        let dest_size = Some(size);
-		let flip_y = self.flip_y;
-        let params = DrawTextureParams { source, dest_size, flip_y, ..Default::default() };
-        Some(DrawCall::Sprite(texture.clone(), position - size * 0.5, params))
+        let params = DrawTextureParams { 
+            source, 
+            dest_size: Some(size), 
+            flip_y: self.flip_y,
+            rotation: self.rotation,
+            ..Default::default() 
+        };
+        Some(DrawCall::Sprite(self.texture.clone(), position - size * 0.5, params))
 	}
 	
 	pub fn size(&self) -> Vec2 {
@@ -105,6 +110,10 @@ impl Sprite {
         if let Some((_, boolean)) = &mut self.animation {
             *boolean = is_animating;
         }
+    }
+
+    pub fn get_rotation_mut(&mut self) -> &mut f32 {
+        &mut self.rotation
     }
 }
 

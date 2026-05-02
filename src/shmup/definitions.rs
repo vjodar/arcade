@@ -4511,7 +4511,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         ScheduleData {
             enemy_id: 11,
             x: 0.0,
-            y: -336.0,
+            y: -366.0,
         },
         ScheduleData {
             enemy_id: 18,
@@ -5221,7 +5221,7 @@ pub fn shmup_definitions() -> ShmupDefinitions { ShmupDefinitions {
         ScheduleData {
             enemy_id: 14,
             x: 0.0,
-            y: -301.0,
+            y: -321.0,
         },
     ],
 } }
