@@ -73,6 +73,7 @@ mod consts {
     
     pub const MISSILE_SPEED: f32 = 250.0;
     pub const MISSILE_LIFESPAN: f32 = PLAY_AREA.w.min(PLAY_AREA.h) / MISSILE_SPEED * 0.6;
+    pub const MISSILE_TRAIL_LENGTH: f32 = 12.0;
     pub const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.18).build();
     pub const SHIP_POLY_POINTS: &[Vec2] = &[
         vec2(6.0, 0.0),
@@ -1353,10 +1354,14 @@ mod systems {
 
     pub fn draw_missiles(ctx: &mut Context) {
         ctx.world 
-            .query_mut::<&Position>()
+            .query_mut::<(&Position, &Velocity)>()
             .with::<&Missile>()
             .into_iter()
-            .for_each(|(_, &Position(pos))| ctx.draw.point(pos, WHITE, None));
+            .flat_map(|(_, (&Position(p0), &Velocity(vel)))| {
+                let offset = -vel.normalize() * MISSILE_TRAIL_LENGTH;
+                all_positions(p0).map(|p| (p, p + offset))
+            })
+            .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, None));
     }
 
     pub fn draw_lines(ctx: &mut Context) {
@@ -1459,6 +1464,12 @@ mod systems {
         let pos4 = pos + vec2(dx, dy);
         
         [pos2, pos3, pos4]
+    }
+
+    // Returns wrapped positions plus the original position for convenience
+    fn all_positions(p0: Vec2) -> [Vec2; 4] {
+        let [p1, p2, p3] = wrapped_positions(p0);
+        [p0, p1, p2, p3]
     }
 
     // Iterator over the original circle and the other 3, wrapped around screen.
