@@ -27,7 +27,7 @@ use crate::{
 
 const PLAY_AREA: Rect = crate::SCREEN_RECT;
 const BIRD_SPAWN_POS: Vec2 = vec2(PLAY_AREA.x + 50.0, PLAY_AREA.y + 50.0);
-const BIRD_SPRITE_ROTATION_LIMIT: (f32, f32) = (f32::to_radians(-5.0), f32::to_radians(60.0));
+const BIRD_SPRITE_ROTATION_LIMIT: (f32, f32) = (f32::to_radians(-11.0), f32::to_radians(60.0));
 const SPRITE_ROTATION_ACCELERATION: f32 = 25.0;
 const JUMP_SPRITE_ROTATION_RATE: f32 = -10.0;
 const PIPE_GAP: f32 = 50.0;

@@ -1,6 +1,6 @@
 use macroquad::{
     rand,
-    color::WHITE, 
+    color::{WHITE, BLACK}, 
     input::{KeyCode, is_key_down, is_key_pressed}, 
     math::{Rect, UVec2, Vec2, vec2}, 
     time::get_frame_time,
@@ -10,7 +10,7 @@ use crate::{
     SCREEN_RECT, 
     common::Position, 
     context::Context, 
-    draw::{ DrawOrder, TextBox, draw_buffer::Text}, 
+    draw::{ DrawOrder, TextBox, FontSize, draw_buffer::Text}, 
     physics::{ self, CollisionFilter, CollisionResponse },
     utils::{ Timer, TimerResult, rnd_sign }
 };
@@ -22,17 +22,17 @@ const SCOREBOARD_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(SCOREBOARD_LAYER
 const GAME_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(GAME_LAYER, 0));
 const TEXT_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(TEXT_LAYER, 0));
 const DEFAULT_PLAYER_COUNT: u8 = 1;
-const PADDLE_SIZE: Vec2 = Vec2 { x: 6.0, y: 22.0 };
+const PADDLE_SIZE: Vec2 = Vec2 { x: 4.0, y: 14.0 };
 const PADDLE_COLLIDER: Rect = Rect { 
     x: -PADDLE_SIZE.x * 0.5, 
     y: -PADDLE_SIZE.y * 0.5,
     w: PADDLE_SIZE.x,
     h: PADDLE_SIZE.y,
 };
-const PADDLE_WALL_GAP: f32 = 15.0;
+const PADDLE_WALL_GAP: f32 = 16.0;
 const PADDLE_MOVESPEED: Vec2 = Vec2 { x: 0.0, y: 4.0 * FRAMERATE };
 const PADDLE_AI_MOVE_TIMER: f32 = 0.25;
-const BALL_SIZE: Vec2 = Vec2 { x: 6.0, y: 6.0 };
+const BALL_SIZE: Vec2 = Vec2 { x: 4.0, y: 4.0 };
 const BALL_COLLIDER: Rect = Rect {
     x: -BALL_SIZE.x * 0.5, 
     y: -BALL_SIZE.y * 0.5,
@@ -230,8 +230,13 @@ fn draw_rects(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Rect, &Position, &Option<DrawOrder>)>()
         .into_iter()
-        .map(|(_, (rect, &Position(pos), &ord))| (rect.offset(pos), WHITE, ord))
-        .for_each(|(rect, col, ord)| ctx.draw.rect(rect, col, ord));
+        .map(|(_, (rect, &Position(pos), &ord))| (rect.offset(pos), ord))
+        .for_each(|(rect, ord)| {
+            let Rect { x, y, w, h } = rect;
+            let outline = Rect::new(x - 1.0, y - 1.0, w + 2.0, h + 2.0);
+            ctx.draw.rect(outline, BLACK, ord);
+            ctx.draw.rect(rect, WHITE, ord);
+        });
 }
 
 fn check_for_winner(ctx: &mut Context) -> Option<&'static str> {
@@ -529,7 +534,7 @@ fn spawn_floor_and_ceiling(ctx: &mut Context, phys: &mut PhysicsWorld) {
 
 fn spawn_title_screen_entities(ctx: &mut Context) {
     let Vec2 { x, y } = SCREEN_RECT.center();
-    let params = TextBox::new().draw_order(TEXT_DRAW_ORDER);
+    let params = TextBox::new().font_size(FontSize::Big).draw_order(TEXT_DRAW_ORDER);
     
     let title_text = (
         Position(vec2(x, y * 0.5)),
