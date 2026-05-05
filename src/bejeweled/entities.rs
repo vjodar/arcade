@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use macroquad::prelude::{ 
     rand::gen_range, 
     Vec2, Rect,
@@ -62,11 +64,12 @@ pub fn spawn_star_rays(cmd: &mut CommandBuffer, g_pos: GridPosition) {
 }
 
 pub fn spawn_activator(cmd: &mut CommandBuffer, pos: Vec2, ray_vel: Vec2) {
-    let target = match ray_vel.to_array() {
-        [0.0, (..0.0)] => Vec2::new(pos.x, SCREEN_RECT.top()),
-        [0.0, (0.0..)] => Vec2::new(pos.x, SCREEN_RECT.bottom()),
-        [(..0.0), 0.0] => Vec2::new(SCREEN_RECT.left(), pos.y),
-        [(0.0..), 0.0] => Vec2::new(SCREEN_RECT.right(), pos.y),
+    let Vec2 { x, y } = ray_vel;
+    let target = match (x.total_cmp(&0.0_f32), y.total_cmp(&0.0_f32)) {
+        (Ordering::Equal, Ordering::Less) => Vec2::new(pos.x, SCREEN_RECT.top()),
+        (Ordering::Equal, Ordering::Greater) => Vec2::new(pos.x, SCREEN_RECT.bottom()),
+        (Ordering::Less, Ordering::Equal) => Vec2::new(SCREEN_RECT.left(), pos.y),
+        (Ordering::Greater, Ordering::Equal) => Vec2::new(SCREEN_RECT.right(), pos.y),
         _ => unreachable!(),
     };
     

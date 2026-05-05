@@ -196,7 +196,7 @@ impl TextBox {
         let params = TextParams { font, font_size, color: text_color, font_scale, ..Default::default() };
         background.map(|c| draw_rectangle(bg, c));
         border.map(|c| draw_rectangle_lines(bg, 1.0, c));
-        draw_text_ex(text, text_pos.as_ivec2().as_vec2(), params);
+        draw_text_ex(text, text_pos, params);
     }
 }
 
