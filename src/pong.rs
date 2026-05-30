@@ -15,12 +15,18 @@ use crate::{
     utils::{ Timer, TimerResult, rnd_sign }
 };
 
-const SCOREBOARD_LAYER: u32 = 0;
-const GAME_LAYER: u32 = 1;
-const TEXT_LAYER: u32 = 2;
-const SCOREBOARD_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(SCOREBOARD_LAYER, 0));
-const GAME_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(GAME_LAYER, 0));
-const TEXT_DRAW_ORDER: Option<DrawOrder> = Some(DrawOrder(TEXT_LAYER, 0));
+enum DrawLayers {    
+    Scoreboard,
+    Game,
+    Text,
+}
+
+impl DrawLayers {
+    fn order(self) -> Option<DrawOrder> {
+        Some(DrawOrder(self as u32, 0))
+    }
+}
+
 const DEFAULT_PLAYER_COUNT: u8 = 1;
 const PADDLE_SIZE: Vec2 = Vec2 { x: 4.0, y: 14.0 };
 const PADDLE_COLLIDER: Rect = Rect { 
@@ -31,7 +37,7 @@ const PADDLE_COLLIDER: Rect = Rect {
 };
 const PADDLE_WALL_GAP: f32 = 16.0;
 const PADDLE_MOVESPEED: Vec2 = Vec2 { x: 0.0, y: 4.0 * FRAMERATE };
-const PADDLE_AI_MOVE_TIMER: f32 = 0.25;
+const PADDLE_AI_MOVE_TIMER: f32 = 0.3;
 const BALL_SIZE: Vec2 = Vec2 { x: 4.0, y: 4.0 };
 const BALL_COLLIDER: Rect = Rect {
     x: -BALL_SIZE.x * 0.5, 
@@ -45,9 +51,15 @@ const BALL_SPEED_UP_TIMER: f32 = 0.5;
 const BALL_SPEED_UP_MULTIPLIER: f32 = 1.025;
 const ANGLE_INFLUENCE: Vec2 = Vec2 { x: 1.0, y : 0.5 };
 const GAMEPOINT: u32 = 3;
+const NET_PIECE_COUNT: usize = 14;
+const NET_PIECE: Rect = {
+    let [w, h] = vec2(2.0, 6.0).to_array();
+    Rect::new(w * -0.5, h * -0.5, w, h)
+};
 
 struct Paddle;
 struct Wall;
+struct Net;
 struct Scoreboard(u32);
 struct PlayerCountText;
 struct PaddleAi {
@@ -147,6 +159,7 @@ impl Pong {
 					spawn_floor_and_ceiling(ctx, phys);
                     spawn_ball(ctx, phys);
                     spawn_scoreboards(ctx);
+                    spawn_net(ctx);
                     match player_count {
                         0 => {
 							spawn_ai_paddle(ctx, phys, Side::Left);
@@ -198,7 +211,7 @@ impl Pong {
     
     fn transition_to_gameover(&mut self, ctx: &mut Context, winner_string: &str) {
         let Vec2 { x, y } = SCREEN_RECT.center();
-        let params = TextBox::new().draw_order(TEXT_DRAW_ORDER);
+        let params = TextBox::new().draw_order(DrawLayers::Text.order());
         
         let winner_text = (
             Position(vec2(x, y)),
@@ -296,7 +309,7 @@ fn run_paddle_ai_move_timers(ctx: &mut Context) {
                 let tx = (pos.x - ball_pos.x) / ball_vel.x;
                 let dy = ball_vel.y * tx;
                 let y_target = ball_pos.y + dy;
-                let variance = ball_vel.length() * 0.1;						
+                let variance = ball_vel.length() * 0.09;						
                 y_target + rand::gen_range(-variance, variance)
             },
             None => SCREEN_RECT.center().y,
@@ -456,7 +469,7 @@ fn spawn_player_paddle(ctx: &mut Context, phys: &mut PhysicsWorld, side: Side) {
     let pos = side.to_paddle_position();
     let player_paddle = (
         PADDLE_COLLIDER,
-        GAME_DRAW_ORDER,
+        DrawLayers::Game.order(),
         Paddle,
         Position(pos),
         side,
@@ -469,7 +482,7 @@ fn spawn_ai_paddle(ctx: &mut Context, phys: &mut PhysicsWorld, side: Side) {
     let pos = side.to_paddle_position();
     let ai_paddle = (
         PADDLE_COLLIDER,
-        GAME_DRAW_ORDER,
+        DrawLayers::Game.order(),
         Paddle,
 		PaddleAi {
 			move_timer: Timer::new(PADDLE_AI_MOVE_TIMER, true),
@@ -485,7 +498,7 @@ fn spawn_ai_paddle(ctx: &mut Context, phys: &mut PhysicsWorld, side: Side) {
 fn spawn_scoreboards(ctx: &mut Context) {
     let start_score = 0;
     let y = SCREEN_RECT.h * 0.25;
-    let params = TextBox::new().font_scale(2).draw_order(SCOREBOARD_DRAW_ORDER);
+    let params = TextBox::new().font_scale(2).draw_order(DrawLayers::Scoreboard.order());
     
     let left_scoreboard = (
         Side::Left,
@@ -514,7 +527,7 @@ fn spawn_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let pos = SCREEN_RECT.center();
     let ball = (
         BALL_COLLIDER,
-        GAME_DRAW_ORDER,
+        DrawLayers::Game.order(),
         Position(pos),
         BallState::Serve(Timer::new(BALL_SERVE_TIMER, true), serve_direction),
     );
@@ -532,9 +545,23 @@ fn spawn_floor_and_ceiling(ctx: &mut Context, phys: &mut PhysicsWorld) {
     phys.spawn_item(floor_id, Rect::new(x, y + h, w, 1.0), CollisionType::Wall);
 }
 
+fn spawn_net(ctx: &mut Context) {
+    let y_inc = SCREEN_RECT.h / (NET_PIECE_COUNT - 1) as f32;
+    let net_pieces = (0..NET_PIECE_COUNT + 1).map(|i| {
+        let pos = vec2(SCREEN_RECT.center().x, i as f32 * y_inc);
+        (
+            Net,
+            Position(pos),
+            NET_PIECE,
+            DrawLayers::Scoreboard.order(),
+        )
+    });
+    ctx.world.spawn_batch(net_pieces);
+}
+
 fn spawn_title_screen_entities(ctx: &mut Context) {
     let Vec2 { x, y } = SCREEN_RECT.center();
-    let params = TextBox::new().font_size(FontSize::Big).draw_order(TEXT_DRAW_ORDER);
+    let params = TextBox::new().font_size(FontSize::Big).draw_order(DrawLayers::Text.order());
     
     let title_text = (
         Position(vec2(x, y * 0.5)),
