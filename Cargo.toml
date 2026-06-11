@@ -7,4 +7,4 @@ edition = "2021"
 
 [dependencies]
 hecs = "0.10.5"
-macroquad = "0.4.14"
+macroquad = { version = "0.4.14", features = ["audio"] }

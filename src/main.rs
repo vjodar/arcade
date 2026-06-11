@@ -266,7 +266,8 @@ async fn main() {
         request_new_screen_size(VIRTUAL_WITDH * scale, VIRTUAL_HEIGHT * scale);
     }
     
-    let mut ctx = Context::new().await;
+    let mut ctx = Context::new().await; 
+    macroquad::audio::play_sound_once(&ctx.assets.sounds);
 	let mut app = App::new("MainMenu", &mut ctx);
     let mut pause_menu = pause_menu::PauseMenu::new();
     

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use macroquad::audio::{Sound, load_sound};
 use macroquad::prelude::*;
 use macroquad::experimental::animation::{ Animation, AnimatedSprite };
 use crate::draw::{FontSize, Sprite};
@@ -143,7 +144,7 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
         names.insert(category, def.iter().map(|(name, _)| *name).collect());
 		
         for (name, mut opt_anim) in def.into_iter() {
-            let texture = load_texture(&format!("assets/{name}.png")).await.unwrap();
+            let texture = load_texture(&format!("assets/texture/{name}.png")).await.unwrap();
             let sprite = Sprite::new(texture, opt_anim.take());
 			
             sprites.insert(name, sprite);
@@ -175,20 +176,23 @@ pub struct Assets {
     fonts: Fonts,
     sprite_names: SpriteNames,
     sprites: SpriteMap,
+    pub sounds: Sound,
 }
 
 impl Assets {    
     pub async fn new() -> Self {
         let fonts = Fonts {
-            small: (load_ttf_font("assets/pico-8-mono.ttf").await.unwrap(), 4),
-            big: (load_ttf_font("assets/MinecraftStandard.otf").await.unwrap(), 6),
+            small: (load_ttf_font("assets/font/pico-8-mono.ttf").await.unwrap(), 4),
+            big: (load_ttf_font("assets/font/MinecraftStandard.otf").await.unwrap(), 6),
         };
         let (sprites, sprite_names) = create_sprites().await;
+        let sounds = load_sound("assets/sound/Jump.wav").await.unwrap();
         
         Self {
             fonts,
             sprites,
             sprite_names,
+            sounds,
         }
     }
     
