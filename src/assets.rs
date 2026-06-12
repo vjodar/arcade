@@ -172,11 +172,17 @@ impl Fonts {
     } 
 }
 
+pub enum SoundName {
+    FlappyGoal,
+    FlappyHurt,
+    FlappyJump,
+}
+
 pub struct Assets {
     fonts: Fonts,
     sprite_names: SpriteNames,
     sprites: SpriteMap,
-    pub sounds: Sound,
+    sounds: Vec<Sound>,
 }
 
 impl Assets {    
@@ -186,7 +192,21 @@ impl Assets {
             big: (load_ttf_font("assets/font/MinecraftStandard.otf").await.unwrap(), 6),
         };
         let (sprites, sprite_names) = create_sprites().await;
-        let sounds = load_sound("assets/sound/Jump.wav").await.unwrap();
+        let sounds = {
+            let filenames = [
+                "flappy_goal",
+                "flappy_hurt",
+                "flappy_jump",
+            ];
+
+            let mut sounds = Vec::new();
+
+            for name in filenames {
+                sounds.push(load_sound(&format!("assets/sound/{name}.wav")).await.unwrap());
+            }
+
+            sounds
+        };
         
         Self {
             fonts,
@@ -213,5 +233,10 @@ impl Assets {
 
     pub fn get_font_storage(&self) -> Fonts {
         self.fonts.clone()
+    }
+
+    pub fn play_sound(&self, name: SoundName) {
+        let sound = self.sounds.get(name as usize).unwrap();
+        macroquad::audio::play_sound_once(sound);
     }
 }

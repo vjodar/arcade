@@ -267,7 +267,6 @@ async fn main() {
     }
     
     let mut ctx = Context::new().await; 
-    macroquad::audio::play_sound_once(&ctx.assets.sounds);
 	let mut app = App::new("MainMenu", &mut ctx);
     let mut pause_menu = pause_menu::PauseMenu::new();
     
