@@ -176,6 +176,9 @@ pub enum SoundName {
     FlappyGoal,
     FlappyHurt,
     FlappyJump,
+    PongBouncePaddle,
+    PongBounceWall,
+    PongGoal,
 }
 
 pub struct Assets {
@@ -197,6 +200,9 @@ impl Assets {
                 "flappy_goal",
                 "flappy_hurt",
                 "flappy_jump",
+                "pong_bounce_paddle",
+                "pong_bounce_wall",
+                "pong_goal",
             ];
 
             let mut sounds = Vec::new();

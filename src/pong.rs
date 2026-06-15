@@ -6,13 +6,7 @@ use macroquad::{
     time::get_frame_time,
 };
 use crate::{
-    FRAMERATE, 
-    SCREEN_RECT, 
-    common::Position, 
-    context::Context, 
-    draw::{ DrawOrder, TextBox, FontSize, draw_buffer::Text}, 
-    physics::{ self, CollisionFilter, CollisionResponse },
-    utils::{ Timer, TimerResult, rnd_sign }
+    FRAMERATE, SCREEN_RECT, assets::SoundName, common::Position, context::Context, draw::{ DrawOrder, FontSize, TextBox, draw_buffer::Text}, physics::{ self, CollisionFilter, CollisionResponse }, utils::{ Timer, TimerResult, rnd_sign }
 };
 
 enum DrawLayers {    
@@ -366,6 +360,7 @@ fn update_scoreboards(ctx: &mut Context) {
         .for_each(|(score, text)| {
             *score += 1;
             text.set(format!("{score}"));
+            ctx.assets.play_sound(SoundName::PongGoal);
         });
 }
 
@@ -421,12 +416,21 @@ fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {
         .for_each(|(id, pos, vel)| {
             let res = phys.move_item(id, *vel * dt);
             *pos += res.pos_delta();
-            *vel = res
-                .collisions()
-                .last()
-                .and_then(|col| paddles.get(&col.id))
-                .map(|&pad_pos| vel.length() * ((*pos - pad_pos) * ANGLE_INFLUENCE).normalize())
-                .unwrap_or(*vel * res.vel_signum());
+
+            let Some(col) = res.collisions().last() else { return };
+            let (new_vel, sfx_name) = match paddles.get(&col.id) {
+                Some(&paddle_pos) => (
+                    vel.length() * ((*pos - paddle_pos) * ANGLE_INFLUENCE).normalize(),
+                    SoundName::PongBouncePaddle,
+                ),
+                None => (
+                    *vel * res.vel_signum(),
+                    SoundName::PongBounceWall,
+                ),
+            };
+
+            *vel = new_vel;
+            ctx.assets.play_sound(sfx_name);
         });
 }
 
