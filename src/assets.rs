@@ -179,6 +179,10 @@ pub enum SoundName {
     PongBouncePaddle,
     PongBounceWall,
     PongGoal,
+    AsteroidsBoom,
+    AsteroidsLaser,
+    AsteroidsSaucerLarge,
+    AsteroidsSaucerSmall,
 }
 
 pub struct Assets {
@@ -203,6 +207,10 @@ impl Assets {
                 "pong_bounce_paddle",
                 "pong_bounce_wall",
                 "pong_goal",
+                "asteroids_boom",
+                "asteroids_laser",
+                "asteroids_ufo_big",
+                "asteroids_ufo_small",
             ];
 
             let mut sounds = Vec::new();

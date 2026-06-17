@@ -147,6 +147,7 @@ mod consts {
             
         positions
     };
+    pub const SAUCER_SFX_TIMER: Timer = TimerBuilder::new(0.36).elapse().build();
 
     pub const LINE_SPEED_RANGE: (f32, f32) = (50.0, 80.0);
     pub const LINE_LINEAR_DAMPING_RANGE: (f32, f32) = (0.7, 1.0);
@@ -343,6 +344,7 @@ impl Asteroids {
                 systems::shrink_lines(ctx);
                 systems::despawn_shrunken_lines(ctx, events);
                 systems::change_movement_ai_direction(ctx);
+                systems::play_saucer_sfx(ctx);
                 systems::despawn_offscreen_saucers(ctx, events);
                 systems::flush_events(ctx, events, player_score, player_lives);
 
@@ -370,6 +372,7 @@ impl Asteroids {
                 systems::shrink_lines(ctx);
                 systems::despawn_shrunken_lines(ctx, events);
                 systems::change_movement_ai_direction(ctx);
+                systems::play_saucer_sfx(ctx);
                 systems::despawn_offscreen_saucers(ctx, events);
                 systems::flush_events(ctx, events, player_score, player_lives);
 
@@ -426,6 +429,7 @@ impl Asteroids {
 
 mod components {
     use macroquad::math::{Circle, Vec2};
+    use crate::assets::SoundName;
     pub use crate::{
         utils::{TimerResult, Timer, BlinkTimer},
         common::{
@@ -446,6 +450,7 @@ mod components {
     pub struct MovementAI(pub Timer);
     pub struct Hyperspace(pub Timer);
     pub struct LineShrinkRate(pub f32);
+    pub struct SaucerSfxTimer(pub Timer);
     
     #[derive(Copy, Clone)]
     pub enum Aim {
@@ -519,6 +524,15 @@ mod components {
     pub enum Saucer {
         Large,
         Small,
+    }
+
+    impl Saucer {
+        pub fn to_sound_name(&self) -> SoundName {
+            match self {
+                Self::Large => SoundName::AsteroidsSaucerLarge,
+                Self::Small => SoundName::AsteroidsSaucerSmall,
+            }
+        }
     }
     
     #[derive(Copy, Clone)]
@@ -699,6 +713,7 @@ mod entities {
             Rotation(0.0),
             AutoBlaster { aim, start_delay: SAUCER_SHOT_START_DELAY, shot_timer },
             MovementAI(MOVEMENT_AI_DIRECTION_CHANGE_TIMER),
+            SaucerSfxTimer(SAUCER_SFX_TIMER),
         )
     }
 
@@ -752,7 +767,7 @@ mod systems {
     };
     use hecs::{CommandBuffer, Entity, World};
     use crate::{
-        Context, asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, draw::draw_buffer::Text, utils::{TimerResult, BlinkTimerResult}
+        Context, assets::SoundName, asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, draw::draw_buffer::Text, utils::{BlinkTimerResult, TimerResult}
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -938,6 +953,17 @@ mod systems {
             });
     }
 
+    pub fn play_saucer_sfx(ctx: &mut Context) {
+        ctx.world
+            .query_mut::<(&mut SaucerSfxTimer, &Saucer)>()
+            .into_iter()
+            .filter_map(|(_, (SaucerSfxTimer(timer), saucer))| match timer.update() {
+                TimerResult::Elapsed => Some(saucer.to_sound_name()),
+                _ => None,
+            })
+            .for_each(|name| ctx.assets.play_sound(name));
+    }
+
     pub fn despawn_offscreen_saucers(ctx: &mut Context, events: &mut Events) {
         let to_despawn = ctx.world 
             .query_mut::<(&Position, &Hitbox)>()
@@ -1076,6 +1102,7 @@ mod systems {
                 (TimerResult::Stopped, ShipState::Active) => if is_key_down(KeyCode::Space) {
                     let pos = pos_outside_hitbox(circ, angle);
                     ctx.command_buffer.spawn(entities::spawn_missile(pos, angle));
+                    ctx.assets.play_sound(SoundName::AsteroidsLaser);
                     timer.restart();                
                 },
                 _ => (),
@@ -1175,6 +1202,7 @@ mod systems {
                 let pos = pos_outside_hitbox(circ, angle);
 
                 ctx.command_buffer.spawn(entities::spawn_missile(pos, angle));
+                ctx.assets.play_sound(SoundName::AsteroidsLaser);
             });
     }
 
@@ -1242,6 +1270,10 @@ mod systems {
             let (&Position(pos), poly, &Rotation(rot), &Velocity(vel)) = query.unwrap();
             let lines = poly.lines(rot).map(|p| entities::spawn_line(pos, p, vel));
             lines.for_each(|e| cmd.spawn(e));
+        }
+
+        if events.damage.len() > 0 {
+            ctx.assets.play_sound(SoundName::AsteroidsBoom);
         }
 
         events.damage.drain(..).for_each(|id| {
