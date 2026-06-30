@@ -181,6 +181,8 @@ pub enum SoundName {
     PongGoal,
     AsteroidsBoom,
     AsteroidsLaser,
+    AsteroidsOneUp,
+    AsteroidsTeleport,
     AsteroidsSaucerLarge,
     AsteroidsSaucerSmall,
 }
@@ -209,6 +211,8 @@ impl Assets {
                 "pong_goal",
                 "asteroids_boom",
                 "asteroids_laser",
+                "asteroids_one_up",
+                "asteroids_teleport",
                 "asteroids_ufo_big",
                 "asteroids_ufo_small",
             ];

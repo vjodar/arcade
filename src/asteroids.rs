@@ -73,7 +73,7 @@ mod consts {
     
     pub const MISSILE_SPEED: f32 = 250.0;
     pub const MISSILE_LIFESPAN: f32 = PLAY_AREA.w.min(PLAY_AREA.h) / MISSILE_SPEED * 0.6;
-    pub const MISSILE_TRAIL_LENGTH: f32 = 14.0;
+    pub const MISSILE_TRAIL_LENGTH: f32 = 12.0;
     pub const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.18).build();
     pub const SHIP_POLY_POINTS: &[Vec2] = &[
         vec2(6.0, 0.0),
@@ -892,6 +892,7 @@ mod systems {
                 points.into_iter()
                     .map(|p| entities::spawn_hyperspace_line(p + p0, p + p1))
                     .for_each(|line| ctx.command_buffer.spawn(line));
+                ctx.assets.play_sound(SoundName::AsteroidsTeleport);
             });
 
         ctx.command_buffer.run_on(&mut ctx.world);
@@ -1362,6 +1363,7 @@ mod systems {
         if  one_up && *lives_num < u8::MAX {
             *lives_num += 1;
             lives_text.set(format_lives_string(*lives_num));
+            ctx.assets.play_sound(SoundName::AsteroidsOneUp);
         }
 
         cmd.run_on(world);
