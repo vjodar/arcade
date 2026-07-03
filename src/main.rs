@@ -2,6 +2,7 @@ mod draw;
 mod assets;
 mod utils;
 mod common;
+mod pause_menu;
 
 mod context {
     use hecs::{ World, CommandBuffer };
@@ -201,53 +202,6 @@ fn get_virtual_mouse() -> Vec2 {
 	return vec2(mouse_x, mouse_y);
 }
 
-mod pause_menu {
-    use crate::{
-        context::Context, 
-        draw::{TextBox, FontSize, draw_buffer::Text},
-    };
-    use super::SCREEN_RECT;
-    
-    pub struct PauseMenu {
-        is_active: bool,
-    }
-
-    impl PauseMenu {
-        pub fn new() -> Self {
-            Self { is_active: false }
-        }
-        
-        pub fn is_active(&self) -> bool {
-            self.is_active
-        }
-        
-        pub fn toggle(&mut self) {
-            self.is_active = !self.is_active;
-        }
-        
-        pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-            self.draw(ctx);
-            crate::menu_select().map(|app| {
-                self.toggle();
-                app
-            })
-        }
-        
-        pub fn draw(&self, ctx: &mut Context) {
-            use macroquad::prelude::vec2;
-            let t_box = TextBox::new().font_size(FontSize::Big).font_scale(2);
-            let t = Text::Str("Pause");
-            [
-                (vec2(0.5, 0.5), SCREEN_RECT.center()),
-                (vec2(0.0, 0.0), vec2(SCREEN_RECT.left(), 0.0)),
-                (vec2(1.0, 0.0), vec2(SCREEN_RECT.right(), 0.0)),
-                (vec2(0.0, 1.0), vec2(0.0, SCREEN_RECT.bottom())),
-                (vec2(1.0, 1.0), SCREEN_RECT.point() + SCREEN_RECT.size()),
-            ].into_iter().for_each(|(align, pos)| ctx.draw.text(&t_box.align(align), &t, pos));
-        }
-    }    
-}
-
 #[macroquad::main(window_conf)]
 async fn main() {
 	// Seed RNG
@@ -293,7 +247,7 @@ async fn main() {
         
         if let Some(app_name) = update_result {
             ctx = ctx.reset();
-            app = App::new(app_name, &mut ctx);            
+            app = App::new(app_name, &mut ctx); 
         }
 
         // ------------------------------------------------------------------------

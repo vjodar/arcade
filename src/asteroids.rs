@@ -74,7 +74,7 @@ mod consts {
     pub const MISSILE_SPEED: f32 = 250.0;
     pub const MISSILE_LIFESPAN: f32 = PLAY_AREA.w.min(PLAY_AREA.h) / MISSILE_SPEED * 0.6;
     pub const MISSILE_TRAIL_LENGTH: f32 = 12.0;
-    pub const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.18).build();
+    pub const SHIP_BLASTER_COOLDOWN: Timer = TimerBuilder::new(0.2).build();
     pub const SHIP_POLY_POINTS: &[Vec2] = &[
         vec2(6.0, 0.0),
         vec2(-6.0, -3.0),

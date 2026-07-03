@@ -1,4 +1,4 @@
-use macroquad::prelude::{ rand::gen_range, get_frame_time };
+use macroquad::{math::{Rect, Vec2}, prelude::{ get_frame_time, rand::gen_range }};
 
 /// Returns true if passed rng check given a success rate as a percent [0.0, 1.0]
 pub fn rng_check(percent: f32) -> bool {
@@ -22,6 +22,14 @@ pub fn rnd_sign() -> f32 {
         true => 1.0,
         false => -1.0,
     }
+}
+
+/// Convenience function to return a Rect of given size, where the given position will be the 
+/// Rect's center rather than top left point.
+pub const fn rect_centered(center_pos: Vec2, size: Vec2) -> Rect {
+	let Vec2 { x, y } = center_pos;
+	let [w, h] = size.to_array();
+	Rect::new(x - w * 0.5, y - h * 0.5, w, h)
 }
 
 #[derive(Debug)]
