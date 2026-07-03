@@ -22,6 +22,16 @@ const MENU_BUTTONS: &[MenuButton] = &[
         text: Text::Str("Back"),
         rect: rect_centered(vec2(130.0, 100.0), vec2(52.0, 20.0)),
     },
+    MenuButton {
+        button_type: ButtonType::VolumeDown,
+        text: Text::Str("-"),
+        rect: rect_centered(vec2(80.0, 130.0), vec2(12.0, 12.0)),
+    },
+    MenuButton {
+        button_type: ButtonType::VolumeUp,
+        text: Text::Str("+"),
+        rect: rect_centered(vec2(80.0, 150.0), vec2(12.0, 12.0)),
+    },
 ];
 
 enum ButtonType {
@@ -59,26 +69,30 @@ impl PauseMenu {
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         let mut res = None;
 
-        MENU_BUTTONS
-            .iter()
-            .filter(|btn| btn.rect.contains(get_virtual_mouse()))
-            .for_each(|MenuButton { button_type, rect, .. }| {
-                let &Rect { x, y, w, h } = rect;
-                let outer_rect = Rect::new(x - 2.0, y - 2.0, w + 4.0, h + 4.0);
-                ctx.draw.rect_lines(outer_rect, 1.0, WHITE, None);
-
-                if is_mouse_button_pressed(MouseButton::Left) == false { return }
-
-                match button_type {
+        if is_mouse_button_pressed(MouseButton::Left) {
+            MENU_BUTTONS
+                .iter()
+                .filter(|btn| btn.rect.contains(get_virtual_mouse()))
+                .for_each(|btn| match btn.button_type {
                     ButtonType::MainMenu => {
                         self.toggle();
                         res = Some("MainMenu");
                     },
                     ButtonType::Back => self.toggle(),
-                    ButtonType::VolumeUp => todo!(),
-                    ButtonType::VolumeDown => todo!(),
-                }
-            });
+                    ButtonType::VolumeUp => {
+                        let vol = ctx.assets.get_audio_volume();
+                        if vol < 1.0 {
+                            ctx.assets.set_audio_volume(1.0);
+                        }
+                    },
+                    ButtonType::VolumeDown => {
+                        let vol = ctx.assets.get_audio_volume();
+                        if vol > 0.0 {
+                            ctx.assets.set_audio_volume(0.0);
+                        }
+                    },
+                });
+        }
 
         self.draw(ctx);
 
@@ -86,7 +100,15 @@ impl PauseMenu {
     }
     
     pub fn draw(&self, ctx: &mut Context) {
+        let mouse_pos = get_virtual_mouse();
+
         MENU_BUTTONS.iter().for_each(|btn| {
+            if btn.rect.contains(mouse_pos) {
+                let Rect { x, y, w, h } = btn.rect;
+                let outer_rect = Rect::new(x - 2.0, y - 2.0, w + 4.0, h + 4.0);
+                ctx.draw.rect_lines(outer_rect, 1.0, WHITE, None);
+            }
+
             ctx.draw.rect_lines(btn.rect, 1.0, WHITE, None);
             ctx.draw.text(&BTN_TEXT_BOX, &btn.text, btn.rect.center());
         });

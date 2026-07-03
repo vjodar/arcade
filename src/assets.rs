@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use macroquad::audio::{Sound, load_sound};
+use macroquad::audio::{PlaySoundParams, Sound, load_sound};
 use macroquad::prelude::*;
 use macroquad::experimental::animation::{ Animation, AnimatedSprite };
 use crate::draw::{FontSize, Sprite};
@@ -192,6 +192,7 @@ pub struct Assets {
     sprite_names: SpriteNames,
     sprites: SpriteMap,
     sounds: Vec<Sound>,
+    audio_volume: f32,
 }
 
 impl Assets {    
@@ -231,6 +232,7 @@ impl Assets {
             sprites,
             sprite_names,
             sounds,
+            audio_volume: 1.0,
         }
     }
     
@@ -254,7 +256,17 @@ impl Assets {
     }
 
     pub fn play_sound(&self, name: SoundName) {
+        if self.get_audio_volume() == 0.0 { return }
         let sound = self.sounds.get(name as usize).unwrap();
-        macroquad::audio::play_sound_once(sound);
+        let params = PlaySoundParams { looped: false, volume: self.audio_volume };
+        macroquad::audio::play_sound(sound, params);
+    }
+    
+    pub fn get_audio_volume(&self) -> f32 {
+        self.audio_volume
+    }
+
+    pub fn set_audio_volume(&mut self, audio_volume: f32) {
+        self.audio_volume = audio_volume.clamp(0.0, 1.0);
     }
 }
