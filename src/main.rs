@@ -3,62 +3,14 @@ mod assets;
 mod utils;
 mod common;
 mod pause_menu;
-
-mod context {
-    use hecs::{ World, CommandBuffer };
-    use crate::{
-        draw::draw_buffer::DrawBuffer,
-        shmup::definitions::{
-            ShmupDefinitions,
-            shmup_definitions,
-        },
-        assets::Assets,
-        particles::ParticleEmitter,
-    };
-    
-    pub struct Context {
-        pub shmup_definitions: ShmupDefinitions,        
-        pub assets: Assets,
-        pub world: World,
-        pub command_buffer: CommandBuffer,
-        pub particle_emitter: ParticleEmitter,
-        pub draw: DrawBuffer,
-    }
-    
-    impl Context {
-        pub async fn new() -> Self {
-            let assets = Assets::new().await;
-            let draw = DrawBuffer::new(&assets);
-
-            Self {
-                shmup_definitions: shmup_definitions(),
-                assets,
-                world: World::new(),
-                command_buffer: CommandBuffer::new(),
-                particle_emitter: ParticleEmitter::new(),
-                draw,
-            }
-        }
-        
-        pub fn reset(self) -> Self {
-            Self {
-                world: World::new(),
-                command_buffer: CommandBuffer::new(),
-                draw: self.draw,
-                shmup_definitions: self.shmup_definitions,
-                assets: self.assets,
-                particle_emitter: self.particle_emitter,
-            }
-        }
-    }
-}
+mod main_menu;
+mod context;
 mod collision;
 mod physics;
 mod grid;
 mod generational_array;
 mod shmup_construction_kit;
 mod particles;
-
 mod flappy_bird;
 mod breakout;
 mod pong;
@@ -67,16 +19,14 @@ mod match3_ecs;
 mod shmup;
 mod asteroids;
 mod bejeweled;
-
 mod ui;
 
 use macroquad::prelude::*;
 use crate::{
+    main_menu::MainMenu,
 	context::Context,
-	draw::TextBox,
 	shmup_construction_kit::ShmupConstructionKit,
-    particles::editor::ParticleEditor,
-	
+    particles::editor::ParticleEditor,	
 	flappy_bird::FlappyBird,
     pong::Pong,
 	breakout::Breakout,
@@ -91,32 +41,6 @@ const FRAMERATE: f32 = 60.0;
 const VIRTUAL_WITDH: f32 = 200.0;
 const VIRTUAL_HEIGHT: f32 = 200.0;
 const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: VIRTUAL_WITDH, h: VIRTUAL_HEIGHT };
-
-struct MainMenu; 
-impl MainMenu {	
-	fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-        let t_box = TextBox::new().font_scale(2);
-        let text = crate::draw::draw_buffer::Text::Str("Main Menu");
-        ctx.draw.text(&t_box, &text, SCREEN_RECT.center());
-        menu_select()
-	}
-}
-
-pub fn menu_select() -> Option<&'static str> {        
-    get_last_key_pressed().and_then(|k| match k {
-        KeyCode::Key1 => Some("FlappyBird"),
-        KeyCode::Key2 => Some("Pong"),
-        KeyCode::Key3 => Some("Asteroids"),
-        KeyCode::Key4 => Some("Match3"),
-        KeyCode::Key5 => Some("Roguelike"),        
-        KeyCode::Q => Some("Bejeweled"),
-        KeyCode::W => Some("Breakout"),
-        KeyCode::E => Some("Shmup"),
-        KeyCode::A => Some("ParticleEditor"),
-        KeyCode::S => Some("ShmupConstructionKit"),
-        _ => None,
-    })
-}
 
 enum App {
 	MainMenuApp(MainMenu),
