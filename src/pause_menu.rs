@@ -67,36 +67,43 @@ impl PauseMenu {
     }
     
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-        let mut res = None;
-
-        if is_mouse_button_pressed(MouseButton::Left) {
-            MENU_BUTTONS
-                .iter()
-                .filter(|btn| btn.rect.contains(get_virtual_mouse()))
-                .for_each(|btn| match btn.button_type {
-                    ButtonType::MainMenu => {
-                        self.toggle();
-                        res = Some("MainMenu");
-                    },
-                    ButtonType::Back => self.toggle(),
-                    ButtonType::VolumeUp => {
-                        let vol = ctx.assets.get_audio_volume();
-                        if vol < 1.0 {
-                            ctx.assets.set_audio_volume(1.0);
-                        }
-                    },
-                    ButtonType::VolumeDown => {
-                        let vol = ctx.assets.get_audio_volume();
-                        if vol > 0.0 {
-                            ctx.assets.set_audio_volume(0.0);
-                        }
-                    },
-                });
-        }
-
+        let res = self.handle_menu_button_clicks(ctx);
         self.draw(ctx);
-
         res
+    }
+
+    fn handle_menu_button_clicks(&mut self, ctx: &mut Context) -> Option<&'static str> {
+        if is_mouse_button_pressed(MouseButton::Left) == false { return None }
+        let mouse = get_virtual_mouse();
+
+        MENU_BUTTONS
+            .iter()
+            .filter(|btn| btn.rect.contains(mouse))
+            .next()
+            .and_then(|btn| match btn.button_type {
+                ButtonType::MainMenu => {
+                    self.toggle();
+                    Some("MainMenu")
+                },
+                ButtonType::Back => {
+                    self.toggle();
+                    None
+                },
+                ButtonType::VolumeUp => {
+                    let vol = ctx.assets.get_audio_volume();
+                    if vol < 1.0 {
+                        ctx.assets.set_audio_volume(1.0);
+                    }
+                    None
+                },
+                ButtonType::VolumeDown => {
+                    let vol = ctx.assets.get_audio_volume();
+                    if vol > 0.0 {
+                        ctx.assets.set_audio_volume(0.0);
+                    }
+                    None
+                },
+            })
     }
     
     pub fn draw(&self, ctx: &mut Context) {
