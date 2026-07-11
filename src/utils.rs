@@ -35,6 +35,13 @@ pub const fn rect(size: Vec2) -> Rect {
 	Rect::new(w * -0.5, h * -0.5, w, h)
 }
 
+/// Returns a Rectangle that covers given rect with given margin.
+pub const fn rect_outline(rect: Rect, margin: f32) -> Rect {
+	let Rect { x, y, w, h } = rect;
+	let m2 = margin * 2.0;
+	Rect::new(x - margin, y - margin, w + m2, h + m2)
+}
+
 #[derive(Debug)]
 pub enum TimerResult {
 	Running,
