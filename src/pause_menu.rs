@@ -7,7 +7,7 @@ use crate::{
     context::Context, 
     draw::{FontSize, TextBox, draw_buffer::Text},
     get_virtual_mouse, 
-    utils::rect_centered,
+    utils::rect_at,
 };
 
 const BTN_TEXT_BOX: TextBox = TextBox::new().font_size(FontSize::Big);
@@ -15,22 +15,22 @@ const MENU_BUTTONS: &[MenuButton] = &[
     MenuButton {
         button_type: ButtonType::MainMenu,
         text: Text::Str("Main Menu"),
-        rect: rect_centered(vec2(70.0, 100.0), vec2(52.0, 20.0)),
+        rect: rect_at(vec2(70.0, 100.0), vec2(52.0, 20.0)),
     },
     MenuButton {
         button_type: ButtonType::Back,
         text: Text::Str("Back"),
-        rect: rect_centered(vec2(130.0, 100.0), vec2(52.0, 20.0)),
+        rect: rect_at(vec2(130.0, 100.0), vec2(52.0, 20.0)),
     },
     MenuButton {
         button_type: ButtonType::VolumeDown,
         text: Text::Str("-"),
-        rect: rect_centered(vec2(80.0, 130.0), vec2(12.0, 12.0)),
+        rect: rect_at(vec2(80.0, 130.0), vec2(12.0, 12.0)),
     },
     MenuButton {
         button_type: ButtonType::VolumeUp,
         text: Text::Str("+"),
-        rect: rect_centered(vec2(80.0, 150.0), vec2(12.0, 12.0)),
+        rect: rect_at(vec2(80.0, 150.0), vec2(12.0, 12.0)),
     },
 ];
 
