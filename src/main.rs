@@ -61,7 +61,7 @@ impl App {
 		use App::*;
         
 		match name {
-			"MainMenu" => MainMenuApp(MainMenu),
+			"MainMenu" => MainMenuApp(MainMenu::new(ctx)),
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
 			"Pong" => PongApp(Pong::new(ctx)),
 			"Breakout" => BreakoutApp(Breakout::new(ctx)),

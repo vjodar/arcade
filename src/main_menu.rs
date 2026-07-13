@@ -46,6 +46,11 @@ const TITLE_TEXTBOX: TextBox = TextBox::new()
 
 pub struct MainMenu; 
 impl MainMenu {	
+    pub fn new(ctx: &mut Context) -> Self {
+        entities::spawn_menu_cards(ctx);
+        Self
+    }
+
 	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         let mut res = None;
         
@@ -64,26 +69,30 @@ impl MainMenu {
                 .next();
         }
         
-        self.draw(ctx);
+        // self.draw(ctx);
         
         res.or_else(menu_select)
 	}
 
-    fn draw(&self, ctx: &mut Context) {
-        ctx.draw.text(&TITLE_TEXTBOX, &Text::Str("Arcade 52!"), vec2(SCREEN_RECT.center().x, 0.0));
-        GRID_POSITIONS
-            .into_iter()
-            .zip(CARD_LABELS)
-            .map(|(pos, label)| (CARD_RECT.offset(pos), Text::Str(label)))
-            .for_each(|(rect, label)| {
-                if rect.contains(get_virtual_mouse()) {
-                    let Rect { x, y, w, h } = rect;
-                    let r2 = Rect::new(x - 2.0, y - 2.0, w + 4.0, h + 4.0);
-                    ctx.draw.rect_lines(r2, 1.0, WHITE, None);
-                }
-                ctx.draw.rect_lines(THUMBNAIL_RECT.offset(rect.center()), 1.0, WHITE, None);
-                ctx.draw.text(&CARD_LABEL_TEXTBOX, &label, vec2(rect.center().x, rect.bottom()));
-            });
+    // fn draw(&self, ctx: &mut Context) {
+    //     ctx.draw.text(&TITLE_TEXTBOX, &Text::Str("Arcade 52!"), vec2(SCREEN_RECT.center().x, 0.0));
+    //     GRID_POSITIONS
+    //         .into_iter()
+    //         .zip(CARD_LABELS)
+    //         .map(|(pos, label)| (CARD_RECT.offset(pos), Text::Str(label)))
+    //         .for_each(|(rect, label)| {
+    //             if rect.contains(get_virtual_mouse()) {
+    //                 let Rect { x, y, w, h } = rect;
+    //                 let r2 = Rect::new(x - 2.0, y - 2.0, w + 4.0, h + 4.0);
+    //                 ctx.draw.rect_lines(r2, 1.0, WHITE, None);
+    //             }
+    //             ctx.draw.rect_lines(THUMBNAIL_RECT.offset(rect.center()), 1.0, WHITE, None);
+    //             ctx.draw.text(&CARD_LABEL_TEXTBOX, &label, vec2(rect.center().x, rect.bottom()));
+    //         });
+    // }
+
+    fn draw_menu_cards(ctx: &mut Context) {
+
     }
 }
 
@@ -101,4 +110,44 @@ pub fn menu_select() -> Option<&'static str> {
         KeyCode::S => Some("ShmupConstructionKit"),
         _ => None,
     })
+}
+
+mod components {
+    use macroquad::math::{Vec2};
+    use crate::draw::{TextBox, draw_buffer::Text};
+
+    pub struct MenuCard;
+    pub struct Position(pub Vec2);
+    pub struct MenuText(pub TextBox, pub Text, pub Vec2);
+}
+
+mod entities {
+    use macroquad::math::vec2;
+    use crate::{context::Context, draw::draw_buffer::Text};
+    use super::{
+        GRID_POSITIONS, 
+        CARD_LABELS, 
+        CARD_LABEL_TEXTBOX,
+        CARD_RECT,
+        components::*,
+    };
+
+    pub fn spawn_menu_cards(ctx: &mut Context) {
+        let menu_cards = GRID_POSITIONS
+            .into_iter()
+            .zip(CARD_LABELS)
+            .map(|(pos, label)| {
+                (
+                    MenuCard,
+                    Position(pos),
+                    MenuText(
+                        CARD_LABEL_TEXTBOX, 
+                        Text::Str(label), 
+                        vec2(pos.x, pos.y + CARD_RECT.h),
+                    ),
+                )
+            });
+
+        ctx.world.spawn_batch(menu_cards);
+    }
 }

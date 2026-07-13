@@ -54,6 +54,8 @@ const MENU_BUTTONS: &[(Text, Vec2)] = &[
         SCREEN_RECT.center(),
     ),
 ];
+const VOLUME_TEXT: Text = Text::Str("Volume");
+const VOLUME_TEXT_POS: Vec2 = vec2(SCREEN_RECT.center().x, SCREEN_RECT.center().y + 24.0);
 
 pub struct PauseMenu {
     is_active: bool,
@@ -75,10 +77,30 @@ impl PauseMenu {
     }
 
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-        // MENU_BUTTONS.iter().for_each(|(text, pos)|)
+        let mut res = None;
+        
+        if is_mouse_button_pressed(MouseButton::Left) {
+            let mouse = get_virtual_mouse();
+
+            MENU_BUTTONS
+                .iter()
+                .find_map(|(t, pos)| match BTN_RECT.offset(*pos).contains(mouse) {
+                    true => Some(t),
+                    false => None,
+                })
+                .map(|t| match t {
+                    Text::Str("Main Menu") => {
+                        self.toggle();
+                        res = Some("MainMenu");
+                    },
+                    Text::Str("Back") => self.toggle(),
+                    _ => unreachable!(),
+                });
+        }
         
         self.draw(ctx);
-        None
+
+        res
     }
 
     pub fn draw(&self, ctx: &mut Context) {
@@ -89,8 +111,9 @@ impl PauseMenu {
             if btn_rect.contains(get_virtual_mouse()) {
                 ctx.draw.rect_lines(rect_outline(btn_rect, 2.0), 1.0, WHITE, None);
             }
-        })
+        });
 
+        ctx.draw.text(text_box, text, pos);
     }
     
     // pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
