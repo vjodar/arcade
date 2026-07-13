@@ -24,11 +24,6 @@ pub fn rnd_sign() -> f32 {
     }
 }
 
-/// Returns a Rect of given size centered at given position.
-pub const fn rect_at(center_pos: Vec2, size: Vec2) -> Rect {
-	rect(size).offset(center_pos)
-}
-
 /// Return a Rect of given size whose center point is Vec2::ZERO
 pub const fn rect(size: Vec2) -> Rect {
 	let [w, h] = size.to_array();
