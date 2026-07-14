@@ -38,9 +38,9 @@ use crate::{
 };
 
 const FRAMERATE: f32 = 60.0;
-const VIRTUAL_WITDH: f32 = 200.0;
+const VIRTUAL_WIDTH: f32 = 200.0;
 const VIRTUAL_HEIGHT: f32 = 200.0;
-const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: VIRTUAL_WITDH, h: VIRTUAL_HEIGHT };
+const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: VIRTUAL_WIDTH, h: VIRTUAL_HEIGHT };
 
 enum App {
 	MainMenuApp(MainMenu),
@@ -103,7 +103,7 @@ impl App {
 
 fn window_conf() -> Conf {
     Conf {
-        window_width: VIRTUAL_WITDH as i32,
+        window_width: VIRTUAL_WIDTH as i32,
 		window_height: VIRTUAL_HEIGHT as i32,
         ..Default::default()
     }
@@ -112,7 +112,7 @@ fn window_conf() -> Conf {
 // Return the scaling value of the virtual screen.
 fn get_scale() -> f32 {
 	return f32::min(
-		screen_width() / VIRTUAL_WITDH,
+		screen_width() / VIRTUAL_WIDTH,
 		screen_height() / VIRTUAL_HEIGHT,
 	);
 }
@@ -121,7 +121,7 @@ fn get_scale() -> f32 {
 fn get_virtual_mouse() -> Vec2 {
 	let scale = get_scale();
 	let (mouse_x, mouse_y) = mouse_position();
-	let mouse_x = (mouse_x - (screen_width() - (VIRTUAL_WITDH * scale)) * 0.5) / scale;
+	let mouse_x = (mouse_x - (screen_width() - (VIRTUAL_WIDTH * scale)) * 0.5) / scale;
 	let mouse_y = (mouse_y - (screen_height() - (VIRTUAL_HEIGHT * scale)) * 0.5) / scale;
 	return vec2(mouse_x, mouse_y);
 }
@@ -133,7 +133,7 @@ async fn main() {
     set_default_filter_mode(FilterMode::Nearest);
 	
 	// Setup 'render_target', used to hold the rendering result so we can resize it
-    let render_target = render_target(VIRTUAL_WITDH as u32, VIRTUAL_HEIGHT as u32);
+    let render_target = render_target(VIRTUAL_WIDTH as u32, VIRTUAL_HEIGHT as u32);
     render_target.texture.set_filter(FilterMode::Nearest);
 
     // Setup camera for the virtual screen, that will render to 'render_target'
@@ -141,7 +141,7 @@ async fn main() {
     render_target_cam.render_target = Some(render_target);
 
     if let Some(scale) = std::env::args().skip(1).find_map(|arg| arg.parse::<f32>().ok()) {
-        request_new_screen_size(VIRTUAL_WITDH * scale, VIRTUAL_HEIGHT * scale);
+        request_new_screen_size(VIRTUAL_WIDTH * scale, VIRTUAL_HEIGHT * scale);
     }
     
     let mut ctx = Context::new().await; 
@@ -183,7 +183,7 @@ async fn main() {
 		
 		// Get required scaling value
         let scale = get_scale();
-        let scaled_w = VIRTUAL_WITDH * scale;
+        let scaled_w = VIRTUAL_WIDTH * scale;
         let scaled_h = VIRTUAL_HEIGHT * scale;
 
         // Draw 'render_target' to window screen, properly scaled and letterboxed
