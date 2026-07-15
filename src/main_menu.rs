@@ -54,8 +54,8 @@ impl MainMenu {
     }
 
 	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
+        // systems::_draw_menu_card_rects(ctx);
         systems::draw_menu_card_text(ctx);
-        systems::draw_menu_card_rects(ctx);
         systems::draw_card_thumbnails(ctx);
         systems::highlight_mouseover_card(ctx); 
         systems::handle_menu_card_mouse_press(ctx).or_else(menu_select)
@@ -114,7 +114,7 @@ mod systems {
             .for_each(|(t_box, text, pos)| ctx.draw.text(t_box, &Text::Str(text), pos));
     }
 
-    pub fn draw_menu_card_rects(ctx: &mut Context) {
+    pub fn _draw_menu_card_rects(ctx: &mut Context) {
         ctx.world 
             .query_mut::<&Position>()
             .with::<&MenuCard>()

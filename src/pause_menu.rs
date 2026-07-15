@@ -43,10 +43,12 @@ impl PauseMenu {
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         self.draw_buttons(ctx);
         self.highlight_mouseover_button(ctx);
-        None
+        self.handle_menu_button_mouse_press()
     }
 
-    fn handle_menu_button_mouse_press(&mut self, ctx: &mut Context) {
+    fn handle_menu_button_mouse_press(&mut self) -> Option<&'static str> {
+        if is_mouse_button_pressed(MouseButton::Left) == false { return None }
+
         let mouse = get_virtual_mouse();
         
         self.world 
@@ -56,10 +58,13 @@ impl PauseMenu {
                 true => Some(btn),
                 false => None,
             })
-            .map(|btn| match btn {
-                MenuButton::Back => {},
-                MenuButton::MainMenu => {},
-            });
+            .and_then(|btn| {
+                self.is_active = !self.is_active;
+                match btn {
+                    MenuButton::Back => None,
+                    MenuButton::MainMenu => Some("MainMenu"),
+                }
+            })
     }
 
     fn draw_buttons(&mut self, ctx: &mut Context) {
@@ -89,18 +94,20 @@ impl PauseMenu {
 }
 
 mod components {
-    use macroquad::math::Vec2;
+    use macroquad::math::{Rect, Vec2};
 
     pub struct Position(pub Vec2);
+    pub struct VolumeKnob(pub Rect);
     pub enum MenuButton {
         MainMenu,
         Back,
-    }    
+    }
 }
 
 mod entities {
     use hecs::World;
-    use crate::draw::draw_buffer::Text;
+    use macroquad::math::{Rect, Vec2, vec2};
+    use crate::{draw::draw_buffer::Text, utils::rect};
     use super::{
         BACK_BTN_LABEL, 
         BACK_BTN_POS, 
@@ -109,6 +116,18 @@ mod entities {
         MAIN_MENU_BTN_POS,
         components::*,
     };
+
+    pub fn spawn_volume_control(world: &mut World) {
+        const VOLUME_CONTROL_POS: Vec2 = vec2(100.0, 240.0);
+        const VOLUME_KNOB_RECT: Rect = rect(vec2(4.0, 6.0));
+
+        let volume = (
+            Position(VOLUME_CONTROL_POS),
+            VolumeKnob(VOLUME_KNOB_RECT),
+        );
+
+        world.spawn(volume);
+    }
 
     pub fn spawn_main_menu_btn(world: &mut World) {
         let btn = (
