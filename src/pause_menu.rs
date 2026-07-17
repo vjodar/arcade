@@ -1,9 +1,9 @@
 use hecs::World;
 use macroquad::{
-    color::WHITE, input::{MouseButton, is_mouse_button_pressed}, math::{Rect, Vec2, vec2},
+    color::{BLACK, WHITE}, input::{MouseButton, is_mouse_button_pressed}, math::{Rect, Vec2, vec2},
 };
 use crate::{
-    SCREEN_RECT, context::Context, draw::{FontSize, TextBox, draw_buffer::Text}, get_virtual_mouse, utils::{rect, rect_outline},
+    SCREEN_RECT, context::Context, draw::{FontSize, TextBox}, get_virtual_mouse, utils::{rect, rect_outline},
 };
 use components::*;
 
@@ -25,6 +25,7 @@ impl PauseMenu {
 
         entities::spawn_main_menu_btn(&mut world);
         entities::spawn_back_btn(&mut world);
+        entities::spawn_volume_control(&mut world);
 
         Self { 
             world,
@@ -42,6 +43,8 @@ impl PauseMenu {
 
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         self.draw_buttons(ctx);
+        self.draw_sliders(ctx);
+        self.draw_ui_text(ctx);
         self.highlight_mouseover_button(ctx);
         self.handle_menu_button_mouse_press()
     }
@@ -52,28 +55,47 @@ impl PauseMenu {
         let mouse = get_virtual_mouse();
         
         self.world 
-            .query_mut::<(&MenuButton, &Position)>()
+            .query_mut::<(&Button, &Position, &MenuElement)>()
             .into_iter()
-            .find_map(|(_, (btn, &Position(pos)))| match BTN_RECT.offset(pos).contains(mouse) {
-                true => Some(btn),
+            .find_map(|(_, (&Button(r), &Position(p), elem))| match r.offset(p).contains(mouse) {
+                true => Some(elem),
                 false => None,
             })
-            .and_then(|btn| {
+            .and_then(|elem| {
                 self.is_active = !self.is_active;
-                match btn {
-                    MenuButton::Back => None,
-                    MenuButton::MainMenu => Some("MainMenu"),
+                match elem {
+                    MenuElement::MainMenuButton => Some("MainMenu"),
+                    _ => None,
                 }
             })
     }
 
     fn draw_buttons(&mut self, ctx: &mut Context) {
         self.world 
-            .query_mut::<(&Position, &TextBox, &Text)>()
+            .query_mut::<(&Position, &Button)>()
             .into_iter()
-            .for_each(|(_, (&Position(pos), t_box, text))| {
-                ctx.draw.rect_lines(BTN_RECT.offset(pos), 1.0, WHITE, None);
-                ctx.draw.text(t_box, text, pos);
+            .map(|(_, (&Position(pos), &Button(rect)))| rect.offset(pos))
+            .for_each(|rect| ctx.draw.rect_lines(rect, 1.0, WHITE, None));
+    }
+
+    fn draw_ui_text(&mut self, ctx: &mut Context) {
+        self.world 
+            .query_mut::<(&Position, &UiText)>()
+            .into_iter()
+            .map(|(_, (&Position(p), UiText { pos, text_box, text }))| (text_box, text, p + *pos))
+            .for_each(|(text_box, text, pos)| ctx.draw.text(text_box, text, pos));
+    }
+
+    fn draw_sliders(&mut self, ctx: &mut Context) {
+        self.world 
+            .query_mut::<(&Position, &Slider)>()
+            .into_iter()
+            .map(|(_, (&Position(pos), slider))| (slider.get_line(pos), slider.get_knob(pos)))
+            .for_each(|((p0, p1), outer_rect)| {
+                ctx.draw.line(p0, p1, 2.0, WHITE, None);
+                let inner_rect = rect(outer_rect.size() - vec2(2.0, 2.0)).offset(outer_rect.center());
+                ctx.draw.rect(outer_rect, WHITE, None);
+                ctx.draw.rect(inner_rect, BLACK, None);
             });
     }
 
@@ -81,10 +103,9 @@ impl PauseMenu {
         let mouse = get_virtual_mouse();
 
         self.world 
-            .query_mut::<&Position>()
-            .with::<&MenuButton>()
+            .query_mut::<(&Position, &Button)>()
             .into_iter()
-            .map(|(_, &Position(pos))| BTN_RECT.offset(pos))
+            .map(|(_, (&Position(pos), &Button(rect)))| rect.offset(pos))
             .find_map(|btn_rect| match btn_rect.contains(mouse) {
                 true => Some(rect_outline(btn_rect, 2.0)),
                 false => None,
@@ -95,19 +116,45 @@ impl PauseMenu {
 
 mod components {
     use macroquad::math::{Rect, Vec2};
+    use crate::{draw::{TextBox, draw_buffer::Text}, utils::rect};
 
     pub struct Position(pub Vec2);
-    pub struct VolumeKnob(pub Rect);
-    pub enum MenuButton {
-        MainMenu,
-        Back,
+    pub struct Button(pub Rect);
+    pub struct UiText {
+        pub pos: Vec2,
+        pub text_box: TextBox,
+        pub text: Text,
+    }
+    pub struct Slider {
+        pub pos: Vec2,
+        pub length: f32,
+        pub percent: f32,
+    }
+    pub enum MenuElement {
+        MainMenuButton,
+        BackButton,
+        VolumeSider,
+    }
+
+    impl Slider {
+        pub fn get_line(&self, offset: Vec2) -> (Vec2, Vec2) {
+            let Vec2 { x, y } = self.pos + offset;
+            let len_half = self.length * 0.5;
+            (Vec2::new(x - len_half, y), Vec2::new(x + len_half, y))
+        }
+
+        pub fn get_knob(&self, offset: Vec2) -> Rect {
+            const KNOB_SIZE: Vec2 = Vec2::new(5.0, 8.0);
+            let x = self.pos.x - (self.length * 0.5) + self.length * self.percent;
+            rect(KNOB_SIZE).offset(Vec2::new(x, self.pos.y) + offset)
+        }
     }
 }
 
 mod entities {
     use hecs::World;
-    use macroquad::math::{Rect, Vec2, vec2};
-    use crate::{draw::draw_buffer::Text, utils::rect};
+    use macroquad::math::{Vec2, vec2};
+    use crate::{draw::draw_buffer::Text, pause_menu::BTN_RECT};
     use super::{
         BACK_BTN_LABEL, 
         BACK_BTN_POS, 
@@ -118,12 +165,16 @@ mod entities {
     };
 
     pub fn spawn_volume_control(world: &mut World) {
-        const VOLUME_CONTROL_POS: Vec2 = vec2(100.0, 240.0);
-        const VOLUME_KNOB_RECT: Rect = rect(vec2(4.0, 6.0));
+        const VOLUME_CONTROL_POS: Vec2 = vec2(100.0, 124.0);
 
         let volume = (
+            MenuElement::VolumeSider,
             Position(VOLUME_CONTROL_POS),
-            VolumeKnob(VOLUME_KNOB_RECT),
+            Slider {
+                pos: Vec2::ZERO,
+                length: 40.0,
+                percent: 1.0,
+            },
         );
 
         world.spawn(volume);
@@ -131,10 +182,14 @@ mod entities {
 
     pub fn spawn_main_menu_btn(world: &mut World) {
         let btn = (
-            MenuButton::MainMenu,
+            MenuElement::MainMenuButton,
+            Button(BTN_RECT),
             Position(MAIN_MENU_BTN_POS),
-            BTN_TEXT_BOX,
-            Text::Str(MAIN_MENU_BTN_LABEL),
+            UiText {
+                pos: Vec2::ZERO, 
+                text_box: BTN_TEXT_BOX,
+                text: Text::Str(MAIN_MENU_BTN_LABEL),
+            }            
         );
 
         world.spawn(btn);
@@ -142,10 +197,14 @@ mod entities {
 
     pub fn spawn_back_btn(world: &mut World) {
         let btn = (
-            MenuButton::Back,
+            MenuElement::BackButton,
+            Button(BTN_RECT),
             Position(BACK_BTN_POS),
-            BTN_TEXT_BOX,
-            Text::Str(BACK_BTN_LABEL),
+            UiText {
+                pos: Vec2::ZERO,
+                text_box: BTN_TEXT_BOX,
+                text: Text::Str(BACK_BTN_LABEL),
+            }
         );
 
         world.spawn(btn);
