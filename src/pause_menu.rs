@@ -1,6 +1,6 @@
 use hecs::World;
 use macroquad::{
-    color::{BLACK, WHITE}, input::{MouseButton, is_mouse_button_pressed}, math::{Rect, Vec2, vec2},
+    color::{BLACK, WHITE}, input::{MouseButton, is_mouse_button_down, is_mouse_button_pressed}, math::{Rect, Vec2, vec2},
 };
 use crate::{
     SCREEN_RECT, context::Context, draw::{FontSize, TextBox}, get_virtual_mouse, utils::{rect, rect_outline},
@@ -13,6 +13,7 @@ const MAIN_MENU_BTN_LABEL: &'static str = "Main Menu";
 const MAIN_MENU_BTN_POS: Vec2 = vec2(SCREEN_RECT.center().x, SCREEN_RECT.center().y - 24.0);
 const BACK_BTN_LABEL: &'static str = "Back";
 const BACK_BTN_POS: Vec2 = SCREEN_RECT.center();
+const SLIDER_KNOB_SIZE: Vec2 = Vec2::new(5.0, 8.0);
 
 pub struct PauseMenu {
     world: World,
@@ -46,10 +47,15 @@ impl PauseMenu {
         self.draw_sliders(ctx);
         self.draw_ui_text(ctx);
         self.highlight_mouseover_button(ctx);
-        self.handle_menu_button_mouse_press()
+
+        self.grab_slider();
+        self.update_grabbed_slider_position();
+        self.release_grabbed_slider();
+        self.adjust_volume(ctx);
+        self.handle_button_mouse_press()
     }
 
-    fn handle_menu_button_mouse_press(&mut self) -> Option<&'static str> {
+    fn handle_button_mouse_press(&mut self) -> Option<&'static str> {
         if is_mouse_button_pressed(MouseButton::Left) == false { return None }
 
         let mouse = get_virtual_mouse();
@@ -68,6 +74,61 @@ impl PauseMenu {
                     _ => None,
                 }
             })
+    }
+
+    fn grab_slider(&mut self) {
+        if is_mouse_button_pressed(MouseButton::Left) == false { return }
+
+        let m = get_virtual_mouse();
+
+        self.world 
+            .query_mut::<(&Position, &mut Slider)>()
+            .into_iter()
+            .find_map(|(_, (&Position(p), slider))| match slider.get_click_area(p).contains(m) {
+                true => Some(slider),
+                false => None,
+            })
+            .map(|slider| slider.state = SliderState::Grabbed);
+    }
+
+    fn update_grabbed_slider_position(&mut self) {
+        let mouse_x = get_virtual_mouse().x;
+
+        self.world
+            .query_mut::<(&Position, &mut Slider)>()
+            .into_iter()
+            .find_map(|(_, (&Position(pos), slider))| match slider.state {
+                SliderState::Grabbed => Some((mouse_x - pos.x, slider)),
+                _ => None,
+            })
+            .map(|(x, slider)| slider.move_to(x));
+    }
+
+    fn release_grabbed_slider(&mut self) {
+        if is_mouse_button_down(MouseButton::Left) { return }
+
+        self.world 
+            .query_mut::<&mut Slider>()
+            .into_iter()
+            .find_map(|(_, Slider { state, .. })| match state {
+                SliderState::Grabbed => Some(state),
+                _ => None,
+            })
+            .map(|state| *state = SliderState::Released);
+    }
+
+    fn adjust_volume(&mut self, ctx: &mut Context) {
+        self.world 
+            .query_mut::<(&mut Slider, &MenuElement)>()
+            .into_iter()
+            .find_map(|(_, (slider, elem))| match (&slider.state, elem) {
+                (SliderState::Released, MenuElement::VolumeSider) => Some(slider),
+                _ => None,
+            })
+            .map(|slider| {
+                slider.state = SliderState::Idle;
+                ctx.assets.set_audio_volume(slider.percent);
+            });
     }
 
     fn draw_buttons(&mut self, ctx: &mut Context) {
@@ -116,7 +177,7 @@ impl PauseMenu {
 
 mod components {
     use macroquad::math::{Rect, Vec2};
-    use crate::{draw::{TextBox, draw_buffer::Text}, utils::rect};
+    use crate::{draw::{TextBox, draw_buffer::Text}, pause_menu::SLIDER_KNOB_SIZE, utils::rect};
 
     pub struct Position(pub Vec2);
     pub struct Button(pub Rect);
@@ -126,9 +187,15 @@ mod components {
         pub text: Text,
     }
     pub struct Slider {
+        pub state: SliderState,
         pub pos: Vec2,
         pub length: f32,
         pub percent: f32,
+    }
+    pub enum SliderState {
+        Idle,
+        Grabbed,
+        Released,
     }
     pub enum MenuElement {
         MainMenuButton,
@@ -144,9 +211,20 @@ mod components {
         }
 
         pub fn get_knob(&self, offset: Vec2) -> Rect {
-            const KNOB_SIZE: Vec2 = Vec2::new(5.0, 8.0);
             let x = self.pos.x - (self.length * 0.5) + self.length * self.percent;
-            rect(KNOB_SIZE).offset(Vec2::new(x, self.pos.y) + offset)
+            rect(SLIDER_KNOB_SIZE).offset(Vec2::new(x, self.pos.y) + offset)
+        }
+
+        pub fn get_click_area(&self, offset: Vec2) -> Rect {
+            let x = self.pos.x - (self.length * 0.5);
+            let y = self.pos.y - SLIDER_KNOB_SIZE.y * 0.5;
+            Rect::new(x, y, self.length, SLIDER_KNOB_SIZE.y).offset(offset)
+        }
+
+        pub fn move_to(&mut self, x: f32) {
+            let (min, max) = self.get_line(Vec2::ZERO);
+            let dx = x.clamp(min.x, max.x) - self.get_knob(Vec2::ZERO).center().x;
+            self.percent += dx / self.length;
         }
     }
 }
@@ -171,6 +249,7 @@ mod entities {
             MenuElement::VolumeSider,
             Position(VOLUME_CONTROL_POS),
             Slider {
+                state: SliderState::Idle,
                 pos: Vec2::ZERO,
                 length: 40.0,
                 percent: 1.0,
