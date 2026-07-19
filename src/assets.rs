@@ -135,6 +135,15 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
             ("breakout_enemy_base", None),
             ("breakout_enemy_balloon", None),
         ]);
+
+        defs.insert("thumbnail", vec![
+            ("flappy_thumbnail", None),
+            ("pong_thumbnail", None),
+            ("asteroids_thumbnail", None),
+            ("bejeweled_thumbnail", None),
+            ("breakout_thumbnail", None),
+            ("shmup_thumbnail", None),
+        ]);
     }
     
     let mut sprites: SpriteMap = HashMap::new();

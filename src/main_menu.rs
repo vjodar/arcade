@@ -25,14 +25,14 @@ const GRID_POSITIONS: [Vec2; GRID_TOTAL] = {
     positions 
 };
 const CARD_RECT: Rect = rect(vec2(62.0, 74.0));
-const THUMBNAIL_RECT: Rect = rect(Vec2::splat(60.0)).offset(vec2(0.0, -6.0));
-const CARD_LABELS: [&'static str; GRID_TOTAL] = [
-    "Flappy Bird",
-    "Pong",
-    "Asteroids",
-    "Bejeweled",
-    "Breakout",
-    "Shmup",
+const THUMBNAIL_OFFSET: Vec2 = vec2(0.0, -6.0);
+const CARD_LABELS_THUMBNAILS: [[&'static str; 2]; GRID_TOTAL] = [
+    ["Flappy Bird", "flappy_thumbnail"],
+    ["Pong", "pong_thumbnail"],
+    ["Asteroids", "asteroids_thumbnail"],
+    ["Bejeweled", "bejeweled_thumbnail"],
+    ["Breakout", "breakout_thumbnail"],
+    ["Shmup", "shmup_thumbnail"],
 ];
 const CARD_LABEL_TEXTBOX: TextBox = TextBox::new()
     .font_size(FontSize::Big)
@@ -86,7 +86,7 @@ mod systems {
         get_virtual_mouse,
         utils::rect_outline,
     };
-    use super::{CARD_RECT, THUMBNAIL_RECT, components::*};
+    use super::{CARD_RECT, THUMBNAIL_OFFSET, components::*};
 
     pub fn handle_menu_card_mouse_press(ctx: &mut Context) -> Option<&'static str> {
         if is_mouse_button_pressed(MouseButton::Left) == false { return None }
@@ -125,11 +125,10 @@ mod systems {
 
     pub fn draw_card_thumbnails(ctx: &mut Context) {
         ctx.world 
-            .query_mut::<&Position>()
+            .query_mut::<(&Position, &Thumbnail)>()
             .with::<&MenuCard>()
             .into_iter()
-            .map(|(_, &Position(pos))| THUMBNAIL_RECT.offset(pos))
-            .for_each(|rect| ctx.draw.rect_lines(rect, 1.0, WHITE, None));
+            .for_each(|(_, (&Position(pos), Thumbnail(spr)))| ctx.draw.sprite(spr, pos + THUMBNAIL_OFFSET, None));
     }
 
     pub fn highlight_mouseover_card(ctx: &mut Context) {
@@ -150,12 +149,13 @@ mod systems {
 
 mod components {
     use macroquad::math::Vec2;
-    use crate::draw::TextBox;
+    use crate::draw::{Sprite, TextBox};
 
     pub struct Title;
     pub struct MenuCard;
     pub struct Position(pub Vec2);
     pub struct MenuText(pub TextBox, pub &'static str, pub Vec2);
+    pub struct Thumbnail(pub Sprite);
 }
 
 mod entities {
@@ -163,7 +163,7 @@ mod entities {
     use crate::{context::Context, main_menu::{TITLE_TEXT_POS, TITLE_TEXTBOX}};
     use super::{
         GRID_POSITIONS, 
-        CARD_LABELS, 
+        CARD_LABELS_THUMBNAILS, 
         CARD_LABEL_TEXTBOX,
         CARD_RECT,
         components::*,
@@ -172,16 +172,17 @@ mod entities {
     pub fn spawn_menu_cards(ctx: &mut Context) {
         let menu_cards = GRID_POSITIONS
             .into_iter()
-            .zip(CARD_LABELS)
-            .map(|(pos, label)| {
+            .zip(CARD_LABELS_THUMBNAILS)
+            .map(|(pos, [label_name, spr_name])| {
                 (
                     MenuCard,
                     Position(pos),
                     MenuText(
                         CARD_LABEL_TEXTBOX, 
-                        label, 
+                        label_name, 
                         Vec2::new(0.0, CARD_RECT.h * 0.5),
                     ),
+                    Thumbnail(ctx.assets.get_sprite(spr_name))
                 )
             });
 

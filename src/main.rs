@@ -197,6 +197,12 @@ async fn main() {
                 ..Default::default()
             },
         );
+
+        if is_key_down(KeyCode::M) && is_key_pressed(KeyCode::N) {
+            let path = "assets/texture/screenshot.png";
+            macroquad::texture::get_screen_data().export_png(path);
+            println!("{path} saved successfully");
+        }
 		
 		next_frame().await
 	}
