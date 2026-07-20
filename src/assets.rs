@@ -194,6 +194,10 @@ pub enum SoundName {
     AsteroidsTeleport,
     AsteroidsSaucerLarge,
     AsteroidsSaucerSmall,
+    BreakoutBounce1,
+    BreakoutBounce2,
+    BreakoutBounce3,
+    BreakoutBounce4,
 }
 
 pub struct Assets {
@@ -225,6 +229,10 @@ impl Assets {
                 "asteroids_teleport",
                 "asteroids_ufo_big",
                 "asteroids_ufo_small",
+                "breakout_bounce_1",
+                "breakout_bounce_2",
+                "breakout_bounce_3",
+                "breakout_bounce_4",
             ];
 
             let mut sounds = Vec::new();
@@ -265,14 +273,10 @@ impl Assets {
     }
 
     pub fn play_sound(&self, name: SoundName) {
-        if self.get_audio_volume() == 0.0 { return }
+        if self.audio_volume == 0.0 { return }
         let sound = self.sounds.get(name as usize).unwrap();
         let params = PlaySoundParams { looped: false, volume: self.audio_volume };
         macroquad::audio::play_sound(sound, params);
-    }
-    
-    pub fn get_audio_volume(&self) -> f32 {
-        self.audio_volume
     }
 
     pub fn set_audio_volume(&mut self, audio_volume: f32) {

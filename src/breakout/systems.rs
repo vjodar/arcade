@@ -6,12 +6,7 @@ use macroquad::{
 };
 use hecs::Entity;
 use crate::{ 
-    Context, 
-    SCREEN_RECT, 
-    draw::draw_buffer::Text, 
-    get_virtual_mouse, 
-    particles::{systems as particle_systems, emitters::EmitterName}, 
-    utils::{ TimerResult, shuffle }
+    Context, SCREEN_RECT, assets::SoundName, draw::draw_buffer::Text, get_virtual_mouse, particles::{emitters::EmitterName, systems as particle_systems}, utils::{ TimerResult, shuffle }
 };
 use super::{
     Breakout,
@@ -407,8 +402,8 @@ fn handle_ball_collisions(ctx: &mut Context, score_inc: &mut i32) {
         .collect::<Vec<_>>()
         .into_iter()
         .for_each(|(ball, trgt)| {
-            // Ignore collision with Walls
             if ctx.world.query_one_mut::<&Wall>(trgt).is_ok() {
+                ctx.assets.play_sound(SoundName::BreakoutBounce2);
                 return;
             }
             
@@ -435,9 +430,11 @@ fn handle_ball_collisions(ctx: &mut Context, score_inc: &mut i32) {
                                 *bomb = Bomb::Explode(ExplosionSize::Big);
                             },
                         }
+                        ctx.assets.play_sound(SoundName::BreakoutBounce3);
                         return;                        
                     },
                     Brick::Unbreakable => {
+                        ctx.assets.play_sound(SoundName::BreakoutBounce4);
                         blink.activate();
                         return;
                     },
@@ -454,6 +451,7 @@ fn handle_ball_collisions(ctx: &mut Context, score_inc: &mut i32) {
                 if let Ok(UiBar(hp)) = ctx.world.query_one_mut::<&mut UiBar>(trgt) {
                     *hp = (*hp - damage).max(0.0);                    
                 }
+                ctx.assets.play_sound(SoundName::BreakoutBounce2);
                 return;
             }
             
@@ -472,9 +470,9 @@ fn handle_ball_collisions(ctx: &mut Context, score_inc: &mut i32) {
                             *direction = Vec2::from_angle(dir_ang);
                         },
                         &BallType::Balloon => despawn.on(),
-                    }
-                    
-                }                
+                    }                    
+                }    
+                ctx.assets.play_sound(SoundName::BreakoutBounce1);            
                 return;
             }
             
