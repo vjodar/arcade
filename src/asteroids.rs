@@ -429,7 +429,7 @@ impl Asteroids {
 
 mod components {
     use macroquad::math::{Circle, Vec2};
-    use crate::assets::SoundName;
+    use crate::audio::SoundName;
     pub use crate::{
         utils::{TimerResult, Timer, BlinkTimer},
         common::{
@@ -767,7 +767,7 @@ mod systems {
     };
     use hecs::{CommandBuffer, Entity, World};
     use crate::{
-        Context, assets::SoundName, asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, draw::draw_buffer::Text, utils::{BlinkTimerResult, TimerResult}
+        Context, audio::SoundName, asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, draw::draw_buffer::Text, utils::{BlinkTimerResult, TimerResult}
     };
     pub use crate::common::apply_velocity;
     use super::{
@@ -892,7 +892,7 @@ mod systems {
                 points.into_iter()
                     .map(|p| entities::spawn_hyperspace_line(p + p0, p + p1))
                     .for_each(|line| ctx.command_buffer.spawn(line));
-                ctx.assets.play_sound(SoundName::AsteroidsTeleport);
+                ctx.audio.play_sound(SoundName::AsteroidsTeleport);
             });
 
         ctx.command_buffer.run_on(&mut ctx.world);
@@ -962,7 +962,7 @@ mod systems {
                 TimerResult::Elapsed => Some(saucer.to_sound_name()),
                 _ => None,
             })
-            .for_each(|name| ctx.assets.play_sound(name));
+            .for_each(|name| ctx.audio.play_sound(name));
     }
 
     pub fn despawn_offscreen_saucers(ctx: &mut Context, events: &mut Events) {
@@ -1103,7 +1103,7 @@ mod systems {
                 (TimerResult::Stopped, ShipState::Active) => if is_key_down(KeyCode::Space) {
                     let pos = pos_outside_hitbox(circ, angle);
                     ctx.command_buffer.spawn(entities::spawn_missile(pos, angle));
-                    ctx.assets.play_sound(SoundName::AsteroidsLaser);
+                    ctx.audio.play_sound(SoundName::AsteroidsLaser);
                     timer.restart();                
                 },
                 _ => (),
@@ -1203,7 +1203,7 @@ mod systems {
                 let pos = pos_outside_hitbox(circ, angle);
 
                 ctx.command_buffer.spawn(entities::spawn_missile(pos, angle));
-                ctx.assets.play_sound(SoundName::AsteroidsLaser);
+                ctx.audio.play_sound(SoundName::AsteroidsLaser);
             });
     }
 
@@ -1274,7 +1274,7 @@ mod systems {
         }
 
         if events.damage.len() > 0 {
-            ctx.assets.play_sound(SoundName::AsteroidsBoom);
+            ctx.audio.play_sound(SoundName::AsteroidsBoom);
         }
 
         events.damage.drain(..).for_each(|id| {
@@ -1363,7 +1363,7 @@ mod systems {
         if  one_up && *lives_num < u8::MAX {
             *lives_num += 1;
             lives_text.set(format_lives_string(*lives_num));
-            ctx.assets.play_sound(SoundName::AsteroidsOneUp);
+            ctx.audio.play_sound(SoundName::AsteroidsOneUp);
         }
 
         cmd.run_on(world);

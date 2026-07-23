@@ -1,5 +1,6 @@
-mod draw;
 mod assets;
+mod audio;
+mod draw;
 mod utils;
 mod common;
 mod pause_menu;
@@ -160,7 +161,6 @@ async fn main() {
 		clear_background(BLACK);
 		
         if is_key_pressed(KeyCode::GraveAccent) || is_key_pressed(KeyCode::Backslash) { pause_menu.toggle() }
-        // get_last_key_pressed().map(|k| TextBox::new().draw(&format!("{k:?}"), SCREEN_RECT.center()));
         
         let update_result = match pause_menu.is_active() {
             true => pause_menu.update(&mut ctx),
@@ -168,6 +168,7 @@ async fn main() {
         };
 
         ctx.draw.flush();
+        ctx.audio.flush();
         
         if let Some(app_name) = update_result {
             ctx = ctx.reset();

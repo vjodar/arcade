@@ -1,8 +1,11 @@
 use std::collections::HashMap;
-use macroquad::audio::{PlaySoundParams, Sound, load_sound};
+use macroquad::audio::{Sound, load_sound};
 use macroquad::prelude::*;
 use macroquad::experimental::animation::{ Animation, AnimatedSprite };
-use crate::draw::{FontSize, Sprite};
+use crate::{
+    draw::{FontSize, Sprite},
+    audio::SOUND_FILENAMES,
+};
 
 type SpriteNames = HashMap<&'static str, Vec<&'static str>>;
 type SpriteMap = HashMap<&'static str, Sprite>;
@@ -181,31 +184,11 @@ impl Fonts {
     } 
 }
 
-pub enum SoundName {
-    FlappyGoal,
-    FlappyHurt,
-    FlappyJump,
-    PongBouncePaddle,
-    PongBounceWall,
-    PongGoal,
-    AsteroidsBoom,
-    AsteroidsLaser,
-    AsteroidsOneUp,
-    AsteroidsTeleport,
-    AsteroidsSaucerLarge,
-    AsteroidsSaucerSmall,
-    BreakoutBounce1,
-    BreakoutBounce2,
-    BreakoutBounce3,
-    BreakoutBounce4,
-}
-
 pub struct Assets {
     fonts: Fonts,
     sprite_names: SpriteNames,
     sprites: SpriteMap,
     sounds: Vec<Sound>,
-    audio_volume: f32,
 }
 
 impl Assets {    
@@ -215,41 +198,18 @@ impl Assets {
             big: (load_ttf_font("assets/font/MinecraftStandard.otf").await.unwrap(), 6),
         };
         let (sprites, sprite_names) = create_sprites().await;
-        let sounds = {
-            let filenames = [
-                "flappy_goal",
-                "flappy_hurt",
-                "flappy_jump",
-                "pong_bounce_paddle",
-                "pong_bounce_wall",
-                "pong_goal",
-                "asteroids_boom",
-                "asteroids_laser",
-                "asteroids_one_up",
-                "asteroids_teleport",
-                "asteroids_ufo_big",
-                "asteroids_ufo_small",
-                "breakout_bounce_1",
-                "breakout_bounce_2",
-                "breakout_bounce_3",
-                "breakout_bounce_4",
-            ];
+        
+        let mut sounds = Vec::with_capacity(SOUND_FILENAMES.len());
 
-            let mut sounds = Vec::new();
-
-            for name in filenames {
-                sounds.push(load_sound(&format!("assets/sound/{name}.wav")).await.unwrap());
-            }
-
-            sounds
-        };
+        for name in SOUND_FILENAMES {
+            sounds.push(load_sound(&format!("assets/sound/{name}.wav")).await.unwrap());
+        }
         
         Self {
             fonts,
             sprites,
             sprite_names,
             sounds,
-            audio_volume: 1.0,
         }
     }
     
@@ -272,14 +232,7 @@ impl Assets {
         self.fonts.clone()
     }
 
-    pub fn play_sound(&self, name: SoundName) {
-        if self.audio_volume == 0.0 { return }
-        let sound = self.sounds.get(name as usize).unwrap();
-        let params = PlaySoundParams { looped: false, volume: self.audio_volume };
-        macroquad::audio::play_sound(sound, params);
-    }
-
-    pub fn set_audio_volume(&mut self, audio_volume: f32) {
-        self.audio_volume = audio_volume.clamp(0.0, 1.0);
+    pub fn get_sounds(&self) -> &[Sound] {
+        &self.sounds
     }
 }

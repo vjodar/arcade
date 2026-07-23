@@ -5,7 +5,7 @@ use macroquad::prelude::{
 };
 use hecs::{ Entity };
 use crate::{
-    Context, FRAMERATE, assets::SoundName, common::{ 
+    Context, FRAMERATE, audio::SoundName, common::{ 
         Position, 
         Velocity, 
         apply_velocity,
@@ -312,7 +312,7 @@ impl FlappyBird {
                 let hit_ground = clamp_bird_to_ground(ctx, player_id);
                 let hit_pipe = handle_bird_to_pipe_collisions(ctx, player_id);                
                 if hit_ground || hit_pipe {
-                    ctx.assets.play_sound(SoundName::FlappyHurt);
+                    ctx.audio.play_sound(SoundName::FlappyHurt);
                     self.state = transition_to_gameover(ctx, player_id);
                 }
                 // _draw_debug(ctx);
@@ -434,7 +434,7 @@ fn apply_jump_input(ctx: &mut Context, player_id: Entity) {
     let (Velocity(vel), spr_rot) = query.unwrap();
     vel.y = JUMP_VEL;
     spr_rot.rate = JUMP_SPRITE_ROTATION_RATE;
-    ctx.assets.play_sound(SoundName::FlappyJump);
+    ctx.audio.play_sound(SoundName::FlappyJump);
 }
 
 fn clamp_bird_to_ceiling(ctx: &mut Context, player_id: Entity) {
@@ -504,7 +504,7 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
         .filter_map(|(id, &Position(pos))| match bird_left > pos.x {
             true => {
                 ctx.command_buffer.despawn(id);
-                ctx.assets.play_sound(SoundName::FlappyGoal);
+                ctx.audio.play_sound(SoundName::FlappyGoal);
                 Some(1)
             }
             false => None,

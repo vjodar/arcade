@@ -6,6 +6,7 @@ use crate::{
         shmup_definitions,
     },
     assets::Assets,
+    audio::Audio,
     particles::ParticleEmitter,
 };
 
@@ -16,12 +17,14 @@ pub struct Context {
     pub command_buffer: CommandBuffer,
     pub particle_emitter: ParticleEmitter,
     pub draw: DrawBuffer,
+    pub audio: Audio,
 }
 
 impl Context {
     pub async fn new() -> Self {
         let assets = Assets::new().await;
         let draw = DrawBuffer::new(&assets);
+        let audio = Audio::new(&assets);
 
         Self {
             shmup_definitions: shmup_definitions(),
@@ -30,6 +33,7 @@ impl Context {
             command_buffer: CommandBuffer::new(),
             particle_emitter: ParticleEmitter::new(),
             draw,
+            audio,
         }
     }
     
@@ -37,10 +41,7 @@ impl Context {
         Self {
             world: World::new(),
             command_buffer: CommandBuffer::new(),
-            draw: self.draw,
-            shmup_definitions: self.shmup_definitions,
-            assets: self.assets,
-            particle_emitter: self.particle_emitter,
+            ..self
         }
     }
 }

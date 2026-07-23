@@ -148,7 +148,7 @@ impl PauseMenu {
             })
             .map(|slider| {
                 slider.state = SliderState::Idle;
-                ctx.assets.set_audio_volume(slider.percent);
+                ctx.audio.set_volume(slider.percent);
             });
     }
 

@@ -6,7 +6,7 @@ use macroquad::{
     time::get_frame_time,
 };
 use crate::{
-    FRAMERATE, SCREEN_RECT, assets::SoundName, common::Position, context::Context, draw::{ DrawOrder, FontSize, TextBox, draw_buffer::Text}, physics::{ self, CollisionFilter, CollisionResponse }, utils::{ Timer, TimerResult, rnd_sign }
+    FRAMERATE, SCREEN_RECT, audio::SoundName, common::Position, context::Context, draw::{ DrawOrder, FontSize, TextBox, draw_buffer::Text}, physics::{ self, CollisionFilter, CollisionResponse }, utils::{ Timer, TimerResult, rnd_sign }
 };
 
 enum DrawLayers {    
@@ -360,7 +360,7 @@ fn update_scoreboards(ctx: &mut Context) {
         .for_each(|(score, text)| {
             *score += 1;
             text.set(format!("{score}"));
-            ctx.assets.play_sound(SoundName::PongGoal);
+            ctx.audio.play_sound(SoundName::PongGoal);
         });
 }
 
@@ -430,7 +430,7 @@ fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld) {
             };
 
             *vel = new_vel;
-            ctx.assets.play_sound(sfx_name);
+            ctx.audio.play_sound(sfx_name);
         });
 }
 

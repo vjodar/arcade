@@ -1,0 +1,75 @@
+use macroquad::audio::{PlaySoundParams, Sound};
+
+use crate::assets::Assets;
+
+pub const SOUND_FILENAMES: &[&'static str] = &[
+    "flappy_goal",
+    "flappy_hurt",
+    "flappy_jump",
+    "pong_bounce_paddle",
+    "pong_bounce_wall",
+    "pong_goal",
+    "asteroids_boom",
+    "asteroids_laser",
+    "asteroids_one_up",
+    "asteroids_teleport",
+    "asteroids_ufo_big",
+    "asteroids_ufo_small",
+    "breakout_bounce_1",
+    "breakout_bounce_2",
+    "breakout_bounce_3",
+    "breakout_bounce_4",
+];
+
+pub enum SoundName {
+    FlappyGoal,
+    FlappyHurt,
+    FlappyJump,
+    PongBouncePaddle,
+    PongBounceWall,
+    PongGoal,
+    AsteroidsBoom,
+    AsteroidsLaser,
+    AsteroidsOneUp,
+    AsteroidsTeleport,
+    AsteroidsSaucerLarge,
+    AsteroidsSaucerSmall,
+    BreakoutBounce1,
+    BreakoutBounce2,
+    BreakoutBounce3,
+    BreakoutBounce4,
+}
+
+pub struct Audio {
+    volume: f32,
+    sounds: Vec<Sound>,
+    play_sound_queue: [bool; SOUND_FILENAMES.len()],
+}
+
+impl Audio {
+    pub fn new(assets: &Assets) -> Self {
+        Self {
+            volume: 1.0,
+            sounds: assets.get_sounds().to_vec(),
+            play_sound_queue: [false; SOUND_FILENAMES.len()],
+        }
+    }
+
+    pub fn play_sound(&mut self, name: SoundName) {
+        if self.volume == 0.0 { return }
+        self.play_sound_queue[name as usize] = true;
+    }
+
+    pub fn set_volume(&mut self, volume: f32) {
+        self.volume = volume.clamp(0.0, 1.0);
+    }
+
+    pub fn flush(&mut self) {
+        self.play_sound_queue.iter_mut().enumerate().for_each(|(i, will_play)| if *will_play {
+            *will_play = false;
+            let sound = &self.sounds[i];
+            let params = PlaySoundParams { looped: false, volume: self.volume };
+            macroquad::audio::play_sound(sound, params);
+        })
+    }
+}
