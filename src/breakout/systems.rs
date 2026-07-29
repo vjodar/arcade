@@ -91,6 +91,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
                     ..0 => *state = State::game_over(get_current_score(ctx), levels),
                     0.. => {
                         despawn_on_death(ctx);
+                        ctx.audio.play_sound(SoundName::BreakoutDeath);
                         *ball_spd_mod = 1.0;
                         *state = State::death_pause();
                     },
