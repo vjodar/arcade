@@ -15,11 +15,14 @@ pub const SOUND_FILENAMES: &[&'static str] = &[
     "asteroids_teleport",
     "asteroids_ufo_big",
     "asteroids_ufo_small",
+    "breakout_barrier_on",
+    "breakout_barrier_off",
     "breakout_bounce_1",
     "breakout_bounce_2",
     "breakout_bounce_3",
     "breakout_bounce_4",
     "breakout_death",
+    "breakout_one_up",
 ];
 
 pub enum SoundName {
@@ -35,11 +38,14 @@ pub enum SoundName {
     AsteroidsTeleport,
     AsteroidsSaucerLarge,
     AsteroidsSaucerSmall,
+    BreakoutBarrierOn,
+    BreakoutBarrierOff,
     BreakoutBounce1,
     BreakoutBounce2,
     BreakoutBounce3,
     BreakoutBounce4,
     BreakoutDeath,
+    BreakoutOneUp,
 }
 
 pub struct Audio {

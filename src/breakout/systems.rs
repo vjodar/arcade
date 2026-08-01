@@ -490,9 +490,9 @@ fn despawn_dead_barrier(ctx: &mut Context) {
         .query_mut::<(&UiBar, &mut DespawnQueue)>()
         .with::<&Barrier>()
         .into_iter()
-        .for_each(|(_, (&UiBar(hp), despawn))| match hp {
-            0.0 => despawn.on(),
-            _ => (),
+        .for_each(|(_, (&UiBar(hp), despawn))| if hp == 0.0 {
+            despawn.on();
+            ctx.audio.play_sound(SoundName::BreakoutBarrierOff);
         });
 }
 
@@ -577,7 +577,8 @@ fn activate_barrier_powerup(
             match existing {
                 Some(ui_bar) => *ui_bar = UiBar::default(),
                 None => entities::spawn_barrier(ctx, phys, pwrup_stck),
-            }
+            };
+            ctx.audio.play_sound(SoundName::BreakoutBarrierOn);
         }
     }
 }
@@ -609,6 +610,7 @@ fn activate_expand_powerup(
 fn activate_life_powerup(&PowerupCounter { life, .. }: &PowerupCounter, ctx: &mut Context) {
     if life > 0 {
         update_lives_counter(ctx, life as i32);
+        ctx.audio.play_sound(SoundName::BreakoutOneUp);
     }
 }
 
