@@ -469,11 +469,11 @@ fn handle_ball_collisions(ctx: &mut Context, score_inc: &mut i32) {
                             let (min, max) = (BOUNCE_DIRECTION_MIN_RAD, BOUNCE_DIRECTION_MAX_RAD);
                             let dir_ang = dir.normalize().to_angle().clamp(min, max);
                             *direction = Vec2::from_angle(dir_ang);
+                            ctx.audio.play_sound(SoundName::BreakoutBounce1);         
                         },
                         &BallType::Balloon => despawn.on(),
                     }                    
                 }    
-                ctx.audio.play_sound(SoundName::BreakoutBounce1);            
                 return;
             }
             
@@ -1133,7 +1133,10 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
                     let emitter_name = match ball_type {
                         BallType::Main => EmitterName::BreakoutDeathMain,
                         BallType::Mini => EmitterName::BreakoutDeathMini,
-                        BallType::Balloon => EmitterName::BreakoutDeathBalloon,
+                        BallType::Balloon => {
+                            ctx.audio.play_sound(SoundName::BreakoutBalloonDespawn);
+                            EmitterName::BreakoutDeathBalloon
+                        },
                     };
                     
                     ctx.particle_emitter.emit(emitter_name, pos, None);
@@ -1141,7 +1144,7 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
             },
             
             DespawnActivity::Brick => {
-                let Context { world, command_buffer: cmd, assets, particle_emitter: particle_emitter2, .. } = ctx;
+                let Context { world, command_buffer: cmd, assets, particle_emitter, audio, .. } = ctx;
                 
                 if let Ok((&Position(pos), bomb)) = world.query_one_mut::<(&Position, &Bomb)>(id) {
                     if let Some(powerup) = drop_rate.roll_brick() {
@@ -1150,7 +1153,8 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
                     
                     match bomb {
                         &Bomb::Explode(size) => {
-                            particle_emitter2.emit(size.get_emitter_name(), pos, None);
+                            particle_emitter.emit(size.get_emitter_name(), pos, None);
+                            audio.play_sound(SoundName::BreakoutBombExplode);
                             phys.query_rect(size.get_rect(pos))
                                 .filter(|&other| other != id)
                                 .for_each(|id| {
