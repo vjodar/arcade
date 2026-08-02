@@ -48,7 +48,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
             drop_rate.update();
             move_paddle(ctx, phys);
             update_launch_ball_position(ctx, phys);
-            launch_balls(ctx);
+            handle_launch_ball_input(ctx);
             move_and_resolve_balls(ctx, phys, *ball_spd_mod);
             handle_ball_collisions(ctx, &mut score_inc);
             despawn_dead_bricks(ctx);
@@ -354,15 +354,24 @@ fn update_launch_ball_position(ctx: &mut Context, phys: &mut PhysicsWorld) {
         });
 }
 
+fn handle_launch_ball_input(ctx: &mut Context) {
+    if is_key_pressed(KeyCode::Space) { 
+        launch_balls(ctx);
+    }
+}
+
 fn launch_balls(ctx: &mut Context) {
-    if !is_key_pressed(KeyCode::Space) { return }
-    
     ctx.world 
         .query_mut::<(&mut BallState, &BallType, &mut EmissionTimer)>()
         .into_iter()
-        .for_each(|(_, (state, ball_type, emission_timer))| {
+        .filter_map(|(_, (state, ball_type, emission_timer))| match state {
+            BallState::Launch { .. } => Some((state, ball_type, emission_timer)),
+            BallState::Move { .. } => None,
+        })
+        .for_each(|(state, ball_type, emission_timer)| {
             emission_timer.timer.start();
             state.to_move(ball_type);
+            ctx.audio.play_sound(SoundName::BreakoutBallLaunch);
         });
 }
 
@@ -480,6 +489,7 @@ fn handle_ball_collisions(ctx: &mut Context, score_inc: &mut i32) {
             // Kill enemy
             if let Ok(enemy_state) = ctx.world.query_one_mut::<&mut EnemyState>(trgt) {
                 *enemy_state = EnemyState::Dead;
+                ctx.audio.play_sound(SoundName::BreakoutEnemyHit);
                 return;
             }
         });
@@ -547,13 +557,7 @@ fn activate_ball_powerup(
     match ball {
         0 => (),
         count => (0..count).for_each(|_| {
-            ctx.world
-                .query_mut::<(&mut BallState, &BallType, &mut EmissionTimer)>()
-                .into_iter()
-                .for_each(|(_, (state, ball_type, emission_timer))| {
-                    emission_timer.timer.start();
-                    state.to_move(ball_type);
-                });
+            launch_balls(ctx);
             entities::spawn_main_ball(ctx, phys);
         }),
     }
@@ -601,7 +605,10 @@ fn activate_expand_powerup(
                     *state = ExpandState::Grow;
                     *ui_bar = UiBar::default();
                 },
-                None => entities::spawn_expand(ctx, pwrup_stck),
+                None => {
+                    entities::spawn_expand(ctx, pwrup_stck);
+                    ctx.audio.play_sound(SoundName::BreakoutExpand);
+                },
             }
         }
     }
@@ -631,7 +638,7 @@ fn activate_speed_slow_powerup(
     ctx: &mut Context, 
     pwrup_stck: &mut Vec<Entity>,
 ) {
-    match (slow, speed) == (0, 0) {
+    match (speed, slow) == (0, 0) {
         true => (),
         false => {
             let speed_up = slow == 0;
@@ -642,16 +649,30 @@ fn activate_speed_slow_powerup(
             
             match existing {
                 Some((SpeedMod { target, state }, ui_bar, text)) => {
-                    let (trgt, txt) = match speed_up {
-                        true => (SPEED_MOD_FAST, String::from("Speed Up")),
-                        false => (SPEED_MOD_SLOW, String::from("Slow Down")),
+                    let res = match (speed_up, *target) {
+                        (true, SPEED_MOD_SLOW) => Some(
+                            (SPEED_MOD_FAST, String::from("Speed Up"), SoundName::BreakoutSpeedUp)
+                        ),
+                        (false, SPEED_MOD_FAST) => Some(                            
+                            (SPEED_MOD_SLOW, String::from("Slow Down"), SoundName::BreakoutSlowDown)
+                        ),
+                        _ => None,
                     };
-                    *state = SpeedModState::Enter;
+                    if let Some((trgt, txt, sfx)) = res {
+                        *state = SpeedModState::Enter;
+                        *target = trgt;
+                        text.set(txt);
+                        ctx.audio.play_sound(sfx);
+                    }
                     *ui_bar = UiBar::default();
-                    *target = trgt;
-                    text.set(txt);
                 },
-                None => entities::spawn_speed_mod(ctx, speed_up, pwrup_stck),
+                None => {
+                    entities::spawn_speed_mod(ctx, speed_up, pwrup_stck);
+                    match speed_up {
+                        true => ctx.audio.play_sound(SoundName::BreakoutSpeedUp),
+                        false => ctx.audio.play_sound(SoundName::BreakoutSlowDown),
+                    }
+                },
             }
         }
     }
@@ -673,6 +694,10 @@ fn activate_split_powerup(
                     _ => None,
                 })
                 .collect::<Vec<_>>();
+
+            if main_balls.len() > 0 {
+                ctx.audio.play_sound(SoundName::BreakoutSplit);
+            }
             
             // Adjust angle of direction for each powerup to avoid multiple Split activations
             // resulting in overlapping mini balls with the same velocity (they'll never diverge).
@@ -711,6 +736,7 @@ fn activate_brick_powerup(&PowerupCounter { brick, .. }: &PowerupCounter, ctx: &
                     }
                     bomb.light();
                     blink.activate();
+                    ctx.audio.play_sound(SoundName::BreakoutBombTick);
                 });
         },
     }
@@ -830,6 +856,7 @@ fn update_hold_expand_powerups(ctx: &mut Context) {
             if *progress < 0.0 {
                 *progress = 0.0;
                 *state = ExpandState::Shrink;
+                ctx.audio.play_sound(SoundName::BreakoutShrink);
             }
         });
 }
@@ -1070,6 +1097,7 @@ fn blink_bomb_bricks(ctx: &mut Context) {
                 if let TimerResult::Elapsed = pause_timer.update() {
                     bomb.reset_pause_timer();
                     blink.activate();
+                    ctx.audio.play_sound(SoundName::BreakoutBombTick);
                 }
             }
         });

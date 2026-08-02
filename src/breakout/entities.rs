@@ -5,9 +5,7 @@ use macroquad::prelude::{
 };
 use hecs::{ Entity, CommandBuffer };
 use crate::{ 
-    Context,
-    assets::Assets, 
-    draw::draw_buffer::Text, 
+    Context, assets::Assets, audio::SoundName, draw::draw_buffer::Text, 
 };
 use super::{ 
     consts::*, 
@@ -105,6 +103,7 @@ pub fn spawn_main_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
     
     let id = ctx.world.spawn(ball);
     phys.spawn_item(id, rect, CollisionType::Ball);
+    ctx.audio.play_sound(SoundName::BreakoutBallSpawn);
 }
 
 pub fn spawn_balloon_balls(ctx: &mut Context, phys: &mut PhysicsWorld, pos: Vec2) {
