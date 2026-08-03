@@ -12,10 +12,7 @@ use std::collections::{HashSet, HashMap};
 use hecs::{Bundle, Entity};
 use macroquad::{input::{KeyCode, is_key_pressed}, math::{Rect, Vec2}, rand::gen_range};
 use crate::{
-    context::Context, 
-    draw::{DrawOrder, draw_buffer::Text}, 
-    particles::emitters::EmitterName, 
-    utils::BlinkTimer,
+    audio::SoundName, context::Context, draw::{DrawOrder, draw_buffer::Text}, particles::emitters::EmitterName, shmup::player::FireHoldTimer, utils::BlinkTimer,
 };
 use {
     ai::Ai, 
@@ -72,8 +69,10 @@ impl Events {
             self.is_player_killed = false;
 
             // Transition Player to dead state
-            let query = ctx.world.query_one_mut::<(&mut PlayerState, &mut Position, &mut Velocity, &mut BlinkTimer)>(player_id);
-            let (state, Position(pos), Velocity(vel), blink_timer) = query.unwrap();
+            let query = ctx.world.query_one_mut::<(
+                &mut PlayerState, &mut Position, &mut Velocity, &mut BlinkTimer, &mut FireHoldTimer
+            )>(player_id);
+            let (state, Position(pos), Velocity(vel), blink_timer, FireHoldTimer { hold_timer, .. }) = query.unwrap();
             let emitter_name = EmitterName::BreakoutBombBig;
             let draw_order = DrawLayers::Particle.order(0);
             ctx.particle_emitter.emit(emitter_name, *pos, draw_order);
@@ -81,6 +80,9 @@ impl Events {
             pos.y = Player::SPAWN_POS_Y;
             *vel = Vec2::ZERO;
             *blink_timer = Player::RESPAWN_BLINK_TIMER;
+            hold_timer.stop();
+            ctx.audio.play_sound(SoundName::ShmupShipExplode);
+            ctx.audio.play_sound(SoundName::ShmupPlayerDeath);
             
             self.despawn.extend(systems::clear_enemy_bullets(ctx));
         }
@@ -320,11 +322,7 @@ pub mod systems {
         rand::gen_range,
     };
     use crate::{
-        collision, 
-        context::Context, 
-        draw::{DrawOrder, Sprite, TextBox, draw_buffer::Text, FontSize}, 
-        particles::{emitters::EmitterName, systems as particle_systems, components::Particle},
-        utils::{BlinkTimer, BlinkTimerResult, TimerResult}
+        audio::SoundName, collision, context::Context, draw::{DrawOrder, FontSize, Sprite, TextBox, draw_buffer::Text}, particles::{components::Particle, emitters::EmitterName, systems as particle_systems}, utils::{BlinkTimer, BlinkTimerResult, TimerResult}
     };
     use super::{
         PLAY_AREA,
@@ -551,24 +549,24 @@ pub mod systems {
     
     fn process_player_attack_input(ctx: &mut Context, player: Entity) {
         let query = ctx.world.query_one_mut::<(&mut PlayerState, &mut FireHoldTimer)>(player);
-        let (player_state, FireHoldTimer(fire_hold_timer)) = query.unwrap();
+        let (player_state, FireHoldTimer { hold_timer, sfx_timer }) = query.unwrap();
         
         let (shot_btn, beam_btn) = (is_key_down(KeyCode::Z), is_key_down(KeyCode::X));
         let next_state = match (&player_state, shot_btn, beam_btn) {
             (PlayerState::Idle, false, false) => None,
             (PlayerState::Idle, false, true) => Some(PlayerState::Beam),
             (PlayerState::Idle, true, _) => {
-                fire_hold_timer.restart();
+                hold_timer.restart();
                 Some(PlayerState::Spreadshot)
             },
             (PlayerState::Spreadshot, true, _) => {
-                fire_hold_timer.reset();
+                hold_timer.reset();
                 None 
             },
-            (PlayerState::Spreadshot, false, _) => match fire_hold_timer.update() {
+            (PlayerState::Spreadshot, false, _) => match hold_timer.update() {
                 TimerResult::Running => None,
                 TimerResult::Elapsed => {
-                    fire_hold_timer.stop();
+                    hold_timer.stop();
                     Some(PlayerState::Idle)
                 },
                 TimerResult::Stopped => Some(PlayerState::Idle),
@@ -577,6 +575,10 @@ pub mod systems {
             (PlayerState::Beam, _, false) => Some(PlayerState::Idle),
             (PlayerState::Spawn(..) | PlayerState::Dead(..), ..) => None,
         };
+
+        if hold_timer.is_running() && sfx_timer.elapsed() {
+            ctx.audio.play_sound(SoundName::ShmupFirePlayerBullet);
+        }
         
         if let Some(state) = next_state {
             *player_state = state;
@@ -785,6 +787,7 @@ pub mod systems {
 
                 if completed {
                     ctx.particle_emitter.emit(death.final_explosion, pos, draw_order);
+                    ctx.audio.play_sound(SoundName::ShmupShipExplode);
                     events.despawn(id);
                 }
             });

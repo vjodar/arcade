@@ -34,6 +34,9 @@ pub const SOUND_FILENAMES: &[&'static str] = &[
     "breakout_slow_down",
     "breakout_speed_up",
     "breakout_split",
+    "shmup_fire_player_bullet",
+    "shmup_player_death",
+    "shmup_ship_explode",
 ];
 
 pub enum SoundName {
@@ -68,6 +71,9 @@ pub enum SoundName {
     BreakoutSlowDown,
     BreakoutSpeedUp,
     BreakoutSplit,
+    ShmupFirePlayerBullet,
+    ShmupPlayerDeath,
+    ShmupShipExplode,
 }
 
 pub struct Audio {

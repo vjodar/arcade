@@ -11,7 +11,10 @@ use super::{
 
 // Components
 pub struct Beam(pub Rect, pub Timer);
-pub struct FireHoldTimer(pub Timer);
+pub struct FireHoldTimer {
+    pub hold_timer: Timer,
+    pub sfx_timer: Timer,
+}
 pub enum PlayerState {
 	Idle,
 	Spreadshot,	
@@ -36,14 +39,14 @@ impl Player {
     pub const START_POS_Y: f32 = PLAY_AREA.y + PLAY_AREA.h * 0.75;
     const START_POS: Vec2 = vec2(Self::START_POS_X, Self::START_POS_Y);
     const HITBOX: Rect = Rect { x: -1.0, y: -5.0, w: 2.0, h: 2.0 };
-    const FIRE_HOLD_DURATION: f32 = 0.5;
+    const FIRE_HOLD_TIMER: Timer = TimerBuilder::new(0.5).elapse().stopped().build();
+    const FIRE_HOLD_SFX_TIMER: Timer = TimerBuilder::new(0.08).elapse().build();
     const BEAM_PARTICLE_EMISSION_TIMER: Timer = TimerBuilder::new(0.05).elapse().build();
     const STARTING_LIVES: i8 = 3;
     
     pub fn new(ctx: &mut Context) -> hecs::Entity {
         let sprite = ctx.assets.get_sprite("shmup_player");
         let bullet_pattern = BulletPattern::new(0, &ctx.shmup_definitions, &ctx.assets);
-        let fire_hold_timer = Timer::new(Self::FIRE_HOLD_DURATION, false);
         
         ctx.world.spawn(
             (
@@ -54,7 +57,10 @@ impl Player {
                 Velocity(Vec2::ZERO),
                 Hitbox(Self::HITBOX),
                 bullet_pattern,
-                FireHoldTimer(fire_hold_timer),
+                FireHoldTimer {
+                    hold_timer: Self::FIRE_HOLD_TIMER,
+                    sfx_timer: Self::FIRE_HOLD_SFX_TIMER,
+                },
                 Beam(Rect::default(), Self::BEAM_PARTICLE_EMISSION_TIMER),
                 BlinkTimer::default(),
                 Lives::new(Self::STARTING_LIVES),
