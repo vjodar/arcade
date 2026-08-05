@@ -21,6 +21,7 @@ mod shmup;
 mod asteroids;
 mod bejeweled;
 mod ui;
+mod gui;
 
 use macroquad::prelude::*;
 use crate::{
@@ -147,7 +148,7 @@ async fn main() {
     
     let mut ctx = Context::new().await; 
 	let mut app = App::new("MainMenu", &mut ctx);
-    let mut pause_menu = pause_menu::PauseMenu::new();
+    let mut pause_menu = pause_menu::PauseMenu::new(&mut ctx);
     
 	loop {
         // Close program
