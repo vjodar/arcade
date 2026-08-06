@@ -59,47 +59,48 @@ pub mod components {
 }
 
 pub mod systems {
-    use macroquad::{
+    use hecs::World;
+use macroquad::{
         color::{BLACK, WHITE}, 
         input::{MouseButton, is_mouse_button_down, is_mouse_button_pressed}, 
         math::vec2,
     };
-    use crate::{context::Context, get_virtual_mouse, utils::{rect, rect_outline}};
+    use crate::{draw::draw_buffer::DrawBuffer, get_virtual_mouse, utils::{rect, rect_outline}};
     use super::components::*;
 
-    pub fn draw_ui_rects(ctx: &mut Context) {
-        ctx.menu_world 
+    pub fn draw_ui_rects(world: &mut World, draw: &mut DrawBuffer) {
+        world 
             .query_mut::<(&Position, &UiRect)>()
             .into_iter()
             .map(|(_, (&Position(pos), &UiRect(rect)))| rect.offset(pos))
-            .for_each(|rect| ctx.draw.rect_lines(rect, 1.0, WHITE, None));
+            .for_each(|rect| draw.rect_lines(rect, 1.0, WHITE, None));
     }
 
-    pub fn draw_ui_text(ctx: &mut Context) {
-        ctx.menu_world 
+    pub fn draw_ui_text(world: &mut World, draw: &mut DrawBuffer) {
+        world 
             .query_mut::<(&Position, &UiText)>()
             .into_iter()
             .map(|(_, (&Position(p), UiText { pos, text_box, text }))| (text_box, text, p + *pos))
-            .for_each(|(text_box, text, pos)| ctx.draw.text(text_box, text, pos));
+            .for_each(|(text_box, text, pos)| draw.text(text_box, text, pos));
     }
 
-    pub fn draw_sliders(ctx: &mut Context) {
-        ctx.menu_world 
+    pub fn draw_sliders(world: &mut World, draw: &mut DrawBuffer) {
+        world 
             .query_mut::<(&Position, &Slider)>()
             .into_iter()
             .map(|(_, (&Position(pos), slider))| (slider.get_line(pos), slider.get_knob(pos)))
             .for_each(|((p0, p1), outer_rect)| {
-                ctx.draw.line(p0, p1, 2.0, WHITE, None);
+                draw.line(p0, p1, 2.0, WHITE, None);
                 let inner_rect = rect(outer_rect.size() - vec2(2.0, 2.0)).offset(outer_rect.center());
-                ctx.draw.rect(outer_rect, WHITE, None);
-                ctx.draw.rect(inner_rect, BLACK, None);
+                draw.rect(outer_rect, WHITE, None);
+                draw.rect(inner_rect, BLACK, None);
             });
     }
 
-    pub fn highlight_mouseover_ui_rect(ctx: &mut Context) {
+    pub fn highlight_mouseover_ui_rect(world: &mut World, draw: &mut DrawBuffer) {
         let mouse = get_virtual_mouse();
 
-        ctx.menu_world 
+        world 
             .query_mut::<(&Position, &UiRect)>()
             .into_iter()
             .map(|(_, (&Position(pos), &UiRect(rect)))| rect.offset(pos))
@@ -107,15 +108,15 @@ pub mod systems {
                 true => Some(rect_outline(btn_rect, 2.0)),
                 false => None,
             })
-            .map(|rect| ctx.draw.rect_lines(rect, 1.0, WHITE, None));
+            .map(|rect| draw.rect_lines(rect, 1.0, WHITE, None));
     }
 
-    pub fn grab_slider(ctx: &mut Context) {
+    pub fn grab_slider(world: &mut World) {
         if is_mouse_button_pressed(MouseButton::Left) == false { return }
 
         let m = get_virtual_mouse();
 
-        ctx.menu_world 
+        world 
             .query_mut::<(&Position, &mut Slider)>()
             .into_iter()
             .find_map(|(_, (&Position(p), slider))| match slider.get_click_area(p).contains(m) {
@@ -125,10 +126,10 @@ pub mod systems {
             .map(|slider| slider.state = SliderState::Grabbed);
     }
 
-    pub fn update_grabbed_slider_position(ctx: &mut Context) {
+    pub fn update_grabbed_slider_position(world: &mut World) {
         let mouse_x = get_virtual_mouse().x;
 
-        ctx.menu_world
+        world
             .query_mut::<(&Position, &mut Slider)>()
             .into_iter()
             .find_map(|(_, (&Position(pos), slider))| match slider.state {
@@ -138,10 +139,10 @@ pub mod systems {
             .map(|(x, slider)| slider.move_to(x));
     }
 
-    pub fn release_grabbed_slider(ctx: &mut Context) {
+    pub fn release_grabbed_slider(world: &mut World) {
         if is_mouse_button_down(MouseButton::Left) { return }
 
-        ctx.menu_world 
+        world 
             .query_mut::<&mut Slider>()
             .into_iter()
             .find_map(|(_, Slider { state, .. })| match state {
@@ -151,12 +152,12 @@ pub mod systems {
             .map(|state| *state = SliderState::Released);
     }
 
-    pub fn press_buttons(ctx: &mut Context) {
+    pub fn press_buttons(world: &mut World) {
         if is_mouse_button_pressed(MouseButton::Left) == false { return }
 
         let mouse = get_virtual_mouse();
         
-        ctx.menu_world 
+        world 
             .query_mut::<(&UiRect, &Position, &mut Button)>()
             .into_iter()
             .find_map(|(_, (&UiRect(r), &Position(p), btn))| match r.offset(p).contains(mouse) {

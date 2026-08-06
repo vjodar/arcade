@@ -303,7 +303,7 @@ pub mod draw_buffer {
     }
 
     impl<'a> Text {
-        fn as_str(&'a self) -> &'a str {
+        pub fn as_str(&'a self) -> &'a str {
             match self {
                 Self::String(s) => s.as_str(),
                 Self::Str(s) => s,

@@ -35,6 +35,7 @@ pub const SOUND_FILENAMES: &[&'static str] = &[
     "breakout_speed_up",
     "breakout_split",
     "shmup_fire_player_bullet",
+    "shmup_fire_player_lazer",
     "shmup_player_death",
     "shmup_ship_explode",
 ];
@@ -72,6 +73,7 @@ pub enum SoundName {
     BreakoutSpeedUp,
     BreakoutSplit,
     ShmupFirePlayerBullet,
+    ShmupFirePlayerLazer,
     ShmupPlayerDeath,
     ShmupShipExplode,
 }
@@ -94,6 +96,11 @@ impl Audio {
     pub fn play_sound(&mut self, name: SoundName) {
         if self.volume == 0.0 { return }
         self.play_sound_queue[name as usize] = true;
+    }
+
+    pub fn stop_sound(&mut self, name: SoundName) {
+        if self.volume == 0.0 { return }
+        macroquad::audio::stop_sound(&self.sounds[name as usize]);
     }
 
     pub fn set_volume(&mut self, volume: f32) {

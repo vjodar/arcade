@@ -571,7 +571,13 @@ pub mod systems {
                 },
                 TimerResult::Stopped => Some(PlayerState::Idle),
             },
-            (PlayerState::Beam, _, true) => None,
+            (PlayerState::Beam, _, true) => {
+                if sfx_timer.elapsed() {
+                    ctx.audio.stop_sound(SoundName::ShmupFirePlayerLazer);
+                    ctx.audio.play_sound(SoundName::ShmupFirePlayerLazer);
+                }
+                None
+            },
             (PlayerState::Beam, _, false) => Some(PlayerState::Idle),
             (PlayerState::Spawn(..) | PlayerState::Dead(..), ..) => None,
         };

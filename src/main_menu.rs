@@ -1,5 +1,11 @@
 use macroquad::{input::{KeyCode, get_last_key_pressed}, math::{Rect, Vec2, vec2}};
-use crate::{SCREEN_RECT, context::Context, draw::{FontSize, TextBox}, utils::rect};
+use crate::{
+    SCREEN_RECT, 
+    context::Context, 
+    draw::{FontSize, TextBox}, 
+    utils::rect,
+    gui::systems as gui_systems,
+};
 
 const GRID_W: usize = 3;
 const GRID_H: usize = 2;
@@ -53,12 +59,13 @@ impl MainMenu {
         Self
     }
 
-	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
-        // systems::_draw_menu_card_rects(ctx);
-        systems::draw_menu_card_text(ctx);
-        systems::draw_card_thumbnails(ctx);
-        systems::highlight_mouseover_card(ctx); 
-        systems::handle_menu_card_mouse_press(ctx).or_else(menu_select)
+	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
+        let Context { world, draw, .. } = ctx;
+        gui_systems::press_buttons(world);
+        gui_systems::draw_ui_text(world, draw);
+        gui_systems::highlight_mouseover_ui_rect(world, draw);
+        systems::draw_card_thumbnails(world, draw);
+        systems::handle_menu_card_mouse_press(world).or_else(menu_select)
 	}
 }
 
@@ -79,93 +86,55 @@ pub fn menu_select() -> Option<&'static str> {
 }
 
 mod systems {
-    use macroquad::{color::WHITE, input::{MouseButton, is_mouse_button_pressed}};
+    use hecs::World;
     use crate::{
-        context::Context, 
-        draw::draw_buffer::Text, 
-        get_virtual_mouse,
-        utils::rect_outline,
+        draw::draw_buffer::{DrawBuffer, Text}, 
+        gui::components::*,
     };
-    use super::{CARD_RECT, THUMBNAIL_OFFSET, components::*};
+    use super::{THUMBNAIL_OFFSET, components::*};
 
-    pub fn handle_menu_card_mouse_press(ctx: &mut Context) -> Option<&'static str> {
-        if is_mouse_button_pressed(MouseButton::Left) == false { return None }
-        let mouse = get_virtual_mouse();
-
-        ctx.world 
-            .query_mut::<(&Position, &MenuText)>()
+    pub fn handle_menu_card_mouse_press(world: &mut World) -> Option<&'static str> {
+        world 
+            .query_mut::<(&mut Button, &UiText)>()
             .into_iter()
-            .map(|(_, (&Position(pos), &MenuText(_, text, _)))| (CARD_RECT.offset(pos), text))
-            .find_map(|(card_rect, text)| match card_rect.contains(mouse) {
-                true => Some(text),
+            .find_map(|(_, (btn, UiText { text, .. }))| match btn.is_pressed {
+                true => {
+                    btn.is_pressed = false;
+                    Some(text)
+                }
                 false => None,
             })
-            .map(|label| match label {
-                "Flappy Bird" => "FlappyBird",
-                l => l,
+            .and_then(|label| match label {
+                Text::Str("Flappy Bird") => Some("FlappyBird"),
+                Text::Str(l) => Some(l),
+                _ => None,
             })
     }
 
-    pub fn draw_menu_card_text(ctx: &mut Context) {
-        ctx.world
-            .query_mut::<(&MenuText, &Position)>()
-            .into_iter()
-            .map(|(_, (MenuText(t_box, text, off), &Position(pos)))| (t_box, text, pos + *off))
-            .for_each(|(t_box, text, pos)| ctx.draw.text(t_box, &Text::Str(text), pos));
-    }
-
-    pub fn _draw_menu_card_rects(ctx: &mut Context) {
-        ctx.world 
-            .query_mut::<&Position>()
-            .with::<&MenuCard>()
-            .into_iter()
-            .map(|(_, &Position(pos))| CARD_RECT.offset(pos))
-            .for_each(|rect| ctx.draw.rect_lines(rect, 1.0, WHITE, None));
-    }
-
-    pub fn draw_card_thumbnails(ctx: &mut Context) {
-        ctx.world 
+    pub fn draw_card_thumbnails(world: &mut World, draw: &mut DrawBuffer) {
+        world 
             .query_mut::<(&Position, &Thumbnail)>()
-            .with::<&MenuCard>()
             .into_iter()
-            .for_each(|(_, (&Position(pos), Thumbnail(spr)))| ctx.draw.sprite(spr, pos + THUMBNAIL_OFFSET, None));
-    }
-
-    pub fn highlight_mouseover_card(ctx: &mut Context) {
-        let mouse = get_virtual_mouse();
-
-        ctx.world 
-            .query_mut::<&Position>()
-            .with::<&MenuCard>()
-            .into_iter()
-            .map(|(_, &Position(pos))| CARD_RECT.offset(pos))
-            .find_map(|card_rect| match card_rect.contains(mouse) {
-                true => Some(rect_outline(card_rect, 2.0)),
-                false => None,
-            })
-            .map(|outline| ctx.draw.rect_lines(outline, 1.0, WHITE, None));
+            .for_each(|(_, (&Position(pos), Thumbnail(spr)))| draw.sprite(spr, pos + THUMBNAIL_OFFSET, None));
     }
 }
 
 mod components {
-    use macroquad::math::Vec2;
-    use crate::draw::{Sprite, TextBox};
+    use crate::draw::Sprite;
 
-    pub struct Title;
-    pub struct MenuCard;
-    pub struct Position(pub Vec2);
-    pub struct MenuText(pub TextBox, pub &'static str, pub Vec2);
     pub struct Thumbnail(pub Sprite);
 }
 
 mod entities {
     use macroquad::math::Vec2;
-    use crate::{context::Context, main_menu::{TITLE_TEXT_POS, TITLE_TEXTBOX}};
+    use crate::{context::Context, draw::draw_buffer::Text, gui::components::*};
     use super::{
         GRID_POSITIONS, 
         CARD_LABELS_THUMBNAILS, 
         CARD_LABEL_TEXTBOX,
         CARD_RECT,
+        TITLE_TEXT_POS, 
+        TITLE_TEXTBOX,
         components::*,
     };
 
@@ -175,13 +144,14 @@ mod entities {
             .zip(CARD_LABELS_THUMBNAILS)
             .map(|(pos, [label_name, spr_name])| {
                 (
-                    MenuCard,
+                    Button::default(),
                     Position(pos),
-                    MenuText(
-                        CARD_LABEL_TEXTBOX, 
-                        label_name, 
-                        Vec2::new(0.0, CARD_RECT.h * 0.5),
-                    ),
+                    UiText {
+                        pos: Vec2::new(0.0, CARD_RECT.h * 0.5),
+                        text_box: CARD_LABEL_TEXTBOX, 
+                        text: Text::Str(label_name), 
+                    },
+                    UiRect(CARD_RECT),
                     Thumbnail(ctx.assets.get_sprite(spr_name))
                 )
             });
@@ -191,13 +161,12 @@ mod entities {
 
     pub fn spawn_title_text(ctx: &mut Context) {
         let title_text = (
-            Title,
             Position(TITLE_TEXT_POS),
-            MenuText(
-                TITLE_TEXTBOX,
-                "Arcade 52!",
-                Vec2::ZERO,
-            ),
+            UiText {
+                pos: Vec2::ZERO,
+                text_box: TITLE_TEXTBOX,
+                text: Text::Str("Arcade 52!"),
+            }
         );
 
         ctx.world.spawn(title_text);

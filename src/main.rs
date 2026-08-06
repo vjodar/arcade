@@ -148,7 +148,7 @@ async fn main() {
     
     let mut ctx = Context::new().await; 
 	let mut app = App::new("MainMenu", &mut ctx);
-    let mut pause_menu = pause_menu::PauseMenu::new(&mut ctx);
+    let mut pause_menu = pause_menu::PauseMenu::new();
     
 	loop {
         // Close program

@@ -1,11 +1,11 @@
 use crate::{
-    context::Context,
-    gui::{
+    audio::Audio, context::Context, gui::{
         components::*,
         systems::*,
     },
 };
 use components::*;
+use hecs::World;
 
 mod consts {
     use macroquad::math::{Rect, Vec2, vec2};
@@ -28,17 +28,21 @@ mod consts {
 }
 
 pub struct PauseMenu {
+    pause_menu_world: World,
     is_active: bool,
 }
 
 impl PauseMenu {
-    pub fn new(ctx: &mut Context) -> Self {
-        entities::spawn_pause_menu_title(ctx);
-        entities::spawn_main_menu_btn(ctx);
-        entities::spawn_back_btn(ctx);
-        entities::spawn_volume_control(ctx);
+    pub fn new() -> Self {
+        let mut pause_menu_world = World::new();
+
+        entities::spawn_pause_menu_title(&mut pause_menu_world);
+        entities::spawn_main_menu_btn(&mut pause_menu_world);
+        entities::spawn_back_btn(&mut pause_menu_world);
+        entities::spawn_volume_control(&mut pause_menu_world);
 
         Self { 
+            pause_menu_world,
             is_active: false,
         }
     }
@@ -52,23 +56,27 @@ impl PauseMenu {
     }
 
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-        press_buttons(ctx);
-        grab_slider(ctx);
-        update_grabbed_slider_position(ctx);
-        release_grabbed_slider(ctx);
-        self.adjust_volume(ctx);
-        let res = self.handle_button_mouse_press(ctx);
+        let Context { draw, audio, .. } = ctx;
+        let pause_menu_world = &mut self.pause_menu_world;
 
-        draw_ui_rects(ctx);
-        draw_sliders(ctx);
-        draw_ui_text(ctx);
-        highlight_mouseover_ui_rect(ctx);
+        press_buttons(pause_menu_world);
+        grab_slider(pause_menu_world);
+        update_grabbed_slider_position(pause_menu_world);
+        release_grabbed_slider(pause_menu_world);
+        self.adjust_volume(audio);
+        let res = self.handle_button_mouse_press();
+
+        let pause_menu_world = &mut self.pause_menu_world;
+        draw_ui_rects(pause_menu_world, draw);
+        draw_sliders(pause_menu_world, draw);
+        draw_ui_text(pause_menu_world, draw);
+        highlight_mouseover_ui_rect(pause_menu_world, draw);
 
         res
     }
 
-    fn handle_button_mouse_press(&mut self, ctx: &mut Context) -> Option<&'static str> {        
-        ctx.menu_world 
+    fn handle_button_mouse_press(&mut self) -> Option<&'static str> {        
+        self.pause_menu_world 
             .query_mut::<(&mut Button, &PauseMenuButton)>()
             .into_iter()
             .find_map(|(_, (btn, elem))| match btn.is_pressed {
@@ -85,8 +93,8 @@ impl PauseMenu {
             })
     }
 
-    fn adjust_volume(&mut self, ctx: &mut Context) {
-        ctx.menu_world 
+    fn adjust_volume(&mut self, audio: &mut Audio) {
+        self.pause_menu_world 
             .query_mut::<&mut Slider>()
             .with::<&VolumeControl>()
             .into_iter()
@@ -96,7 +104,7 @@ impl PauseMenu {
             })
             .map(|slider| {
                 slider.state = SliderState::Idle;
-                ctx.audio.set_volume(slider.percent);
+                audio.set_volume(slider.percent);
             });
     }
 }
@@ -111,11 +119,12 @@ mod components {
 }
 
 mod entities {
+    use hecs::World;
     use macroquad::math::Vec2;
-    use crate::{context::Context, gui::components::*};
+    use crate::gui::components::*;
     use super::{consts::*, components::*};
 
-    pub fn spawn_volume_control(ctx: &mut Context) {
+    pub fn spawn_volume_control(world: &mut World) {
         let volume = (
             VolumeControl,
             Position(VOLUME_CONTROL_POS),
@@ -134,10 +143,10 @@ mod entities {
             PauseMenu,
         );
 
-        ctx.menu_world.spawn(volume);
+        world.spawn(volume);
     }
 
-    pub fn spawn_main_menu_btn(ctx: &mut Context) {
+    pub fn spawn_main_menu_btn(world: &mut World) {
         let btn = (
             Button::default(),
             PauseMenuButton::MainMenu,
@@ -151,10 +160,10 @@ mod entities {
             PauseMenu,   
         );
 
-        ctx.menu_world.spawn(btn);
+        world.spawn(btn);
     }
 
-    pub fn spawn_back_btn(ctx: &mut Context) {
+    pub fn spawn_back_btn(world: &mut World) {
         let btn = (
             Button::default(),
             PauseMenuButton::Back,
@@ -168,10 +177,10 @@ mod entities {
             PauseMenu,
         );
 
-        ctx.menu_world.spawn(btn);
+        world.spawn(btn);
     }
 
-    pub fn spawn_pause_menu_title(ctx: &mut Context) {
+    pub fn spawn_pause_menu_title(world: &mut World) {
         let title = (
             Position(TITLE_POS),
             UiText {
@@ -182,6 +191,6 @@ mod entities {
             PauseMenu,
         );
 
-        ctx.menu_world.spawn(title);
+        world.spawn(title);
     }
 }
