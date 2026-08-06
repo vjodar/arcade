@@ -9,7 +9,6 @@ pub mod components {
     use crate::{draw::{TextBox, draw_buffer::Text}, utils::rect};
     use super::consts::SLIDER_KNOB_SIZE;
 
-    pub struct VolumeControl;
     pub struct Position(pub Vec2);
     pub struct UiRect(pub Rect);
     #[derive(Default)]
@@ -31,10 +30,6 @@ pub mod components {
         Idle,
         Grabbed,
         Released,
-    }
-    pub enum PauseMenuButton {
-        MainMenu,
-        Back,
     }
 
     impl Slider {

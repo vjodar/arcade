@@ -5,6 +5,7 @@ use crate::{
         systems::*,
     },
 };
+use components::*;
 
 mod consts {
     use macroquad::math::{Rect, Vec2, vec2};
@@ -100,10 +101,19 @@ impl PauseMenu {
     }
 }
 
+mod components {
+    pub struct PauseMenu;
+    pub struct VolumeControl;
+    pub enum PauseMenuButton {
+        MainMenu,
+        Back,
+    }
+}
+
 mod entities {
     use macroquad::math::Vec2;
     use crate::{context::Context, gui::components::*};
-    use super::consts::*;
+    use super::{consts::*, components::*};
 
     pub fn spawn_volume_control(ctx: &mut Context) {
         let volume = (
@@ -121,6 +131,7 @@ mod entities {
                 text: VOLUME_LABEL_TEXT
             },
             UiRect(VOLUME_CONTROL_RECT),
+            PauseMenu,
         );
 
         ctx.menu_world.spawn(volume);
@@ -136,7 +147,8 @@ mod entities {
                 pos: Vec2::ZERO, 
                 text_box: UI_TEXT_BOX,
                 text: MAIN_MENU_BTN_LABEL,
-            }            
+            },
+            PauseMenu,   
         );
 
         ctx.menu_world.spawn(btn);
@@ -152,7 +164,8 @@ mod entities {
                 pos: Vec2::ZERO,
                 text_box: UI_TEXT_BOX,
                 text: BACK_BTN_LABEL,
-            }
+            },
+            PauseMenu,
         );
 
         ctx.menu_world.spawn(btn);
@@ -165,7 +178,8 @@ mod entities {
                 pos: Vec2::ZERO,
                 text_box: TITLE_TEXTBOX,
                 text: TITLE_TEXT,
-            }
+            },
+            PauseMenu,
         );
 
         ctx.menu_world.spawn(title);

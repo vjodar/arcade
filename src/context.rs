@@ -39,11 +39,22 @@ impl Context {
         }
     }
     
-    pub fn reset(self) -> Self {
+    pub fn reset(mut self) -> Self {
+        self.clear_menu_world();
+        
         Self {
             world: World::new(),
             command_buffer: CommandBuffer::new(),
             ..self
         }
+    }
+
+    fn clear_menu_world(&mut self) {
+        self.menu_world
+            .query_mut::<&crate::pause_menu::PauseMenu>()
+            .into_iter()
+            .for_each(|(id, _)| self.command_buffer.despawn(id));
+
+        self.command_buffer.run_on(&mut self.menu_world);
     }
 }
