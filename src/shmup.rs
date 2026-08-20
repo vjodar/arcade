@@ -201,8 +201,9 @@ pub mod components {
         shmup::{PLAY_AREA, DrawLayers}, 
     };
 
+    pub use crate::common::Position;
+
     pub struct Star;
-    pub struct Position(pub Vec2);
     pub struct Velocity(pub Vec2);
     pub struct Health(pub f32);
     pub struct Hitbox(pub Rect);

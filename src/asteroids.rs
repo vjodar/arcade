@@ -2,9 +2,7 @@ use std::collections::HashSet;
 use hecs::Entity;
 use macroquad::input::{KeyCode, is_key_pressed};
 use crate::{
-    Context,
-    draw::{TextBox, draw_buffer::Text}, 
-    utils::{Timer, TimerResult},
+    Context, asteroids::components::UiButtonType, draw::{TextBox, draw_buffer::Text}, utils::{Timer, TimerResult},
 };
 use consts::*;
 
@@ -272,7 +270,8 @@ pub struct Asteroids {
 
 impl Asteroids {
     pub fn new(ctx: &mut Context) -> Self {
-        ctx.world.spawn(entities::spawn_ship());
+        entities::spawn_ui_play_button(ctx);
+        entities::spawn_ui_back_button(ctx);
         
         Self {
             state: State::Title,
@@ -292,9 +291,17 @@ impl Asteroids {
         let Self { events, player_score, player_lives, .. } = self;
 
         match &mut self.state {
-            State::Title => {                
-                if is_key_pressed(KeyCode::Space) {
-                    self.state = State::SetupLevel(SETUP_LEVEL_DELAY_NEW_GAME);
+            State::Title => {
+                systems::press_ui_buttons(&mut ctx.world);
+
+                match systems::handle_title_button_press(ctx) {
+                    Some(UiButtonType::Play) => {
+                        ctx.world.clear();
+                        ctx.world.spawn(entities::spawn_ship());
+                        self.state = State::SetupLevel(SETUP_LEVEL_DELAY_NEW_GAME);
+                    }
+                    Some(UiButtonType::Back) => return Some("MainMenu"),
+                    None => (),
                 }
             }
             
@@ -388,8 +395,12 @@ impl Asteroids {
         }
 
         match &self.state {
-            State::Title => {                
-                ctx.draw.text(&TextBox::new(), &Text::Str("Asteroids"), consts::PLAY_AREA.center());
+            State::Title => {
+                let Context { world, draw, .. } = ctx;
+                draw.text(&TextBox::new(), &Text::Str("Asteroids"), consts::PLAY_AREA.center());
+                systems::draw_ui_rects(world, draw);
+                systems::draw_ui_text(world, draw);
+                systems::highlight_mouseover_ui_rect(world, draw);
                 // systems::_draw_saucer_spawn_positions(ctx);
                 // systems::_draw_hyperspace_positions(ctx);
             },
@@ -431,6 +442,7 @@ mod components {
     use macroquad::math::{Circle, Vec2};
     use crate::audio::SoundName;
     pub use crate::{
+        gui::components::*,
         utils::{TimerResult, Timer, BlinkTimer},
         common::{
             Position,
@@ -451,6 +463,12 @@ mod components {
     pub struct Hyperspace(pub Timer);
     pub struct LineShrinkRate(pub f32);
     pub struct SaucerSfxTimer(pub Timer);
+
+    #[derive(Copy, Clone)]
+    pub enum UiButtonType {
+        Play,
+        Back,
+    }
     
     #[derive(Copy, Clone)]
     pub enum Aim {
@@ -605,7 +623,7 @@ mod entities {
         rand::gen_range as rnd,
         math::{ vec2, Vec2, Circle },
     };
-    use crate::utils::{Timer, TimerBuilder};
+    use crate::{context::Context, gui::entities::*, utils::{Timer, TimerBuilder}};
     use super::{components::*, consts::*};
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
@@ -754,6 +772,22 @@ mod entities {
             LineShrinkRate(HYPERSPACE_LINE_SHRINK_RATE),
         )
     }
+
+    pub fn spawn_ui_play_button(ctx: &mut Context) {
+        let mut builder = new_play_button_builder(PLAY_AREA.center() + vec2(0.0, 30.0));
+
+        builder.add(UiButtonType::Play);
+
+        ctx.world.spawn(builder.build());
+    }
+
+    pub fn spawn_ui_back_button(ctx: &mut Context) {
+        let mut builder = new_back_button_builder(PLAY_AREA.center() + vec2(0.0, 60.0));
+
+        builder.add(UiButtonType::Back);
+
+        ctx.world.spawn(builder.build());
+    }
 }
 
 mod systems {
@@ -767,9 +801,15 @@ mod systems {
     };
     use hecs::{CommandBuffer, Entity, World};
     use crate::{
-        Context, audio::SoundName, asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, draw::draw_buffer::Text, utils::{BlinkTimerResult, TimerResult}
+        Context, audio::SoundName, 
+        asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, 
+        draw::draw_buffer::Text, 
+        utils::{BlinkTimerResult, TimerResult}
     };
-    pub use crate::common::apply_velocity;
+    pub use crate::{
+        common::apply_velocity,
+        gui::systems::*,
+    };
     use super::{
         Events,
         entities,
@@ -1253,6 +1293,19 @@ mod systems {
                     BlinkTimerResult::Running => (),
                 }
             });
+    }
+
+    pub fn handle_title_button_press(ctx: &mut Context) -> Option<UiButtonType> {
+        ctx.world 
+            .query_mut::<(&UiButtonType, &mut UiButton)>()
+            .into_iter()
+            .find_map(|(_, (btn_type, btn))| match btn.is_pressed {
+                true => {
+                    btn.is_pressed = false;
+                    Some(*btn_type)
+                },
+                false => None,
+            })
     }
 
     pub fn flush_events(

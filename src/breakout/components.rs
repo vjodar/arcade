@@ -10,6 +10,7 @@ use crate::{
 pub use crate::{
     utils::{ rng_check, Timer },
     draw::{ Sprite, TextBox },
+    common::Position,
 };
 
 pub struct Paddle;
@@ -19,7 +20,6 @@ pub struct BalloonFloor;
 pub struct EnemyWall;
 pub struct DespawnOnDeath;
 pub struct DespawnOnLevelComplete;
-pub struct Position(pub Vec2);
 pub struct Pickup(pub Rect);
 pub struct UiBar(pub f32);
 pub struct StateChangeTimer(pub Timer);

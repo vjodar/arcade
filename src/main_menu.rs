@@ -61,7 +61,7 @@ impl MainMenu {
 
 	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
         let Context { world, draw, .. } = ctx;
-        gui_systems::press_buttons(world);
+        gui_systems::press_ui_buttons(world);
         gui_systems::draw_ui_text(world, draw);
         gui_systems::highlight_mouseover_ui_rect(world, draw);
         systems::draw_card_thumbnails(world, draw);
@@ -89,13 +89,14 @@ mod systems {
     use hecs::World;
     use crate::{
         draw::draw_buffer::{DrawBuffer, Text}, 
+        common::Position,
         gui::components::*,
     };
     use super::{THUMBNAIL_OFFSET, components::*};
 
     pub fn handle_menu_card_mouse_press(world: &mut World) -> Option<&'static str> {
         world 
-            .query_mut::<(&mut Button, &UiText)>()
+            .query_mut::<(&mut UiButton, &UiText)>()
             .into_iter()
             .find_map(|(_, (btn, UiText { text, .. }))| match btn.is_pressed {
                 true => {
@@ -127,7 +128,7 @@ mod components {
 
 mod entities {
     use macroquad::math::Vec2;
-    use crate::{context::Context, draw::draw_buffer::Text, gui::components::*};
+    use crate::{context::Context, draw::draw_buffer::Text, common::Position, gui::components::*};
     use super::{
         GRID_POSITIONS, 
         CARD_LABELS_THUMBNAILS, 
@@ -144,7 +145,7 @@ mod entities {
             .zip(CARD_LABELS_THUMBNAILS)
             .map(|(pos, [label_name, spr_name])| {
                 (
-                    Button::default(),
+                    UiButton::default(),
                     Position(pos),
                     UiText {
                         pos: Vec2::new(0.0, CARD_RECT.h * 0.5),

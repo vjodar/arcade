@@ -9,10 +9,11 @@ pub mod components {
     use crate::{draw::{TextBox, draw_buffer::Text}, utils::rect};
     use super::consts::SLIDER_KNOB_SIZE;
 
-    pub struct Position(pub Vec2);
+    pub use crate::common::Position;
+
     pub struct UiRect(pub Rect);
     #[derive(Default)]
-    pub struct Button {
+    pub struct UiButton {
         pub is_pressed: bool,
     }
     pub struct UiText {
@@ -60,12 +61,16 @@ pub mod components {
 
 pub mod systems {
     use hecs::World;
-use macroquad::{
+    use macroquad::{
         color::{BLACK, WHITE}, 
         input::{MouseButton, is_mouse_button_down, is_mouse_button_pressed}, 
         math::vec2,
     };
-    use crate::{draw::draw_buffer::DrawBuffer, get_virtual_mouse, utils::{rect, rect_outline}};
+    use crate::{
+        draw::draw_buffer::DrawBuffer, 
+        get_virtual_mouse, 
+        utils::{rect, rect_outline},
+    };
     use super::components::*;
 
     pub fn draw_ui_rects(world: &mut World, draw: &mut DrawBuffer) {
@@ -152,18 +157,58 @@ use macroquad::{
             .map(|state| *state = SliderState::Released);
     }
 
-    pub fn press_buttons(world: &mut World) {
+    pub fn press_ui_buttons(world: &mut World) {
         if is_mouse_button_pressed(MouseButton::Left) == false { return }
 
         let mouse = get_virtual_mouse();
         
         world 
-            .query_mut::<(&UiRect, &Position, &mut Button)>()
+            .query_mut::<(&UiRect, &Position, &mut UiButton)>()
             .into_iter()
             .find_map(|(_, (&UiRect(r), &Position(p), btn))| match r.offset(p).contains(mouse) {
                 true => Some(btn),
                 false => None,
             })
             .map(|btn| btn.is_pressed = true);
+    }
+}
+
+pub mod entities {
+    use hecs::EntityBuilder;
+    use macroquad::math::{Rect, Vec2, vec2};
+    use crate::{draw::{FontSize, TextBox, draw_buffer::Text}, utils::rect};
+    use super::components::*;
+
+    const DEFAULT_BTN_RECT: Rect = rect(vec2(52.0, 20.0));
+
+    pub fn new_main_menu_button_builder(position: Vec2) -> EntityBuilder {
+        new_button_builder(position, "Main Menu")
+    }
+
+    pub fn new_back_button_builder(position: Vec2) -> EntityBuilder {
+        new_button_builder(position, "Back")
+    }
+
+    pub fn new_play_button_builder(position: Vec2) -> EntityBuilder {
+        new_button_builder(position, "Play")
+    }
+
+    fn new_button_builder(position: Vec2, label: &'static str) -> EntityBuilder {
+        let mut builder = EntityBuilder::new();
+        
+        builder.add_bundle(
+            (
+                UiButton::default(),
+                UiRect(DEFAULT_BTN_RECT),
+                Position(position),
+                UiText {
+                    pos: Vec2::ZERO, 
+                    text_box: TextBox::new().font_size(FontSize::Big),
+                    text: Text::Str(label),
+                },
+            )
+        );
+
+        builder
     }
 }

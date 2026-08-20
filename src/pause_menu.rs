@@ -12,10 +12,7 @@ mod consts {
     use crate::{SCREEN_RECT, draw::{FontSize, TextBox, draw_buffer::Text}, utils::rect};
 
     pub const UI_TEXT_BOX: TextBox = TextBox::new().font_size(FontSize::Big);
-    pub const BTN_RECT: Rect = rect(vec2(52.0, 20.0));
-    pub const MAIN_MENU_BTN_LABEL: Text = Text::Str("Main Menu");
     pub const MAIN_MENU_BTN_POS: Vec2 = vec2(SCREEN_RECT.center().x, SCREEN_RECT.center().y - 24.0);
-    pub const BACK_BTN_LABEL: Text = Text::Str("Back");
     pub const BACK_BTN_POS: Vec2 = vec2(SCREEN_RECT.center().x, SCREEN_RECT.center().y + 24.0);
     pub const VOLUME_CONTROL_POS: Vec2 = SCREEN_RECT.center();
     pub const VOLUME_SLIDER_POS: Vec2 = vec2(18.0, 0.0);
@@ -59,7 +56,7 @@ impl PauseMenu {
         let Context { draw, audio, .. } = ctx;
         let pause_menu_world = &mut self.pause_menu_world;
 
-        press_buttons(pause_menu_world);
+        press_ui_buttons(pause_menu_world);
         grab_slider(pause_menu_world);
         update_grabbed_slider_position(pause_menu_world);
         release_grabbed_slider(pause_menu_world);
@@ -77,7 +74,7 @@ impl PauseMenu {
 
     fn handle_button_mouse_press(&mut self) -> Option<&'static str> {        
         self.pause_menu_world 
-            .query_mut::<(&mut Button, &PauseMenuButton)>()
+            .query_mut::<(&mut UiButton, &PauseMenuButton)>()
             .into_iter()
             .find_map(|(_, (btn, elem))| match btn.is_pressed {
                 true => Some((btn, elem)),
@@ -121,7 +118,7 @@ mod components {
 mod entities {
     use hecs::World;
     use macroquad::math::Vec2;
-    use crate::gui::components::*;
+    use crate::{common::Position, gui::{components::*, entities::*}};
     use super::{consts::*, components::*};
 
     pub fn spawn_volume_control(world: &mut World) {
@@ -147,37 +144,29 @@ mod entities {
     }
 
     pub fn spawn_main_menu_btn(world: &mut World) {
-        let btn = (
-            Button::default(),
-            PauseMenuButton::MainMenu,
-            UiRect(BTN_RECT),
-            Position(MAIN_MENU_BTN_POS),
-            UiText {
-                pos: Vec2::ZERO, 
-                text_box: UI_TEXT_BOX,
-                text: MAIN_MENU_BTN_LABEL,
-            },
-            PauseMenu,   
+        let mut btn = new_main_menu_button_builder(MAIN_MENU_BTN_POS);
+
+        btn.add_bundle(
+            (
+                PauseMenu,
+                PauseMenuButton::MainMenu,
+            )
         );
 
-        world.spawn(btn);
+        world.spawn(btn.build());
     }
 
     pub fn spawn_back_btn(world: &mut World) {
-        let btn = (
-            Button::default(),
-            PauseMenuButton::Back,
-            UiRect(BTN_RECT),
-            Position(BACK_BTN_POS),
-            UiText {
-                pos: Vec2::ZERO,
-                text_box: UI_TEXT_BOX,
-                text: BACK_BTN_LABEL,
-            },
-            PauseMenu,
+        let mut btn = new_back_button_builder(BACK_BTN_POS);
+
+        btn.add_bundle(
+            (
+                PauseMenu,
+                PauseMenuButton::Back,
+            )
         );
 
-        world.spawn(btn);
+        world.spawn(btn.build());
     }
 
     pub fn spawn_pause_menu_title(world: &mut World) {
