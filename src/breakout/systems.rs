@@ -239,7 +239,7 @@ fn draw_blinking_bricks(ctx: &mut Context) {
         .query_mut::<(&Blink, &Position)>()
         .with::<&Brick>()
         .into_iter()
-        .filter_map(|(_, (blink, &Position(pos)))| match blink {
+        .filter_map(|(blink, &Position(pos))| match blink {
             Blink::Active(_) => Some(BRICK_COLLIDER.offset(pos)),
             Blink::Inactive => None,
         })
@@ -250,14 +250,15 @@ fn draw_shrinking_bricks(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&ShrinkingBrick>()
         .into_iter()
-        .for_each(|(_, &ShrinkingBrick(r))| ctx.draw.rect_lines(r, 1.0, WHITE, None));
+        .for_each(|&ShrinkingBrick(r)| ctx.draw.rect_lines(r, 1.0, WHITE, None));
 }
 
 fn draw_walls(ctx: &mut Context, phys: &PhysicsWorld) {
     ctx.world 
-        .query_mut::<&Wall>()
+        .query_mut::<Entity>()
+        .with::<&Wall>()
         .into_iter()
-        .map(|(id, _)| phys.get_rect(id))
+        .map(|id| phys.get_rect(id))
         .for_each(|r| ctx.draw.rect(r, WHITE, None));
 }
 
@@ -265,29 +266,31 @@ fn draw_sprites(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Sprite, &Position)>()
         .into_iter()
-        .for_each(|(_, (spr, &Position(pos)))| ctx.draw.sprite(spr, pos, None));
+        .for_each(|(spr, &Position(pos))| ctx.draw.sprite(spr, pos, None));
 }
 
 fn draw_item_sprites(ctx: &mut Context) {
     ctx.world   
         .query_mut::<(&HeldItemSprite, &Position)>()
         .into_iter()
-        .for_each(|(_, (HeldItemSprite(spr), &Position(pos)))| ctx.draw.sprite(spr, pos, None));
+        .for_each(|(HeldItemSprite(spr), &Position(pos))| ctx.draw.sprite(spr, pos, None));
 }
 
 fn draw_barrier(ctx: &mut Context, phys: &PhysicsWorld) {
     ctx.world 
-        .query_mut::<&Barrier>()
+        .query_mut::<Entity>()
+        .with::<&Barrier>()
         .into_iter()
-        .map(|(id, _)| phys.get_rect(id))
+        .map(|id| phys.get_rect(id))
         .for_each(|r| ctx.draw.rect_lines(r, 1.0, WHITE, None));
 }
 
 fn draw_paddle(ctx: &mut Context, phys: &PhysicsWorld) {
     ctx.world 
-        .query_mut::<&Paddle>()
+        .query_mut::<Entity>()
+        .with::<&Paddle>()
         .into_iter()
-        .map(|(id, _)| phys.get_rect(id))
+        .map(|id| phys.get_rect(id))
         .for_each(|r| ctx.draw.rect_lines(r, 1.0, WHITE, None));
 }
 
@@ -300,14 +303,14 @@ fn draw_text(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&TextBox, &Text, &Position)>()
         .into_iter()
-        .for_each(|(_, (t_box, text, &Position(pos)))| ctx.draw.text(t_box, text, pos));
+        .for_each(|(t_box, text, &Position(pos))| ctx.draw.text(t_box, text, pos));
 }
 
 fn draw_ui_bars(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Position, &UiBar)>()
         .into_iter()
-        .for_each(|(_, (&Position(pos), &UiBar(progress)))| {
+        .for_each(|(&Position(pos), &UiBar(progress))| {
             let Vec2 { x, y } = pos + UI_BAR_OFFSET;
             let Vec2 { x: w, y: h } = UI_BAR_SIZE;
             ctx.draw.rect_lines(Rect::new(x, y, w, h), 1.0, WHITE, None);
@@ -327,7 +330,7 @@ fn move_paddle(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let vel = Vec2::new(PADDLE_MOVESPEED * signum * get_frame_time(), 0.0);
     
     ctx.world 
-        .query_mut::<&mut Position>()
+        .query_mut::<(Entity, &mut Position)>()
         .with::<&Paddle>()
         .into_iter()
         .for_each(|(id, Position(pos))| *pos += phys.move_item(id, vel).pos_delta());
@@ -338,13 +341,13 @@ fn update_launch_ball_position(ctx: &mut Context, phys: &mut PhysicsWorld) {
         .query_mut::<&Position>()
         .with::<&Paddle>()
         .into_iter()
-        .find_map(|(_, &Position(pos))| Some(pos))
+        .find_map(|&Position(pos)| Some(pos))
         .unwrap();
         
     ctx.world
-        .query_mut::<(&BallState, &mut Position)>()
+        .query_mut::<(Entity, &BallState, &mut Position)>()
         .into_iter()
-        .filter_map(|(id, (state, Position(pos)))| match state {
+        .filter_map(|(id, state, Position(pos))| match state {
             &BallState::Launch { .. } => Some((id, pos)),
             _ => None,
         })
@@ -364,7 +367,7 @@ fn launch_balls(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut BallState, &BallType, &mut EmissionTimer)>()
         .into_iter()
-        .filter_map(|(_, (state, ball_type, emission_timer))| match state {
+        .filter_map(|(state, ball_type, emission_timer)| match state {
             BallState::Launch { .. } => Some((state, ball_type, emission_timer)),
             BallState::Move { .. } => None,
         })
@@ -379,9 +382,9 @@ fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld, ball_spd_m
     let dt = get_frame_time();
     
     ctx.world 
-        .query_mut::<(&mut Position, &mut BallState)>()
+        .query_mut::<(Entity, &mut Position, &mut BallState)>()
         .into_iter()
-        .filter_map(|(id, (Position(pos), state))| match state {
+        .filter_map(|(id, Position(pos), state)| match state {
             BallState::Move { speed, direction, collisions } => Some(
                 (id, pos, speed, direction, collisions)
             ),
@@ -401,7 +404,7 @@ fn move_and_resolve_balls(ctx: &mut Context, phys: &mut PhysicsWorld, ball_spd_m
 
 fn handle_ball_collisions(ctx: &mut Context, score_inc: &mut i32) {
     ctx.world 
-        .query_mut::<&mut BallState>()
+        .query_mut::<(Entity, &mut BallState)>()
         .into_iter()
         .filter_map(|(id, state)| match state {
             BallState::Move { collisions, .. } => Some((id, collisions)),
@@ -500,7 +503,7 @@ fn despawn_dead_barrier(ctx: &mut Context) {
         .query_mut::<(&UiBar, &mut DespawnQueue)>()
         .with::<&Barrier>()
         .into_iter()
-        .for_each(|(_, (&UiBar(hp), despawn))| if hp == 0.0 {
+        .for_each(|(&UiBar(hp), despawn)| if hp == 0.0 {
             despawn.on();
             ctx.audio.play_sound(SoundName::BreakoutBarrierOff);
         });
@@ -510,7 +513,7 @@ fn despawn_dead_bricks(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Brick, &mut DespawnQueue)>()
         .into_iter()
-        .for_each(|(_, (brick, despawn))| match brick {
+        .for_each(|(brick, despawn)| match brick {
             &Brick::Breakable(hp) if hp <= 0 => despawn.on(),
             _ => (),
         });
@@ -523,21 +526,22 @@ fn lower_pickups(ctx: &mut Context) {
         .query_mut::<&mut Position>()
         .with::<&Pickup>()
         .into_iter()
-        .for_each(|(_, Position(pos))| pos.y += PICKUP_GRAVITY * dt);
+        .for_each(|Position(pos)| pos.y += PICKUP_GRAVITY * dt);
 }
 
 fn collect_powerups(ctx: &mut Context, phys: &PhysicsWorld) -> PowerupCounter {
     let paddle = ctx.world 
-        .query_mut::<&Paddle>()
+        .query_mut::<Entity>()
+        .with::<&Paddle>()
         .into_iter()
-        .map(|(id, _)| phys.get_rect(id))
+        .map(|id| phys.get_rect(id))
         .next()
         .unwrap();
     
     ctx.world 
         .query_mut::<(&Pickup, &Position, &PowerupType, &mut DespawnQueue)>()
         .into_iter()
-        .filter_map(|(_, (&Pickup(rect), &Position(pos), powerup, despawn))| {
+        .filter_map(|(&Pickup(rect), &Position(pos), powerup, despawn)| {
             match rect.offset(pos).overlaps(&paddle) {
                 true => {
                     despawn.on();
@@ -576,7 +580,7 @@ fn activate_barrier_powerup(
                 .query_mut::<&mut UiBar>()
                 .with::<&Barrier>()
                 .into_iter()
-                .find_map(|(_, ui_bar)| Some(ui_bar));
+                .find_map(|ui_bar| Some(ui_bar));
                 
             match existing {
                 Some(ui_bar) => *ui_bar = UiBar::default(),
@@ -598,7 +602,7 @@ fn activate_expand_powerup(
             let existing = ctx.world
                 .query_mut::<(&mut ExpandState, &mut UiBar)>()
                 .into_iter()
-                .find_map(|(_, e)| Some(e));
+                .next();
                 
             match existing {
                 Some((state, ui_bar)) => {
@@ -625,7 +629,7 @@ fn update_lives_counter(ctx: &mut Context, inc: i32) -> i32 {
     ctx.world 
         .query_mut::<(&mut Lives, &mut Text)>()
         .into_iter()
-        .find_map(|(_, (Lives(count), text))| {
+        .find_map(|(Lives(count), text)| {
             *count += inc;
             text.set(format!("Lives: {count}"));
             Some(*count)
@@ -645,7 +649,7 @@ fn activate_speed_slow_powerup(
             let existing = ctx.world 
                 .query_mut::<(&mut SpeedMod, &mut UiBar, &mut Text)>()
                 .into_iter()
-                .find_map(|(_, e)| Some(e));            
+                .next()        ;
             
             match existing {
                 Some((SpeedMod { target, state }, ui_bar, text)) => {
@@ -689,7 +693,7 @@ fn activate_split_powerup(
             let main_balls = ctx.world
                 .query_mut::<(&BallType, &BallState, &Position)>()
                 .into_iter()
-                .filter_map(|(_, (ball, state, Position(pos)))| match (ball, state) {
+                .filter_map(|(ball, state, Position(pos))| match (ball, state) {
                     (&BallType::Main, &BallState::Move { .. }) => Some(*pos),
                     _ => None,
                 })
@@ -713,9 +717,9 @@ fn activate_brick_powerup(&PowerupCounter { brick, .. }: &PowerupCounter, ctx: &
         0 => (),
         count => {
             let mut bricks = ctx.world 
-                .query_mut::<(&Brick, &Bomb)>()
+                .query_mut::<(Entity, &Brick, &Bomb)>()
                 .into_iter()
-                .filter_map(|(id, (brick, bomb))| match (brick, bomb) {
+                .filter_map(|(id, brick, bomb)| match (brick, bomb) {
                     (Brick::Breakable(_), Bomb::Inactive) => Some(id),
                     _ => None,
                 })
@@ -763,7 +767,7 @@ fn update_enter_speed_mod_powerups(ctx: &mut Context, ball_spd_mod: &mut f32) {
     ctx.world 
         .query_mut::<&mut SpeedMod>()
         .into_iter()
-        .for_each(|(_, spd_mod)| if let SpeedModState::Enter = spd_mod.state {
+        .for_each(|spd_mod| if let SpeedModState::Enter = spd_mod.state {
             match *ball_spd_mod == spd_mod.target {
                 true => spd_mod.state = SpeedModState::Hold,
                 false => spd_mod.increment(ball_spd_mod, get_frame_time()),
@@ -775,7 +779,7 @@ fn update_hold_speed_mod_powerups(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut SpeedMod, &mut UiBar)>()
         .into_iter()
-        .filter_map(|(_, (SpeedMod { target, state }, UiBar(progress)))| match state {
+        .filter_map(|(SpeedMod { target, state }, UiBar(progress))| match state {
             SpeedModState::Hold => Some((target, state, progress)),
             _ => None,
         })
@@ -793,7 +797,7 @@ fn update_exit_speed_mod_powerups(ctx: &mut Context, ball_spd_mod: &mut f32) {
     ctx.world
         .query_mut::<(&mut SpeedMod, &mut DespawnQueue)>()
         .into_iter()
-        .for_each(|(_, (spd_mod, despawn))| if let SpeedModState::Exit = spd_mod.state {
+        .for_each(|(spd_mod, despawn)| if let SpeedModState::Exit = spd_mod.state {
             match *ball_spd_mod == spd_mod.target {
                 true => despawn.on(),
                 false => spd_mod.increment(ball_spd_mod, get_frame_time()),
@@ -803,7 +807,7 @@ fn update_exit_speed_mod_powerups(ctx: &mut Context, ball_spd_mod: &mut f32) {
 
 fn update_grow_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let Some(expand_id) = ctx.world 
-        .query_mut::<&ExpandState>()
+        .query_mut::<(Entity, &ExpandState)>()
         .into_iter()
         .find_map(|(id, state)| match state {
             ExpandState::Grow => Some(id),
@@ -811,7 +815,7 @@ fn update_grow_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
         }) else { return };
         
     let (paddle_id, paddle_pos) = ctx.world
-        .query_mut::<&mut Position>()
+        .query_mut::<(Entity, &mut Position)>()
         .with::<&Paddle>()
         .into_iter()
         .find_map(|(id, Position(pos))| Some((id, pos)))
@@ -847,7 +851,7 @@ fn update_hold_expand_powerups(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut ExpandState, &mut UiBar)>()
         .into_iter()
-        .filter_map(|(_, (state, UiBar(progress)))| match state {
+        .filter_map(|(state, UiBar(progress))| match state {
             ExpandState::Hold => Some((state, progress)),
             _ => None,
         })
@@ -863,7 +867,7 @@ fn update_hold_expand_powerups(ctx: &mut Context) {
 
 fn update_shrink_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let Some(expand_id) = ctx.world 
-        .query_mut::<&ExpandState>()
+        .query_mut::<(Entity, &ExpandState)>()
         .into_iter()
         .find_map(|(id, state)| match state {
             ExpandState::Shrink => Some(id),
@@ -871,7 +875,7 @@ fn update_shrink_expand_powerups(ctx: &mut Context, phys: &mut PhysicsWorld) {
         }) else { return };
         
     let (paddle_id, paddle_pos) = ctx.world
-        .query_mut::<&mut Position>()
+        .query_mut::<(Entity, &mut Position)>()
         .with::<&Paddle>()
         .into_iter()
         .find_map(|(id, Position(pos))| Some((id, pos)))
@@ -896,9 +900,9 @@ fn move_enter_enemies(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let movespeed = ENEMY_ENTER_MOVESPEED * get_frame_time();
     
     ctx.world 
-        .query_mut::<(&mut Position, &EnemyState)>()
+        .query_mut::<(Entity, &mut Position, &EnemyState)>()
         .into_iter()
-        .filter_map(|(id, (Position(pos), state))| match state {
+        .filter_map(|(id, Position(pos), state)| match state {
             &EnemyState::Enter { move_target } => Some((id, pos, move_target)),
             _ => None,
         })
@@ -911,9 +915,9 @@ fn move_enter_enemies(ctx: &mut Context, phys: &mut PhysicsWorld) {
 
 fn transition_enter_enemies(ctx: &mut Context, phys: &mut PhysicsWorld) {
     ctx.world
-        .query_mut::<(&Position, &mut EnemyState)>()
+        .query_mut::<(Entity, &Position, &mut EnemyState)>()
         .into_iter()
-        .filter_map(|(id, (&Position(pos), state))| match state {
+        .filter_map(|(id, &Position(pos), state)| match state {
             &mut EnemyState::Enter { move_target } => match pos == move_target {
                 true => Some((id, state)),
                 false => None,
@@ -930,9 +934,9 @@ fn move_float_enemies(ctx: &mut Context, phys: &mut PhysicsWorld) {
     let movespeed = ENEMY_FLOAT_MOVESPEED * get_frame_time();
     
     ctx.world   
-        .query_mut::<(&mut Position, &EnemyState)>()
+        .query_mut::<(Entity, &mut Position, &EnemyState)>()
         .into_iter()
-        .filter_map(|(id, (Position(pos), state))| match state {
+        .filter_map(|(id, Position(pos), state)| match state {
             &EnemyState::Float { move_direction } => Some((id, pos, move_direction)),
             _ => None,
         })
@@ -947,7 +951,7 @@ fn run_enemy_state_change_timers(ctx: &mut Context) {
     ctx.world   
         .query_mut::<(&mut EnemyState, &mut StateChangeTimer)>()
         .into_iter()
-        .filter_map(|(_, (state, StateChangeTimer(timer)))| match &state {
+        .filter_map(|(state, StateChangeTimer(timer))| match &state {
             EnemyState::Float { .. } | EnemyState::Idle => match timer.update() {
                 TimerResult::Elapsed => Some(state),
                 _ => None,
@@ -961,7 +965,7 @@ fn queue_dead_enemies_despawn(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&EnemyState, &mut DespawnQueue)>()
         .into_iter()
-        .for_each(|(_, (state, despawn))| match state {
+        .for_each(|(state, despawn)| match state {
             EnemyState::Dead => despawn.on(),
             _ => (),
         })
@@ -978,7 +982,7 @@ fn run_enemy_spawn_timer(
         3 < ctx.world
             .query_mut::<&Brick>()
             .into_iter()
-            .filter(|&(_, brick)| matches!(brick, Brick::Breakable(..)))
+            .filter(|&brick| matches!(brick, Brick::Breakable(..)))
             .count()
     };
     let Some(held_item) = drop_rate.roll_enemy(full_drop_table) else { return };
@@ -989,7 +993,7 @@ fn despawn_offscreen_pickups(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Pickup, &Position, &mut DespawnQueue)>()
         .into_iter()
-        .for_each(|(_, (&Pickup(r), &Position(p), despawn))| match r.offset(p).overlaps(&SCREEN_RECT) {
+        .for_each(|(&Pickup(r), &Position(p), despawn)| match r.offset(p).overlaps(&SCREEN_RECT) {
             true => (),
             false => despawn.on(),
         });
@@ -1000,7 +1004,7 @@ fn despawn_offscreen_balls(ctx: &mut Context) {
         .query_mut::<(&Position, &mut DespawnQueue)>()
         .with::<&BallType>()
         .into_iter()
-        .filter_map(|(_, (&Position(pos), despawn))| match PLAY_AREA.contains(pos) {
+        .filter_map(|(&Position(pos), despawn)| match PLAY_AREA.contains(pos) {
             true => None,
             false => Some(despawn),
         })
@@ -1011,21 +1015,21 @@ fn level_complete(ctx: &mut Context) -> bool {
     false == ctx.world 
         .query_mut::<&Brick>()
         .into_iter()
-        .any(|(_, brick)| matches!(brick, &Brick::Breakable(..)))
+        .any(|brick| matches!(brick, &Brick::Breakable(..)))
 }
 
 fn no_remaining_main_balls(ctx: &mut Context) -> bool {
     false == ctx.world 
         .query_mut::<&BallType>()
         .into_iter()
-        .any(|(_, b_type)| matches!(b_type, &BallType::Main))
+        .any(|b_type| matches!(b_type, &BallType::Main))
 }
 
 fn run_emission_timers(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&mut EmissionTimer, &Position)>()
         .into_iter()
-        .filter_map(|(_, (emission_timer, &Position(pos)))| match emission_timer.timer.update() {
+        .filter_map(|(emission_timer, &Position(pos))| match emission_timer.timer.update() {
             TimerResult::Elapsed => Some((emission_timer.emitter_name, pos)),
             _ => None,
         })
@@ -1038,7 +1042,7 @@ fn shrink_bricks(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&mut ShrinkingBrick>()
         .into_iter()
-        .for_each(|(_, ShrinkingBrick(rect))| {
+        .for_each(|ShrinkingBrick(rect)| {
             let size = rect.size();
             let Vec2 { x: w, y: h } = Vec2::ZERO.max(size + ds);
             rect.w = w;
@@ -1052,7 +1056,7 @@ fn despawn_shrunk_bricks(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&ShrinkingBrick, &mut DespawnQueue)>()
         .into_iter()
-        .for_each(|(_, (ShrinkingBrick(rect), despawn))| match rect.size() == Vec2::ZERO {
+        .for_each(|(ShrinkingBrick(rect), despawn)| match rect.size() == Vec2::ZERO {
             true => despawn.on(),
             false => (),
         });
@@ -1062,7 +1066,7 @@ fn run_active_blink_timers(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&mut Blink>()
         .into_iter()
-        .for_each(|(_, blink)| if let Blink::Active(timer) = blink {
+        .for_each(|blink| if let Blink::Active(timer) = blink {
             if let TimerResult::Elapsed = timer.update() {
                 *blink = Blink::Inactive;
             }
@@ -1075,7 +1079,7 @@ fn run_bomb_fuses(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&mut Bomb, &mut Brick)>()
         .into_iter()
-        .for_each(|(_, (bomb, brick))| {
+        .for_each(|(bomb, brick)| {
             let Bomb::Active { countdown, .. } = bomb else { return };
             let Brick::Breakable(hp) = brick else { return };
             
@@ -1092,7 +1096,7 @@ fn blink_bomb_bricks(ctx: &mut Context) {
         .query_mut::<(&mut Bomb, &mut Blink)>()
         .with::<&Brick>()
         .into_iter()
-        .for_each(|(_, (bomb, blink))| if let Blink::Inactive = blink {
+        .for_each(|(bomb, blink)| if let Blink::Inactive = blink {
             if let Bomb::Active { pause_timer, .. } = bomb {
                 if let TimerResult::Elapsed = pause_timer.update() {
                     bomb.reset_pause_timer();
@@ -1109,7 +1113,7 @@ fn update_score_counter(ctx: &mut Context, score_inc: i32) {
     let (score, text) = ctx.world 
         .query_mut::<(&mut Score, &mut Text)>()
         .into_iter()
-        .find_map(|(_, (Score(score), text))| Some((score, text)))
+        .find_map(|(Score(score), text)| Some((score, text)))
         .unwrap();
         
     *score += score_inc;
@@ -1120,22 +1124,24 @@ fn get_current_score(ctx: &mut Context) -> i32 {
     ctx.world 
         .query_mut::<&Score>()
         .into_iter()
-        .find_map(|(_, &Score(score))| Some(score))
+        .find_map(|&Score(score)| Some(score))
         .unwrap()
 }
 
 fn despawn_on_death(ctx: &mut Context) {
     ctx.world    
-        .query_mut::<(&DespawnOnDeath, &mut DespawnQueue)>()
+        .query_mut::<&mut DespawnQueue>()
+        .with::<&DespawnOnDeath>()
         .into_iter()
-        .for_each(|(_, (_, despawn))| despawn.on());
+        .for_each(DespawnQueue::on);
 }
 
 fn despawn_on_level_complete(ctx: &mut Context) {
     ctx.world    
-        .query_mut::<(&DespawnOnLevelComplete, &mut DespawnQueue)>()
+        .query_mut::<&mut DespawnQueue>()
+        .with::<&DespawnOnLevelComplete>()
         .into_iter()
-        .for_each(|(_, (_, despawn))| {
+        .for_each(|despawn| {
             *despawn = DespawnQueue::default(); // Skip any despawn activity
             despawn.on();
         });
@@ -1143,7 +1149,7 @@ fn despawn_on_level_complete(ctx: &mut Context) {
 
 fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut i32, drop_rate: &mut DropRate) {
     let ids = ctx.world 
-        .query_mut::<&DespawnQueue>()
+        .query_mut::<(Entity, &DespawnQueue)>()
         .into_iter()
         .filter_map(|(id, despawn)| match despawn {
             &DespawnQueue(true, activity) => Some((id, activity)),

@@ -227,6 +227,7 @@ pub mod components {
 }
 
 pub mod systems {
+    use hecs::Entity;
     use macroquad::{
         math::{Rect, Vec2},
         color::{BLACK, WHITE}, 
@@ -251,7 +252,7 @@ pub mod systems {
         ctx.world 
             .query_mut::<Q>()
             .into_iter()
-            .for_each(|(_, (draw_type, &Position(pos), &Size(r), &draw_order))| match draw_type {
+            .for_each(|(draw_type, &Position(pos), &Size(r), &draw_order)| match draw_type {
                 ParticleDrawtype::DrawCircleBordered => {
                     ctx.draw.circle(pos, r + 1.0, BLACK, draw_order);
                 },
@@ -269,7 +270,7 @@ pub mod systems {
         ctx.world
             .query_mut::<Q>()
             .into_iter()
-            .for_each(|(_, (draw_type, &Position(pos), &Size(r), &draw_order))| match draw_type {
+            .for_each(|(draw_type, &Position(pos), &Size(r), &draw_order)| match draw_type {
                 ParticleDrawtype::DrawRect | ParticleDrawtype::DrawRectBordered => {
                     let s = r * 2.0;
                     let Vec2 { x, y } = pos + s * -0.5;
@@ -286,9 +287,10 @@ pub mod systems {
     
     pub fn clear_particles(ctx: &mut Context) {
         ctx.world
-            .query_mut::<&Particle>()
+            .query_mut::<Entity>()
+            .with::<&Particle>()
             .into_iter()
-            .for_each(|(id, _)| ctx.command_buffer.despawn(id));
+            .for_each(|id| ctx.command_buffer.despawn(id));
         
         ctx.command_buffer.run_on(&mut ctx.world);
     }
@@ -297,40 +299,40 @@ pub mod systems {
         ctx.world 
             .query_mut::<(&mut Position, &Velocity)>()
             .into_iter()
-            .for_each(|(_, (Position(pos), &Velocity(vel)))| *pos += vel * dt);
+            .for_each(|(Position(pos), &Velocity(vel))| *pos += vel * dt);
     }
     
     fn apply_acceleration(ctx: &mut Context, dt: f32) {
         ctx.world 
             .query_mut::<(&mut Velocity, &Acceleration)>()
             .into_iter()
-            .for_each(|(_, (Velocity(vel), &Acceleration(acc)))| *vel += acc * dt);
+            .for_each(|(Velocity(vel), &Acceleration(acc))| *vel += acc * dt);
     }
     
     fn apply_linear_damping(ctx: &mut Context, dt: f32) {
         ctx.world 
             .query_mut::<(&mut Velocity, &LinearDamping)>()
             .into_iter()
-            .for_each(|(_, (Velocity(vel), &LinearDamping(ld)))| *vel -= *vel * ld * dt);
+            .for_each(|(Velocity(vel), &LinearDamping(ld))| *vel -= *vel * ld * dt);
     }
     
     fn apply_size_delta(ctx: &mut Context, dt: f32) {
         ctx.world 
             .query_mut::<(&mut Size, &SizeDelta)>()
             .into_iter()
-            .for_each(|(_, (Size(s), &SizeDelta(ds)))| *s += ds * dt);
+            .for_each(|(Size(s), &SizeDelta(ds))| *s += ds * dt);
     }
     
     fn reduce_lifespan(ctx: &mut Context, dt: f32) {
         ctx.world 
             .query_mut::<&mut Lifespan>()
             .into_iter()
-            .for_each(|(_, Lifespan(duration))| *duration -= dt);
+            .for_each(|Lifespan(duration)| *duration -= dt);
     }
     
     fn despawn_expired_particles(ctx: &mut Context) {
         ctx.world 
-            .query_mut::<&Lifespan>()
+            .query_mut::<(Entity, &Lifespan)>()
             .into_iter()
             .filter_map(|(id, &Lifespan(duration))| match duration <= 0.0 {
                 true => Some(id),

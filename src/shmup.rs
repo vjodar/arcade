@@ -323,7 +323,13 @@ pub mod systems {
         rand::gen_range,
     };
     use crate::{
-        audio::SoundName, collision, context::Context, draw::{DrawOrder, FontSize, Sprite, TextBox, draw_buffer::Text}, particles::{components::Particle, emitters::EmitterName, systems as particle_systems}, utils::{BlinkTimer, BlinkTimerResult, TimerResult}
+        audio::SoundName, 
+        collision, 
+        common::update_sprites, 
+        context::Context, 
+        draw::{DrawOrder, FontSize, Sprite, TextBox, draw_buffer::Text}, 
+        particles::{components::Particle, emitters::EmitterName, systems as particle_systems}, 
+        utils::{BlinkTimer, BlinkTimerResult, TimerResult},
     };
     use super::{
         PLAY_AREA,
@@ -434,7 +440,7 @@ pub mod systems {
             .query_mut::<&mut Position>()
             .with::<&Star>()
             .into_iter()
-            .filter_map(|(_, Position(pos))| match pos.y > PLAY_AREA.bottom() {
+            .filter_map(|Position(pos)| match pos.y > PLAY_AREA.bottom() {
                 true => Some(pos),
                 false => None,
             })
@@ -446,7 +452,7 @@ pub mod systems {
 
     pub fn clear_enemy_bullets(ctx: &mut Context) -> impl Iterator<Item=Entity> + use<'_> {
         ctx.world
-            .query_mut::<&Position>()
+            .query_mut::<(Entity, &Position)>()
             .with::<&EnemyBullet>()
             .into_iter()
             .map(|(id, &Position(pos))| {
@@ -460,10 +466,10 @@ pub mod systems {
     // Gets all enemy id, hitbox pairs this frame. Used for multiple systems, so just calculate once.
     fn get_enemy_hitboxes(ctx: &mut Context) -> Vec<(Entity, Rect)> {
         ctx.world
-            .query_mut::<(&Position, &Hitbox, &Death)>()
+            .query_mut::<(Entity, &Position, &Hitbox, &Death)>()
             .with::<&Ai>()
             .into_iter()
-            .filter_map(|(id, (&Position(p), Hitbox(r), &Death { is_dead, .. }))| match is_dead {
+            .filter_map(|(id, &Position(p), Hitbox(r), &Death { is_dead, .. })| match is_dead {
                 false => Some((id, r.offset(p))),
                 true => None,
             })
@@ -527,7 +533,7 @@ pub mod systems {
         ctx.world 
             .query_mut::<(&mut Position, &Velocity)>()
             .into_iter()
-            .for_each(|(_, (Position(pos), &Velocity(vel)))| *pos += vel * dt);
+            .for_each(|(Position(pos), &Velocity(vel))| *pos += vel * dt);
     }
     
     fn process_player_movement_input(ctx: &mut Context, player: Entity) {
@@ -651,7 +657,7 @@ pub mod systems {
         world 
             .query_mut::<(&mut Ai, &mut Position, &Death)>()
             .into_iter()
-            .filter_map(|(_, (ai, Position(pos), &Death { is_dead, .. }))| match is_dead {
+            .filter_map(|(ai, Position(pos), &Death { is_dead, .. })| match is_dead {
                 true => None,
                 false => Some((ai, pos)),
             })
@@ -683,10 +689,10 @@ pub mod systems {
         events: &mut Events,
     ) {
         ctx.world
-            .query_mut::<(&mut Position, &Hitbox, &TunnelingVelocity)>()
+            .query_mut::<(Entity, &mut Position, &Hitbox, &TunnelingVelocity)>()
             .with::<&PlayerBullet>()
             .into_iter()
-            .for_each(|(bullet_id, (Position(pos), Hitbox(rect), &TunnelingVelocity(vel)))| {
+            .for_each(|(bullet_id, Position(pos), Hitbox(rect), &TunnelingVelocity(vel))| {
                 let bullet = rect.offset(*pos);
                 let delta = vel * get_frame_time();
                 let dest = bullet.point() + delta;
@@ -713,10 +719,10 @@ pub mod systems {
         let Some(player_hitbox) = player_hitbox else { return };
 
         ctx.world 
-            .query_mut::<(&Hitbox, &Position)>()
+            .query_mut::<(Entity, &Hitbox, &Position)>()
             .with::<&EnemyBullet>()
             .into_iter()
-            .filter_map(|(id, (&Hitbox(rect), &Position(pos)))| {
+            .filter_map(|(id, &Hitbox(rect), &Position(pos))| {
                 match rect.offset(pos).overlaps(&player_hitbox) {
                     true => Some(id),
                     false => None,
@@ -744,7 +750,7 @@ pub mod systems {
         ctx.world 
             .query_mut::<&mut SpawnInvulnerability>()
             .into_iter()
-            .for_each(|(_, SpawnInvulnerability(timer))| match timer.update() {
+            .for_each(|SpawnInvulnerability(timer)| match timer.update() {
                 TimerResult::Elapsed => timer.stop(),
                 _ => (),
             });
@@ -754,27 +760,20 @@ pub mod systems {
         ctx.world
             .query_mut::<(&mut Sprite, &mut BlinkTimer)>()
             .into_iter()
-            .for_each(|(_, (spr, blink))| match blink.update() {
+            .for_each(|(spr, blink)| match blink.update() {
                 BlinkTimerResult::Running | BlinkTimerResult::Complete => (),
                 BlinkTimerResult::ToggleOn => spr.set_visible(true),
                 BlinkTimerResult::ToggleOff => spr.set_visible(false),
             });
-    }
-    
-    fn update_sprites(ctx: &mut Context) {
-        ctx.world
-            .query_mut::<&mut Sprite>()
-            .into_iter()
-            .for_each(|(_, spr)| spr.update());
     }
 
     fn update_death(ctx: &mut Context, events: &mut Events) {
         let draw_order = DrawLayers::Particle.order(0);
 
         ctx.world 
-            .query_mut::<(&Position, &mut Death, &Sprite)>()
+            .query_mut::<(Entity, &Position, &mut Death, &Sprite)>()
             .into_iter()
-            .filter_map(|(id, (&Position(pos), death, spr))| match death.is_dead {
+            .filter_map(|(id, &Position(pos), death, spr)| match death.is_dead {
                 true => Some((id, pos, death, spr.size())),
                 false => None,
             })
@@ -804,21 +803,21 @@ pub mod systems {
         ctx.world 
             .query_mut::<&mut Score>()
             .into_iter()
-            .for_each(|(_, score)| score.update());
+            .for_each(Score::update);
     }
     
     pub fn draw_sprites(ctx: &mut Context) {
         ctx.world 
             .query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>()
             .into_iter()
-            .for_each(|(_, (&Position(pos), spr, &ord))| ctx.draw.sprite(spr, pos, ord));
+            .for_each(|(&Position(pos), spr, &ord)| ctx.draw.sprite(spr, pos, ord));
     }
 
     fn draw_beam(ctx: &mut Context) {
         ctx.world
             .query_mut::<(&PlayerState, &Beam)>()
             .into_iter()
-            .filter_map(|(_, (state, &Beam(r, _)))| match state {
+            .filter_map(|(state, &Beam(r, _))| match state {
                 PlayerState::Beam => Some(r),
                 _ => None,
             })
@@ -830,7 +829,7 @@ pub mod systems {
             .query_mut::<&Lives>()
             .into_iter()
             .next()
-            .map(|(_, lives)| ctx.draw.text(&Lives::TEXT_BOX, &lives.text, Lives::UI_POS))
+            .map(|lives| ctx.draw.text(&Lives::TEXT_BOX, &lives.text, Lives::UI_POS))
             .unwrap();
     }
 
@@ -839,7 +838,7 @@ pub mod systems {
             .query_mut::<&Score>()
             .into_iter()
             .next()
-            .map(|(_, score)| ctx.draw.text(&Score::TEXT_BOX, &score.text, Score::UI_POS))
+            .map(|score| ctx.draw.text(&Score::TEXT_BOX, &score.text, Score::UI_POS))
             .unwrap();
     }
 
@@ -848,20 +847,20 @@ pub mod systems {
             .query_mut::<&Position>()
             .with::<&Star>()
             .into_iter()
-            .for_each(|(_, &Position(pos))| ctx.draw.point(pos, WHITE, DrawLayers::Star.order(0)));
+            .for_each(|&Position(pos)| ctx.draw.point(pos, WHITE, DrawLayers::Star.order(0)));
     }
     
     fn _draw_hitboxes(ctx: &mut Context) {
         ctx.world
             .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
-            .map(|(_, (&Hitbox(rect), &Position(pos)))| rect.offset(pos))
+            .map(|(&Hitbox(rect), &Position(pos))| rect.offset(pos))
             .for_each(|r| ctx.draw.rect_lines(r, 2.0, LIME, Some(DrawOrder(u32::MAX, 0))));
     }
     
     fn despawn_offscreen_bullets(ctx: &mut Context, events: &mut Events) {
         ctx.world
-            .query_mut::<&Position>()
+            .query_mut::<(Entity, &Position)>()
             .with::<&BulletSize>()
             .into_iter()
             .for_each(|(id, &Position(pos))| match PLAY_AREA.contains(pos) {
@@ -872,7 +871,7 @@ pub mod systems {
 
     fn despawn_completed_ai_enemies(ctx: &mut Context, events: &mut Events) {
         ctx.world 
-            .query_mut::<&Ai>()
+            .query_mut::<(Entity, &Ai)>()
             .into_iter()
             .filter_map(|(id, ai)| match ai.is_complete() {
                 true => Some(id),

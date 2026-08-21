@@ -6,9 +6,7 @@ use macroquad::prelude::{
 use hecs::{ Entity };
 use crate::{
     Context, FRAMERATE, audio::SoundName, common::{ 
-        Position, 
-        Velocity, 
-        apply_velocity,
+        Position, Velocity, apply_velocity, update_sprites,
     }, draw::{
         DrawOrder,
         Sprite,
@@ -358,14 +356,14 @@ fn draw_text(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&Position, &Text, &TextBox)>()
         .into_iter()
-        .for_each(|(_, (&Position(pos), text, text_box))| ctx.draw.text(text_box, text, pos));
+        .for_each(|(&Position(pos), text, text_box)| ctx.draw.text(text_box, text, pos));
 }
 
 fn draw_sprites(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>()
         .into_iter()
-        .for_each(|(_, (Position(ref pos), spr, ord))| ctx.draw.sprite(spr, *pos, *ord));
+        .for_each(|(Position(ref pos), spr, ord)| ctx.draw.sprite(spr, *pos, *ord));
 }
 
 fn draw_ground_bg(ctx: &mut Context) {
@@ -374,7 +372,7 @@ fn draw_ground_bg(ctx: &mut Context) {
         .with::<&Ground>()
         .into_iter()
         .next()
-        .map(|(_, &r)| ctx.draw.rect(r, WHITE, DrawLayer::GroundBg.order()))
+        .map(|&r| ctx.draw.rect(r, WHITE, DrawLayer::GroundBg.order()))
         .unwrap();
 }
 
@@ -382,7 +380,7 @@ fn reset_ground_piece_position(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut Position, &Sprite, &PositionReset)>()
         .into_iter()
-        .filter_map(|(_, (Position(pos), spr, &PositionReset(offset)))| {
+        .filter_map(|(Position(pos), spr, &PositionReset(offset))| {
             match pos.x + spr.size().x < PLAY_AREA.x {
                 true => Some((pos, offset)),
                 false => None,
@@ -391,19 +389,12 @@ fn reset_ground_piece_position(ctx: &mut Context) {
         .for_each(|(pos, offset)| *pos += offset);
 }
 
-fn update_sprites(ctx: &mut Context) {
-    ctx.world
-        .query_mut::<&mut Sprite>()
-        .into_iter()
-        .for_each(|(_, spr)| spr.update());
-}
-
 fn apply_gravity(ctx: &mut Context) {
     ctx.world
         .query_mut::<&mut Velocity>()
         .with::<&GravityAffected>()
         .into_iter()
-        .for_each(|(_, Velocity(vel))| {
+        .for_each(|Velocity(vel)| {
             vel.y += GRAVITY * get_frame_time();
             vel.y = vel.y.min(TERMINAL_VELOCITY);
         });
@@ -415,7 +406,7 @@ fn apply_sprite_rotation(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&mut Sprite, &SpriteRotation)>()
         .into_iter()
-        .for_each(|(_, (spr, spr_rot))| spr_rot.apply_to(spr.get_rotation_mut(), dt));
+        .for_each(|(spr, spr_rot)| spr_rot.apply_to(spr.get_rotation_mut(), dt));
 }
 
 fn apply_sprite_rotation_acceleration(ctx: &mut Context) {
@@ -424,7 +415,7 @@ fn apply_sprite_rotation_acceleration(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&mut SpriteRotation>()
         .into_iter()
-        .for_each(|(_, spr_rot)| spr_rot.rate += acceleration);
+        .for_each(|spr_rot| spr_rot.rate += acceleration);
 }
 
 fn apply_jump_input(ctx: &mut Context, player_id: Entity) {
@@ -464,10 +455,10 @@ fn clamp_bird_to_ground(ctx: &mut Context, player_id: Entity) -> bool {
 
 fn despawn_offscreen_pipes(ctx: &mut Context) {
     ctx.world
-        .query_mut::<(&Position, &Sprite)>()
+        .query_mut::<(Entity, &Position, &Sprite)>()
         .with::<&Pipe>()
         .into_iter()
-        .filter_map(|(id, (&Position(pos), spr))| match pos.x + spr.size().x < PLAY_AREA.left() {
+        .filter_map(|(id, &Position(pos), spr)| match pos.x + spr.size().x < PLAY_AREA.left() {
             true => Some(id),
             false => None,
         })
@@ -483,7 +474,7 @@ fn handle_bird_to_pipe_collisions(ctx: &mut Context, player_id: Entity) -> bool 
         .query_mut::<(&Position, &Hitbox)>()
         .with::<&DamageSource>()
         .into_iter()
-        .map(|(_, (&Position(pos), &hitbox))| hitbox.offset(pos))
+        .map(|(&Position(pos), &hitbox)| hitbox.offset(pos))
         .any(|pipe| bird.overlaps(pipe))
 }
 
@@ -498,7 +489,7 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
         .unwrap();
     
     let score_increase: u32 = ctx.world
-        .query_mut::<&Position>()
+        .query_mut::<(Entity, &Position)>()
         .with::<&Checkpoint>()
         .into_iter()
         .filter_map(|(id, &Position(pos))| match bird_left > pos.x {
@@ -515,7 +506,7 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
         ctx.world
             .query_mut::<(&mut Score, &mut Text)>()
             .into_iter()
-            .for_each(|(_, (Score(score), text))| {
+            .for_each(|(Score(score), text)| {
                 *score += score_increase;
                 text.set(format!("Score: {}", *score));
             });
@@ -531,7 +522,7 @@ fn _draw_debug(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&Position, &Hitbox)>()
         .into_iter()
-        .for_each(|(_, (&Position(pos), &hitbox))| match hitbox.offset(pos) {
+        .for_each(|(&Position(pos), &hitbox)| match hitbox.offset(pos) {
             Hitbox::Rect(r) => ctx.draw.rect(r, color, draw_order),
             Hitbox::Circ(c) => ctx.draw.circle(c.point(), c.r, color, draw_order),
         });
@@ -540,13 +531,13 @@ fn _draw_debug(ctx: &mut Context) {
         .query_mut::<&Position>()
         .with::<&Checkpoint>()
         .into_iter()
-        .for_each(|(_, &Position(pos))| ctx.draw.line(pos, vec2(pos.x, 200.0), 1.0, LIME, draw_order));
+        .for_each(|&Position(pos)| ctx.draw.line(pos, vec2(pos.x, 200.0), 1.0, LIME, draw_order));
 }
 
 fn transition_to_gameover(ctx: &mut Context, player_id: Entity) -> State {    
     // Stop all entities' velocities
     let query = ctx.world.query_mut::<&mut Velocity>();
-    for (_, Velocity(ref mut vel)) in query {
+    for Velocity(ref mut vel) in query {
         *vel = Vec2::ZERO;
     }
     
@@ -560,7 +551,7 @@ fn transition_to_gameover(ctx: &mut Context, player_id: Entity) -> State {
     
     // Spawn Game over text, move scoreboard text below it
     spawn_gameover_text(ctx);
-    for (_, Position(ref mut pos)) in ctx.world.query_mut::<&mut Position>().with::<&Score>() {
+    for Position(ref mut pos) in ctx.world.query_mut::<&mut Position>().with::<&Score>() {
         pos.y = PLAY_AREA.center().y + 24.0;
     }
     
@@ -569,9 +560,9 @@ fn transition_to_gameover(ctx: &mut Context, player_id: Entity) -> State {
 
 fn despawn_title_entities(ctx: &mut Context) {
     let title_ids: Vec<_> = ctx.world
-        .query_mut::<&Title>()
+        .query_mut::<Entity>()
+        .with::<&Title>()
         .into_iter()
-        .map(|(id, _)| id)
         .collect();
         
     for id in title_ids {

@@ -77,7 +77,7 @@ pub mod systems {
         world 
             .query_mut::<(&Position, &UiRect)>()
             .into_iter()
-            .map(|(_, (&Position(pos), &UiRect(rect)))| rect.offset(pos))
+            .map(|(&Position(pos), &UiRect(rect))| rect.offset(pos))
             .for_each(|rect| draw.rect_lines(rect, 1.0, WHITE, None));
     }
 
@@ -85,7 +85,7 @@ pub mod systems {
         world 
             .query_mut::<(&Position, &UiText)>()
             .into_iter()
-            .map(|(_, (&Position(p), UiText { pos, text_box, text }))| (text_box, text, p + *pos))
+            .map(|(&Position(p), UiText { pos, text_box, text })| (text_box, text, p + *pos))
             .for_each(|(text_box, text, pos)| draw.text(text_box, text, pos));
     }
 
@@ -93,7 +93,7 @@ pub mod systems {
         world 
             .query_mut::<(&Position, &Slider)>()
             .into_iter()
-            .map(|(_, (&Position(pos), slider))| (slider.get_line(pos), slider.get_knob(pos)))
+            .map(|(&Position(pos), slider)| (slider.get_line(pos), slider.get_knob(pos)))
             .for_each(|((p0, p1), outer_rect)| {
                 draw.line(p0, p1, 2.0, WHITE, None);
                 let inner_rect = rect(outer_rect.size() - vec2(2.0, 2.0)).offset(outer_rect.center());
@@ -108,7 +108,7 @@ pub mod systems {
         world 
             .query_mut::<(&Position, &UiRect)>()
             .into_iter()
-            .map(|(_, (&Position(pos), &UiRect(rect)))| rect.offset(pos))
+            .map(|(&Position(pos), &UiRect(rect))| rect.offset(pos))
             .find_map(|btn_rect| match btn_rect.contains(mouse) {
                 true => Some(rect_outline(btn_rect, 2.0)),
                 false => None,
@@ -124,7 +124,7 @@ pub mod systems {
         world 
             .query_mut::<(&Position, &mut Slider)>()
             .into_iter()
-            .find_map(|(_, (&Position(p), slider))| match slider.get_click_area(p).contains(m) {
+            .find_map(|(&Position(p), slider)| match slider.get_click_area(p).contains(m) {
                 true => Some(slider),
                 false => None,
             })
@@ -137,7 +137,7 @@ pub mod systems {
         world
             .query_mut::<(&Position, &mut Slider)>()
             .into_iter()
-            .find_map(|(_, (&Position(pos), slider))| match slider.state {
+            .find_map(|(&Position(pos), slider)| match slider.state {
                 SliderState::Grabbed => Some((mouse_x - pos.x, slider)),
                 _ => None,
             })
@@ -150,7 +150,7 @@ pub mod systems {
         world 
             .query_mut::<&mut Slider>()
             .into_iter()
-            .find_map(|(_, Slider { state, .. })| match state {
+            .find_map(|Slider { state, .. }| match state {
                 SliderState::Grabbed => Some(state),
                 _ => None,
             })
@@ -165,7 +165,7 @@ pub mod systems {
         world 
             .query_mut::<(&UiRect, &Position, &mut UiButton)>()
             .into_iter()
-            .find_map(|(_, (&UiRect(r), &Position(p), btn))| match r.offset(p).contains(mouse) {
+            .find_map(|(&UiRect(r), &Position(p), btn)| match r.offset(p).contains(mouse) {
                 true => Some(btn),
                 false => None,
             })

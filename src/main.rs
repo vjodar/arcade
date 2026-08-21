@@ -82,11 +82,6 @@ impl App {
 	fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {    
 		use App::*;
         
-        // {
-            // physics::test::_test(ctx);
-            // if true { return None }
-        // }
-        
 		match self {
 			MainMenuApp(app) => app.update(ctx),
 			FlappyBirdApp(app) => app.update(ctx),

@@ -86,7 +86,7 @@ pub fn spawn_adapt_missile(world: &mut World, g_pos: GridPosition, target_id: En
     let query = world.query_one_mut::<(&PieceId, &Position)>(target_id);
     let (&PieceId(target_pid), &Position(target_pos)) = query.unwrap();
     let targets = world
-        .query_mut::<&PieceId>()
+        .query_mut::<(Entity, &PieceId)>()
         .into_iter()
         .filter_map(|(id, &PieceId(pid))| match (target_id == id, target_pid == pid) {
             (false, true) => Some(id),

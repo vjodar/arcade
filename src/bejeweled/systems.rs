@@ -32,13 +32,7 @@ use super::{
     match_3::{ Match3, Match3Error, MatchShape },
     scoreboard::ScoreBoard,
 };
-
-pub fn update_sprites(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<&mut Sprite>()
-        .into_iter()
-        .for_each(|(_, spr)| spr.update());
-}
+pub use crate::common::update_sprites;
 
 pub fn draw_sprites(ctx: &mut Context) {
     let ord = DrawOrders::Sprite.order();
@@ -46,21 +40,21 @@ pub fn draw_sprites(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&Position, &Sprite)>()
         .into_iter()
-        .for_each(|(_, (&Position(pos), spr))| ctx.draw.sprite(spr, pos, ord));
+        .for_each(|(&Position(pos), spr)| ctx.draw.sprite(spr, pos, ord));
 }
 
 pub fn draw_score_text(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Score, &TextBox, &Position)>()
         .into_iter()
-        .for_each(|(_, (score , t_box, &Position(pos)))| ctx.draw.text(t_box, &score.text, pos));
+        .for_each(|(score , t_box, &Position(pos))| ctx.draw.text(t_box, &score.text, pos));
 } 
 
 pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
     ctx.world 
         .query_mut::<(&Position, &PieceState)>()
         .into_iter()
-        .filter_map(|(_, (&Position(pos), state))| match state {
+        .filter_map(|(&Position(pos), state)| match state {
             &PieceState::Selected => Some(pos),
             _ => None,
         })
@@ -88,7 +82,7 @@ pub fn handle_player_input(
         // Make all pieces activated bombs
         (true, true) => {
             world
-                .query_mut::<&Position>()
+                .query_mut::<(Entity, &Position)>()
                 .with::<&PieceState>()
                 .into_iter()
                 .map(|(id, &Position(pos))| (id, pos))
@@ -143,9 +137,9 @@ fn handle_mouse_pressed(
     let mouse = get_virtual_mouse();
     let mouse_over_piece = |g_pos: GridPosition| PIECE_RECT.offset(g_pos.into()).contains(mouse);
     let new_piece = ctx.world 
-        .query_mut::<(&GridPosition, &PieceState)>()
+        .query_mut::<(Entity, &GridPosition, &PieceState)>()
         .into_iter()
-        .find_map(|(id, (&g_pos, state))| match (state, mouse_over_piece(g_pos)) {
+        .find_map(|(id, &g_pos, state)| match (state, mouse_over_piece(g_pos)) {
             (&PieceState::Idle | &PieceState::Selected, true) => Some((id, g_pos)),
             _ => None,
         });
@@ -183,9 +177,9 @@ pub fn move_entities(ctx: &mut Context) {
     let dt = get_frame_time();
     
     ctx.world
-        .query_mut::<(&mut Position, &Move)>()
+        .query_mut::<(Entity, &mut Position, &Move)>()
         .into_iter()
-        .filter_map(|(id, (Position(ref mut pos), &Move { target, speed }))| {
+        .filter_map(|(id, Position(ref mut pos), &Move { target, speed })| {
             *pos = pos.move_towards(target, speed * dt);
             match *pos == target {
                 true => Some(id),
@@ -199,10 +193,10 @@ pub fn move_entities(ctx: &mut Context) {
 
 pub fn transition_swap_pieces_to_check(ctx: &mut Context, grid: &mut Grid<Entity>) {        
     ctx.world 
-        .query_mut::<(&mut PieceState, &mut GridPosition)>()
+        .query_mut::<(Entity, &mut PieceState, &mut GridPosition)>()
         .without::<&Move>()
         .into_iter()
-        .for_each(|(id, (state, g_pos))| {
+        .for_each(|(id, state, g_pos)| {
             let &mut PieceState::Swap(target, _) = state else { return };
             state.to_check_swap(*g_pos);
             *g_pos = target;
@@ -218,7 +212,7 @@ pub fn get_swapped_pairs(ctx: &mut Context) -> Option<Vec<[Entity; 2]>> {
     let mut ready = HashSet::new();
     
     let swapped_pairs = ctx.world 
-        .query_mut::<&PieceState>()
+        .query_mut::<(Entity, &PieceState)>()
         .into_iter()
         .filter_map(|(id, state)| match state {
             &PieceState::CheckSwap { swap_partner, .. } => Some((id, swap_partner)),
@@ -274,10 +268,10 @@ pub fn check_swapped_pieces(
 
 pub fn transition_swapback_pieces_to_idle(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.world 
-        .query_mut::<(&mut PieceState, &mut GridPosition)>()
+        .query_mut::<(Entity, &mut PieceState, &mut GridPosition)>()
         .without::<&Move>()
         .into_iter()
-        .for_each(|(id, (state, g_pos))| if let &mut PieceState::SwapBack(target) = state {
+        .for_each(|(id, state, g_pos)| if let &mut PieceState::SwapBack(target) = state {
             state.to_idle();
             *g_pos = target;
             grid.set(target, id);
@@ -288,9 +282,9 @@ pub fn resize_pieces(ctx: &mut Context) {
     let dt = get_frame_time();
     
     ctx.world 
-        .query_mut::<(&mut Sprite, &Resize)>()
+        .query_mut::<(Entity, &mut Sprite, &Resize)>()
         .into_iter()
-        .filter_map(|(id, (spr, &Resize { target, speed }))| {
+        .filter_map(|(id, spr, &Resize { target, speed })| {
             spr.set_scale(spr.get_scale().move_towards(target, speed * dt));
             match spr.get_scale() == target {
                 true => Some(id),
@@ -304,10 +298,10 @@ pub fn resize_pieces(ctx: &mut Context) {
 
 pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.world 
-        .query_mut::<(&mut PieceState, &GridPosition)>()
+        .query_mut::<(Entity, &mut PieceState, &GridPosition)>()
         .without::<&Resize>()
         .into_iter()
-        .for_each(|(id, (state, &g_pos))| match state {
+        .for_each(|(id, state, &g_pos)| match state {
             &mut PieceState::DespawnGrow => {
                 let resize = state.to_despawn_shrink();
                 ctx.command_buffer.insert_one(id, resize);
@@ -321,9 +315,9 @@ pub fn update_despawn_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
 
 pub fn transition_pieces_to_fall(ctx: &mut Context, grid: &mut Grid<Entity>) {
     ctx.world
-        .query_mut::<(&mut PieceState, &mut GridPosition)>()
+        .query_mut::<(Entity, &mut PieceState, &mut GridPosition)>()
         .into_iter()
-        .filter_map(|(id, (state, g_pos))| match state {
+        .filter_map(|(id, state, g_pos)| match state {
             PieceState::Idle | PieceState::Selected => Some((id, state, g_pos.below(), g_pos)),
             _ => None,
         })
@@ -341,7 +335,7 @@ pub fn update_falling_piece_move_targets(ctx: &mut Context, grid: &mut Grid<Enti
     ctx.world 
         .query_mut::<(&PieceState, &mut Move, &mut GridPosition)>()
         .into_iter()
-        .filter_map(|(_, (state, mov, g_pos))| match state {
+        .filter_map(|(state, mov, g_pos)| match state {
             &PieceState::Fall => Some((mov, g_pos.below(), g_pos)),
             _ => None,
         })
@@ -358,7 +352,7 @@ pub fn accelerate_falling_pieces(ctx: &mut Context) {
     ctx.world   
         .query_mut::<(&PieceState, &mut Move)>()
         .into_iter()
-        .filter_map(|(_,(state, mov))| match state {
+        .filter_map(|(state, mov)| match state {
             &PieceState::Fall => Some(mov),
             _ => None,
         })
@@ -371,10 +365,10 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     
     world 
-        .query_mut::<(&mut PieceState, &mut GridPosition)>()
+        .query_mut::<(Entity, &mut PieceState, &mut GridPosition)>()
         .without::<&Move>()
         .into_iter()
-        .filter_map(|(id, (state, g_pos))| match state {
+        .filter_map(|(id, state, g_pos)| match state {
             &mut PieceState::Fall => Some((id, state, g_pos.below(), g_pos)),
             _ => None,
         })
@@ -405,7 +399,7 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
 
 pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>, score_board: &mut ScoreBoard) {
     ctx.world
-        .query_mut::<&PieceState>()
+        .query_mut::<(Entity, &PieceState)>()
         .into_iter()
         .filter_map(|(id, state)| match state {
             &PieceState::CheckFall => Some(id),
@@ -434,7 +428,7 @@ pub fn remove_combined_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         .query_mut::<(&PieceState, &GridPosition)>()
         .without::<&Move>()
         .into_iter()
-        .filter_map(|(_, (state, &g_pos))| match state {
+        .filter_map(|(state, &g_pos)| match state {
             &PieceState::Combine => Some(g_pos),
             _ => None,
         })
@@ -471,7 +465,7 @@ pub fn activate_regular_pieces(ctx: &mut Context) {
         .query_mut::<&mut PieceState>()
         .without::<&SpecialPiece>()
         .into_iter()
-        .filter_map(|(_, state)| match &state {
+        .filter_map(|state| match &state {
             &&mut PieceState::Activated(_) => Some(state),
             _ => None,
         })
@@ -484,7 +478,7 @@ pub fn activate_bomb_pieces(ctx: &mut Context, score_board: &mut ScoreBoard) {
     let bombs = world
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter_map(|(_, (state, special, &g_pos))| match (&state, special) {
+        .filter_map(|(state, special, &g_pos)| match (&state, special) {
             (PieceState::Activated(_), SpecialPiece::Bomb {..}) => {
                 state.to_transition(0.0);
                 Some(BOMB_EXPLOSION_RECT.offset(g_pos.into()))
@@ -505,7 +499,7 @@ pub fn activate_bomb_pieces(ctx: &mut Context, score_board: &mut ScoreBoard) {
     world
         .query_mut::<(&Position, &mut PieceState)>()
         .into_iter()
-        .map(|(_, (&Position(pos), state))| (PIECE_RECT.offset(pos), state))
+        .map(|(&Position(pos), state)| (PIECE_RECT.offset(pos), state))
         .for_each(|(piece, state)| if bombs.iter().any(|b| piece.overlaps(b)) {
             activate(state, None, cmd, piece.center(), score_board);
         });
@@ -517,7 +511,7 @@ pub fn activate_star_pieces(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter_map(|(_, (state, special, g_pos))| match (&state, special) {
+        .filter_map(|(state, special, g_pos)| match (&state, special) {
             (&&mut PieceState::Activated(_), &SpecialPiece::Star {..}) => Some((state, *g_pos)),
             _ => None,
         })
@@ -535,7 +529,7 @@ pub fn activate_adapt_piece(ctx: &mut Context, grid: &Grid<Entity>) {
     world 
         .query_mut::<(&mut PieceState, &SpecialPiece, &GridPosition)>()
         .into_iter()
-        .filter_map(|(_, (state, special, g_pos))| match (&state, special) {
+        .filter_map(|(state, special, g_pos)| match (&state, special) {
             (PieceState::Activated(_), &SpecialPiece::Adapt { target: t, .. }) => Some((*g_pos, t)),
             _ => None,
         })
@@ -551,7 +545,7 @@ pub fn activate_adapt_piece(ctx: &mut Context, grid: &Grid<Entity>) {
 
 pub fn update_missile_current_targets(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<&mut MissileTargets>()
+        .query_mut::<(Entity, &mut MissileTargets)>()
         .into_iter()
         .filter_map(|(id, m_targets)| match m_targets.current.is_none() {
             true => {
@@ -569,7 +563,7 @@ pub fn update_missile_current_targets(ctx: &mut Context) {
 
 pub fn despawn_adapt_missiles(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<&MissileTargets>()
+        .query_mut::<(Entity, &MissileTargets)>()
         .without::<&Move>()
         .into_iter()
         .filter_map(|(id, m)| match m.current.is_none() && m.rest.is_empty() {
@@ -583,7 +577,7 @@ pub fn despawn_adapt_missiles(ctx: &mut Context) {
 
 pub fn update_missile_move_targets(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<&MissileTargets>()
+        .query_mut::<(Entity, &MissileTargets)>()
         .with::<&Move>()
         .into_iter()
         .filter_map(|(id, m_targets)| m_targets.current.map(|t_id| (id, t_id)))
@@ -602,7 +596,7 @@ pub fn activate_missile_impacted_pieces(ctx: &mut Context, score_board: &mut Sco
         .query_mut::<(&AdaptMissile, &mut MissileTargets)>()
         .without::<&Move>()
         .into_iter()
-        .filter_map(|(_, (m, m_targets))| m_targets.current.take().map(|t| (*m, t)))
+        .filter_map(|(m, m_targets)| m_targets.current.take().map(|t| (*m, t)))
         .collect::<Vec<_>>()
         .into_iter()
         .for_each(|(m, t_id)| {
@@ -630,7 +624,7 @@ pub fn transition_pieces(ctx: &mut Context) {
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
     
     world
-        .query_mut::<&mut PieceState>()
+        .query_mut::<(Entity, &mut PieceState)>()
         .into_iter()
         .filter_map(|(id, state)| match state {
             PieceState::Transition(timer, _) => match timer.update() {
@@ -660,7 +654,7 @@ pub fn transition_pieces(ctx: &mut Context) {
 
 pub fn run_convert_timers(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<&mut ConvertTimer>()
+        .query_mut::<(Entity, &mut ConvertTimer)>()
         .into_iter()
         .filter_map(|(id, ConvertTimer(timer))| match timer.update() {
             TimerResult::Elapsed => Some(id),
@@ -673,7 +667,7 @@ pub fn run_convert_timers(ctx: &mut Context) {
 
 pub fn convert_pieces(ctx: &mut Context) {
     ctx.world
-        .query_mut::<&mut PieceState>()
+        .query_mut::<(Entity, &mut PieceState)>()
         .without::<&ConvertTimer>()
         .into_iter()
         .for_each(|(id, state)| if let &mut PieceState::Convert(special_piece) = state {
@@ -748,7 +742,7 @@ pub fn get_valid_move(ctx: &mut Context, grid: &Grid<Entity>) -> Result<Option<G
     let all_pieces_idle_or_selected = ctx.world 
         .query_mut::<&PieceState>()
         .into_iter()
-        .all(|(_, state)| match state {
+        .all(|state| match state {
             &PieceState::Idle | &PieceState::Selected => true,
             _ => false,
         });
@@ -760,7 +754,7 @@ pub fn get_valid_move(ctx: &mut Context, grid: &Grid<Entity>) -> Result<Option<G
     let adapt_piece_pos = ctx.world
         .query_mut::<(&SpecialPiece, &GridPosition)>()
         .into_iter()
-        .find_map(|(_, (special, &g_pos))| match special {
+        .find_map(|(special, &g_pos)| match special {
             &SpecialPiece::Adapt {..} => Some(g_pos),
             _ => None,
         });
@@ -806,7 +800,7 @@ pub fn force_activate_special_pieces(ctx: &mut Context, score_board: &mut ScoreB
         .query_mut::<(&mut PieceState, &Position)>()
         .with::<&SpecialPiece>()
         .into_iter()
-        .for_each(|(_, (state, &Position(pos)))| activate(state, None, cmd, pos, score_board));
+        .for_each(|(state, &Position(pos))| activate(state, None, cmd, pos, score_board));
         
     cmd.run_on(world);
 }
@@ -817,7 +811,7 @@ pub fn draw_star_rays(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&Ray>()
         .into_iter()
-        .for_each(|(_, &Ray(p1, p2, th))| {
+        .for_each(|&Ray(p1, p2, th)| {
             ctx.draw.line(p1, p2, th + 2.0, BLACK, ord);
             ctx.draw.line(p1, p2, th, WHITE, ord);
         })
@@ -827,7 +821,7 @@ pub fn update_shoot_ray_positions(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&RayState, &mut Ray, &Velocity)>()
         .into_iter()
-        .filter_map(|(_, (state, Ray(_, pos, _), &Velocity(vel)))| match state {
+        .filter_map(|(state, Ray(_, pos, _), &Velocity(vel))| match state {
             &RayState::Shoot(_) => Some((pos, vel)),
             _ => None,
         })
@@ -838,7 +832,7 @@ pub fn run_shoot_ray_timers(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&mut RayState>()
         .into_iter()
-        .for_each(|(_, state)| if let RayState::Shoot(timer) = state {
+        .for_each(|state| if let RayState::Shoot(timer) = state {
             if let TimerResult::Elapsed = timer.update() {
                 *state = RayState::Thin;
             }
@@ -851,7 +845,7 @@ pub fn thin_rays(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&RayState, &mut Ray)>()
         .into_iter()
-        .filter_map(|(_, (state, Ray(.., th)))| match state {
+        .filter_map(|(state, Ray(.., th))| match state {
             &RayState::Thin => Some(th),
             _ => None,
         })
@@ -862,9 +856,9 @@ pub fn remove_rays_spawn_activators(ctx: &mut Context) {
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
 
     world 
-        .query_mut::<(&RayState, &Ray, &Velocity)>()
+        .query_mut::<(Entity, &RayState, &Ray, &Velocity)>()
         .into_iter()
-        .filter_map(|(id, (state, &Ray(p1, _, th), &Velocity(vel)))| match (state, th == 0.0) {
+        .filter_map(|(id, state, &Ray(p1, _, th), &Velocity(vel))| match (state, th == 0.0) {
             (&RayState::Thin, true) => Some((id, p1, vel)),
             _ => None,
         })
@@ -881,7 +875,7 @@ pub fn run_activators(ctx: &mut Context, score_board: &mut ScoreBoard) {
         .query_mut::<&Position>()
         .with::<&Activator>()
         .into_iter()
-        .map(|(_, &Position(pos))| pos)
+        .map(|&Position(pos)| pos)
         .collect::<Vec<_>>();
         
     if activators.is_empty() { return }
@@ -889,7 +883,7 @@ pub fn run_activators(ctx: &mut Context, score_board: &mut ScoreBoard) {
     ctx.world
         .query_mut::<(&Position, &mut PieceState)>()
         .into_iter()
-        .map(|(_, (&Position(pos), state))| (PIECE_RECT.offset(pos), state))
+        .map(|(&Position(pos), state)| (PIECE_RECT.offset(pos), state))
         .for_each(|(piece, state)| if activators.iter().any(|&a| piece.contains(a)) {
             activate(state, None, &mut ctx.command_buffer, piece.center(), score_board);
         });
@@ -899,17 +893,18 @@ pub fn run_activators(ctx: &mut Context, score_board: &mut ScoreBoard) {
 
 pub fn despawn_activators(ctx: &mut Context) {
     ctx.world
-        .query_mut::<&Activator>()
+        .query_mut::<Entity>()
+        .with::<&Activator>()
         .without::<&Move>()
         .into_iter()
-        .for_each(|(id, _)| ctx.command_buffer.despawn(id));
+        .for_each(|id| ctx.command_buffer.despawn(id));
         
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
 pub fn despawn_score_text(ctx: &mut Context) {
     ctx.world 
-        .query_mut::<&mut Score>()
+        .query_mut::<(Entity, &mut Score)>()
         .without::<&Move>()
         .into_iter()
         .filter_map(|(id, Score { hang_timer, .. })| match hang_timer.update() {
@@ -925,7 +920,7 @@ pub fn all_pieces_settled(ctx: &mut Context, grid: &Grid<Entity>) -> bool {
     grid.all_filled() && ctx.world
         .query_mut::<&PieceState>()
         .into_iter()
-        .all(|(_, state)| matches!(state, &PieceState::Idle))
+        .all(|state| matches!(state, &PieceState::Idle))
 }
 
 pub fn deselect_current_piece(
@@ -944,7 +939,7 @@ pub fn draw_text_bar(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&TextBar>()
         .into_iter()
-        .for_each(|(_, TextBar { rect, text, pos, .. })| {
+        .for_each(|TextBar { rect, text, pos, .. }| {
             ctx.draw.rect(*rect, BLACK, ord);
             ctx.draw.rect_lines(*rect, 1.0, WHITE, ord);
             ctx.draw.text(&TEXT_BAR_TEXT, text, *pos);
@@ -957,7 +952,7 @@ pub fn grow_text_bar(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut TextBarState, &mut TextBar)>()
         .into_iter()
-        .for_each(|(_, (state, TextBar { rect, .. }))| if let &mut TextBarState::Spawn = state {
+        .for_each(|(state, TextBar { rect, .. })| if let &mut TextBarState::Spawn = state {
             let dh_clamped = dh.min(TEXT_BAR_MAX_HEIGHT - rect.h);
             rect.h += dh_clamped;
             rect.y -= dh_clamped * 0.5;
@@ -973,7 +968,7 @@ pub fn move_text_bar_text_to_center(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut TextBarState, &mut TextBar)>()
         .into_iter()
-        .for_each(|(_, (state, TextBar { pos, .. }))| {
+        .for_each(|(state, TextBar { pos, .. })| {
             if let &mut TextBarState::MoveTextToCenter = state {
                 *pos = pos.move_towards(SCREEN_RECT.center(), vel);
                 if *pos == SCREEN_RECT.center() {
@@ -989,7 +984,7 @@ pub fn hold_text_bar_text(ctx: &mut Context) {
     ctx.world 
         .query_mut::<&mut TextBarState>()
         .into_iter()
-        .for_each(|(_, state)| if let TextBarState::HoldText(timer) = state {
+        .for_each(|state| if let TextBarState::HoldText(timer) = state {
             if let TimerResult::Elapsed = timer.update() {
                 *state = TextBarState::MoveTextOffscreen;
             }
@@ -1002,7 +997,7 @@ pub fn move_text_bar_text_offscreen(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut TextBarState, &mut TextBar)>()
         .into_iter()
-        .for_each(|(_, (state, TextBar { pos, width, .. }))| {
+        .for_each(|(state, TextBar { pos, width, .. })| {
             if let &mut TextBarState::MoveTextOffscreen = state {
                 let target = Vec2::new(*width * -0.5, SCREEN_RECT.center().y);
                 *pos = pos.move_towards(target, vel);
@@ -1017,9 +1012,9 @@ pub fn cover_screen_with_text_bar(ctx: &mut Context) {
     let dh = TEXT_BAR_GROW_RATE_COVER * get_frame_time();
     
     ctx.world 
-        .query_mut::<(&mut TextBarState, &mut TextBar)>()
+        .query_mut::<(Entity, &mut TextBarState, &mut TextBar)>()
         .into_iter()
-        .filter_map(|(id, (state, TextBar { rect, .. }))| match state {
+        .filter_map(|(id, state, TextBar { rect, .. })| match state {
             TextBarState::CoverScreen => Some((id, rect)),
             _ => None,
         })
@@ -1042,7 +1037,7 @@ pub fn get_special_pieces(ctx: &mut Context) -> Vec<SpecialPiece> {
     ctx.world
         .query_mut::<&SpecialPiece>()
         .into_iter()
-        .map(|(_, &special)| special)
+        .map(|&special| special)
         .collect()
 }
 
@@ -1054,10 +1049,10 @@ pub fn convert_random_pieces_to_specials(ctx: &mut Context, mut specials: Vec<Sp
     };
     
     let mut normal_pieces = ctx.world 
-        .query_mut::<&PieceId>()
+        .query_mut::<Entity>()
+        .with::<&PieceId>()
         .without::<&SpecialPiece>()
         .into_iter()
-        .map(|(id, _)| id)
         .collect::<Vec<_>>();
     
     let n_len = normal_pieces.len();
@@ -1078,9 +1073,10 @@ pub fn convert_random_pieces_to_specials(ctx: &mut Context, mut specials: Vec<Sp
 
 pub fn despawn_all_pieces(ctx: &mut Context) {
     ctx.world
-        .query_mut::<&PieceState>()
+        .query_mut::<Entity>()
+        .with::<&PieceState>()
         .into_iter()
-        .for_each(|(id, _)| ctx.command_buffer.despawn(id));
+        .for_each(|id| ctx.command_buffer.despawn(id));
         
     ctx.command_buffer.run_on(&mut ctx.world);
 }
@@ -1091,7 +1087,7 @@ pub fn update_bomb_particle_emitters(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Position, &mut SpecialPiece)>()
         .into_iter()
-        .for_each(|(_, (&Position(pos), special_piece))| match special_piece {
+        .for_each(|(&Position(pos), special_piece)| match special_piece {
             SpecialPiece::Bomb { emission_timer } => if emission_timer.elapsed() {
                 ctx.particle_emitter.emit(PARTICLE_EMITTER_NAME_BOMB, pos, ord);
             },
@@ -1122,7 +1118,7 @@ pub fn update_adapt_missile_emitter_timers(ctx: &mut Context) {
         .query_mut::<(&mut EmitterTimer, &Position)>()
         .with::<&MissileTargets>()
         .into_iter()
-        .filter_map(|(_, (EmitterTimer(timer), &Position(pos)))| match timer.update() {
+        .filter_map(|(EmitterTimer(timer), &Position(pos))| match timer.update() {
             TimerResult::Elapsed => Some((name, pos, ord, EmitParams::default())),
             _ => None,
         });
@@ -1137,7 +1133,7 @@ pub fn raise_pieces_for_drop_state(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut Position, &GridPosition, &mut PieceState)>()
         .into_iter()
-        .for_each(|(_, (Position(pos), &GridPosition(gx, gy), state))| {
+        .for_each(|(Position(pos), &GridPosition(gx, gy), state)| {
             let flipped = GRID_H - 1 - gy;
             let row_order = match flipped % 2 == 0 {
                 true => gx,
@@ -1154,7 +1150,7 @@ pub fn drop_pieces(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&mut Position, &GridPosition, &mut PieceState)>()
         .into_iter()
-        .for_each(|(_, (pos, &g_pos, state))| if let PieceState::DropIn { speed } = state {
+        .for_each(|(pos, &g_pos, state)| if let PieceState::DropIn { speed } = state {
             let Position(pos) = pos;
             let target = Vec2::from(g_pos);
             *pos = pos.move_towards(target, *speed * get_frame_time());
@@ -1169,7 +1165,7 @@ pub fn has_dropping_pieces(ctx: &mut Context) -> bool {
     ctx.world 
         .query_mut::<&PieceState>()
         .into_iter()
-        .any(|(_, state)| match state {
+        .any(|state| match state {
             PieceState::DropIn {..} => true,
             _ => false,
         })
@@ -1267,7 +1263,7 @@ impl PieceContainer for World {
     }
     
     fn get_rnd_piece(&mut self) -> Option<Entity> {
-        let ids = self.query_mut::<&PieceId>().into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+        let ids = self.query_mut::<Entity>().with::<&PieceId>().into_iter().collect::<Vec<_>>();
         ids.get(gen_range(0, ids.len())).copied()
     }
 }
@@ -1280,7 +1276,7 @@ pub fn _debug_piece(ctx: &mut Context, score_board: &mut ScoreBoard) {
     world 
         .query_mut::<(&Position, &mut PieceState)>()
         .into_iter()
-        .find_map(|(_, (&Position(pos), state))| match PIECE_RECT.offset(pos).contains(mouse) {
+        .find_map(|(&Position(pos), state)| match PIECE_RECT.offset(pos).contains(mouse) {
             true => Some((state, pos)),
             false => None,
         })

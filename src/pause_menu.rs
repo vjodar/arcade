@@ -76,7 +76,7 @@ impl PauseMenu {
         self.pause_menu_world 
             .query_mut::<(&mut UiButton, &PauseMenuButton)>()
             .into_iter()
-            .find_map(|(_, (btn, elem))| match btn.is_pressed {
+            .find_map(|(btn, elem)| match btn.is_pressed {
                 true => Some((btn, elem)),
                 false => None,
             })
@@ -95,7 +95,7 @@ impl PauseMenu {
             .query_mut::<&mut Slider>()
             .with::<&VolumeControl>()
             .into_iter()
-            .find_map(|(_, slider)| match &slider.state {
+            .find_map(|slider| match &slider.state {
                 SliderState::Released => Some(slider),
                 _ => None,
             })

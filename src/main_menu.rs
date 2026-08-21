@@ -98,7 +98,7 @@ mod systems {
         world 
             .query_mut::<(&mut UiButton, &UiText)>()
             .into_iter()
-            .find_map(|(_, (btn, UiText { text, .. }))| match btn.is_pressed {
+            .find_map(|(btn, UiText { text, .. })| match btn.is_pressed {
                 true => {
                     btn.is_pressed = false;
                     Some(text)
@@ -116,7 +116,7 @@ mod systems {
         world 
             .query_mut::<(&Position, &Thumbnail)>()
             .into_iter()
-            .for_each(|(_, (&Position(pos), Thumbnail(spr)))| draw.sprite(spr, pos + THUMBNAIL_OFFSET, None));
+            .for_each(|(&Position(pos), Thumbnail(spr))| draw.sprite(spr, pos + THUMBNAIL_OFFSET, None));
     }
 }
 

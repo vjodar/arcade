@@ -824,7 +824,7 @@ mod systems {
         let cooldown_progress = ctx.world
             .query_mut::<(&Hyperspace, &Position, &ShipState)>()
             .into_iter()
-            .find_map(|(_, (Hyperspace(timer), &Position(pos), s))| match (s, timer.is_running()) {
+            .find_map(|(Hyperspace(timer), &Position(pos), s)| match (s, timer.is_running()) {
                 (ShipState::Active, true) => Some((timer.ratio(), pos)),
                 _ => None,
             });
@@ -841,7 +841,7 @@ mod systems {
         ctx.world 
             .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
-            .filter_map(|(_, (&Hitbox(_, typ, circle), &Position(pos)))| match typ {
+            .filter_map(|(&Hitbox(_, typ, circle), &Position(pos))| match typ {
                 HitboxType::Asteroid | HitboxType::Saucer => Some(circle.offset(pos)),
                 HitboxType::Ship => None,
             })
@@ -852,14 +852,14 @@ mod systems {
             .query_mut::<&Position>()
             .with::<&Missile>()
             .into_iter()
-            .map(|(_, &Position(pos))| Circle::new(pos.x, pos.y, 0.5))
+            .map(|&Position(pos)| Circle::new(pos.x, pos.y, 0.5))
     }
 
     fn get_saucer_obstacles(ctx: &mut Context) -> Vec<Circle> {
         let mut obstacles = ctx.world 
             .query_mut::<(&Position, &Hitbox)>()
             .into_iter()
-            .map(|(_, (&Position(pos), &Hitbox(.., circ)))| circ.offset(pos))
+            .map(|(&Position(pos), &Hitbox(.., circ))| circ.offset(pos))
             .collect::<Vec<_>>();
 
         obstacles.extend(get_missile_circles(ctx));
@@ -917,7 +917,7 @@ mod systems {
         ctx.world
             .query_mut::<(&ShipState, &mut Hyperspace, &mut Position, &mut Velocity, &Poly, &Rotation)>()
             .into_iter()
-            .filter_map(|(_, (state, Hyperspace(timer), Position(pos), Velocity(vel), poly, &Rotation(rot)))| {
+            .filter_map(|(state, Hyperspace(timer), Position(pos), Velocity(vel), poly, &Rotation(rot))| {
                 match (state, timer.is_running()) {
                     (ShipState::Active, false) => Some((timer, pos, vel, poly.points(rot))),
                     _ => None,
@@ -944,14 +944,14 @@ mod systems {
         ctx.world 
             .query_mut::<(&LineShrinkRate, &mut Line)>()
             .into_iter()
-            .for_each(|(_, (&LineShrinkRate(shrink), Line(p0, p1)))| {
+            .for_each(|(&LineShrinkRate(shrink), Line(p0, p1))| {
                 *p0 = p0.move_towards(*p1, shrink * dt);
             });
     }
 
     pub fn despawn_shrunken_lines(ctx: &mut Context, events: &mut Events) {
         ctx.world 
-            .query_mut::<&Line>()
+            .query_mut::<(Entity, &Line)>()
             .with::<&LineShrinkRate>()
             .into_iter()
             .filter_map(|(id, &Line(p0, p1))| match p0 == p1 {
@@ -965,7 +965,7 @@ mod systems {
         ctx.world 
             .query_mut::<&mut Hyperspace>()
             .into_iter()
-            .for_each(|(_, Hyperspace(timer))| match timer.update() {
+            .for_each(|Hyperspace(timer)| match timer.update() {
                 TimerResult::Elapsed => timer.stop(),
                 TimerResult::Running | TimerResult::Stopped => (),
             });
@@ -975,7 +975,7 @@ mod systems {
         ctx.world   
             .query_mut::<(&mut Velocity, &mut MovementAI)>()
             .into_iter()
-            .filter_map(|(_, (Velocity(vel), MovementAI(timer)))| match timer.update() {
+            .filter_map(|(Velocity(vel), MovementAI(timer))| match timer.update() {
                 TimerResult::Elapsed => Some(vel),
                 _ => None,
             })
@@ -998,7 +998,7 @@ mod systems {
         ctx.world
             .query_mut::<(&mut SaucerSfxTimer, &Saucer)>()
             .into_iter()
-            .filter_map(|(_, (SaucerSfxTimer(timer), saucer))| match timer.update() {
+            .filter_map(|(SaucerSfxTimer(timer), saucer)| match timer.update() {
                 TimerResult::Elapsed => Some(saucer.to_sound_name()),
                 _ => None,
             })
@@ -1007,10 +1007,10 @@ mod systems {
 
     pub fn despawn_offscreen_saucers(ctx: &mut Context, events: &mut Events) {
         let to_despawn = ctx.world 
-            .query_mut::<(&Position, &Hitbox)>()
+            .query_mut::<(Entity, &Position, &Hitbox)>()
             .with::<&Saucer>()
             .into_iter()
-            .filter_map(|(id, (&Position(Vec2 { x, .. }), &Hitbox(.., Circle { r, .. })))| {
+            .filter_map(|(id, &Position(Vec2 { x, .. }), &Hitbox(.., Circle { r, .. }))| {
                 let left = x - r < PLAY_AREA.left();
                 let right = x + r > PLAY_AREA.right();
                 match left || right {
@@ -1065,8 +1065,8 @@ mod systems {
         }
     }
     
-    fn active_hitbox(ent: (Entity, (&Hitbox, &Position))) -> Option<(Entity, HitboxType, Circle)> {
-        let (id, (&Hitbox(is_active, typ, circ), &Position(pos))) = ent;
+    fn active_hitbox(ent: (Entity, &Hitbox, &Position)) -> Option<(Entity, HitboxType, Circle)> {
+        let (id, &Hitbox(is_active, typ, circ), &Position(pos)) = ent;
         match is_active {
             true => Some((id, typ, circ.offset(pos))),
             false => None,
@@ -1075,13 +1075,13 @@ mod systems {
     
     pub fn handle_hitbox_collisions(ctx: &mut Context, events: &mut Events) {
         let hitboxes = ctx.world
-            .query_mut::<(&Hitbox, &Position)>()
+            .query_mut::<(Entity, &Hitbox, &Position)>()
             .into_iter()
             .filter_map(active_hitbox)
             .collect::<Vec<_>>();
 
         let to_damage = ctx.world
-            .query_mut::<(&Hitbox, &Position)>()
+            .query_mut::<(Entity, &Hitbox, &Position)>()
             .into_iter()
             .filter_map(active_hitbox)
             .flat_map(|(id_a, typ_a, circ_a)| hitboxes.iter().filter_map(move |&(id_b, typ_b, circ_b)| {
@@ -1100,14 +1100,14 @@ mod systems {
     
     pub fn handle_missile_collisions(ctx: &mut Context, events: &mut Events) {
         let missiles = ctx.world
-            .query_mut::<&Position>()
+            .query_mut::<(Entity, &Position)>()
             .with::<&Missile>()
             .into_iter()
             .map(|(id, &Position(pos))| (id, pos))
             .collect::<Vec<_>>();
 
         ctx.world
-            .query_mut::<(&Hitbox, &Position)>()
+            .query_mut::<(Entity, &Hitbox, &Position)>()
             .into_iter()
             .filter_map(active_hitbox)
             .flat_map(|(e_id, _, e)| missiles.iter().map(move |&(m_id, m)| (m_id, m, e_id, e)))
@@ -1119,7 +1119,7 @@ mod systems {
     
     pub fn run_lifespans(ctx: &mut Context, events: &mut Events) {
         let to_despawn = ctx.world
-            .query_mut::<&mut Lifespan>()
+            .query_mut::<(Entity, &mut Lifespan)>()
             .into_iter()
             .filter_map(|(id, Lifespan(timer))| match timer.elapsed() {
                 true => Some(id),
@@ -1133,7 +1133,7 @@ mod systems {
         ctx.world 
             .query_mut::<(&mut BlasterCooldown, &Position, &Hitbox, &Rotation, &ShipState)>()
             .into_iter()
-            .map(|(_, (cooldown, position, hitbox, rotation, state))| {
+            .map(|(cooldown, position, hitbox, rotation, state)| {
                 let (BlasterCooldown(timer), &Position(pos)) = (cooldown, position);
                 let (&Hitbox(.., circ), &Rotation(rot)) = (hitbox, rotation);
                 (timer, circ.offset(pos), rot, state)
@@ -1167,7 +1167,7 @@ mod systems {
             .query_mut::<&mut Rotation>()
             .with::<&ShipState>()
             .into_iter()
-            .for_each(|(_, Rotation(rot))| *rot += d_rot);
+            .for_each(|Rotation(rot)| *rot += d_rot);
     }
     
     pub fn thrust_ship(ctx: &mut Context) {
@@ -1179,7 +1179,7 @@ mod systems {
             .query_mut::<(&Rotation, &mut Velocity)>()
             .with::<&ShipState>()
             .into_iter()
-            .for_each(|(_, (&Rotation(rot), Velocity(vel)))| {
+            .for_each(|(&Rotation(rot), Velocity(vel))| {
                 let (fy, fx) = rot.sin_cos();
                 let angle = vec2(fx, fy);
                 *vel += angle * d_thrust;
@@ -1191,7 +1191,7 @@ mod systems {
         ctx.world
             .query_mut::<&mut Position>()
             .into_iter()
-            .for_each(|(_, Position(pos))| {
+            .for_each(|Position(pos)| {
                 if pos.x > 200.0 { pos.x = 0.0 };
                 if pos.x < 0.0 { pos.x = 200.0 };
                 if pos.y > 200.0 { pos.y = 0.0 };
@@ -1203,7 +1203,7 @@ mod systems {
         ctx.world 
             .query_mut::<(&mut Rotation, &RadialVelocity)>()
             .into_iter()
-            .for_each(|(_, (Rotation(rot), &RadialVelocity(rv)))| *rot += rv * get_frame_time());
+            .for_each(|(Rotation(rot), &RadialVelocity(rv))| *rot += rv * get_frame_time());
     }
     
     pub fn no_more_enemies(ctx: &mut Context) -> bool {
@@ -1216,7 +1216,7 @@ mod systems {
         let ship_pos = ctx.world
             .query_mut::<(&Position, &ShipState)>()
             .into_iter()
-            .find_map(|(_, (&Position(pos), state))| match state {
+            .find_map(|(&Position(pos), state)| match state {
                 ShipState::Active => Some(pos),
                 _ => None,
             });
@@ -1224,7 +1224,7 @@ mod systems {
         ctx.world
             .query_mut::<(&Position, &Hitbox, &mut AutoBlaster)>()
             .into_iter()
-            .filter_map(|(_, (&Position(pos), &Hitbox(.., circ), blaster))| match blaster.update() {
+            .filter_map(|(&Position(pos), &Hitbox(.., circ), blaster)| match blaster.update() {
                 TimerResult::Elapsed => Some((blaster.aim, circ.offset(pos))),
                 _ => None,
             })
@@ -1253,14 +1253,14 @@ mod systems {
         ctx.world 
             .query_mut::<(&mut Velocity, &LinearDamping)>()
             .into_iter()
-            .for_each(|(_, (Velocity(vel), &LinearDamping(ld)))| *vel -= *vel * ld * dt);
+            .for_each(|(Velocity(vel), &LinearDamping(ld))| *vel -= *vel * ld * dt);
     }
 
     pub fn run_dead_ship_timer(ctx: &mut Context, ship_obstacles: &[Circle]) {
         ctx.world 
             .query_mut::<(&mut ShipState, &mut Position, &mut Rotation, &mut Velocity, &mut Poly, &mut Hyperspace)>()
             .into_iter()
-            .for_each(|(_, (state, Position(pos), Rotation(rot), Velocity(vel), poly, Hyperspace(cooldown)))| {
+            .for_each(|(state, Position(pos), Rotation(rot), Velocity(vel), poly, Hyperspace(cooldown))| {
                 if let ShipState::Dead(timer) = state {
                     match timer.update() {
                         TimerResult::Elapsed => {
@@ -1281,7 +1281,7 @@ mod systems {
         ctx.world 
             .query_mut::<(&mut ShipState, &mut Poly, &mut Hitbox)>()
             .into_iter()
-            .for_each(|(_, (state, poly, hb))| if let ShipState::Respawning(blink_timer) = state {
+            .for_each(|(state, poly, hb)| if let ShipState::Respawning(blink_timer) = state {
                 match blink_timer.update() {
                     BlinkTimerResult::ToggleOn => poly.is_visible = true,
                     BlinkTimerResult::ToggleOff => poly.is_visible = false,
@@ -1299,7 +1299,7 @@ mod systems {
         ctx.world 
             .query_mut::<(&UiButtonType, &mut UiButton)>()
             .into_iter()
-            .find_map(|(_, (btn_type, btn))| match btn.is_pressed {
+            .find_map(|(btn_type, btn)| match btn.is_pressed {
                 true => {
                     btn.is_pressed = false;
                     Some(*btn_type)
@@ -1426,7 +1426,7 @@ mod systems {
         ctx.world 
             .query_mut::<(&Poly, &Position, &Rotation)>()
             .into_iter()
-            .filter_map(|(_, (poly, &Position(pos), &Rotation(rot)))| match poly.is_visible {
+            .filter_map(|(poly, &Position(pos), &Rotation(rot))| match poly.is_visible {
                 true => Some((poly, pos, rot)),
                 false => None,
             })
@@ -1444,7 +1444,7 @@ mod systems {
             .query_mut::<(&Position, &Velocity)>()
             .with::<&Missile>()
             .into_iter()
-            .flat_map(|(_, (&Position(p0), &Velocity(vel)))| {
+            .flat_map(|(&Position(p0), &Velocity(vel))| {
                 let offset = -vel.normalize() * MISSILE_TRAIL_LENGTH;
                 all_positions(p0).map(|p| (p, p + offset))
             })
@@ -1455,7 +1455,7 @@ mod systems {
         ctx.world 
             .query_mut::<(&Position, &Line)>()
             .into_iter()
-            .map(|(_, (&Position(pos), &Line(p0, p1)))| (pos + p0, pos + p1))
+            .map(|(&Position(pos), &Line(p0, p1))| (pos + p0, pos + p1))
             .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, None));
     }
     
@@ -1463,21 +1463,21 @@ mod systems {
         ctx.world
             .query_mut::<(&Hitbox, &Position)>()
             .into_iter()
-            .flat_map(|(_, (&Hitbox(.., circ), &Position(pos)))| wrapping_circles(circ.offset(pos)))
+            .flat_map(|(&Hitbox(.., circ), &Position(pos))| wrapping_circles(circ.offset(pos)))
             .for_each(|c| ctx.draw.circle_lines(c.point(), c.radius(), 1.0, RED, None));
 
         ctx.world 
             .query_mut::<&Position>()
             .with::<&Missile>()
             .into_iter()
-            .for_each(|(_, &Position(pos))| ctx.draw.circle(pos, 1.0, RED, None));
+            .for_each(|&Position(pos)| ctx.draw.circle(pos, 1.0, RED, None));
     }
 
     pub fn _draw_poly_bounds(ctx: &mut Context) {
         ctx.world   
             .query_mut::<(&Poly, &Position)>()
             .into_iter()
-            .for_each(|(_, (poly, &Position(pos)))| ctx.draw.circle_lines(pos, poly.radius(), 1.0, GREEN, None));
+            .for_each(|(poly, &Position(pos))| ctx.draw.circle_lines(pos, poly.radius(), 1.0, GREEN, None));
     }
 
     pub fn _draw_wrapped_positions(ctx: &mut Context) {
@@ -1485,7 +1485,7 @@ mod systems {
             .query_mut::<&Position>()
             .with::<&Hitbox>()
             .into_iter()
-            .flat_map(|(_, &Position(p0))| wrapped_positions(p0).map(move |p1| (p0, p1)))
+            .flat_map(|&Position(p0)| wrapped_positions(p0).map(move |p1| (p0, p1)))
             .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, GREEN, None));
     }
 

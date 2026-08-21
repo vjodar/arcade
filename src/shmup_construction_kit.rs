@@ -1427,7 +1427,7 @@ impl ShmupConstructionKit {
 		}
  
 		Systems::update_positions(ctx);
-		Systems::update_sprites(ctx);
+		crate::common::update_sprites(ctx);
 		Systems::despawn_offscreen_bullets(ctx);
         ctx.command_buffer.run_on(&mut ctx.world);
 		Systems::draw_sprites(ctx, *camera_offset);
@@ -1455,7 +1455,7 @@ impl Systems {
         ctx.world 
             .query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>()
             .into_iter()
-            .for_each(|(_, (&Position(pos), spr, &ord))| ctx.draw.sprite(spr, pos + offset, ord));
+            .for_each(|(&Position(pos), spr, &ord)| ctx.draw.sprite(spr, pos + offset, ord));
     }
 
 	fn draw_hitbox(draw: &mut DrawBuffer, world: &mut World, enemy: &Entity, offset: Vec2) {
@@ -1479,24 +1479,20 @@ impl Systems {
 	
 	fn update_positions(ctx: &mut Context) {
 		let query = ctx.world.query_mut::<(&mut Position, &Velocity)>();
-		for (_, (Position(ref mut pos), Velocity(ref vel))) in query {
+		for (Position(ref mut pos), Velocity(ref vel)) in query {
 			*pos += *vel * get_frame_time();
 		}
         
         let query = ctx.world.query_mut::<(&mut Position, &TunnelingVelocity)>();
-        for (_, (Position(ref mut pos), TunnelingVelocity(ref vel))) in query {
+        for (Position(ref mut pos), TunnelingVelocity(ref vel)) in query {
             *pos += *vel * get_frame_time();
         }
-	}
-	
-	fn update_sprites(ctx: &mut Context) {
-		ctx.world.query_mut::<&mut Sprite>().into_iter().for_each(|(_, spr)| spr.update());
 	}
 	
 	fn despawn_offscreen_bullets(ctx: &mut Context) {
         let Rect { x, y, w, h } = SCREEN_RECT;
         let screen_with_camera = Rect::new(x - w, y, w * 3.0, h);
-        let query = ctx.world.query_mut::<&Position>().with::<&BulletSize>();
+        let query = ctx.world.query_mut::<(Entity, &Position)>().with::<&BulletSize>();
         for (id, Position(ref pos)) in query {
             if screen_with_camera.contains(*pos) == false {
                 ctx.command_buffer.despawn(id);
@@ -1505,14 +1501,14 @@ impl Systems {
 	}
     
     fn clear_bullets(world: &mut World, cmd: &mut CommandBuffer) {
-        for (id, _) in world.query_mut::<&BulletSize>(){
+        for id in world.query_mut::<Entity>().with::<&BulletSize>(){
             cmd.despawn(id);
         }
     }
     
     // Clears all entities except for PreviewPlayer
     fn clear_world(world: &mut World, cmd: &mut CommandBuffer) {
-        for (id, _) in world.query_mut::<&Position>().without::<&PreviewPlayer>() {
+        for id in world.query_mut::<Entity>().with::<&Position>().without::<&PreviewPlayer>() {
             cmd.despawn(id);
         }
     }
