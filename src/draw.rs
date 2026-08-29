@@ -21,60 +21,75 @@ pub struct DrawOrder(pub u32, pub u32);
 #[derive(Clone)]
 pub struct Sprite {
 	texture: Texture2D,
-	animation: Option<(AnimatedSprite, bool)>,
+	animation: Option<Animation>,
 	scale: Vec2,
 	flip_y: bool,
     rotation: f32,
     is_visible: bool,
+    source_rect: Option<Rect>,
 }
 
 impl Sprite {
 	pub fn new(texture: Texture2D, animation: Option<AnimatedSprite>) -> Self {
         Self {
             texture,
-            animation: animation.map(|a| (a, true)),
+            animation: animation.map(Animation::from),
             scale: vec2(1.0, 1.0),
             flip_y: false,
             rotation: 0.0,
             is_visible: true,
+            source_rect: None,
         }
     }
     
 	pub fn update(&mut self) {
-		if let Some((a, true)) = &mut self.animation {
-			a.update();
-		}
+        self.animation
+            .as_mut()
+            .filter(|a| a.is_animating)
+            .map(|a| a.animated_sprite.update());
 	}
 
     pub fn set_visible(&mut self, is_visible: bool) {
         self.is_visible = is_visible;
     }
+
+    pub fn set_source_rect(&mut self, source_rect: Option<Rect>) {
+        self.source_rect = source_rect;
+    }
+
+    pub fn get_source_rect_mut(&mut self) -> Option<&mut Rect> {
+        self.source_rect.as_mut()
+    }
 	
 	pub fn draw_call(&self, position: Vec2) -> Option<DrawCall> {
         if self.is_visible == false { return None }
 
-		let (source, size) = match &self.animation {
-			Some((a, _)) => (Some(a.frame().source_rect), a.frame().dest_size),
-			None => (None, self.texture.size()),
+		let (source, size) = match self.animation.as_ref().map(|a| &a.animated_sprite) {
+			Some(a) => (Some(a.frame().source_rect), a.frame().dest_size),
+            None => match self.source_rect {
+                Some(r) => (Some(r), r.size()),
+                None => (None, self.texture.size())
+            }
 		};
         let size = size * self.scale;
         let params = DrawTextureParams { 
             source, 
             dest_size: Some(size), 
+            flip_x: false,
             flip_y: self.flip_y,
             rotation: self.rotation,
-            ..Default::default() 
+            pivot: None,
         };
         Some(DrawCall::Sprite(self.texture.clone(), position - size * 0.5, params))
 	}
 	
 	pub fn size(&self) -> Vec2 {
 		let size = match &self.animation {
-			Some((a, _)) => a.frame().dest_size,
+			Some(a) => a.animated_sprite.frame().dest_size,
 			None => self.texture.size(),
 		};
 		
-		size * self.scale 
+		size * self.scale
 	}
 	
 	pub fn clone_sprite(&self) -> Self {
@@ -107,13 +122,25 @@ impl Sprite {
     }
 
     pub fn set_animating(&mut self, is_animating: bool) {
-        if let Some((_, boolean)) = &mut self.animation {
-            *boolean = is_animating;
+        if let Some(a) = &mut self.animation {
+            a.is_animating = is_animating;
         }
     }
 
     pub fn get_rotation_mut(&mut self) -> &mut f32 {
         &mut self.rotation
+    }
+}
+
+#[derive(Clone)]
+struct Animation {
+    animated_sprite: AnimatedSprite,
+    is_animating: bool,
+}
+
+impl From<AnimatedSprite> for Animation {
+    fn from(animated_sprite: AnimatedSprite) -> Self {
+        Self { animated_sprite, is_animating: true }
     }
 }
 

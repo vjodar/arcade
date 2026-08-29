@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use hecs::Entity;
 use macroquad::input::{KeyCode, is_key_pressed};
 use crate::{
-    Context, asteroids::components::UiButtonType, draw::{TextBox, draw_buffer::Text}, utils::{Timer, TimerResult},
+    Context, asteroids::components::UiButtonType, draw::draw_buffer::Text, utils::{Timer, TimerResult},
 };
 use consts::*;
 
@@ -272,6 +272,8 @@ impl Asteroids {
     pub fn new(ctx: &mut Context) -> Self {
         entities::spawn_ui_play_button(ctx);
         entities::spawn_ui_back_button(ctx);
+        entities::spawn_ui_title_text(ctx);        
+        entities::spawn_ui_instructions_sprite(ctx);        
         
         Self {
             state: State::Title,
@@ -293,6 +295,7 @@ impl Asteroids {
         match &mut self.state {
             State::Title => {
                 systems::press_ui_buttons(&mut ctx.world);
+                systems::scroll_instruction_source_rects(&mut ctx.world);
 
                 match systems::handle_title_button_press(ctx) {
                     Some(UiButtonType::Play) => {
@@ -397,7 +400,7 @@ impl Asteroids {
         match &self.state {
             State::Title => {
                 let Context { world, draw, .. } = ctx;
-                draw.text(&TextBox::new(), &Text::Str("Asteroids"), consts::PLAY_AREA.center());
+                systems::draw_sprites(world, draw);
                 systems::draw_ui_rects(world, draw);
                 systems::draw_ui_text(world, draw);
                 systems::highlight_mouseover_ui_rect(world, draw);
@@ -623,7 +626,7 @@ mod entities {
         rand::gen_range as rnd,
         math::{ vec2, Vec2, Circle },
     };
-    use crate::{context::Context, gui::entities::*, utils::{Timer, TimerBuilder}};
+    use crate::{context::Context, draw::{TextBox, draw_buffer::Text}, gui::entities::*, utils::{Timer, TimerBuilder}};
     use super::{components::*, consts::*};
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
@@ -788,6 +791,25 @@ mod entities {
 
         ctx.world.spawn(builder.build());
     }
+
+    pub fn spawn_ui_title_text(ctx: &mut Context) {
+        let title_text = (
+            Position(PLAY_AREA.center()),
+            UiText {
+                pos: Vec2::ZERO,
+                text_box: TextBox::new(),
+                text: Text::Str("Asteroids"),
+            },
+        );
+
+        ctx.world.spawn(title_text);
+    }
+
+    pub fn spawn_ui_instructions_sprite(ctx: &mut Context) {
+        let spr = ctx.assets.get_sprite("shmup_boss");
+        let instructions = new_instructions_bundle(vec2(100.0, 100.0), spr);
+        ctx.world.spawn(instructions);
+    }
 }
 
 mod systems {
@@ -801,10 +823,7 @@ mod systems {
     };
     use hecs::{CommandBuffer, Entity, World};
     use crate::{
-        Context, audio::SoundName, 
-        asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, 
-        draw::draw_buffer::Text, 
-        utils::{BlinkTimerResult, TimerResult}
+        Context, asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, audio::SoundName, draw::{Sprite, draw_buffer::{DrawBuffer, Text}}, utils::{BlinkTimerResult, TimerResult}
     };
     pub use crate::{
         common::apply_velocity,
@@ -816,6 +835,13 @@ mod systems {
         components::*,
         consts::*,
     };
+
+    pub fn draw_sprites(world: &mut World, draw: &mut DrawBuffer) {
+        world 
+            .query_mut::<(&Sprite, &Position)>()
+            .into_iter()
+            .for_each(|(spr, &Position(pos))| draw.sprite(spr, pos, None));
+    }
 
     pub fn draw_ui(ctx: &mut Context, score_text: &Text, lives_text: &Text) {
         ctx.draw.text(&UI_SCORE_TEXT_BOX, score_text, UI_SCORE_TEXT_POS);

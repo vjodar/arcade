@@ -11,26 +11,31 @@ pub mod components {
 
     pub use crate::common::Position;
 
+    pub struct Instructions;
     pub struct UiRect(pub Rect);
+
     #[derive(Default)]
     pub struct UiButton {
         pub is_pressed: bool,
     }
+
     pub struct UiText {
         pub pos: Vec2,
         pub text_box: TextBox,
         pub text: Text,
     }
+    
+    pub enum SliderState {
+        Idle,
+        Grabbed,
+        Released,
+    }
+
     pub struct Slider {
         pub state: SliderState,
         pub pos: Vec2,
         pub length: f32,
         pub percent: f32,
-    }
-    pub enum SliderState {
-        Idle,
-        Grabbed,
-        Released,
     }
 
     impl Slider {
@@ -62,14 +67,10 @@ pub mod components {
 pub mod systems {
     use hecs::World;
     use macroquad::{
-        color::{BLACK, WHITE}, 
-        input::{MouseButton, is_mouse_button_down, is_mouse_button_pressed}, 
-        math::vec2,
+        color::{BLACK, WHITE}, input::{MouseButton, is_mouse_button_down, is_mouse_button_pressed, mouse_wheel}, math::vec2, time::get_frame_time,
     };
     use crate::{
-        draw::draw_buffer::DrawBuffer, 
-        get_virtual_mouse, 
-        utils::{rect, rect_outline},
+        draw::{Sprite, draw_buffer::DrawBuffer}, get_virtual_mouse, utils::{rect, rect_outline},
     };
     use super::components::*;
 
@@ -171,12 +172,30 @@ pub mod systems {
             })
             .map(|btn| btn.is_pressed = true);
     }
+
+    pub fn scroll_instruction_source_rects(world: &mut World) {
+        const SCROLL_RATE: f32 = 60.0;
+
+        let (_, wheel_y) = mouse_wheel();
+        if wheel_y == 0.0 { return }
+        let dt = get_frame_time();
+        let scroll = SCROLL_RATE * dt * if wheel_y < 0.0 { 1.0 } else { -1.0 };
+
+        world 
+            .query_mut::<&mut Sprite>()
+            .with::<&Instructions>()
+            .into_iter()
+            .map(|spr| (spr.size().y, spr.get_source_rect_mut()))
+            .filter_map(|(texture_h, src_r)| src_r.map(|r| (texture_h - r.h, r)))
+            .filter(|&(y_max, _)| y_max > 0.0)
+            .for_each(|(y_max, r)| r.y = f32::clamp(r.y + scroll, 0.0, y_max));
+    }
 }
 
 pub mod entities {
-    use hecs::EntityBuilder;
+    use hecs::{Bundle, EntityBuilder};
     use macroquad::math::{Rect, Vec2, vec2};
-    use crate::{draw::{FontSize, TextBox, draw_buffer::Text}, utils::rect};
+    use crate::{draw::{FontSize, Sprite, TextBox, draw_buffer::Text}, utils::rect};
     use super::components::*;
 
     const DEFAULT_BTN_RECT: Rect = rect(vec2(52.0, 20.0));
@@ -210,5 +229,16 @@ pub mod entities {
         );
 
         builder
+    }
+
+    pub fn new_instructions_bundle(position: Vec2, mut instructions_sprite: Sprite) -> impl Bundle {
+        let source_rect = Rect::new(0.0, 0.0, 30.0, 10.0);
+        instructions_sprite.set_source_rect(Some(source_rect));
+
+        (
+            Instructions,
+            Position(position),
+            instructions_sprite,
+        )
     }
 }
