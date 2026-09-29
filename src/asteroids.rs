@@ -2,7 +2,10 @@ use std::collections::HashSet;
 use hecs::Entity;
 use macroquad::input::{KeyCode, is_key_pressed};
 use crate::{
-    Context, asteroids::components::UiButtonType, draw::draw_buffer::Text, utils::{Timer, TimerResult},
+    Context, 
+    draw::draw_buffer::Text, 
+    utils::{Timer, TimerResult},
+    gui::components::UiSimpleButtonType,
 };
 use consts::*;
 
@@ -269,11 +272,8 @@ pub struct Asteroids {
 }
 
 impl Asteroids {
-    pub fn new(ctx: &mut Context) -> Self {
-        entities::spawn_ui_play_button(ctx);
-        entities::spawn_ui_back_button(ctx);
-        entities::spawn_ui_title_text(ctx);        
-        entities::spawn_ui_instructions_sprite(ctx);        
+    pub fn new(ctx: &mut Context) -> Self {       
+        entities::spawn_default_title_screen_entities(ctx, "Asteroids", "instructions_asteroids");
         
         Self {
             state: State::Title,
@@ -297,13 +297,13 @@ impl Asteroids {
                 systems::press_ui_buttons(&mut ctx.world);
                 systems::scroll_instruction_source_rects(&mut ctx.world);
 
-                match systems::handle_title_button_press(ctx) {
-                    Some(UiButtonType::Play) => {
+                match systems::handle_title_screen_button_press(ctx) {
+                    Some(UiSimpleButtonType::Play) => {
                         ctx.world.clear();
                         ctx.world.spawn(entities::spawn_ship());
                         self.state = State::SetupLevel(SETUP_LEVEL_DELAY_NEW_GAME);
                     }
-                    Some(UiButtonType::Back) => return Some("MainMenu"),
+                    Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
                     None => (),
                 }
             }
@@ -445,7 +445,6 @@ mod components {
     use macroquad::math::{Circle, Vec2};
     use crate::audio::SoundName;
     pub use crate::{
-        gui::components::*,
         utils::{TimerResult, Timer, BlinkTimer},
         common::{
             Position,
@@ -466,12 +465,6 @@ mod components {
     pub struct Hyperspace(pub Timer);
     pub struct LineShrinkRate(pub f32);
     pub struct SaucerSfxTimer(pub Timer);
-
-    #[derive(Copy, Clone)]
-    pub enum UiButtonType {
-        Play,
-        Back,
-    }
     
     #[derive(Copy, Clone)]
     pub enum Aim {
@@ -626,8 +619,9 @@ mod entities {
         rand::gen_range as rnd,
         math::{ vec2, Vec2, Circle },
     };
-    use crate::{context::Context, draw::{TextBox, draw_buffer::Text}, gui::entities::*, utils::{Timer, TimerBuilder}};
+    use crate::utils::{Timer, TimerBuilder};
     use super::{components::*, consts::*};
+    pub use crate::gui::entities::*;
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
         (
@@ -774,41 +768,6 @@ mod entities {
             Line(Vec2::ZERO, p1 - p0),
             LineShrinkRate(HYPERSPACE_LINE_SHRINK_RATE),
         )
-    }
-
-    pub fn spawn_ui_play_button(ctx: &mut Context) {
-        let mut builder = new_play_button_builder(PLAY_AREA.center() + vec2(0.0, 30.0));
-
-        builder.add(UiButtonType::Play);
-
-        ctx.world.spawn(builder.build());
-    }
-
-    pub fn spawn_ui_back_button(ctx: &mut Context) {
-        let mut builder = new_back_button_builder(PLAY_AREA.center() + vec2(0.0, 60.0));
-
-        builder.add(UiButtonType::Back);
-
-        ctx.world.spawn(builder.build());
-    }
-
-    pub fn spawn_ui_title_text(ctx: &mut Context) {
-        let title_text = (
-            Position(PLAY_AREA.center()),
-            UiText {
-                pos: Vec2::ZERO,
-                text_box: TextBox::new(),
-                text: Text::Str("Asteroids"),
-            },
-        );
-
-        ctx.world.spawn(title_text);
-    }
-
-    pub fn spawn_ui_instructions_sprite(ctx: &mut Context) {
-        let spr = ctx.assets.get_sprite("shmup_boss");
-        let instructions = new_instructions_bundle(vec2(100.0, 100.0), spr);
-        ctx.world.spawn(instructions);
     }
 }
 
@@ -1319,19 +1278,6 @@ mod systems {
                     BlinkTimerResult::Running => (),
                 }
             });
-    }
-
-    pub fn handle_title_button_press(ctx: &mut Context) -> Option<UiButtonType> {
-        ctx.world 
-            .query_mut::<(&UiButtonType, &mut UiButton)>()
-            .into_iter()
-            .find_map(|(btn_type, btn)| match btn.is_pressed {
-                true => {
-                    btn.is_pressed = false;
-                    Some(*btn_type)
-                },
-                false => None,
-            })
     }
 
     pub fn flush_events(

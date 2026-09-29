@@ -153,6 +153,7 @@ mod entities {
                         text: Text::Str(label_name), 
                     },
                     UiRect(CARD_RECT),
+                    HighlightOnMouseover,
                     Thumbnail(ctx.assets.get_sprite(spr_name))
                 )
             });
