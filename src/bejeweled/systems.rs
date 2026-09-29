@@ -32,7 +32,10 @@ use super::{
     match_3::{ Match3, Match3Error, MatchShape },
     scoreboard::ScoreBoard,
 };
-pub use crate::common::update_sprites;
+pub use crate::{
+    gui::systems::*,
+    common::update_sprites,
+};
 
 pub fn draw_sprites(ctx: &mut Context) {
     let ord = DrawOrders::Sprite.order();
@@ -1078,6 +1081,16 @@ pub fn despawn_all_pieces(ctx: &mut Context) {
         .into_iter()
         .for_each(|id| ctx.command_buffer.despawn(id));
         
+    ctx.command_buffer.run_on(&mut ctx.world);
+}
+
+pub fn despawn_all_non_piece_entities(ctx: &mut Context) {
+    ctx.world 
+        .query_mut::<Entity>()
+        .without::<&PieceState>()
+        .into_iter()
+        .for_each(|id| ctx.command_buffer.despawn(id));
+
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 
