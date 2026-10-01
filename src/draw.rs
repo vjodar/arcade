@@ -329,6 +329,12 @@ pub mod draw_buffer {
         Str(&'static str),
     }
 
+    impl Default for Text {
+        fn default() -> Self {
+            Self::Str("")
+        }
+    }
+
     impl<'a> Text {
         pub fn as_str(&'a self) -> &'a str {
             match self {

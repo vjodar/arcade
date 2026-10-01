@@ -13,6 +13,7 @@ use super::{
     PhysicsWorld,
     collision::CollisionType,
 };
+pub use crate::gui::entities::*;
 
 pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'static str) {
     fn to_pos(i: usize) -> Vec2 {

@@ -50,7 +50,7 @@ pub fn draw_score_text(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&Score, &TextBox, &Position)>()
         .into_iter()
-        .for_each(|(score , t_box, &Position(pos))| ctx.draw.text(t_box, &score.text, pos));
+        .for_each(|(score, t_box, &Position(pos))| ctx.draw.text(t_box, &score.text, pos));
 } 
 
 pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
@@ -64,12 +64,14 @@ pub fn draw_select_icon(ctx: &mut Context, select_icon: &Sprite) {
         .for_each(|pos| ctx.draw.sprite(select_icon, pos, DrawOrders::Text.order()));
 }
 
+/// Handles player input, both mouse press and mouse hold.
+/// Returns true when player makes a move (swaps pieces or activates Adapt piece).
 pub fn handle_player_input(
     ctx: &mut Context, 
     grid: &Grid<Entity>, 
     cur_piece: &mut Option<(Entity, GridPosition)>,
     score_board: &mut ScoreBoard,
-) {
+) -> bool {
     let mouse_pressed = is_mouse_button_pressed(MouseButton::Left);
     let mouse_down = is_mouse_button_down(MouseButton::Left);
     let pieces_to_swap = match (mouse_pressed, mouse_down) {
@@ -77,9 +79,8 @@ pub fn handle_player_input(
         (false, true) => handle_mouse_down(ctx, grid, cur_piece),
         _ => None,
     };    
-    let Some(((id_a, pos_a), (id_b, pos_b))) = pieces_to_swap else { return };
+    let Some(((id_a, pos_a), (id_b, pos_b))) = pieces_to_swap else { return false };
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
-
     
     match (world.is_adapt_piece(id_a), world.is_adapt_piece(id_b)) {
         // Make all pieces activated bombs
@@ -113,6 +114,8 @@ pub fn handle_player_input(
     
     *cur_piece = None;    
     cmd.run_on(world);
+
+    true
 }
 
 fn handle_mouse_down(
@@ -1081,16 +1084,6 @@ pub fn despawn_all_pieces(ctx: &mut Context) {
         .into_iter()
         .for_each(|id| ctx.command_buffer.despawn(id));
         
-    ctx.command_buffer.run_on(&mut ctx.world);
-}
-
-pub fn despawn_all_non_piece_entities(ctx: &mut Context) {
-    ctx.world 
-        .query_mut::<Entity>()
-        .without::<&PieceState>()
-        .into_iter()
-        .for_each(|id| ctx.command_buffer.despawn(id));
-
     ctx.command_buffer.run_on(&mut ctx.world);
 }
 

@@ -11,6 +11,7 @@ pub mod components {
 
     pub use crate::common::Position;
 
+    pub struct Ui;
     pub struct HighlightOnMouseover;
     pub struct Instructions;
     pub struct UiRect(pub Rect);
@@ -74,10 +75,21 @@ pub mod components {
 pub mod systems {
     use hecs::World;
     use macroquad::{
-        color::{BLACK, WHITE}, input::{MouseButton, is_mouse_button_down, is_mouse_button_pressed, mouse_wheel}, math::vec2, time::get_frame_time,
+        color::{BLACK, WHITE}, 
+        input::{
+            MouseButton, 
+            is_mouse_button_down, 
+            is_mouse_button_pressed, 
+            mouse_wheel
+        }, 
+        math::vec2, 
+        time::get_frame_time,
     };
     use crate::{
-        context::Context, draw::{Sprite, draw_buffer::DrawBuffer}, get_virtual_mouse, utils::{rect, rect_outline},
+        context::Context, 
+        draw::{Sprite, draw_buffer::DrawBuffer}, 
+        get_virtual_mouse, 
+        utils::{rect, rect_outline},
     };
     use super::components::*;
 
@@ -181,7 +193,7 @@ pub mod systems {
             .map(|btn| btn.is_pressed = true);
     }
 
-    pub fn scroll_instruction_source_rects(world: &mut World) {
+    pub fn scroll_instructions_source_rects(world: &mut World) {
         const SCROLL_RATE: f32 = 120.0;
 
         let (_, wheel_y) = mouse_wheel();
@@ -211,6 +223,31 @@ pub mod systems {
                 false => None,
             })
     }
+
+    /// Convenience function that bundles systems which update title screen entities
+    /// and returns which button the user pressed, if any.
+    pub fn update_title_screen_schedule(ctx: &mut Context) -> Option<UiSimpleButtonType> {
+        press_ui_buttons(&mut ctx.world);
+        scroll_instructions_source_rects(&mut ctx.world);
+        handle_title_screen_button_press(ctx)
+    }
+
+    /// Convenice function that bundles systems which draw title screen entities.
+    pub fn draw_title_screen_schedule(ctx: &mut Context) {
+        let Context { world, draw, .. } = ctx;
+        draw_ui_sprites(world, draw);
+        draw_ui_rects(world, draw);
+        draw_ui_text(world, draw);
+        highlight_mouseover_ui_rect(world, draw);
+    }
+
+    pub fn draw_ui_sprites(world: &mut World, draw: &mut DrawBuffer) {
+        world
+            .query_mut::<(&Position, &Sprite)>()
+            .with::<&Ui>()
+            .into_iter()
+            .for_each(|(&Position(pos), spr)| draw.sprite(spr, pos, None));
+    }
 }
 
 pub mod entities {
@@ -238,6 +275,7 @@ pub mod entities {
         
         builder.add_bundle(
             (
+                Ui,
                 UiButton::default(),
                 UiRect(DEFAULT_BTN_RECT),
                 HighlightOnMouseover,
@@ -262,6 +300,7 @@ pub mod entities {
         instructions_sprite.set_source_rect(Some(SOURCE_RECT));
 
         (
+            Ui,
             Instructions,
             Position(INSTRUCTIONS_POSITION),
             instructions_sprite,
@@ -276,6 +315,7 @@ pub mod entities {
             .padding(Vec2::splat(5.0));
 
         (
+            Ui,
             Position(vec2(PLAY_AREA.right() * 0.5, PLAY_AREA.top())),
             UiText {
                 pos: Vec2::ZERO,
