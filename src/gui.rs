@@ -225,7 +225,7 @@ pub mod systems {
     }
 
     /// Convenience function that bundles systems which update title screen entities
-    /// and returns which button the user pressed, if any.
+    /// and returns which button the user pressed (Back or Play), if any.
     pub fn update_title_screen_schedule(ctx: &mut Context) -> Option<UiSimpleButtonType> {
         press_ui_buttons(&mut ctx.world);
         scroll_instructions_source_rects(&mut ctx.world);
@@ -257,6 +257,9 @@ pub mod entities {
     use super::components::*;
 
     const DEFAULT_BTN_RECT: Rect = rect(vec2(52.0, 20.0));
+    const INSTRUCTIONS_POSITION: Vec2 = PLAY_AREA.center();
+    const INSTRUCTIONS_SIZE: Vec2 = vec2(192.0, 120.0);
+    const SOURCE_RECT: Rect = Rect::new(0.0, 0.0, INSTRUCTIONS_SIZE.x, INSTRUCTIONS_SIZE.y);
 
     pub fn new_main_menu_button_builder(position: Vec2) -> EntityBuilder {
         new_button_builder(position, "Main Menu")
@@ -292,11 +295,6 @@ pub mod entities {
     }
 
     pub fn new_instructions_bundle(mut instructions_sprite: Sprite) -> impl Bundle {
-        const INSTRUCTIONS_POSITION: Vec2 = PLAY_AREA.center();
-        const INSTRUCTION_BUNDLE_W: f32 = 192.0;
-        const INSTRUCTION_BUNDLE_H: f32 = 120.0;
-        const SOURCE_RECT: Rect = Rect::new(0.0, 0.0, INSTRUCTION_BUNDLE_W, INSTRUCTION_BUNDLE_H);
-
         instructions_sprite.set_source_rect(Some(SOURCE_RECT));
 
         (
@@ -304,13 +302,14 @@ pub mod entities {
             Instructions,
             Position(INSTRUCTIONS_POSITION),
             instructions_sprite,
-            UiRect(rect(vec2(INSTRUCTION_BUNDLE_W, INSTRUCTION_BUNDLE_H))),
+            UiRect(rect(vec2(INSTRUCTION_W, INSTRUCTION_H))),
         )
     }
 
     pub fn new_ui_title_text_bundle(title: &'static str) -> impl Bundle {
         const UI_TITLE_TEXT_TEXTBOX: TextBox = TextBox::new()
             .align(vec2(0.5, 0.0))
+            .font_size(FontSize::Big)
             .font_scale(2)
             .padding(Vec2::splat(5.0));
 
@@ -323,6 +322,24 @@ pub mod entities {
                 text: Text::Str(title),
             },
         )
+    }
+
+    pub fn spawn_instructions_scroll_indicators(ctx: &mut Context) {
+        let (top_pos, bot_pos) = {
+            let Rect { x, y, w, h } = rect(INSTRUCTIONS_SIZE).offset(INSTRUCTIONS_POSITION);
+            
+            let tl = instructions_rect.point();
+            let tr = tl + vec2(instructions_rect.w, 0.0);
+            let bl = tl + vec2(0.0, instructions_rect.h);
+            let br = tr + vec2(0.0, instructions_rect.h);
+
+            (
+                [tl, tr],
+                [bl, br],
+            )
+        };
+
+
     }
 
     /// Convenience function to spawn a Play and Back button near the bottom of the screen,
