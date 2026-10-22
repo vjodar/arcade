@@ -28,6 +28,12 @@ pub mod components {
     }
 
     #[derive(Copy, Clone)]
+    pub enum ScrollButtonType {
+        Up,
+        Down,
+    }
+
+    #[derive(Copy, Clone)]
     pub enum UiSimpleButtonType {
         Play,
         Back
@@ -73,7 +79,9 @@ pub mod components {
 }
 
 pub mod systems {
-    use hecs::World;
+    use std::cmp::Ordering;
+
+use hecs::World;
     use macroquad::{
         color::{BLACK, WHITE}, 
         input::{
@@ -197,9 +205,25 @@ pub mod systems {
         const SCROLL_RATE: f32 = 120.0;
 
         let (_, wheel_y) = mouse_wheel();
-        if wheel_y == 0.0 { return }
-        let dt = get_frame_time();
-        let scroll = SCROLL_RATE * dt * if wheel_y < 0.0 { 1.0 } else { -1.0 };
+        let btn_scroll = {
+            let m = get_virtual_mouse();
+            match is_mouse_button_down(MouseButton::Left) {
+                true => world
+                    .query_mut::<(&Position, &UiRect, &ScrollButtonType)>()
+                    .into_iter()
+                    .find_map(|(&Position(p), &UiRect(r), &scroll)| match r.offset(p).contains(m) {
+                        true => Some(scroll),
+                        false => None,
+                    }),
+                false => None,
+            }
+        };
+        let scroll_signum = match (btn_scroll, wheel_y.total_cmp(&0.0)) {
+            (None, Ordering::Equal) => return,
+            (Some(ScrollButtonType::Up), _) | (None, Ordering::Greater) => 1.0,
+            (Some(ScrollButtonType::Down), _) | (None, Ordering::Less) => -1.0,
+        };
+        let scroll = SCROLL_RATE * scroll_signum * get_frame_time();
 
         world 
             .query_mut::<&mut Sprite>()
@@ -257,9 +281,12 @@ pub mod entities {
     use super::components::*;
 
     const DEFAULT_BTN_RECT: Rect = rect(vec2(52.0, 20.0));
-    const INSTRUCTIONS_POSITION: Vec2 = PLAY_AREA.center();
+    const INSTRUCTIONS_POSITION: Vec2 = Vec2 { 
+        x: PLAY_AREA.x + PLAY_AREA.w * 0.5, 
+        y: PLAY_AREA.y + PLAY_AREA.h * 0.44
+    };
     const INSTRUCTIONS_SIZE: Vec2 = vec2(192.0, 120.0);
-    const SOURCE_RECT: Rect = Rect::new(0.0, 0.0, INSTRUCTIONS_SIZE.x, INSTRUCTIONS_SIZE.y);
+    const INSTRUCTIONS_SOURCE_RECT: Rect = Rect::new(0.0, 0.0, INSTRUCTIONS_SIZE.x, INSTRUCTIONS_SIZE.y);
 
     pub fn new_main_menu_button_builder(position: Vec2) -> EntityBuilder {
         new_button_builder(position, "Main Menu")
@@ -295,14 +322,14 @@ pub mod entities {
     }
 
     pub fn new_instructions_bundle(mut instructions_sprite: Sprite) -> impl Bundle {
-        instructions_sprite.set_source_rect(Some(SOURCE_RECT));
+        instructions_sprite.set_source_rect(Some(INSTRUCTIONS_SOURCE_RECT));
 
         (
             Ui,
             Instructions,
             Position(INSTRUCTIONS_POSITION),
             instructions_sprite,
-            UiRect(rect(vec2(INSTRUCTION_W, INSTRUCTION_H))),
+            UiRect(rect(INSTRUCTIONS_SIZE)),
         )
     }
 
@@ -324,34 +351,51 @@ pub mod entities {
         )
     }
 
-    pub fn spawn_instructions_scroll_indicators(ctx: &mut Context) {
-        let (top_pos, bot_pos) = {
-            let Rect { x, y, w, h } = rect(INSTRUCTIONS_SIZE).offset(INSTRUCTIONS_POSITION);
-            
-            let tl = instructions_rect.point();
-            let tr = tl + vec2(instructions_rect.w, 0.0);
-            let bl = tl + vec2(0.0, instructions_rect.h);
-            let br = tr + vec2(0.0, instructions_rect.h);
+    pub fn spawn_instructions_scroll_buttons(ctx: &mut Context) {
+        const SCROLL_BTN_SIZE: Vec2 = vec2(70.0, 12.0);
 
+        let (down_btn_pos, up_btn_pos) = {
+            let Rect { x, y, w, h } = rect(INSTRUCTIONS_SIZE).offset(INSTRUCTIONS_POSITION);
+            let mid = x + w * 0.5;
+            let btn_half_w = SCROLL_BTN_SIZE.x * 0.5;
+            let btn_padding = 2.0;
             (
-                [tl, tr],
-                [bl, br],
+                vec2(mid - (btn_half_w + btn_padding), y + h + SCROLL_BTN_SIZE.y * 0.6),
+                vec2(mid + (btn_half_w + btn_padding), y + h + SCROLL_BTN_SIZE.y * 0.6),
             )
         };
 
+        let btns = [
+            (
+                Ui,
+                ScrollButtonType::Up,
+                Position(up_btn_pos),
+                UiRect(rect(SCROLL_BTN_SIZE)),
+                HighlightOnMouseover,
+            ),
+            (
+                Ui,
+                ScrollButtonType::Down,
+                Position(down_btn_pos),
+                UiRect(rect(SCROLL_BTN_SIZE)),
+                HighlightOnMouseover,
+            ),
+        ];
 
+        ctx.world.spawn_batch(btns);
     }
 
     /// Convenience function to spawn a Play and Back button near the bottom of the screen,
     /// below the instructions windows. 
-    pub fn spawn_default_instructions_menu_buttons(ctx: &mut Context) {        
+    pub fn spawn_default_instructions_menu_buttons(ctx: &mut Context) {   
+        const BTN_Y_POS: f32 = PLAY_AREA.bottom() * 0.9;
         const PLAY_BTN_POS: Vec2 = Vec2 {
             x: PLAY_AREA.right() * 0.65,
-            y: PLAY_AREA.bottom() * 0.9,
+            y: BTN_Y_POS,
         };
         const BACK_BTN_POS: Vec2 = Vec2 {
             x: PLAY_AREA.right() * 0.35,
-            y: PLAY_AREA.bottom() * 0.9,
+            y: BTN_Y_POS,
         };
 
         let mut play_btn_bundle = new_play_button_builder(PLAY_BTN_POS);
@@ -375,5 +419,6 @@ pub mod entities {
         let instructions = new_instructions_bundle(instructions_spr);
         ctx.world.spawn(instructions);
         spawn_default_instructions_menu_buttons(ctx);
+        spawn_instructions_scroll_buttons(ctx);
     }
 }
