@@ -5,6 +5,7 @@ mod consts {
 }
 
 pub mod components {
+    use hecs::Entity;
     use macroquad::math::{Rect, Vec2};
     use crate::{draw::{TextBox, draw_buffer::Text}, utils::rect};
     use super::consts::SLIDER_KNOB_SIZE;
@@ -18,13 +19,32 @@ pub mod components {
 
     #[derive(Default)]
     pub struct UiButton {
-        pub is_pressed: bool,
+        is_pressed: bool,
+    }
+
+    impl UiButton {
+        pub fn press(&mut self) {
+            self.is_pressed = true;
+        }
+
+        /// Checks if the button was pressed. Doing this sets is_pressed to false, guaranteeing 
+        /// the press always gets handled.
+        pub fn is_pressed(&mut self) -> bool {
+            let is_pressed = self.is_pressed;
+            self.is_pressed = false;
+            is_pressed
+        }
     }
 
     pub struct UiText {
         pub pos: Vec2,
         pub text_box: TextBox,
         pub text: Text,
+    }
+
+    pub struct UiRadioButton {
+        pub selected: bool,
+        pub sibling: Entity,
     }
 
     #[derive(Copy, Clone)]
@@ -35,8 +55,8 @@ pub mod components {
 
     #[derive(Copy, Clone)]
     pub enum UiSimpleButtonType {
-        Play,
-        Back
+        Yes,
+        No,
     }
     
     pub enum SliderState {
@@ -145,6 +165,17 @@ use hecs::World;
             .map(|rect| draw.rect_lines(rect, 1.0, WHITE, None));
     }
 
+    pub fn highlight_selected_radio_buttons(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<(&Position, &UiRect, &UiRadioButton)>()
+            .into_iter()
+            .filter_map(|(&Position(pos), &UiRect(rect), btn)| match btn.selected {
+                true => Some(rect_outline(rect.offset(pos), 2.0)),
+                false => None,
+            })
+            .for_each(|rect| ctx.draw.rect_lines(rect, 1.0, WHITE, None));
+    }
+
     pub fn grab_slider(world: &mut World) {
         if is_mouse_button_pressed(MouseButton::Left) == false { return }
 
@@ -198,7 +229,7 @@ use hecs::World;
                 true => Some(btn),
                 false => None,
             })
-            .map(|btn| btn.is_pressed = true);
+            .map(|btn| btn.press());
     }
 
     pub fn scroll_instructions_source_rects(world: &mut World) {
@@ -235,17 +266,33 @@ use hecs::World;
             .for_each(|(y_max, r)| r.y = f32::clamp(r.y + scroll, 0.0, y_max));
     }
     
-    pub fn handle_title_screen_button_press(ctx: &mut Context) -> Option<UiSimpleButtonType> {
+    pub fn handle_simple_button_press(ctx: &mut Context) -> Option<UiSimpleButtonType> {
         ctx.world 
             .query_mut::<(&UiSimpleButtonType, &mut UiButton)>()
             .into_iter()
-            .find_map(|(btn_type, btn)| match btn.is_pressed {
-                true => {
-                    btn.is_pressed = false;
-                    Some(*btn_type)
+            .find_map(|(btn_type, btn)| match btn.is_pressed() {
+                true => Some(*btn_type),
+                false => None,
+            })
+    }
+
+    pub fn handle_radio_button_press(ctx: &mut Context) {
+        let siblings_to_deselect = ctx.world 
+            .query_mut::<(&mut UiRadioButton, &mut UiButton)>()
+            .into_iter()
+            .filter_map(|(radio_btn, btn)| match btn.is_pressed() && !radio_btn.selected {
+                true => { 
+                    radio_btn.selected = true;
+                    Some(radio_btn.sibling)
                 },
                 false => None,
             })
+            .collect::<Vec<_>>();
+
+        siblings_to_deselect.into_iter().for_each(|id| {
+            let sibling_btn = ctx.world.query_one_mut::<&mut UiRadioButton>(id).unwrap();
+            sibling_btn.selected = false;
+        });
     }
 
     /// Convenience function that bundles systems which update title screen entities
@@ -253,7 +300,7 @@ use hecs::World;
     pub fn update_title_screen_schedule(ctx: &mut Context) -> Option<UiSimpleButtonType> {
         press_ui_buttons(&mut ctx.world);
         scroll_instructions_source_rects(&mut ctx.world);
-        handle_title_screen_button_press(ctx)
+        handle_simple_button_press(ctx)
     }
 
     /// Convenice function that bundles systems which draw title screen entities.
@@ -399,11 +446,11 @@ pub mod entities {
         };
 
         let mut play_btn_bundle = new_play_button_builder(PLAY_BTN_POS);
-        let play_btn = play_btn_bundle.add(UiSimpleButtonType::Play).build();
+        let play_btn = play_btn_bundle.add(UiSimpleButtonType::Yes).build();
         ctx.world.spawn(play_btn);
 
         let mut back_btn_bundle = new_back_button_builder(BACK_BTN_POS);
-        let back_btn = back_btn_bundle.add(UiSimpleButtonType::Back).build();
+        let back_btn = back_btn_bundle.add(UiSimpleButtonType::No).build();
         ctx.world.spawn(back_btn);
     }
 
@@ -420,5 +467,56 @@ pub mod entities {
         ctx.world.spawn(instructions);
         spawn_default_instructions_menu_buttons(ctx);
         spawn_instructions_scroll_buttons(ctx);
+    }
+
+    pub fn spawn_radio_buttons(
+        ctx: &mut Context, 
+        top_btn_label: &'static str,
+        bot_btn_label: &'static str,
+        position: Vec2,
+    ) {
+        let btn_ids = ctx.world.reserve_entities(2).collect::<Vec<_>>();
+        let top_btn_id = btn_ids[0];
+        let bot_btn_id = btn_ids[1];
+        
+        ctx.world.insert(
+            top_btn_id, 
+            (
+                Ui,
+                Position(position + vec2(0.0, -14.0)),
+                UiRadioButton {
+                    selected: true,
+                    sibling: bot_btn_id,
+                },
+                UiButton::default(),
+                UiRect(DEFAULT_BTN_RECT),
+                HighlightOnMouseover,
+                UiText {
+                    pos: Vec2::ZERO, 
+                    text_box: TextBox::new().font_size(FontSize::Big),
+                    text: Text::Str(top_btn_label),
+                },
+            )
+        ).unwrap();
+
+        ctx.world.insert(
+            bot_btn_id, 
+            (
+                Ui,
+                Position(position + vec2(0.0, 14.0)),
+                UiRadioButton {
+                    selected: false,
+                    sibling: top_btn_id,
+                },
+                UiButton::default(),
+                UiRect(DEFAULT_BTN_RECT),
+                HighlightOnMouseover,
+                UiText {
+                    pos: Vec2::ZERO, 
+                    text_box: TextBox::new().font_size(FontSize::Big),
+                    text: Text::Str(bot_btn_label),
+                },
+            )
+        ).unwrap();
     }
 }

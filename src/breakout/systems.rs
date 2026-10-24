@@ -43,8 +43,8 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) -> Option<&'static str> {
     
     match state {
         State::Title => match update_title_screen_schedule(ctx) {
-            Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
-            Some(UiSimpleButtonType::Play) => *state = State::Init,
+            Some(UiSimpleButtonType::No) => return Some("MainMenu"),
+            Some(UiSimpleButtonType::Yes) => *state = State::Init,
             None => (),
         },
 

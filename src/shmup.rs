@@ -358,8 +358,8 @@ pub mod systems {
     pub fn update(game: &mut Shmup, ctx: &mut Context) -> Option<&'static str> {
         match &mut game.state { 
             GameState::Title => match update_title_screen_schedule(ctx) {
-                Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
-                Some(UiSimpleButtonType::Play) => game.state = GameState::Init,
+                Some(UiSimpleButtonType::No) => return Some("MainMenu"),
+                Some(UiSimpleButtonType::Yes) => game.state = GameState::Init,
                 None => (),
             },
             GameState::Init => {

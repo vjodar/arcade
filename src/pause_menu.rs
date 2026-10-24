@@ -76,12 +76,11 @@ impl PauseMenu {
         self.pause_menu_world 
             .query_mut::<(&mut UiButton, &PauseMenuButton)>()
             .into_iter()
-            .find_map(|(btn, elem)| match btn.is_pressed {
-                true => Some((btn, elem)),
+            .find_map(|(btn, elem)| match btn.is_pressed() {
+                true => Some(elem),
                 false => None,
             })
-            .and_then(|(btn, elem)| {
-                btn.is_pressed = false;
+            .and_then(|elem| {
                 self.is_active = !self.is_active;
                 match elem {
                     PauseMenuButton::MainMenu => Some("MainMenu"),

@@ -300,8 +300,8 @@ impl FlappyBird {
         
 		match &mut self.state {	
             State::Title => match update_title_screen_schedule(ctx) {
-                Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
-                Some(UiSimpleButtonType::Play) => self.state = State::Init,
+                Some(UiSimpleButtonType::No) => return Some("MainMenu"),
+                Some(UiSimpleButtonType::Yes) => self.state = State::Init,
                 None => (),
             },
 

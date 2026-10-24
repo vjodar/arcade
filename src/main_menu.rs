@@ -98,11 +98,8 @@ mod systems {
         world 
             .query_mut::<(&mut UiButton, &UiText)>()
             .into_iter()
-            .find_map(|(btn, UiText { text, .. })| match btn.is_pressed {
-                true => {
-                    btn.is_pressed = false;
-                    Some(text)
-                }
+            .find_map(|(btn, UiText { text, .. })| match btn.is_pressed() {
+                true => Some(text),
                 false => None,
             })
             .and_then(|label| match label {

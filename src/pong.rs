@@ -12,12 +12,8 @@ use crate::{
     audio::SoundName, 
     common::Position, 
     context::Context, 
-    draw::{ DrawOrder, TextBox, draw_buffer::Text},
-    gui::{
-        components::UiSimpleButtonType, 
-        entities::spawn_default_title_screen_entities, 
-        systems::{update_title_screen_schedule, draw_title_screen_schedule },
-    }, 
+    draw::{ DrawOrder, TextBox, draw_buffer::Text}, 
+    gui::{ components::*, entities::*, systems::* }, 
     physics::{ self, CollisionFilter, CollisionResponse }, 
     utils::{ Timer, TimerResult, rnd_sign },
 };
@@ -34,7 +30,7 @@ impl DrawLayers {
     }
 }
 
-const DEFAULT_PLAYERS: (PlayerType, PlayerType) = (PlayerType::Human, PlayerType::Ai);
+const DEFAULT_PLAYERS: (PlayerType, PlayerType) = (PlayerType::Player, PlayerType::Computer);
 const PADDLE_SIZE: Vec2 = Vec2 { x: 4.0, y: 14.0 };
 const PADDLE_COLLIDER: Rect = Rect { 
     x: -PADDLE_SIZE.x * 0.5, 
@@ -125,12 +121,13 @@ impl CollisionFilter for CollisionType {
 type PhysicsWorld = physics::PhysicsWorld<hecs::Entity, CollisionType>;
 
 enum PlayerType {
-    Human,
-    Ai,
+    Player,
+    Computer,
 }
 
 enum State {
     Title,
+    PlayerSelect,
     Init,
     Play,
     GameOver,
@@ -156,9 +153,28 @@ impl Pong {
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {         
 		match self.state {
             State::Title => match update_title_screen_schedule(ctx) {
-                Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
-                Some(UiSimpleButtonType::Play) => self.state = State::Init,
+                Some(UiSimpleButtonType::No) => return Some("MainMenu"),
+                Some(UiSimpleButtonType::Yes) => {
+                    ctx.world.clear();
+                    spawn_default_instructions_menu_buttons(ctx);
+                    spawn_radio_buttons(ctx, "Player", "Computer", vec2(50.0, 100.0));
+                    spawn_radio_buttons(ctx, "Player", "Computer", vec2(150.0, 100.0));
+                    self.state = State::PlayerSelect;
+                },
                 None => (),
+            },
+
+            State::PlayerSelect => {    
+                press_ui_buttons(&mut ctx.world);
+                handle_radio_button_press(ctx);
+                match handle_simple_button_press(ctx) {
+                    Some(UiSimpleButtonType::No) => return Some("Pong"),
+                    Some(UiSimpleButtonType::Yes) => {
+                        self.players = (PlayerType::Computer, PlayerType::Computer);
+                        self.state = State::Init;
+                    },
+                    None => (),
+                }
             },
 
             State::Init => {
@@ -171,19 +187,19 @@ impl Pong {
                 spawn_scoreboards(ctx);
                 spawn_net(ctx);
                 match self.players {
-                    (PlayerType::Ai, PlayerType::Ai) => {
+                    (PlayerType::Computer, PlayerType::Computer) => {
                         spawn_ai_paddle(ctx, phys, Side::Left);
                         spawn_ai_paddle(ctx, phys, Side::Right);
                     },
-                    (PlayerType::Human, PlayerType::Ai) => {
+                    (PlayerType::Player, PlayerType::Computer) => {
                         spawn_player_paddle(ctx, phys, Side::Left);
                         spawn_ai_paddle(ctx, phys, Side::Right);
                     },
-                    (PlayerType::Ai, PlayerType::Human) => {
+                    (PlayerType::Computer, PlayerType::Player) => {
                         spawn_ai_paddle(ctx, phys, Side::Left);
                         spawn_player_paddle(ctx, phys, Side::Right);
                     },
-                    (PlayerType::Human, PlayerType::Human) => {
+                    (PlayerType::Player, PlayerType::Player) => {
                         spawn_player_paddle(ctx, phys, Side::Left);
                         spawn_player_paddle(ctx, phys, Side::Right);
                     },
@@ -215,6 +231,10 @@ impl Pong {
         
         match self.state {
             State::Title => draw_title_screen_schedule(ctx),
+            State::PlayerSelect => {
+                draw_title_screen_schedule(ctx);
+                highlight_selected_radio_buttons(ctx);
+            }
             _ => {
                 draw_rects(ctx);
                 draw_text(ctx);

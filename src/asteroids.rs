@@ -288,8 +288,8 @@ impl Asteroids {
 
         match &mut self.state {
             State::Title => match systems::update_title_screen_schedule(ctx) {
-                Some(UiSimpleButtonType::Play) => self.state = State::Init,
-                Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
+                Some(UiSimpleButtonType::Yes) => self.state = State::Init,
+                Some(UiSimpleButtonType::No) => return Some("MainMenu"),
                 None => (),
             },
 
