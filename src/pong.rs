@@ -7,7 +7,19 @@ use macroquad::{
     time::get_frame_time,
 };
 use crate::{
-    FRAMERATE, SCREEN_RECT, audio::SoundName, common::Position, context::Context, draw::{ DrawOrder, FontSize, TextBox, draw_buffer::Text}, physics::{ self, CollisionFilter, CollisionResponse }, utils::{ Timer, TimerResult, rnd_sign }
+    FRAMERATE, 
+    SCREEN_RECT, 
+    audio::SoundName, 
+    common::Position, 
+    context::Context, 
+    draw::{ DrawOrder, TextBox, draw_buffer::Text},
+    gui::{
+        components::UiSimpleButtonType, 
+        entities::spawn_default_title_screen_entities, 
+        systems::{update_title_screen_schedule, draw_title_screen_schedule },
+    }, 
+    physics::{ self, CollisionFilter, CollisionResponse }, 
+    utils::{ Timer, TimerResult, rnd_sign },
 };
 
 enum DrawLayers {    
@@ -22,7 +34,7 @@ impl DrawLayers {
     }
 }
 
-const DEFAULT_PLAYER_COUNT: u8 = 1;
+const DEFAULT_PLAYERS: (PlayerType, PlayerType) = (PlayerType::Human, PlayerType::Ai);
 const PADDLE_SIZE: Vec2 = Vec2 { x: 4.0, y: 14.0 };
 const PADDLE_COLLIDER: Rect = Rect { 
     x: -PADDLE_SIZE.x * 0.5, 
@@ -56,7 +68,6 @@ struct Paddle;
 struct Wall;
 struct Net;
 struct Scoreboard(u32);
-struct PlayerCountText;
 struct PaddleAi {
 	move_timer: Timer,
 	move_target: f32,
@@ -95,12 +106,6 @@ impl Side {
 	}
 }
 
-enum State {
-    Title { player_count: u8 },
-    Play,
-    GameOver,
-}
-
 enum CollisionType {
     Ball,
     Paddle,
@@ -119,63 +124,76 @@ impl CollisionFilter for CollisionType {
 
 type PhysicsWorld = physics::PhysicsWorld<hecs::Entity, CollisionType>;
 
+enum PlayerType {
+    Human,
+    Ai,
+}
+
+enum State {
+    Title,
+    Init,
+    Play,
+    GameOver,
+}
+
 pub struct Pong {
     state: State,
-    phys: PhysicsWorld,
+    physics_world: PhysicsWorld,
+    players: (PlayerType, PlayerType),
 }
 
 impl Pong {
-    pub fn new(ctx: &mut Context) -> Self {
-        spawn_title_screen_entities(ctx);
-        
+    pub fn new(ctx: &mut Context) -> Self {        
+        spawn_default_title_screen_entities(ctx, "Pong", "instructions_pong");
+
         Self {
-            state: State::Title { player_count: DEFAULT_PLAYER_COUNT },
-            phys: PhysicsWorld::new(),
+            state: State::Title,
+            physics_world: PhysicsWorld::new(),
+            players: DEFAULT_PLAYERS,
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {   
-        let phys = &mut self.phys;
-        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {         
 		match self.state {
-            State::Title { ref mut player_count } => {
-                let prev = *player_count;
-                if is_key_pressed(KeyCode::Up) && prev < 2 { *player_count += 1 };
-                if is_key_pressed(KeyCode::Down) && prev > 0 { *player_count -= 1 };
-                if *player_count != prev {
-                    let query = ctx.world.query_mut::<&mut Text>().with::<&PlayerCountText>();
-                    for text in query {
-                        text.set(format!("Player Count: {player_count}"));
-                    }
+            State::Title => match update_title_screen_schedule(ctx) {
+                Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
+                Some(UiSimpleButtonType::Play) => self.state = State::Init,
+                None => (),
+            },
+
+            State::Init => {
+                self.physics_world = PhysicsWorld::new();
+                let phys = &mut self.physics_world;
+
+                ctx.world.clear();
+                spawn_floor_and_ceiling(ctx, phys);
+                spawn_ball(ctx, phys);
+                spawn_scoreboards(ctx);
+                spawn_net(ctx);
+                match self.players {
+                    (PlayerType::Ai, PlayerType::Ai) => {
+                        spawn_ai_paddle(ctx, phys, Side::Left);
+                        spawn_ai_paddle(ctx, phys, Side::Right);
+                    },
+                    (PlayerType::Human, PlayerType::Ai) => {
+                        spawn_player_paddle(ctx, phys, Side::Left);
+                        spawn_ai_paddle(ctx, phys, Side::Right);
+                    },
+                    (PlayerType::Ai, PlayerType::Human) => {
+                        spawn_ai_paddle(ctx, phys, Side::Left);
+                        spawn_player_paddle(ctx, phys, Side::Right);
+                    },
+                    (PlayerType::Human, PlayerType::Human) => {
+                        spawn_player_paddle(ctx, phys, Side::Left);
+                        spawn_player_paddle(ctx, phys, Side::Right);
+                    },
                 }
-                
-                if is_key_pressed(KeyCode::Space) {
-                    ctx.world.clear();
-					spawn_floor_and_ceiling(ctx, phys);
-                    spawn_ball(ctx, phys);
-                    spawn_scoreboards(ctx);
-                    spawn_net(ctx);
-                    match player_count {
-                        0 => {
-							spawn_ai_paddle(ctx, phys, Side::Left);
-							spawn_ai_paddle(ctx, phys, Side::Right);
-						},
-                        1 => {
-							spawn_player_paddle(ctx, phys, Side::Left);
-							spawn_ai_paddle(ctx, phys, Side::Right);
-						},
-                        2 => {
-							spawn_player_paddle(ctx, phys, Side::Left);
-							spawn_player_paddle(ctx, phys, Side::Right);
-						},
-                        _ => panic!(),
-                    }
-                    
-                    self.state = State::Play;
-                }
+
+                self.state = State::Play;
             },
             
 			State::Play => {
+                let phys = &mut self.physics_world;
                 run_ball_serve_timers(ctx);
                 control_player_paddles(ctx, phys);
 				run_paddle_ai_move_timers(ctx);
@@ -191,17 +209,19 @@ impl Pong {
             },
             
             State::GameOver => if is_key_pressed(KeyCode::Space) {
-                return Some("Pong")
+                self.state = State::Init;
             }
 		};
         
-        draw_rects(ctx);
-        draw_text(ctx);
+        match self.state {
+            State::Title => draw_title_screen_schedule(ctx),
+            _ => {
+                draw_rects(ctx);
+                draw_text(ctx);
+            }
+        }
 		
-		match is_key_pressed(KeyCode::Backspace) {
-			true => Some("MainMenu"),
-            false => None,
-		}
+		None
 	}
     
     fn transition_to_gameover(&mut self, ctx: &mut Context, winner_string: &str) {
@@ -562,37 +582,4 @@ fn spawn_net(ctx: &mut Context) {
         )
     });
     ctx.world.spawn_batch(net_pieces);
-}
-
-fn spawn_title_screen_entities(ctx: &mut Context) {
-    let Vec2 { x, y } = SCREEN_RECT.center();
-    let params = TextBox::new().font_size(FontSize::Big).draw_order(DrawLayers::Text.order());
-    
-    let title_text = (
-        Position(vec2(x, y * 0.5)),
-        Text::Str("Pong"),
-        params.font_scale(2),
-    );
-    
-    let player_count_text = (
-        PlayerCountText,
-        Position(vec2(x, y)),
-        Text::string(format!("Player Count: {DEFAULT_PLAYER_COUNT}")),
-        params,
-    );
-    
-    let adjust_count_text = (
-        Position(vec2(x, y + 20.0)),
-        Text::Str("Adjust with UP/DOWN"),
-        params,
-    );
-    
-    let start_text = (
-        Position(vec2(x, y + 40.0)),
-        Text::Str("Spacebar to Start"),
-        params,
-    );    
-    
-    ctx.world.spawn_batch([title_text, adjust_count_text, start_text]);
-    ctx.world.spawn(player_count_text);
 }

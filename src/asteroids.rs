@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use hecs::Entity;
 use macroquad::input::{KeyCode, is_key_pressed};
 use crate::{
-    Context, asteroids::components::UiButtonType, draw::draw_buffer::Text, utils::{Timer, TimerResult},
+    Context, draw::draw_buffer::Text, gui::{components::UiSimpleButtonType, systems::draw_title_screen_schedule}, utils::{Timer, TimerResult},
 };
 use consts::*;
 
@@ -235,8 +235,11 @@ impl SaucerSpawnTimer {
     }
 }
 
+#[derive(Default)]
 enum State {
+    #[default]
     Title,
+    Init,
     SetupLevel(Timer),
     Play(SaucerSpawnTimer),
     Gameover(Timer),
@@ -260,6 +263,7 @@ fn format_lives_string(lives: u8) -> String {
     format!("Lives: {lives_str}")
 }
 
+#[derive(Default)]
 pub struct Asteroids {
     state: State,
     events: Events,
@@ -269,19 +273,9 @@ pub struct Asteroids {
 }
 
 impl Asteroids {
-    pub fn new(ctx: &mut Context) -> Self {
-        entities::spawn_ui_play_button(ctx);
-        entities::spawn_ui_back_button(ctx);
-        entities::spawn_ui_title_text(ctx);        
-        entities::spawn_ui_instructions_sprite(ctx);        
-        
-        Self {
-            state: State::Title,
-            events: Events::default(),
-            waves_cleared_count: 0,
-            player_score: (Text::string(format_score_string(0)), 0),
-            player_lives: (Text::string(format_lives_string(SHIP_START_LIVES)), SHIP_START_LIVES),
-        }
+    pub fn new(ctx: &mut Context) -> Self {       
+        entities::spawn_default_title_screen_entities(ctx, "Asteroids", "instructions_asteroids");        
+        Self::default()
     }
 
     fn get_asteroid_count(&self) -> usize {
@@ -293,18 +287,21 @@ impl Asteroids {
         let Self { events, player_score, player_lives, .. } = self;
 
         match &mut self.state {
-            State::Title => {
-                systems::press_ui_buttons(&mut ctx.world);
-                systems::scroll_instruction_source_rects(&mut ctx.world);
+            State::Title => match systems::update_title_screen_schedule(ctx) {
+                Some(UiSimpleButtonType::Play) => self.state = State::Init,
+                Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
+                None => (),
+            },
 
-                match systems::handle_title_button_press(ctx) {
-                    Some(UiButtonType::Play) => {
-                        ctx.world.clear();
-                        ctx.world.spawn(entities::spawn_ship());
-                        self.state = State::SetupLevel(SETUP_LEVEL_DELAY_NEW_GAME);
-                    }
-                    Some(UiButtonType::Back) => return Some("MainMenu"),
-                    None => (),
+            State::Init => {
+                ctx.world.clear();
+                ctx.world.spawn(entities::spawn_ship());
+                *self = Self {
+                    state: State::SetupLevel(SETUP_LEVEL_DELAY_NEW_GAME),
+                    events: Events::default(),
+                    waves_cleared_count: 0,
+                    player_score: (Text::string(format_score_string(0)), 0),
+                    player_lives: (Text::string(format_lives_string(SHIP_START_LIVES)), SHIP_START_LIVES),
                 }
             }
             
@@ -324,14 +321,14 @@ impl Asteroids {
                 systems::run_respawning_timer(ctx);
                 systems::shrink_lines(ctx);
                 systems::despawn_shrunken_lines(ctx, events);
-                systems::flush_events(ctx, events, player_score, player_lives);
+                systems::flush_events(ctx, events, player_score, player_lives, true);
 
                 if let TimerResult::Elapsed = timer.update() {
                     let asteroid_count = self.get_asteroid_count();
                     ctx.world.spawn_batch(entities::spawn_asteroid_wave(asteroid_count));
                     self.state = State::Play(SaucerSpawnTimer::new());
                 }
-            }
+            },
             
             State::Play(saucer_spawn_timer) => {
                 systems::apply_velocity(ctx);
@@ -356,7 +353,7 @@ impl Asteroids {
                 systems::change_movement_ai_direction(ctx);
                 systems::play_saucer_sfx(ctx);
                 systems::despawn_offscreen_saucers(ctx, events);
-                systems::flush_events(ctx, events, player_score, player_lives);
+                systems::flush_events(ctx, events, player_score, player_lives, true);
 
                 systems::_debug(ctx);
                 
@@ -384,7 +381,7 @@ impl Asteroids {
                 systems::change_movement_ai_direction(ctx);
                 systems::play_saucer_sfx(ctx);
                 systems::despawn_offscreen_saucers(ctx, events);
-                systems::flush_events(ctx, events, player_score, player_lives);
+                systems::flush_events(ctx, events, player_score, player_lives, false);
 
                 match timer.update() {
                     TimerResult::Elapsed => timer.stop(),
@@ -392,21 +389,18 @@ impl Asteroids {
                 }
                 
                 if timer.is_running() == false && is_key_pressed(KeyCode::Space) {
-                    return Some("Asteroids");
+                    self.state = State::Init;
                 }
             }
         }
 
         match &self.state {
             State::Title => {
-                let Context { world, draw, .. } = ctx;
-                systems::draw_sprites(world, draw);
-                systems::draw_ui_rects(world, draw);
-                systems::draw_ui_text(world, draw);
-                systems::highlight_mouseover_ui_rect(world, draw);
+                draw_title_screen_schedule(ctx);
                 // systems::_draw_saucer_spawn_positions(ctx);
                 // systems::_draw_hyperspace_positions(ctx);
             },
+            State::Init => (),
             State::SetupLevel(..) | State::Play(..) => {
                 systems::draw_wrapping_polygons(ctx);
                 systems::draw_missiles(ctx);
@@ -434,10 +428,7 @@ impl Asteroids {
             },
         }
         
-        match is_key_pressed(KeyCode::Backspace) {
-			true => Some("MainMenu"),
-            false => None,
-		}
+        None
     }
 }
 
@@ -445,7 +436,6 @@ mod components {
     use macroquad::math::{Circle, Vec2};
     use crate::audio::SoundName;
     pub use crate::{
-        gui::components::*,
         utils::{TimerResult, Timer, BlinkTimer},
         common::{
             Position,
@@ -466,12 +456,6 @@ mod components {
     pub struct Hyperspace(pub Timer);
     pub struct LineShrinkRate(pub f32);
     pub struct SaucerSfxTimer(pub Timer);
-
-    #[derive(Copy, Clone)]
-    pub enum UiButtonType {
-        Play,
-        Back,
-    }
     
     #[derive(Copy, Clone)]
     pub enum Aim {
@@ -626,8 +610,9 @@ mod entities {
         rand::gen_range as rnd,
         math::{ vec2, Vec2, Circle },
     };
-    use crate::{context::Context, draw::{TextBox, draw_buffer::Text}, gui::entities::*, utils::{Timer, TimerBuilder}};
+    use crate::utils::{Timer, TimerBuilder};
     use super::{components::*, consts::*};
+    pub use crate::gui::entities::*;
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
         (
@@ -775,41 +760,6 @@ mod entities {
             LineShrinkRate(HYPERSPACE_LINE_SHRINK_RATE),
         )
     }
-
-    pub fn spawn_ui_play_button(ctx: &mut Context) {
-        let mut builder = new_play_button_builder(PLAY_AREA.center() + vec2(0.0, 30.0));
-
-        builder.add(UiButtonType::Play);
-
-        ctx.world.spawn(builder.build());
-    }
-
-    pub fn spawn_ui_back_button(ctx: &mut Context) {
-        let mut builder = new_back_button_builder(PLAY_AREA.center() + vec2(0.0, 60.0));
-
-        builder.add(UiButtonType::Back);
-
-        ctx.world.spawn(builder.build());
-    }
-
-    pub fn spawn_ui_title_text(ctx: &mut Context) {
-        let title_text = (
-            Position(PLAY_AREA.center()),
-            UiText {
-                pos: Vec2::ZERO,
-                text_box: TextBox::new(),
-                text: Text::Str("Asteroids"),
-            },
-        );
-
-        ctx.world.spawn(title_text);
-    }
-
-    pub fn spawn_ui_instructions_sprite(ctx: &mut Context) {
-        let spr = ctx.assets.get_sprite("shmup_boss");
-        let instructions = new_instructions_bundle(vec2(100.0, 100.0), spr);
-        ctx.world.spawn(instructions);
-    }
 }
 
 mod systems {
@@ -823,7 +773,10 @@ mod systems {
     };
     use hecs::{CommandBuffer, Entity, World};
     use crate::{
-        Context, asteroids::{SaucerSpawnTimer, format_lives_string, format_score_string}, audio::SoundName, draw::{Sprite, draw_buffer::{DrawBuffer, Text}}, utils::{BlinkTimerResult, TimerResult}
+        Context, 
+        audio::SoundName, 
+        draw::draw_buffer::Text, 
+        utils::{BlinkTimerResult, TimerResult},
     };
     pub use crate::{
         common::apply_velocity,
@@ -834,14 +787,10 @@ mod systems {
         entities,
         components::*,
         consts::*,
+        SaucerSpawnTimer, 
+        format_lives_string, 
+        format_score_string
     };
-
-    pub fn draw_sprites(world: &mut World, draw: &mut DrawBuffer) {
-        world 
-            .query_mut::<(&Sprite, &Position)>()
-            .into_iter()
-            .for_each(|(spr, &Position(pos))| draw.sprite(spr, pos, None));
-    }
 
     pub fn draw_ui(ctx: &mut Context, score_text: &Text, lives_text: &Text) {
         ctx.draw.text(&UI_SCORE_TEXT_BOX, score_text, UI_SCORE_TEXT_POS);
@@ -1321,24 +1270,12 @@ mod systems {
             });
     }
 
-    pub fn handle_title_button_press(ctx: &mut Context) -> Option<UiButtonType> {
-        ctx.world 
-            .query_mut::<(&UiButtonType, &mut UiButton)>()
-            .into_iter()
-            .find_map(|(btn_type, btn)| match btn.is_pressed {
-                true => {
-                    btn.is_pressed = false;
-                    Some(*btn_type)
-                },
-                false => None,
-            })
-    }
-
     pub fn flush_events(
         ctx: &mut Context, 
         events: &mut Events, 
         player_score: &mut (Text, u32), 
         player_lives: &mut (Text, u8),
+        update_score: bool, // Used to stop updating score during Game Over screen
     ) {
         let Context { world, command_buffer: cmd, .. } = ctx;
         let (score_text, score_num) = player_score;
@@ -1376,7 +1313,9 @@ mod systems {
                     Asteroid::Medium => SCORE_ASTEROID_MEDIUM,
                     Asteroid::Small => SCORE_ASTEROID_SMALL,
                 };
-                *score_num += score_inc;
+                if update_score {
+                    *score_num += score_inc;
+                }
 
                 events.despawn.insert(id);
 
@@ -1385,7 +1324,9 @@ mod systems {
                     Saucer::Large => SCORE_SAUCER_LARGE,
                     Saucer::Small => SCORE_SAUCER_SMALL,
                 };
-                *score_num += score_inc;
+                if update_score {
+                    *score_num += score_inc;
+                }
 
                 spawn_polygon_lines(id, world, cmd);
 

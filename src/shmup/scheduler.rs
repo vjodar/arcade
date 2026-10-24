@@ -15,6 +15,7 @@ pub struct ScheduleData {
 // Scheduler will create all Enemies and pair them with spawn timers.
 // Spawn timers are calculated using the ScheduleData.y and Schedulers' scroll speed.
 // Once an enemy's spawn timer elapses, it will simply be moved from the Scheduler into the World.
+#[derive(Default)]
 pub struct Scheduler {
     enemies: Vec<Option<(EnemyBundle, Timer)>>,
     remaining_enemy_count: usize,

@@ -9,10 +9,16 @@ pub mod enemy;
 pub mod scheduler;
 
 use std::collections::{HashSet, HashMap};
-use hecs::{Bundle, Entity};
-use macroquad::{input::{KeyCode, is_key_pressed}, math::{Rect, Vec2}, rand::gen_range};
+use hecs::Entity;
+use macroquad::math::{Rect, Vec2};
 use crate::{
-    audio::SoundName, context::Context, draw::{DrawOrder, draw_buffer::Text}, particles::emitters::EmitterName, shmup::player::FireHoldTimer, utils::BlinkTimer,
+    audio::SoundName, 
+    context::Context, 
+    draw::{DrawOrder, draw_buffer::Text}, 
+    particles::emitters::EmitterName, 
+    shmup::player::FireHoldTimer, 
+    utils::BlinkTimer,
+    gui::entities::spawn_default_title_screen_entities,
 };
 use {
     ai::Ai, 
@@ -116,6 +122,8 @@ impl Events {
 }
 
 enum GameState {
+    Title,
+    Init,
 	Play,
     GameOver {
         score: Text,
@@ -146,50 +154,21 @@ pub struct Shmup {
 
 impl Shmup {	
 	pub fn new(ctx: &mut Context) -> Self {
-        // Testing
-        let _start = 0.0;
-        let _boss = 2300.0;
-        let _act2 = 1100.0;
-        let schedule_start_y = _start;
-
-        ctx.world.spawn_batch(spawn_stars());
+        spawn_default_title_screen_entities(ctx, "Shmup", "instructions_shmup");
 
 		Self {
-			state: GameState::Play,
+			state: GameState::Title,
             player: Player::new(ctx),
-            scheduler: Scheduler::new(ctx, schedule_start_y),
+            scheduler: Scheduler::default(),
             events: Events::default(),
 		}
 	}
 	
 	pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-		if let systems::UpdateResult::ResetGame = systems::update(self, ctx) {
-            return Some("Shmup");
-        }
+		let update_res = systems::update(self, ctx);
         systems::draw(self, ctx);
-		
-		match is_key_pressed(KeyCode::Backspace) {
-			true => Some("ShmupConstructionKit"),
-			false => None,
-		}
+		update_res
 	}
-}
-
-fn spawn_stars() -> impl Iterator<Item=impl Bundle> {
-    const STAR_VELOCITY: Vec2 = Vec2::new(0.0, 50.0);
-
-    let rand_pos = || Vec2 {
-        x: gen_range(PLAY_AREA.left(), PLAY_AREA.right()),
-        y: gen_range(PLAY_AREA.top(), PLAY_AREA.bottom()),
-    };
-
-    (0..40).flat_map(move |_| [1.0, 0.9, 0.8].map(|frac| {
-        (
-            Star, 
-            Position(rand_pos()),
-            Velocity(STAR_VELOCITY * frac)
-        )
-    }))
 }
 
 pub mod components {
@@ -313,6 +292,30 @@ pub mod components {
     }
 }
 
+pub mod entities {
+    use hecs::Bundle;
+    use macroquad::{math::Vec2, rand::gen_range};
+    use crate::shmup::PLAY_AREA;
+    use super::components::*;
+
+    pub fn spawn_stars() -> impl Iterator<Item=impl Bundle> {
+        const STAR_VELOCITY: Vec2 = Vec2::new(0.0, 50.0);
+
+        let rand_pos = || Vec2 {
+            x: gen_range(PLAY_AREA.left(), PLAY_AREA.right()),
+            y: gen_range(PLAY_AREA.top(), PLAY_AREA.bottom()),
+        };
+
+        (0..40).flat_map(move |_| [1.0, 0.9, 0.8].map(|frac| {
+            (
+                Star, 
+                Position(rand_pos()),
+                Velocity(STAR_VELOCITY * frac)
+            )
+        }))
+    }
+}
+
 pub mod systems {
     use hecs::Entity;
     use macroquad::{
@@ -330,11 +333,13 @@ pub mod systems {
         draw::{DrawOrder, FontSize, Sprite, TextBox, draw_buffer::Text}, 
         particles::{components::Particle, emitters::EmitterName, systems as particle_systems}, 
         utils::{BlinkTimer, BlinkTimerResult, TimerResult},
+        gui::{components::UiSimpleButtonType, systems::*},
     };
     use super::{
         PLAY_AREA,
         GameState, 
         Shmup, 
+        entities::spawn_stars,
         ai::Ai, 
         scheduler::Scheduler,
         DrawLayers, Events, components::SpawnInvulnerability,
@@ -349,13 +354,32 @@ pub mod systems {
         .draw_order(DrawLayers::Ui.order(0));
 
     struct NoMorePlayerLives;
-    pub enum UpdateResult {
-        ResetGame,
-        None,
-    }
 
-    pub fn update(game: &mut Shmup, ctx: &mut Context) -> UpdateResult {
+    pub fn update(game: &mut Shmup, ctx: &mut Context) -> Option<&'static str> {
         match &mut game.state { 
+            GameState::Title => match update_title_screen_schedule(ctx) {
+                Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
+                Some(UiSimpleButtonType::Play) => game.state = GameState::Init,
+                None => (),
+            },
+            GameState::Init => {
+                ctx.world.clear();
+                ctx.world.spawn_batch(spawn_stars());
+
+                let schedule_start_y = {
+                    let _start = 0.0;
+                    let _boss = 2300.0;
+                    let _act2 = 1100.0;
+                    _start
+                };
+
+                *game = Shmup {
+                    state: GameState::Play,
+                    player: Player::new(ctx),
+                    scheduler: Scheduler::new(ctx, schedule_start_y),
+                    events: Events::default(),
+		        };
+            }
 			GameState::Play => {
                 let player = game.player;
                 let events = &mut game.events;
@@ -395,16 +419,13 @@ pub mod systems {
                 if is_game_complete(ctx, &game.scheduler) {
                     game.state = GameState::game_over(ctx, player);
                 }
-
-                UpdateResult::None
 			},
-            GameState::GameOver {..} => {
-                match is_key_pressed(KeyCode::Space) {
-                    true => UpdateResult::ResetGame,
-                    false => UpdateResult::None,
-                }
+            GameState::GameOver {..} => if is_key_pressed(KeyCode::Space) {
+                game.state = GameState::Init;
             },
 		}
+
+        None
     }
 
     fn is_game_complete(ctx: &mut Context, scheduler: &Scheduler) -> bool {
@@ -415,6 +436,10 @@ pub mod systems {
     
     pub fn draw(game: &Shmup, ctx: &mut Context) {
         match &game.state {
+            GameState::Title => {
+                draw_title_screen_schedule(ctx);
+            },
+            GameState::Init => (),
             GameState::Play => {
                 draw_stars(ctx);
                 draw_sprites(ctx);

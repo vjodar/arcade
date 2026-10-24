@@ -13,6 +13,7 @@ use super::{
     components::*,
     grid::GridPosition,
 };
+pub use crate::gui::entities::*;
 
 pub fn spawn_piece(ctx: &mut Context, g_pos: GridPosition, piece_id: Option<usize>) -> Entity {
     let sprite_names = ctx.assets.get_sprite_names("bejeweled_pieces");        

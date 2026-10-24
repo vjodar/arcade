@@ -1,6 +1,11 @@
 use macroquad::prelude::{ Vec2, Rect };
-use crate::{ SCREEN_RECT, draw::{ TextBox, FontSize }, particles::emitters::EmitterName };
-use super::{ components::EmissionTimer, Timer };
+use crate::{ 
+    SCREEN_RECT, 
+    draw::{ FontSize, TextBox }, 
+    particles::emitters::EmitterName, 
+    utils::Timer,
+};
+use super::components::EmissionTimer;
 
 pub const GRID_W: usize = 11;
 pub const GRID_H: usize = 15;
@@ -124,6 +129,10 @@ pub const EXPLOSION_RECT_BIG: Rect = Rect {
 };
 pub const SPAWN_PADDLE_DURATION: f32 = 0.3;
 pub const DEATH_PAUSE_DURATION: f32 = 1.3 - SPAWN_PADDLE_DURATION;
+pub const LEVEL_TRANSITION_PAUSE_DURATION: f32 = 1.0;
+pub const SPAWN_PADDLE_TIMER: Timer = Timer::new(SPAWN_PADDLE_DURATION, true);
+pub const DEATH_PAUSE_TIMER: Timer = Timer::new(DEATH_PAUSE_DURATION, true);
+pub const LEVEL_TRANSITION_PAUSE_TIMER: Timer = Timer::new(LEVEL_TRANSITION_PAUSE_DURATION, true);
 pub const BOUNCE_DIRECTION_INFLUENCE: Vec2 = Vec2::new(1.7, 0.0);
 pub const BOUNCE_DIRECTION_MIN_RAD: f32 = -2.8797932;
 pub const BOUNCE_DIRECTION_MAX_RAD: f32 = -0.2617994;

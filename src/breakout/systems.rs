@@ -6,12 +6,23 @@ use macroquad::{
 };
 use hecs::Entity;
 use crate::{ 
-    Context, SCREEN_RECT, audio::SoundName, draw::draw_buffer::Text, get_virtual_mouse, particles::{emitters::EmitterName, systems as particle_systems}, utils::{ TimerResult, shuffle }
+    SCREEN_RECT, 
+    Context, 
+    audio::SoundName, 
+    draw::draw_buffer::Text, 
+    particles::{emitters::EmitterName, systems as particle_systems}, 
+    utils::{ TimerResult, shuffle },
+    get_virtual_mouse, 
+    gui::{
+        components::UiSimpleButtonType,
+        systems::{update_title_screen_schedule, draw_title_screen_schedule},
+    },
 };
 use super::{
     Breakout,
     PhysicsWorld,
     State,
+    Levels,
     consts::*,
     collision::CollisionType,
     entities, 
@@ -19,7 +30,7 @@ use super::{
     drop_rate::DropRate,
 };
 
-pub fn update(game: &mut Breakout, ctx: &mut Context) {
+pub fn update(game: &mut Breakout, ctx: &mut Context) -> Option<&'static str> {
     let Breakout {
         levels,
         state,
@@ -31,6 +42,41 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
     } = game;
     
     match state {
+        State::Title => match update_title_screen_schedule(ctx) {
+            Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
+            Some(UiSimpleButtonType::Play) => *state = State::Init,
+            None => (),
+        },
+
+        State::Init => {
+            let mut physics_world = PhysicsWorld::new();
+            let phys = &mut physics_world;
+            let mut levels = {
+                Levels::new()
+                    .shuffle(5)
+                    // .nth(50)
+                    // .last()
+            };
+
+            ctx.world.clear();
+            entities::spawn_brick_grid(ctx, phys, levels.next().unwrap());
+            entities::spawn_walls(ctx, phys);
+            entities::spawn_enemy_wall(ctx, phys);
+            entities::spawn_balloon_floor(ctx, phys);
+            entities::spawn_lives_counter(ctx);
+            entities::spawn_score_counter(ctx);
+
+            *game = Breakout { 
+                levels,
+                state: State::spawn_paddle(),
+                physics_world, 
+                ball_speed_modifier: 1.0,
+                powerup_display_stack: Vec::new(),
+                enemy_spawn_timer: Timer::new(ENEMY_SPAWN_TIMER_INTERVAL, true),
+                drop_rate: DropRate::default(),
+            };
+        },
+
         State::SpawnPaddle(timer) => {
             particle_systems::update_particles(ctx);
             
@@ -173,15 +219,25 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) {
         }
         
         State::GameOver { .. } => {
-            
+            if is_key_pressed(KeyCode::Space) {
+                *state = State::Init;
+            }
         },
-    }    
+    } 
+
+    None
 }
 
 pub fn draw(game: &Breakout, ctx: &mut Context) {
     let phys = &game.physics_world;
     
     match &game.state {
+        State::Title => {
+            draw_title_screen_schedule(ctx);
+        },
+
+        State::Init => (),
+
         &State::SpawnPaddle(timer) => {
             draw_ui_rects(ctx);
             draw_walls(ctx, phys);
@@ -194,7 +250,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             draw_spawning_paddle(ctx, timer.ratio());
             draw_text(ctx);
             draw_ui_bars(ctx);
-        }
+        },
         
         State::Play | State::DeathPause(..) | State::LevelTransition(..) => {
             draw_ui_rects(ctx);

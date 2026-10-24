@@ -5,22 +5,38 @@ use macroquad::prelude::{
 };
 use hecs::{ Entity };
 use crate::{
-    Context, FRAMERATE, audio::SoundName, common::{ 
-        Position, Velocity, apply_velocity, update_sprites,
-    }, draw::{
+    FRAMERATE, 
+    Context, 
+    audio::SoundName, 
+    common::{ 
+        Position, 
+        Velocity, 
+        apply_velocity, 
+        update_sprites,
+    }, 
+    draw::{
         DrawOrder,
         Sprite,
         TextBox,
         draw_buffer::Text,
-    }, utils::{ 
+    }, 
+    utils::{ 
         Timer, 
         TimerBuilder,
         TimerResult,
-    }
+    },
+    gui::{
+        entities::spawn_default_title_screen_entities,
+        components::UiSimpleButtonType,
+        systems::{
+            update_title_screen_schedule,
+            draw_title_screen_schedule,
+        },
+    },
 };
 
 const PLAY_AREA: Rect = crate::SCREEN_RECT;
-const BIRD_SPAWN_POS: Vec2 = vec2(PLAY_AREA.x + 50.0, PLAY_AREA.y + 50.0);
+const BIRD_SPAWN_POS: Vec2 = vec2(PLAY_AREA.x + 50.0, PLAY_AREA.y + 60.0);
 const BIRD_SPRITE_ROTATION_LIMIT: (f32, f32) = (f32::to_radians(-11.0), f32::to_radians(60.0));
 const SPRITE_ROTATION_ACCELERATION: f32 = 25.0;
 const JUMP_SPRITE_ROTATION_RATE: f32 = -10.0;
@@ -254,7 +270,9 @@ fn spawn_title_text(ctx: &mut Context) {
 }
 
 enum State {
-	Title,
+    Title,
+    Init,
+	AwaitInputToPlay,
 	Play {
         spawn_pipe_timer: Timer,
     },
@@ -269,13 +287,11 @@ pub struct FlappyBird {
 
 impl FlappyBird {
 	pub fn new(ctx: &mut Context) -> Self {
-        let player_id = spawn_bird(ctx);
-        spawn_title_text(ctx);
-        spawn_ground(ctx);
+        spawn_default_title_screen_entities(ctx, "Flappy Bird", "instructions_flappy");
         
 		Self {
 			state: State::Title,
-            player_id,
+            player_id: Entity::DANGLING,
 		}
 	}	
 	
@@ -283,11 +299,26 @@ impl FlappyBird {
         let player_id = self.player_id;
         
 		match &mut self.state {	
-            State::Title => {
+            State::Title => match update_title_screen_schedule(ctx) {
+                Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
+                Some(UiSimpleButtonType::Play) => self.state = State::Init,
+                None => (),
+            },
+
+            State::Init => {
+                ctx.world.clear();
+                self.player_id = spawn_bird(ctx);
+                spawn_title_text(ctx);
+                spawn_ground(ctx);
+                self.state = State::AwaitInputToPlay;
+            },
+
+            State::AwaitInputToPlay => {
                 apply_velocity(ctx);
                 reset_ground_piece_position(ctx);
 
                 if is_key_pressed(KeyCode::Space) {
+                    apply_jump_input(ctx, player_id);
                     despawn_title_entities(ctx);                 
                     spawn_scoreboard(ctx);                    
                     self.state = State::Play { spawn_pipe_timer: SPAWN_PIPE_TIMER }
@@ -335,20 +366,23 @@ impl FlappyBird {
                 clamp_bird_to_ceiling(ctx, player_id);
                 clamp_bird_to_ground(ctx, player_id);
                 if is_key_pressed(KeyCode::Space) {
-                    return Some("FlappyBird")
+                    self.state = State::Init;
                 }
             }
 		};
-        
-        update_sprites(ctx);
-        draw_sprites(ctx);
-        draw_ground_bg(ctx);
-        draw_text(ctx);
+
+        match self.state {
+            State::Title => draw_title_screen_schedule(ctx),
+            State::Init => (),
+            _ => {
+                update_sprites(ctx);
+                draw_sprites(ctx);
+                draw_ground_bg(ctx);
+                draw_text(ctx);
+            }
+        }        
 		
-		match is_key_pressed(KeyCode::Backspace) {
-			true => Some("MainMenu"),
-            false => None,
-		}
+		None
 	}
 }
 

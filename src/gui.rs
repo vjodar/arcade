@@ -11,6 +11,8 @@ pub mod components {
 
     pub use crate::common::Position;
 
+    pub struct Ui;
+    pub struct HighlightOnMouseover;
     pub struct Instructions;
     pub struct UiRect(pub Rect);
 
@@ -23,6 +25,18 @@ pub mod components {
         pub pos: Vec2,
         pub text_box: TextBox,
         pub text: Text,
+    }
+
+    #[derive(Copy, Clone)]
+    pub enum ScrollButtonType {
+        Up,
+        Down,
+    }
+
+    #[derive(Copy, Clone)]
+    pub enum UiSimpleButtonType {
+        Play,
+        Back
     }
     
     pub enum SliderState {
@@ -65,12 +79,25 @@ pub mod components {
 }
 
 pub mod systems {
-    use hecs::World;
+    use std::cmp::Ordering;
+
+use hecs::World;
     use macroquad::{
-        color::{BLACK, WHITE}, input::{MouseButton, is_mouse_button_down, is_mouse_button_pressed, mouse_wheel}, math::vec2, time::get_frame_time,
+        color::{BLACK, WHITE}, 
+        input::{
+            MouseButton, 
+            is_mouse_button_down, 
+            is_mouse_button_pressed, 
+            mouse_wheel
+        }, 
+        math::vec2, 
+        time::get_frame_time,
     };
     use crate::{
-        draw::{Sprite, draw_buffer::DrawBuffer}, get_virtual_mouse, utils::{rect, rect_outline},
+        context::Context, 
+        draw::{Sprite, draw_buffer::DrawBuffer}, 
+        get_virtual_mouse, 
+        utils::{rect, rect_outline},
     };
     use super::components::*;
 
@@ -108,6 +135,7 @@ pub mod systems {
 
         world 
             .query_mut::<(&Position, &UiRect)>()
+            .with::<&HighlightOnMouseover>()
             .into_iter()
             .map(|(&Position(pos), &UiRect(rect))| rect.offset(pos))
             .find_map(|btn_rect| match btn_rect.contains(mouse) {
@@ -173,13 +201,29 @@ pub mod systems {
             .map(|btn| btn.is_pressed = true);
     }
 
-    pub fn scroll_instruction_source_rects(world: &mut World) {
-        const SCROLL_RATE: f32 = 60.0;
+    pub fn scroll_instructions_source_rects(world: &mut World) {
+        const SCROLL_RATE: f32 = 120.0;
 
         let (_, wheel_y) = mouse_wheel();
-        if wheel_y == 0.0 { return }
-        let dt = get_frame_time();
-        let scroll = SCROLL_RATE * dt * if wheel_y < 0.0 { 1.0 } else { -1.0 };
+        let btn_scroll = {
+            let m = get_virtual_mouse();
+            match is_mouse_button_down(MouseButton::Left) {
+                true => world
+                    .query_mut::<(&Position, &UiRect, &ScrollButtonType)>()
+                    .into_iter()
+                    .find_map(|(&Position(p), &UiRect(r), &scroll)| match r.offset(p).contains(m) {
+                        true => Some(scroll),
+                        false => None,
+                    }),
+                false => None,
+            }
+        };
+        let scroll_signum = match (btn_scroll, wheel_y.total_cmp(&0.0)) {
+            (None, Ordering::Equal) => return,
+            (Some(ScrollButtonType::Up), _) | (None, Ordering::Greater) => 1.0,
+            (Some(ScrollButtonType::Down), _) | (None, Ordering::Less) => -1.0,
+        };
+        let scroll = SCROLL_RATE * scroll_signum * get_frame_time();
 
         world 
             .query_mut::<&mut Sprite>()
@@ -190,15 +234,59 @@ pub mod systems {
             .filter(|&(y_max, _)| y_max > 0.0)
             .for_each(|(y_max, r)| r.y = f32::clamp(r.y + scroll, 0.0, y_max));
     }
+    
+    pub fn handle_title_screen_button_press(ctx: &mut Context) -> Option<UiSimpleButtonType> {
+        ctx.world 
+            .query_mut::<(&UiSimpleButtonType, &mut UiButton)>()
+            .into_iter()
+            .find_map(|(btn_type, btn)| match btn.is_pressed {
+                true => {
+                    btn.is_pressed = false;
+                    Some(*btn_type)
+                },
+                false => None,
+            })
+    }
+
+    /// Convenience function that bundles systems which update title screen entities
+    /// and returns which button the user pressed (Back or Play), if any.
+    pub fn update_title_screen_schedule(ctx: &mut Context) -> Option<UiSimpleButtonType> {
+        press_ui_buttons(&mut ctx.world);
+        scroll_instructions_source_rects(&mut ctx.world);
+        handle_title_screen_button_press(ctx)
+    }
+
+    /// Convenice function that bundles systems which draw title screen entities.
+    pub fn draw_title_screen_schedule(ctx: &mut Context) {
+        let Context { world, draw, .. } = ctx;
+        draw_ui_sprites(world, draw);
+        draw_ui_rects(world, draw);
+        draw_ui_text(world, draw);
+        highlight_mouseover_ui_rect(world, draw);
+    }
+
+    pub fn draw_ui_sprites(world: &mut World, draw: &mut DrawBuffer) {
+        world
+            .query_mut::<(&Position, &Sprite)>()
+            .with::<&Ui>()
+            .into_iter()
+            .for_each(|(&Position(pos), spr)| draw.sprite(spr, pos, None));
+    }
 }
 
 pub mod entities {
     use hecs::{Bundle, EntityBuilder};
     use macroquad::math::{Rect, Vec2, vec2};
-    use crate::{draw::{FontSize, Sprite, TextBox, draw_buffer::Text}, utils::rect};
+    use crate::{context::Context, draw::{FontSize, Sprite, TextBox, draw_buffer::Text}, shmup::PLAY_AREA, utils::rect};
     use super::components::*;
 
     const DEFAULT_BTN_RECT: Rect = rect(vec2(52.0, 20.0));
+    const INSTRUCTIONS_POSITION: Vec2 = Vec2 { 
+        x: PLAY_AREA.x + PLAY_AREA.w * 0.5, 
+        y: PLAY_AREA.y + PLAY_AREA.h * 0.44
+    };
+    const INSTRUCTIONS_SIZE: Vec2 = vec2(192.0, 120.0);
+    const INSTRUCTIONS_SOURCE_RECT: Rect = Rect::new(0.0, 0.0, INSTRUCTIONS_SIZE.x, INSTRUCTIONS_SIZE.y);
 
     pub fn new_main_menu_button_builder(position: Vec2) -> EntityBuilder {
         new_button_builder(position, "Main Menu")
@@ -217,8 +305,10 @@ pub mod entities {
         
         builder.add_bundle(
             (
+                Ui,
                 UiButton::default(),
                 UiRect(DEFAULT_BTN_RECT),
+                HighlightOnMouseover,
                 Position(position),
                 UiText {
                     pos: Vec2::ZERO, 
@@ -231,14 +321,104 @@ pub mod entities {
         builder
     }
 
-    pub fn new_instructions_bundle(position: Vec2, mut instructions_sprite: Sprite) -> impl Bundle {
-        let source_rect = Rect::new(0.0, 0.0, 30.0, 10.0);
-        instructions_sprite.set_source_rect(Some(source_rect));
+    pub fn new_instructions_bundle(mut instructions_sprite: Sprite) -> impl Bundle {
+        instructions_sprite.set_source_rect(Some(INSTRUCTIONS_SOURCE_RECT));
 
         (
+            Ui,
             Instructions,
-            Position(position),
+            Position(INSTRUCTIONS_POSITION),
             instructions_sprite,
+            UiRect(rect(INSTRUCTIONS_SIZE)),
         )
+    }
+
+    pub fn new_ui_title_text_bundle(title: &'static str) -> impl Bundle {
+        const UI_TITLE_TEXT_TEXTBOX: TextBox = TextBox::new()
+            .align(vec2(0.5, 0.0))
+            .font_size(FontSize::Big)
+            .font_scale(2)
+            .padding(Vec2::splat(5.0));
+
+        (
+            Ui,
+            Position(vec2(PLAY_AREA.right() * 0.5, PLAY_AREA.top())),
+            UiText {
+                pos: Vec2::ZERO,
+                text_box: UI_TITLE_TEXT_TEXTBOX,
+                text: Text::Str(title),
+            },
+        )
+    }
+
+    pub fn spawn_instructions_scroll_buttons(ctx: &mut Context) {
+        const SCROLL_BTN_SIZE: Vec2 = vec2(70.0, 12.0);
+
+        let (down_btn_pos, up_btn_pos) = {
+            let Rect { x, y, w, h } = rect(INSTRUCTIONS_SIZE).offset(INSTRUCTIONS_POSITION);
+            let mid = x + w * 0.5;
+            let btn_half_w = SCROLL_BTN_SIZE.x * 0.5;
+            let btn_padding = 2.0;
+            (
+                vec2(mid - (btn_half_w + btn_padding), y + h + SCROLL_BTN_SIZE.y * 0.6),
+                vec2(mid + (btn_half_w + btn_padding), y + h + SCROLL_BTN_SIZE.y * 0.6),
+            )
+        };
+
+        let btns = [
+            (
+                Ui,
+                ScrollButtonType::Up,
+                Position(up_btn_pos),
+                UiRect(rect(SCROLL_BTN_SIZE)),
+                HighlightOnMouseover,
+            ),
+            (
+                Ui,
+                ScrollButtonType::Down,
+                Position(down_btn_pos),
+                UiRect(rect(SCROLL_BTN_SIZE)),
+                HighlightOnMouseover,
+            ),
+        ];
+
+        ctx.world.spawn_batch(btns);
+    }
+
+    /// Convenience function to spawn a Play and Back button near the bottom of the screen,
+    /// below the instructions windows. 
+    pub fn spawn_default_instructions_menu_buttons(ctx: &mut Context) {   
+        const BTN_Y_POS: f32 = PLAY_AREA.bottom() * 0.9;
+        const PLAY_BTN_POS: Vec2 = Vec2 {
+            x: PLAY_AREA.right() * 0.65,
+            y: BTN_Y_POS,
+        };
+        const BACK_BTN_POS: Vec2 = Vec2 {
+            x: PLAY_AREA.right() * 0.35,
+            y: BTN_Y_POS,
+        };
+
+        let mut play_btn_bundle = new_play_button_builder(PLAY_BTN_POS);
+        let play_btn = play_btn_bundle.add(UiSimpleButtonType::Play).build();
+        ctx.world.spawn(play_btn);
+
+        let mut back_btn_bundle = new_back_button_builder(BACK_BTN_POS);
+        let back_btn = back_btn_bundle.add(UiSimpleButtonType::Back).build();
+        ctx.world.spawn(back_btn);
+    }
+
+    /// Convenience function to spawn the default layout for instructions screen.
+    /// Title text on top, Instructions in the middle, play and back buttons on the bottom
+    pub fn spawn_default_title_screen_entities(
+        ctx: &mut Context, 
+        title_text: &'static str, 
+        instructions_sprite_name: &'static str,
+    ) {
+        ctx.world.spawn(new_ui_title_text_bundle(title_text));
+        let instructions_spr = ctx.assets.get_sprite(instructions_sprite_name);
+        let instructions = new_instructions_bundle(instructions_spr);
+        ctx.world.spawn(instructions);
+        spawn_default_instructions_menu_buttons(ctx);
+        spawn_instructions_scroll_buttons(ctx);
     }
 }

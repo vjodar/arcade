@@ -16,6 +16,7 @@ use hecs::Entity;
 use crate::{
     Context, 
     SCREEN_RECT, 
+    gui::components::UiSimpleButtonType,
     draw::{ Sprite, TextBox, draw_buffer::Text }, 
     particles::systems as particle_systems, 
     utils::Timer,
@@ -28,6 +29,8 @@ use scoreboard::ScoreBoard;
 use hint::Hint;
 
 enum State {
+    Title,
+    Init,
     DropPieces,
     Play {
         current_piece: Option<(Entity, GridPosition)>,
@@ -63,35 +66,51 @@ pub struct Bejeweled {
 
 impl Bejeweled {
     pub fn new(ctx: &mut Context) -> Self {
-        
-        let debug_grid: &[usize] = &[
-            0, 1, 0, 1, 0, 1, 0, 1,
-            1, 0, 2, 0, 1, 0, 1, 0,
-            0, 1, 0, 1, 0, 1, 0, 1,
-            1, 0, 1, 0, 1, 0, 1, 0,
-            2, 2, 3, 2, 2, 1, 0, 1,
-            1, 0, 2, 0, 1, 0, 1, 0,
-            0, 1, 3, 1, 0, 1, 0, 1,
-            1, 0, 3, 0, 1, 0, 1, 0,
-        ];
-        let debug = match false {
-            true => Some(debug_grid),
-            false => None,
-        };
+        entities::spawn_default_title_screen_entities(ctx, "Bejeweled", "instructions_bejeweled");
         
         Self {
-            grid: new_level(ctx, debug),
+            grid: Grid::new(),
             select_icon: ctx.assets.get_sprite("bejeweled_select"),
             scoreboard: ScoreBoard::new(START_MAX_SCORE),
-            state: State::DropPieces,
+            state: State::Title,
         }
     }
     
-    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
-        let Self { grid, scoreboard, .. } = self;
-        
+    pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {        
         match &mut self.state {
-            State::DropPieces => {
+            State::Title => match update_title_screen_schedule(ctx) {
+                Some(UiSimpleButtonType::Back) => return Some("MainMenu"),
+                Some(UiSimpleButtonType::Play) => self.state = State::Init,
+                None => (),
+            },
+
+            State::Init => {
+                ctx.world.clear();
+
+                let debug_grid: &[usize] = &[
+                    0, 1, 0, 1, 0, 1, 0, 1,
+                    1, 0, 2, 0, 1, 0, 1, 0,
+                    0, 1, 0, 1, 0, 1, 0, 1,
+                    1, 0, 1, 0, 1, 0, 1, 0,
+                    2, 2, 3, 2, 2, 1, 0, 1,
+                    1, 0, 2, 0, 1, 0, 1, 0,
+                    0, 1, 3, 1, 0, 1, 0, 1,
+                    1, 0, 3, 0, 1, 0, 1, 0,
+                ];
+                let debug = match false {
+                    true => Some(debug_grid),
+                    false => None,
+                };
+
+                *self = Self {
+                    grid: new_level(ctx, debug),
+                    select_icon: ctx.assets.get_sprite("bejeweled_select"),
+                    scoreboard: ScoreBoard::new(START_MAX_SCORE),
+                    state: State::DropPieces,
+                }
+            },
+
+            State::DropPieces => {                
                 drop_pieces(ctx);
                 update_sprites(ctx);
                 update_adapt_missile_emitter_timers(ctx);
@@ -100,22 +119,23 @@ impl Bejeweled {
                 ctx.particle_emitter.run_on(&mut ctx.world);
 
                 if has_dropping_pieces(ctx) == false {
-                    self.state = State::play(get_or_make_valid_move(ctx, grid));
+                    self.state = State::play(get_or_make_valid_move(ctx, &self.grid));
                 }
-            }
+            },
 
             State::Play { current_piece, hint, accept_input, spawn_delay } => {
+                let Self { grid, scoreboard, .. } = self;
+
                 update_sprites(ctx);
                 update_current_piece_ref(ctx, current_piece);
-                if *accept_input {
-                    handle_player_input(ctx, grid, current_piece, scoreboard);                 
+                if *accept_input && handle_player_input(ctx, grid, current_piece, scoreboard) {
+                    hint.valid_move = None;
                 } 
                 move_entities(ctx);
                 accelerate_falling_pieces(ctx);
                 transition_swap_pieces_to_check(ctx, grid);
                 if let Some(swapped_pairs) = get_swapped_pairs(ctx) {
                     check_swapped_pieces(&swapped_pairs, ctx, grid, scoreboard);
-                    hint.valid_move = None;
                 }
                 transition_swapback_pieces_to_idle(ctx, grid);
                 resize_pieces(ctx);
@@ -186,8 +206,8 @@ impl Bejeweled {
                 if text_bar_cleared(ctx) {
                     particle_systems::clear_particles(ctx);
                     let new_grid = new_level(ctx, None);
-                    *grid = new_grid;
-                    scoreboard.next_level();
+                    self.grid = new_grid;
+                    self.scoreboard.next_level();
                     self.state = State::DropPieces;
                 }
             },
@@ -199,6 +219,7 @@ impl Bejeweled {
                 move_text_bar_text_offscreen(ctx);
                 cover_screen_with_text_bar(ctx);
                 if text_bar_cleared(ctx) {
+                    let scoreboard = &mut self.scoreboard;
                     let levels_completed = Text::string(
                         format!("Levels Completed: {}", scoreboard.levels_completed)
                     );
@@ -208,13 +229,16 @@ impl Bejeweled {
             }
             
             State::GameOver {..} => if is_key_pressed(KeyCode::Space) {
-                return Some("Bejeweled");
+                self.state = State::Init;
             },
         }
         
         match &self.state {
+            State::Title => draw_title_screen_schedule(ctx),
+            State::Init => (),
+
             State::Play { hint, .. } => {
-                scoreboard.draw(ctx);
+                self.scoreboard.draw(ctx);
                 draw_sprites(ctx);
                 draw_select_icon(ctx, &self.select_icon);
                 draw_star_rays(ctx);
@@ -241,10 +265,7 @@ impl Bejeweled {
             },
         }
         
-        match is_key_pressed(KeyCode::Backspace) {
-            true => Some("MainMenu"),
-            false => None,
-        }
+        None
     }
 }
 
