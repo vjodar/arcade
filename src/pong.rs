@@ -120,6 +120,7 @@ impl CollisionFilter for CollisionType {
 
 type PhysicsWorld = physics::PhysicsWorld<hecs::Entity, CollisionType>;
 
+#[derive(Copy, Clone)]
 enum PlayerType {
     Player,
     Computer,
@@ -157,8 +158,7 @@ impl Pong {
                 Some(UiSimpleButtonType::Yes) => {
                     ctx.world.clear();
                     spawn_default_instructions_menu_buttons(ctx);
-                    spawn_radio_buttons(ctx, "Player", "Computer", vec2(50.0, 100.0));
-                    spawn_radio_buttons(ctx, "Player", "Computer", vec2(150.0, 100.0));
+                    spawn_player_select_buttons(ctx);
                     self.state = State::PlayerSelect;
                 },
                 None => (),
@@ -170,7 +170,7 @@ impl Pong {
                 match handle_simple_button_press(ctx) {
                     Some(UiSimpleButtonType::No) => return Some("Pong"),
                     Some(UiSimpleButtonType::Yes) => {
-                        self.players = (PlayerType::Computer, PlayerType::Computer);
+                        self.players = get_selected_players(ctx);
                         self.state = State::Init;
                     },
                     None => (),
@@ -509,6 +509,24 @@ fn run_ball_serve_timers(ctx: &mut Context) {
         })
 }
 
+fn get_selected_players(ctx: &mut Context) -> (PlayerType, PlayerType) {
+    let (mut left, mut right) = (None, None);
+
+    ctx.world 
+        .query_mut::<(&UiRadioButton, &Side, &PlayerType)>()
+        .into_iter()
+        .filter_map(|(radio_btn, side, player_type)| match radio_btn.selected {
+            true => Some((side, player_type)),
+            false => None,
+        })
+        .for_each(|(side, &player_type)| match side {
+            Side::Left => left = Some(player_type),
+            Side::Right => right = Some(player_type),
+        });
+
+    (left.unwrap(), right.unwrap())
+}
+
 // Spawners
 fn spawn_player_paddle(ctx: &mut Context, phys: &mut PhysicsWorld, side: Side) {
     let pos = side.to_paddle_position();
@@ -602,4 +620,19 @@ fn spawn_net(ctx: &mut Context) {
         )
     });
     ctx.world.spawn_batch(net_pieces);
+}
+
+fn spawn_player_select_buttons(ctx: &mut Context) {    
+    let [l_top, l_bot] = spawn_radio_buttons(ctx, "Player", "Computer", vec2(50.0, 100.0), true);
+    let [r_top, r_bot] = spawn_radio_buttons(ctx, "Player", "Computer", vec2(150.0, 100.0), false);
+    let components = [
+        (l_top, (Side::Left, PlayerType::Player)),
+        (l_bot, (Side::Left, PlayerType::Computer)),
+        (r_top, (Side::Right, PlayerType::Player)),
+        (r_bot, (Side::Right, PlayerType::Computer)),
+    ];
+
+    for (id, comp) in components {
+        ctx.world.insert(id, comp).unwrap();
+    }
 }

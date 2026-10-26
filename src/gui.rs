@@ -170,7 +170,7 @@ use hecs::World;
             .query_mut::<(&Position, &UiRect, &UiRadioButton)>()
             .into_iter()
             .filter_map(|(&Position(pos), &UiRect(rect), btn)| match btn.selected {
-                true => Some(rect_outline(rect.offset(pos), 2.0)),
+                true => Some(rect_outline(rect.offset(pos), 3.0)),
                 false => None,
             })
             .for_each(|rect| ctx.draw.rect_lines(rect, 1.0, WHITE, None));
@@ -322,7 +322,7 @@ use hecs::World;
 }
 
 pub mod entities {
-    use hecs::{Bundle, EntityBuilder};
+    use hecs::{Entity, Bundle, EntityBuilder};
     use macroquad::math::{Rect, Vec2, vec2};
     use crate::{context::Context, draw::{FontSize, Sprite, TextBox, draw_buffer::Text}, shmup::PLAY_AREA, utils::rect};
     use super::components::*;
@@ -474,7 +474,8 @@ pub mod entities {
         top_btn_label: &'static str,
         bot_btn_label: &'static str,
         position: Vec2,
-    ) {
+        is_top_selected: bool,
+    ) -> [Entity; 2] {
         let btn_ids = ctx.world.reserve_entities(2).collect::<Vec<_>>();
         let top_btn_id = btn_ids[0];
         let bot_btn_id = btn_ids[1];
@@ -485,7 +486,7 @@ pub mod entities {
                 Ui,
                 Position(position + vec2(0.0, -14.0)),
                 UiRadioButton {
-                    selected: true,
+                    selected: is_top_selected,
                     sibling: bot_btn_id,
                 },
                 UiButton::default(),
@@ -505,7 +506,7 @@ pub mod entities {
                 Ui,
                 Position(position + vec2(0.0, 14.0)),
                 UiRadioButton {
-                    selected: false,
+                    selected: !is_top_selected,
                     sibling: top_btn_id,
                 },
                 UiButton::default(),
@@ -518,5 +519,7 @@ pub mod entities {
                 },
             )
         ).unwrap();
+
+        [top_btn_id, bot_btn_id]
     }
 }
