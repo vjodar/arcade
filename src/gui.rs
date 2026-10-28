@@ -165,17 +165,6 @@ use hecs::World;
             .map(|rect| draw.rect_lines(rect, 1.0, WHITE, None));
     }
 
-    pub fn highlight_selected_radio_buttons(ctx: &mut Context) {
-        ctx.world 
-            .query_mut::<(&Position, &UiRect, &UiRadioButton)>()
-            .into_iter()
-            .filter_map(|(&Position(pos), &UiRect(rect), btn)| match btn.selected {
-                true => Some(rect_outline(rect.offset(pos), 3.0)),
-                false => None,
-            })
-            .for_each(|rect| ctx.draw.rect_lines(rect, 1.0, WHITE, None));
-    }
-
     pub fn grab_slider(world: &mut World) {
         if is_mouse_button_pressed(MouseButton::Left) == false { return }
 
@@ -323,7 +312,7 @@ use hecs::World;
 
 pub mod entities {
     use hecs::{Entity, Bundle, EntityBuilder};
-    use macroquad::math::{Rect, Vec2, vec2};
+    use macroquad::{color::BLACK, math::{Rect, Vec2, vec2}};
     use crate::{context::Context, draw::{FontSize, Sprite, TextBox, draw_buffer::Text}, shmup::PLAY_AREA, utils::rect};
     use super::components::*;
 
@@ -476,6 +465,10 @@ pub mod entities {
         position: Vec2,
         is_top_selected: bool,
     ) -> [Entity; 2] {
+        const RADIO_BTN_TEXT_BOX: TextBox = TextBox::new()
+            .font_size(FontSize::Big)
+            .background(Some(BLACK));
+
         let btn_ids = ctx.world.reserve_entities(2).collect::<Vec<_>>();
         let top_btn_id = btn_ids[0];
         let bot_btn_id = btn_ids[1];
@@ -484,7 +477,7 @@ pub mod entities {
             top_btn_id, 
             (
                 Ui,
-                Position(position + vec2(0.0, -14.0)),
+                Position(position + vec2(0.0, -16.0)),
                 UiRadioButton {
                     selected: is_top_selected,
                     sibling: bot_btn_id,
@@ -494,7 +487,7 @@ pub mod entities {
                 HighlightOnMouseover,
                 UiText {
                     pos: Vec2::ZERO, 
-                    text_box: TextBox::new().font_size(FontSize::Big),
+                    text_box: RADIO_BTN_TEXT_BOX,
                     text: Text::Str(top_btn_label),
                 },
             )
@@ -504,7 +497,7 @@ pub mod entities {
             bot_btn_id, 
             (
                 Ui,
-                Position(position + vec2(0.0, 14.0)),
+                Position(position + vec2(0.0, 16.0)),
                 UiRadioButton {
                     selected: !is_top_selected,
                     sibling: top_btn_id,
@@ -514,7 +507,7 @@ pub mod entities {
                 HighlightOnMouseover,
                 UiText {
                     pos: Vec2::ZERO, 
-                    text_box: TextBox::new().font_size(FontSize::Big),
+                    text_box: RADIO_BTN_TEXT_BOX,
                     text: Text::Str(bot_btn_label),
                 },
             )

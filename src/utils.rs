@@ -37,6 +37,10 @@ pub const fn rect_outline(rect: Rect, margin: f32) -> Rect {
 	Rect::new(x - margin, y - margin, w + m2, h + m2)
 }
 
+pub const fn vec2_add(a: Vec2, b: Vec2) -> Vec2 {
+	Vec2::new(a.x + b.x, a.y + b.y)
+}
+
 #[derive(Debug)]
 pub enum TimerResult {
 	Running,

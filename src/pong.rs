@@ -12,10 +12,10 @@ use crate::{
     audio::SoundName, 
     common::Position, 
     context::Context, 
-    draw::{ DrawOrder, TextBox, draw_buffer::Text}, 
+    draw::{ FontSize, DrawOrder, TextBox, draw_buffer::Text}, 
     gui::{ components::*, entities::*, systems::* }, 
     physics::{ self, CollisionFilter, CollisionResponse }, 
-    utils::{ Timer, TimerResult, rnd_sign },
+    utils::{ Timer, TimerResult, rnd_sign, vec2_add, rect },
 };
 
 enum DrawLayers {    
@@ -59,10 +59,19 @@ const NET_PIECE: Rect = {
     let [w, h] = vec2(2.0, 6.0).to_array();
     Rect::new(w * -0.5, h * -0.5, w, h)
 };
+const VS_TEXT_TEXTBOX: TextBox = TextBox::new()
+    .font_size(FontSize::Big)
+    .padding(Vec2::splat(2.0))
+    .background(Some(BLACK));
+const RADIO_BUTTON_LEFT_POS: Vec2 = vec2_add(SCREEN_RECT.center(), vec2(-50.0, 0.0));
+const RADIO_BUTTON_RIGHT_POS: Vec2 = vec2_add(SCREEN_RECT.center(), vec2(50.0, 0.0));
+const PLAYER_SELECT_CONNECT_LINE_LEFT_X: f32 = SCREEN_RECT.center().x - 11.0;
+const PLAYER_SELECT_CONNECT_LINE_RIGHT_X: f32 = SCREEN_RECT.center().x + 11.0;
 
 struct Paddle;
 struct Wall;
 struct Net;
+struct VsText;
 struct Scoreboard(u32);
 struct PaddleAi {
 	move_timer: Timer,
@@ -157,8 +166,7 @@ impl Pong {
                 Some(UiSimpleButtonType::No) => return Some("MainMenu"),
                 Some(UiSimpleButtonType::Yes) => {
                     ctx.world.clear();
-                    spawn_default_instructions_menu_buttons(ctx);
-                    spawn_player_select_buttons(ctx);
+                    spawn_player_select_entities(ctx);
                     self.state = State::PlayerSelect;
                 },
                 None => (),
@@ -232,8 +240,8 @@ impl Pong {
         match self.state {
             State::Title => draw_title_screen_schedule(ctx),
             State::PlayerSelect => {
+                draw_player_select_connect_lines(ctx);
                 draw_title_screen_schedule(ctx);
-                highlight_selected_radio_buttons(ctx);
             }
             _ => {
                 draw_rects(ctx);
@@ -285,6 +293,35 @@ fn draw_rects(ctx: &mut Context) {
             ctx.draw.rect(outline, BLACK, ord);
             ctx.draw.rect(rect, WHITE, ord);
         });
+}
+
+fn draw_player_select_connect_lines(ctx: &mut Context) {
+    let [mut left_pos, mut right_pos] = [None; 2];
+
+    ctx.world 
+        .query_mut::<(&UiRadioButton, &Position, &Side, &UiRect)>()
+        .into_iter()
+        .filter_map(|(radio_btn, &Position(pos), &side, &UiRect(rect))| match radio_btn.selected {
+            true => Some((pos, side, rect.w * 0.5)),
+            false => None,
+        })
+        .for_each(|(pos, side, w)| match side {
+            Side::Left => left_pos = Some(pos + vec2(w, 0.0)), 
+            Side::Right => right_pos = Some(pos - vec2(w, 0.0)),
+        });
+
+    let center = SCREEN_RECT.center();
+    let (l, r) = (left_pos.unwrap(), right_pos.unwrap());
+    let p0 = l;
+    let p1 = vec2(PLAYER_SELECT_CONNECT_LINE_LEFT_X, p0.y);
+    let p2 = vec2(p1.x, center.y);
+    let p3 = vec2(PLAYER_SELECT_CONNECT_LINE_RIGHT_X, p2.y);
+    let p4 = vec2(p3.x, r.y);
+    let p5 = r;
+    let points = [p0, p1, p2, p3, p4, p5];
+    points.windows(2)
+        .map(|w| (w[0], w[1]))
+        .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, None));
 }
 
 fn check_for_winner(ctx: &mut Context) -> Option<&'static str> {
@@ -622,17 +659,53 @@ fn spawn_net(ctx: &mut Context) {
     ctx.world.spawn_batch(net_pieces);
 }
 
-fn spawn_player_select_buttons(ctx: &mut Context) {    
-    let [l_top, l_bot] = spawn_radio_buttons(ctx, "Player", "Computer", vec2(50.0, 100.0), true);
-    let [r_top, r_bot] = spawn_radio_buttons(ctx, "Player", "Computer", vec2(150.0, 100.0), false);
+fn spawn_player_select_entities(ctx: &mut Context) {    
+    spawn_default_instructions_menu_buttons(ctx);
+
+    let [l_top, l_bot] = spawn_radio_buttons(ctx, "Player", "Computer", RADIO_BUTTON_LEFT_POS, true);
+    let [r_top, r_bot] = spawn_radio_buttons(ctx, "Player", "Computer", RADIO_BUTTON_RIGHT_POS, false);
     let components = [
         (l_top, (Side::Left, PlayerType::Player)),
         (l_bot, (Side::Left, PlayerType::Computer)),
         (r_top, (Side::Right, PlayerType::Player)),
         (r_bot, (Side::Right, PlayerType::Computer)),
     ];
-
+    
     for (id, comp) in components {
         ctx.world.insert(id, comp).unwrap();
     }
+
+    let vs_text = (
+        Ui,
+        VsText,
+        Position(SCREEN_RECT.center()),
+        UiText {
+            pos: Vec2::ZERO,
+            text_box: VS_TEXT_TEXTBOX,
+            text: Text::Str("vs"),
+        },
+    );
+    
+    ctx.world.spawn(vs_text);
+    
+    let player_select_text = (
+        Ui,
+        VsText,
+        Position(SCREEN_RECT.center() + vec2(0.0, -50.0)),
+        UiText {
+            pos: Vec2::ZERO,
+            text_box: VS_TEXT_TEXTBOX,
+            text: Text::Str(" Player Select"),
+        },
+    );
+    
+    ctx.world.spawn(player_select_text);
+
+    let surrounding_rect = (
+        Ui,
+        UiRect(rect(vec2(170.0, 102.0))),
+        Position(SCREEN_RECT.center()),
+    );
+
+    ctx.world.spawn(surrounding_rect);
 }
