@@ -130,7 +130,7 @@ impl CollisionFilter for CollisionType {
 type PhysicsWorld = physics::PhysicsWorld<hecs::Entity, CollisionType>;
 
 #[derive(Copy, Clone)]
-enum PlayerType {
+pub enum PlayerType {
     Player,
     Computer,
 }
@@ -227,49 +227,60 @@ impl Pong {
                 score_offscreen_balls(ctx);
                 update_scoreboards(ctx);
                 reset_scored_balls(ctx, phys);
-                if let Some(winner_string) = check_for_winner(ctx) {
+                if let Some(winner_string) = check_for_winner(ctx, &self.players) {
                     self.transition_to_gameover(ctx, winner_string);
                 }
             },
             
             State::GameOver => if is_key_pressed(KeyCode::Space) {
                 self.state = State::Init;
+            } else {
+                press_ui_buttons(&mut ctx.world);
+                match handle_simple_button_press(ctx) {
+                    Some(UiSimpleButtonType::No) => return Some("MainMenu"),
+                    Some(UiSimpleButtonType::Yes) => self.state = State::Init,
+                    None => (),
+                } 
             }
 		};
         
         match self.state {
             State::Title => draw_title_screen_schedule(ctx),
+            State::Init => (),
             State::PlayerSelect => {
                 draw_player_select_connect_lines(ctx);
                 draw_title_screen_schedule(ctx);
             }
-            _ => {
+            State::Play => {
                 draw_rects(ctx);
                 draw_text(ctx);
+            }
+            State::GameOver => {
+                draw_title_screen_schedule(ctx);
             }
         }
 		
 		None
 	}
     
-    fn transition_to_gameover(&mut self, ctx: &mut Context, winner_string: &str) {
-        let Vec2 { x, y } = SCREEN_RECT.center();
-        let params = TextBox::new().draw_order(DrawLayers::Text.order());
+    fn transition_to_gameover(&mut self, ctx: &mut Context, winner_string: &'static str) {
+        let text_box = TextBox::new()
+            .font_size(FontSize::Big)
+            .draw_order(DrawLayers::Text.order());
         
         let winner_text = (
-            Position(vec2(x, y)),
-            Text::string(winner_string.to_string()),
-            params,
-        );
-        
-        let main_menu_text = (
-            Position(vec2(x, y + 32.0)),
-            Text::Str("Space: Return to Menu"),
-            params,
+            Position(SCREEN_RECT.center()),
+            UiText {
+                pos: Vec2::ZERO,
+                text: Text::Str(winner_string),
+                text_box,
+            }
         );
         
         ctx.world.clear();
-        ctx.world.spawn_batch([winner_text, main_menu_text]);                    
+        ctx.world.spawn(winner_text);
+        spawn_default_gameover_menu_buttons(ctx);
+        
         self.state = State::GameOver;
     }
 }
@@ -324,7 +335,7 @@ fn draw_player_select_connect_lines(ctx: &mut Context) {
         .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, None));
 }
 
-fn check_for_winner(ctx: &mut Context) -> Option<&'static str> {
+fn check_for_winner(ctx: &mut Context, players: &(PlayerType, PlayerType)) -> Option<&'static str> {
     let UVec2 { x: left_score, y: right_score } = ctx.world 
         .query_mut::<(&Scoreboard, &Side)>()
         .into_iter()
@@ -334,11 +345,17 @@ fn check_for_winner(ctx: &mut Context) -> Option<&'static str> {
         })
         .sum();
     
-    match (left_score >= GAMEPOINT, right_score >= GAMEPOINT) {
-        (true, true) => Some("Draw!"),
-        (true, false) => Some("Left Player Wins!"),
-        (false, true) => Some("Right Player Wins!"),
-        _ => None,
+    match (left_score >= GAMEPOINT, right_score >= GAMEPOINT, players) {
+        (true, true, _) => Some("Draw!"),
+        (true, false, (PlayerType::Player, PlayerType::Player)) => Some("Left Player Wins!"),
+        (true, false, (PlayerType::Computer, PlayerType::Computer)) => Some("Left Computer Wins!"),
+        (true, false, (PlayerType::Player, PlayerType::Computer)) => Some("Player Wins!"),
+        (true, false, (PlayerType::Computer, PlayerType::Player)) => Some("Computer Wins!"),
+        (false, true, (PlayerType::Player, PlayerType::Player)) => Some("Right Player Wins!"),
+        (false, true, (PlayerType::Computer, PlayerType::Computer)) => Some("Right Computer Wins!"),
+        (false, true, (PlayerType::Player, PlayerType::Computer)) => Some("Computer Wins!"),
+        (false, true, (PlayerType::Computer, PlayerType::Player)) => Some("Player Wins!"),
+        (false, false, _) => None,
     }
     
 }

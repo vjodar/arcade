@@ -316,7 +316,16 @@ pub mod entities {
     use crate::{context::Context, draw::{FontSize, Sprite, TextBox, draw_buffer::Text}, shmup::PLAY_AREA, utils::rect};
     use super::components::*;
 
-    const DEFAULT_BTN_RECT: Rect = rect(vec2(52.0, 20.0));
+    const DEFAULT_BTN_RECT: Rect = rect(vec2(54.0, 20.0));
+    const DEFAULT_BTN_Y_POS: f32 = PLAY_AREA.bottom() * 0.9;
+    const PLAY_BTN_POS: Vec2 = Vec2 {
+        x: PLAY_AREA.right() * 0.65,
+        y: DEFAULT_BTN_Y_POS,
+    };
+    const BACK_BTN_POS: Vec2 = Vec2 {
+        x: PLAY_AREA.right() * 0.35,
+        y: DEFAULT_BTN_Y_POS,
+    };
     const INSTRUCTIONS_POSITION: Vec2 = Vec2 { 
         x: PLAY_AREA.x + PLAY_AREA.w * 0.5, 
         y: PLAY_AREA.y + PLAY_AREA.h * 0.44
@@ -423,22 +432,22 @@ pub mod entities {
 
     /// Convenience function to spawn a Play and Back button near the bottom of the screen,
     /// below the instructions windows. 
-    pub fn spawn_default_instructions_menu_buttons(ctx: &mut Context) {   
-        const BTN_Y_POS: f32 = PLAY_AREA.bottom() * 0.9;
-        const PLAY_BTN_POS: Vec2 = Vec2 {
-            x: PLAY_AREA.right() * 0.65,
-            y: BTN_Y_POS,
-        };
-        const BACK_BTN_POS: Vec2 = Vec2 {
-            x: PLAY_AREA.right() * 0.35,
-            y: BTN_Y_POS,
-        };
-
+    pub fn spawn_default_instructions_menu_buttons(ctx: &mut Context) {
         let mut play_btn_bundle = new_play_button_builder(PLAY_BTN_POS);
         let play_btn = play_btn_bundle.add(UiSimpleButtonType::Yes).build();
         ctx.world.spawn(play_btn);
 
         let mut back_btn_bundle = new_back_button_builder(BACK_BTN_POS);
+        let back_btn = back_btn_bundle.add(UiSimpleButtonType::No).build();
+        ctx.world.spawn(back_btn);
+    }
+
+    pub fn spawn_default_gameover_menu_buttons(ctx: &mut Context) {
+        let mut play_btn_bundle = new_button_builder(PLAY_BTN_POS, " Play Again");
+        let play_btn = play_btn_bundle.add(UiSimpleButtonType::Yes).build();
+        ctx.world.spawn(play_btn);
+
+        let mut back_btn_bundle = new_button_builder(BACK_BTN_POS, "Main Menu");
         let back_btn = back_btn_bundle.add(UiSimpleButtonType::No).build();
         ctx.world.spawn(back_btn);
     }

@@ -62,8 +62,11 @@ mod consts {
         y: PLAY_AREA.y + PLAY_AREA.h * 0.5,
     };
     pub const SHIP_DEAD_TIMER: Timer = TimerBuilder::new(1.0).build();
-    pub const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(0.2).build();
+    pub const SHIP_RESPAWN_BLINK_DURATION: f32 = 0.2;
+    pub const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(SHIP_RESPAWN_BLINK_DURATION).build();
     pub const SHIP_RESPAWN_BLINK_COUNT: u8 = 4;
+    pub const SHIP_RESPAWN_NO_FIRE_DURATION: f32 = SHIP_RESPAWN_BLINK_DURATION * SHIP_RESPAWN_BLINK_COUNT as f32 * 0.5;
+    pub const SHIP_RESPAWN_NO_FIRE_TIMER: Timer = TimerBuilder::new(SHIP_RESPAWN_NO_FIRE_DURATION).build();
     pub const SHIP_STEER_SPEED: f32 = 6.0;
     pub const SHIP_THRUST_FORCE: f32 = 120.0;
     pub const SHIP_MAX_VEL: Vec2 = Vec2::splat(100.0);
