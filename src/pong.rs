@@ -232,13 +232,11 @@ impl Pong {
                 }
             },
             
-            State::GameOver => if is_key_pressed(KeyCode::Space) {
-                self.state = State::Init;
-            } else {
+            State::GameOver => {
                 press_ui_buttons(&mut ctx.world);
                 match handle_simple_button_press(ctx) {
-                    Some(UiSimpleButtonType::No) => return Some("MainMenu"),
                     Some(UiSimpleButtonType::Yes) => self.state = State::Init,
+                    Some(UiSimpleButtonType::No) => return Some("MainMenu"),
                     None => (),
                 } 
             }
