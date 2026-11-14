@@ -48,12 +48,6 @@ pub mod components {
     }
 
     #[derive(Copy, Clone)]
-    pub enum ScrollButtonType {
-        Up,
-        Down,
-    }
-
-    #[derive(Copy, Clone)]
     pub enum UiSimpleButtonType {
         Yes,
         No,
@@ -225,23 +219,10 @@ use hecs::World;
         const SCROLL_RATE: f32 = 120.0;
 
         let (_, wheel_y) = mouse_wheel();
-        let btn_scroll = {
-            let m = get_virtual_mouse();
-            match is_mouse_button_down(MouseButton::Left) {
-                true => world
-                    .query_mut::<(&Position, &UiRect, &ScrollButtonType)>()
-                    .into_iter()
-                    .find_map(|(&Position(p), &UiRect(r), &scroll)| match r.offset(p).contains(m) {
-                        true => Some(scroll),
-                        false => None,
-                    }),
-                false => None,
-            }
-        };
-        let scroll_signum = match (btn_scroll, wheel_y.total_cmp(&0.0)) {
-            (None, Ordering::Equal) => return,
-            (Some(ScrollButtonType::Up), _) | (None, Ordering::Greater) => 1.0,
-            (Some(ScrollButtonType::Down), _) | (None, Ordering::Less) => -1.0,
+        let scroll_signum = match wheel_y.total_cmp(&0.0) {
+            Ordering::Equal => return,
+            Ordering::Greater => 1.0,
+            Ordering::Less => -1.0,
         };
         let scroll = SCROLL_RATE * scroll_signum * get_frame_time();
 
@@ -253,6 +234,12 @@ use hecs::World;
             .filter_map(|(texture_h, src_r)| src_r.map(|r| (texture_h - r.h, r)))
             .filter(|&(y_max, _)| y_max > 0.0)
             .for_each(|(y_max, r)| r.y = f32::clamp(r.y + scroll, 0.0, y_max));
+    }
+
+    pub fn toggle_instructions_scroll_indicator_visibility(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<>()
+            .into_iter()
     }
     
     pub fn handle_simple_button_press(ctx: &mut Context) -> Option<UiSimpleButtonType> {
@@ -396,40 +383,6 @@ pub mod entities {
         )
     }
 
-    pub fn spawn_instructions_scroll_buttons(ctx: &mut Context) {
-        const SCROLL_BTN_SIZE: Vec2 = vec2(70.0, 12.0);
-
-        let (down_btn_pos, up_btn_pos) = {
-            let Rect { x, y, w, h } = rect(INSTRUCTIONS_SIZE).offset(INSTRUCTIONS_POSITION);
-            let mid = x + w * 0.5;
-            let btn_half_w = SCROLL_BTN_SIZE.x * 0.5;
-            let btn_padding = 2.0;
-            (
-                vec2(mid - (btn_half_w + btn_padding), y + h + SCROLL_BTN_SIZE.y * 0.6),
-                vec2(mid + (btn_half_w + btn_padding), y + h + SCROLL_BTN_SIZE.y * 0.6),
-            )
-        };
-
-        let btns = [
-            (
-                Ui,
-                ScrollButtonType::Up,
-                Position(up_btn_pos),
-                UiRect(rect(SCROLL_BTN_SIZE)),
-                HighlightOnMouseover,
-            ),
-            (
-                Ui,
-                ScrollButtonType::Down,
-                Position(down_btn_pos),
-                UiRect(rect(SCROLL_BTN_SIZE)),
-                HighlightOnMouseover,
-            ),
-        ];
-
-        ctx.world.spawn_batch(btns);
-    }
-
     /// Convenience function to spawn a Play and Back button near the bottom of the screen,
     /// below the instructions windows. 
     pub fn spawn_default_instructions_menu_buttons(ctx: &mut Context) {
@@ -451,6 +404,41 @@ pub mod entities {
         let back_btn = back_btn_bundle.add(UiSimpleButtonType::No).build();
         ctx.world.spawn(back_btn);
     }
+    pub fn spawn_insctruction_scroll_indicators(ctx: &mut Context) {
+        let [x, y] = INSTRUCTIONS_POSITION.to_array();
+        let [w, h] = INSTRUCTIONS_SIZE.to_array();
+        let [top_positions, bot_positions] = {
+            let q_w = w * 0.25;
+            let half_h = h * 0.5;
+            let top_y = y - half_h;
+            let bot_y = y + half_h;
+            [
+                [vec2(x - q_w, top_y), vec2(x, top_y), vec2(x + q_w, top_y)],
+                [vec2(x - q_w, bot_y), vec2(x, bot_y), vec2(x + q_w, bot_y)],
+            ]
+        };
+
+        let spr = ctx.assets.get_sprite("instructions_scroll_indicator");
+        let top_indicators = top_positions
+            .into_iter()
+            .map(|pos| (
+                Ui,
+                ScrollIndicators,
+                Position(pos),
+                spr.clone_sprite(),
+            ));
+
+        let bot_indicators = bot_positions
+            .into_iter()
+            .map(|pos| (
+                Ui,
+                ScrollIndicators,
+                Position(pos),
+                spr.clone_sprite().flip_y(true),
+            ));
+
+        ctx.world.spawn_batch(std::iter::chain(top_indicators, bot_indicators));
+    }
 
     /// Convenience function to spawn the default layout for instructions screen.
     /// Title text on top, Instructions in the middle, play and back buttons on the bottom
@@ -464,7 +452,7 @@ pub mod entities {
         let instructions = new_instructions_bundle(instructions_spr);
         ctx.world.spawn(instructions);
         spawn_default_instructions_menu_buttons(ctx);
-        spawn_instructions_scroll_buttons(ctx);
+        spawn_insctruction_scroll_indicators(ctx);
     }
 
     pub fn spawn_radio_buttons(

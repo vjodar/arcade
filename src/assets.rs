@@ -155,6 +155,7 @@ async fn create_sprites() -> (SpriteMap, SpriteNames) {
             ("instructions_bejeweled", None),
             ("instructions_breakout", None),
             ("instructions_shmup", None),
+            ("instructions_scroll_indicator", None),
         ]);
     }
     
