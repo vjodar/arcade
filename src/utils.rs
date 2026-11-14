@@ -169,8 +169,8 @@ pub enum BlinkTimerResult {
 }
 
 pub struct BlinkTimer {
+	pub blink_count: u8,
 	toggle_timer: Timer,
-	blink_count: u8,
 	is_on: bool,
 	is_complete: bool,
 }

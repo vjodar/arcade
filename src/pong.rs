@@ -2,7 +2,7 @@ use hecs::Entity;
 use macroquad::{
     rand,
     color::{WHITE, BLACK}, 
-    input::{KeyCode, is_key_down, is_key_pressed}, 
+    input::{KeyCode, is_key_down}, 
     math::{Rect, UVec2, Vec2, vec2}, 
     time::get_frame_time,
 };

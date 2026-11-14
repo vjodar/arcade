@@ -60,6 +60,10 @@ impl Sprite {
     pub fn get_source_rect_mut(&mut self) -> Option<&mut Rect> {
         self.source_rect.as_mut()
     }
+
+    pub fn get_source_rect(&self) -> Option<Rect> {
+        self.source_rect
+    }
 	
 	pub fn draw_call(&self, position: Vec2) -> Option<DrawCall> {
         if self.is_visible == false { return None }

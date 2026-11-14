@@ -52,6 +52,11 @@ pub mod components {
         Yes,
         No,
     }
+
+    pub enum ScrollIndicator {
+        Up,
+        Down,
+    }
     
     pub enum SliderState {
         Idle,
@@ -221,8 +226,8 @@ use hecs::World;
         let (_, wheel_y) = mouse_wheel();
         let scroll_signum = match wheel_y.total_cmp(&0.0) {
             Ordering::Equal => return,
-            Ordering::Greater => 1.0,
-            Ordering::Less => -1.0,
+            Ordering::Greater => -1.0,
+            Ordering::Less => 1.0,
         };
         let scroll = SCROLL_RATE * scroll_signum * get_frame_time();
 
@@ -237,9 +242,21 @@ use hecs::World;
     }
 
     pub fn toggle_instructions_scroll_indicator_visibility(ctx: &mut Context) {
-        ctx.world 
-            .query_mut::<>()
+        let Some((top_visibile, bot_visible)) = ctx.world
+            .query_mut::<&mut Sprite>()
+            .with::<&Instructions>()
             .into_iter()
+            .find_map(|spr| spr.get_source_rect().map(|src_r| (spr.size().y, src_r)))
+            .map(|(max_h, src_r)| (src_r.y > 0.0, src_r.bottom() < max_h))
+            else { return };
+
+        ctx.world 
+            .query_mut::<(&ScrollIndicator, &mut Sprite)>()
+            .into_iter()
+            .for_each(|(ind, spr)| spr.set_visible(match ind {
+                ScrollIndicator::Up => top_visibile,
+                ScrollIndicator::Down => bot_visible,
+            }));
     }
     
     pub fn handle_simple_button_press(ctx: &mut Context) -> Option<UiSimpleButtonType> {
@@ -276,6 +293,7 @@ use hecs::World;
     pub fn update_title_screen_schedule(ctx: &mut Context) -> Option<UiSimpleButtonType> {
         press_ui_buttons(&mut ctx.world);
         scroll_instructions_source_rects(&mut ctx.world);
+        toggle_instructions_scroll_indicator_visibility(ctx);
         handle_simple_button_press(ctx)
     }
 
@@ -423,7 +441,7 @@ pub mod entities {
             .into_iter()
             .map(|pos| (
                 Ui,
-                ScrollIndicators,
+                ScrollIndicator::Up,
                 Position(pos),
                 spr.clone_sprite(),
             ));
@@ -432,7 +450,7 @@ pub mod entities {
             .into_iter()
             .map(|pos| (
                 Ui,
-                ScrollIndicators,
+                ScrollIndicator::Down,
                 Position(pos),
                 spr.clone_sprite().flip_y(true),
             ));

@@ -65,8 +65,8 @@ mod consts {
     pub const SHIP_RESPAWN_BLINK_DURATION: f32 = 0.2;
     pub const SHIP_RESPAWN_BLINK_TIMER: Timer = TimerBuilder::new(SHIP_RESPAWN_BLINK_DURATION).build();
     pub const SHIP_RESPAWN_BLINK_COUNT: u8 = 4;
-    pub const SHIP_RESPAWN_NO_FIRE_DURATION: f32 = SHIP_RESPAWN_BLINK_DURATION * SHIP_RESPAWN_BLINK_COUNT as f32 * 0.5;
-    pub const SHIP_RESPAWN_NO_FIRE_TIMER: Timer = TimerBuilder::new(SHIP_RESPAWN_NO_FIRE_DURATION).build();
+    /// How many blinks during respawn before ship allowed to fire again.
+    pub const SHIP_RESPAWN_FIRE_BLINK_COUNT: u8 = SHIP_RESPAWN_BLINK_COUNT / 2;
     pub const SHIP_STEER_SPEED: f32 = 6.0;
     pub const SHIP_THRUST_FORCE: f32 = 120.0;
     pub const SHIP_MAX_VEL: Vec2 = Vec2::splat(100.0);
@@ -1118,11 +1118,13 @@ mod systems {
             })
             .for_each(|(timer, circ, angle, state)| match (timer.update(), state) {
                 (TimerResult::Elapsed, _) => timer.stop(),
-                (TimerResult::Stopped, ShipState::Active) => if is_key_down(KeyCode::Space) {
-                    let pos = pos_outside_hitbox(circ, angle);
-                    ctx.command_buffer.spawn(entities::spawn_missile(pos, angle));
-                    ctx.audio.play_sound(SoundName::AsteroidsLaser);
-                    timer.restart();                
+                (TimerResult::Stopped, ShipState::Active | ShipState::Respawning(BlinkTimer { blink_count: 0..=SHIP_RESPAWN_FIRE_BLINK_COUNT, .. })) => {
+                    if is_key_down(KeyCode::Space) {
+                        let pos = pos_outside_hitbox(circ, angle);
+                        ctx.command_buffer.spawn(entities::spawn_missile(pos, angle));
+                        ctx.audio.play_sound(SoundName::AsteroidsLaser);
+                        timer.restart();
+                    }
                 },
                 _ => (),
             });
