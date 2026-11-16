@@ -25,6 +25,7 @@ pub struct Sprite {
 	scale: Vec2,
 	flip_y: bool,
     rotation: f32,
+    offset: Vec2,
     is_visible: bool,
     source_rect: Option<Rect>,
 }
@@ -37,6 +38,7 @@ impl Sprite {
             scale: vec2(1.0, 1.0),
             flip_y: false,
             rotation: 0.0,
+            offset: Vec2::ZERO,
             is_visible: true,
             source_rect: None,
         }
@@ -84,7 +86,7 @@ impl Sprite {
             rotation: self.rotation,
             pivot: None,
         };
-        Some(DrawCall::Sprite(self.texture.clone(), position - size * 0.5, params))
+        Some(DrawCall::Sprite(self.texture.clone(), (position + self.offset) - size * 0.5, params))
 	}
 	
 	pub fn size(&self) -> Vec2 {
@@ -104,10 +106,13 @@ impl Sprite {
 		}
 	}
 	
-	pub fn flip_y(mut self, b: bool) -> Self {
-		self.set_flip_y(b);
-		self
+	pub fn with_flip_y(self, flip_y: bool) -> Self {
+        Self { flip_y, ..self }
 	}
+
+    pub fn with_offset(self, offset: Vec2) -> Self {
+        Self { offset, ..self }
+    }
 	
 	pub fn set_flip_y(&mut self, b: bool) {
 		self.flip_y = b;
@@ -133,6 +138,10 @@ impl Sprite {
 
     pub fn get_rotation_mut(&mut self) -> &mut f32 {
         &mut self.rotation
+    }
+
+    pub fn get_offset_mut(&mut self) -> &mut Vec2 {
+        &mut self.offset
     }
 }
 

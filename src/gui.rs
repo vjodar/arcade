@@ -7,7 +7,7 @@ mod consts {
 pub mod components {
     use hecs::Entity;
     use macroquad::math::{Rect, Vec2};
-    use crate::{draw::{TextBox, draw_buffer::Text}, utils::rect};
+    use crate::{draw::{TextBox, draw_buffer::Text}, utils::{Timer, rect}};
     use super::consts::SLIDER_KNOB_SIZE;
 
     pub use crate::common::Position;
@@ -16,6 +16,11 @@ pub mod components {
     pub struct HighlightOnMouseover;
     pub struct Instructions;
     pub struct UiRect(pub Rect);
+
+    pub struct SpriteOffsetTimer {
+        pub offset_inc: Vec2,
+        pub timer: Timer,
+    }
 
     #[derive(Default)]
     pub struct UiButton {
@@ -147,6 +152,14 @@ use hecs::World;
                 draw.rect(outer_rect, WHITE, None);
                 draw.rect(inner_rect, BLACK, None);
             });
+    }
+
+    pub fn draw_ui_sprites(world: &mut World, draw: &mut DrawBuffer) {
+        world
+            .query_mut::<(&Position, &Sprite)>()
+            .with::<&Ui>()
+            .into_iter()
+            .for_each(|(&Position(pos), spr)| draw.sprite(spr, pos, None));
     }
 
     pub fn highlight_mouseover_ui_rect(world: &mut World, draw: &mut DrawBuffer) {
@@ -288,12 +301,24 @@ use hecs::World;
         });
     }
 
+    pub fn offset_scroll_indicator_sprites(ctx: &mut Context) {
+        ctx.world 
+            .query_mut::<(&mut Sprite, &mut SpriteOffsetTimer)>()
+            .with::<&ScrollIndicator>()
+            .into_iter()
+            .for_each(|(spr, SpriteOffsetTimer { offset_inc, timer })| if timer.elapsed() {
+                *offset_inc *= -1.0;
+                *spr.get_offset_mut() += *offset_inc;
+            })
+    }
+
     /// Convenience function that bundles systems which update title screen entities
     /// and returns which button the user pressed (Back or Play), if any.
     pub fn update_title_screen_schedule(ctx: &mut Context) -> Option<UiSimpleButtonType> {
         press_ui_buttons(&mut ctx.world);
         scroll_instructions_source_rects(&mut ctx.world);
         toggle_instructions_scroll_indicator_visibility(ctx);
+        offset_scroll_indicator_sprites(ctx);
         handle_simple_button_press(ctx)
     }
 
@@ -305,20 +330,17 @@ use hecs::World;
         draw_ui_text(world, draw);
         highlight_mouseover_ui_rect(world, draw);
     }
-
-    pub fn draw_ui_sprites(world: &mut World, draw: &mut DrawBuffer) {
-        world
-            .query_mut::<(&Position, &Sprite)>()
-            .with::<&Ui>()
-            .into_iter()
-            .for_each(|(&Position(pos), spr)| draw.sprite(spr, pos, None));
-    }
 }
 
 pub mod entities {
     use hecs::{Entity, Bundle, EntityBuilder};
     use macroquad::{color::BLACK, math::{Rect, Vec2, vec2}};
-    use crate::{context::Context, draw::{FontSize, Sprite, TextBox, draw_buffer::Text}, shmup::PLAY_AREA, utils::rect};
+    use crate::{
+        context::Context, 
+        draw::{FontSize, Sprite, TextBox, draw_buffer::Text}, 
+        shmup::PLAY_AREA, 
+        utils::{Timer, TimerBuilder, rect},
+    };
     use super::components::*;
 
     const DEFAULT_BTN_RECT: Rect = rect(vec2(54.0, 20.0));
@@ -436,6 +458,9 @@ pub mod entities {
             ]
         };
 
+        pub const INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC: Vec2 = vec2(0.0, 5.0);
+        pub const INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_TIMER: Timer = TimerBuilder::new(0.5).build();
+
         let spr = ctx.assets.get_sprite("instructions_scroll_indicator");
         let top_indicators = top_positions
             .into_iter()
@@ -443,7 +468,12 @@ pub mod entities {
                 Ui,
                 ScrollIndicator::Up,
                 Position(pos),
-                spr.clone_sprite(),
+                spr.clone_sprite()
+                    .with_offset(INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC * 1.6),
+                SpriteOffsetTimer {
+                    offset_inc: INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC,
+                    timer: INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_TIMER,
+                },
             ));
 
         let bot_indicators = bot_positions
@@ -452,7 +482,13 @@ pub mod entities {
                 Ui,
                 ScrollIndicator::Down,
                 Position(pos),
-                spr.clone_sprite().flip_y(true),
+                spr.clone_sprite()
+                    .with_flip_y(true)
+                    .with_offset(-INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC * 1.6),
+                SpriteOffsetTimer {
+                    offset_inc: -INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC,
+                    timer: INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_TIMER,
+                },
             ));
 
         ctx.world.spawn_batch(std::iter::chain(top_indicators, bot_indicators));
