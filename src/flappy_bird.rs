@@ -147,7 +147,7 @@ fn spawn_bird(ctx: &mut Context) -> Entity {
 fn spawn_pipes_and_checkpoint(ctx: &mut Context) {
     let bottom_end_sprite = ctx.assets.get_sprite("flappy_pipe_end");
     let mut bottom_base_sprite = ctx.assets.get_sprite("flappy_pipe_base");
-    let top_end_sprite = bottom_end_sprite.clone_sprite().flip_y(true);
+    let top_end_sprite = bottom_end_sprite.clone_sprite().with_flip_y(true);
     let mut top_base_sprite = bottom_base_sprite.clone_sprite();
     
     let [end_w, end_h] = top_end_sprite.size().to_array();

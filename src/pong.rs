@@ -13,7 +13,7 @@ use crate::{
     common::Position, 
     context::Context, 
     draw::{ FontSize, DrawOrder, TextBox, draw_buffer::Text}, 
-    gui::{ components::*, entities::*, systems::* }, 
+    gui::{ consts::GuiDrawLayers, components::*, entities::*, systems::* }, 
     physics::{ self, CollisionFilter, CollisionResponse }, 
     utils::{ Timer, TimerResult, rnd_sign, vec2_add, rect },
 };
@@ -62,6 +62,7 @@ const NET_PIECE: Rect = {
 const VS_TEXT_TEXTBOX: TextBox = TextBox::new()
     .font_size(FontSize::Big)
     .padding(Vec2::splat(2.0))
+    .draw_order(GuiDrawLayers::Text.order())
     .background(Some(BLACK));
 const RADIO_BUTTON_LEFT_POS: Vec2 = vec2_add(SCREEN_RECT.center(), vec2(-50.0, 0.0));
 const RADIO_BUTTON_RIGHT_POS: Vec2 = vec2_add(SCREEN_RECT.center(), vec2(50.0, 0.0));
@@ -277,7 +278,7 @@ impl Pong {
         
         ctx.world.clear();
         ctx.world.spawn(winner_text);
-        spawn_default_gameover_menu_buttons(ctx);
+        spawn_default_gameover_screen_entities(ctx);
         
         self.state = State::GameOver;
     }
@@ -310,8 +311,8 @@ fn draw_player_select_connect_lines(ctx: &mut Context) {
     ctx.world 
         .query_mut::<(&UiRadioButton, &Position, &Side, &UiRect)>()
         .into_iter()
-        .filter_map(|(radio_btn, &Position(pos), &side, &UiRect(rect))| match radio_btn.selected {
-            true => Some((pos, side, rect.w * 0.5)),
+        .filter_map(|(radio_btn, &Position(pos), &side, &UiRect(r, _))| match radio_btn.selected {
+            true => Some((pos, side, r.w * 0.5)),
             false => None,
         })
         .for_each(|(pos, side, w)| match side {
@@ -330,7 +331,7 @@ fn draw_player_select_connect_lines(ctx: &mut Context) {
     let points = [p0, p1, p2, p3, p4, p5];
     points.windows(2)
         .map(|w| (w[0], w[1]))
-        .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, None));
+        .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, GuiDrawLayers::Button.order()));
 }
 
 fn check_for_winner(ctx: &mut Context, players: &(PlayerType, PlayerType)) -> Option<&'static str> {
@@ -617,7 +618,7 @@ fn spawn_scoreboards(ctx: &mut Context) {
     
     let left_scoreboard = (
         Side::Left,
-        Scoreboard(start_score),
+        Scoreboard(3),
         Position(vec2(SCREEN_RECT.w * 0.25, y)),
         Text::string(start_score.to_string()),
         params,
@@ -718,7 +719,7 @@ fn spawn_player_select_entities(ctx: &mut Context) {
 
     let surrounding_rect = (
         Ui,
-        UiRect(rect(vec2(170.0, 102.0))),
+        UiRect(rect(vec2(170.0, 102.0)), GuiDrawLayers::Background.order()),
         Position(SCREEN_RECT.center()),
     );
 

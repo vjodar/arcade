@@ -1474,7 +1474,7 @@ impl Systems {
 	fn set_enemy_sprite(world: &mut World, enemy: &Entity, sprite: Sprite) {
 		let query = world.query_one_mut::<&mut Sprite>(*enemy);
 		let spr = query.unwrap();
-		*spr = sprite.flip_y(true);
+		*spr = sprite.with_flip_y(true);
 	}
 	
 	fn update_positions(ctx: &mut Context) {

@@ -92,7 +92,7 @@ impl Enemy {
     ) -> EnemyBundle {
 		let EnemyData { enemy_base_id, ai_id } = defs.enemy_data[id];
         let base_data = &defs.enemy_base_data[enemy_base_id];
-        let sprite = assets.get_sprite(base_data.sprite_id).flip_y(true);
+        let sprite = assets.get_sprite(base_data.sprite_id).with_flip_y(true);
 		let ai = Ai::new(ai_id, position, defs);
         let spawn_position = position + ai.spawn_offset;
 		
@@ -122,7 +122,7 @@ impl Enemy {
         assets: &Assets,        
     ) -> impl hecs::Bundle {
         let base_data = &defs.enemy_base_data[base_data_id];
-        let sprite = assets.get_sprite(base_data.sprite_id).flip_y(true);
+        let sprite = assets.get_sprite(base_data.sprite_id).with_flip_y(true);
 		
 		(
             sprite,

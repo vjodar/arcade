@@ -135,7 +135,7 @@ mod entities {
                 text_box: UI_TEXT_BOX,
                 text: VOLUME_LABEL_TEXT
             },
-            UiRect(VOLUME_CONTROL_RECT),
+            UiRect(VOLUME_CONTROL_RECT, None),
             PauseMenu,
         );
 
