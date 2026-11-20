@@ -49,7 +49,7 @@ pub mod consts {
 
     impl GuiDrawLayers {
         pub const fn order(self) -> Option<DrawOrder> {
-            Some(DrawOrder(0, self as u32))
+            Some(DrawOrder(u32::MAX, self as u32))
         }
     }
 }

@@ -21,7 +21,6 @@ use crate::{
 enum DrawLayers {    
     Scoreboard,
     Game,
-    Text,
 }
 
 impl DrawLayers {
@@ -255,6 +254,8 @@ impl Pong {
                 draw_text(ctx);
             }
             State::GameOver => {
+                draw_rects(ctx);
+                draw_text(ctx);
                 draw_title_screen_schedule(ctx);
             }
         }
@@ -265,7 +266,7 @@ impl Pong {
     fn transition_to_gameover(&mut self, ctx: &mut Context, winner_string: &'static str) {
         let text_box = TextBox::new()
             .font_size(FontSize::Big)
-            .draw_order(DrawLayers::Text.order());
+            .draw_order(GuiDrawLayers::Text.order());
         
         let winner_text = (
             Position(SCREEN_RECT.center()),
@@ -276,7 +277,6 @@ impl Pong {
             }
         );
         
-        ctx.world.clear();
         ctx.world.spawn(winner_text);
         spawn_default_gameover_screen_entities(ctx);
         
@@ -615,24 +615,19 @@ fn spawn_scoreboards(ctx: &mut Context) {
     let start_score = 0;
     let y = SCREEN_RECT.h * 0.25;
     let params = TextBox::new().font_scale(2).draw_order(DrawLayers::Scoreboard.order());
-    
-    let left_scoreboard = (
-        Side::Left,
-        Scoreboard(3),
-        Position(vec2(SCREEN_RECT.w * 0.25, y)),
-        Text::string(start_score.to_string()),
-        params,
-    );
-    
-    let right_scoreboard = (
-        Side::Right,
+    let side_pos = [
+        (Side::Left, vec2(SCREEN_RECT.w * 0.25, y)),
+        (Side::Right, vec2(SCREEN_RECT.w * 0.75, y)),
+    ];
+    let batch = side_pos.into_iter().map(|(side, pos)| (
+        side,
         Scoreboard(start_score),
-        Position(vec2(SCREEN_RECT.w * 0.75, y)),
+        Position(pos),
         Text::string(start_score.to_string()),
         params,
-    );
+    ));
     
-    ctx.world.spawn_batch([left_scoreboard, right_scoreboard]);
+    ctx.world.spawn_batch(batch);
 }
 
 fn spawn_ball(ctx: &mut Context, phys: &mut PhysicsWorld) {
