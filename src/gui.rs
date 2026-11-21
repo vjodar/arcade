@@ -56,7 +56,7 @@ pub mod consts {
 
 pub mod components {
     use hecs::Entity;
-    use macroquad::math::{Rect, Vec2};
+    use macroquad::{input::{KeyCode, is_key_pressed}, math::{Rect, Vec2}};
     use crate::{draw::{DrawOrder, TextBox, draw_buffer::Text}, utils::rect};
     use super::consts::SLIDER_KNOB_SIZE;
 
@@ -101,6 +101,16 @@ pub mod components {
     pub enum UiSimpleButtonType {
         Yes,
         No,
+    }
+
+    impl UiSimpleButtonType {
+        pub fn get_key_pressed() -> Option<Self> {
+            match (is_key_pressed(KeyCode::Space), is_key_pressed(KeyCode::Backspace)) {
+                (true, false) => Some(UiSimpleButtonType::Yes),
+                (false, true) => Some(UiSimpleButtonType::No),
+                _ => None
+            }
+        }
     }
 
     pub enum ScrollIndicator {
@@ -317,6 +327,7 @@ use hecs::World;
                 true => Some(*btn_type),
                 false => None,
             })
+            .or_else(UiSimpleButtonType::get_key_pressed)
     }
 
     pub fn handle_radio_button_press(ctx: &mut Context) {
@@ -447,7 +458,7 @@ pub mod entities {
     }
 
     pub fn spawn_default_gameover_menu_buttons(ctx: &mut Context) {
-        let mut play_btn_bundle = new_button_builder(GAMEOVER_PLAY_BTN_POS, " Play Again");
+        let mut play_btn_bundle = new_button_builder(GAMEOVER_PLAY_BTN_POS, "Play Again");
         let play_btn = play_btn_bundle.add(UiSimpleButtonType::Yes).build();
         ctx.world.spawn(play_btn);
 
