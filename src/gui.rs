@@ -214,14 +214,6 @@ use hecs::World;
             });
     }
 
-    pub fn draw_ui_sprites(world: &mut World, draw: &mut DrawBuffer) {
-        world
-            .query_mut::<(&Position, &Sprite)>()
-            .with::<&Ui>()
-            .into_iter()
-            .for_each(|(&Position(pos), spr)| draw.sprite(spr, pos, None));
-    }
-
     pub fn highlight_mouseover_ui_rect(world: &mut World, draw: &mut DrawBuffer) {
         let mouse = get_virtual_mouse();
 
@@ -510,41 +502,38 @@ pub mod entities {
         pub const INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_TIMER: Timer = TimerBuilder::new(0.5).build();
 
         let spr = ctx.assets.get_sprite("instructions_scroll_indicator");
-        let indicator_entity = |(ind, spr, pos)| (
+        let indicator_entity = |(ind, pos, spr, offset_inc)| (
             Ui,
             ind,
             Position(pos),
             spr,
             GuiDrawLayers::InstructionScrollIndicator.order(),
+            SpriteOffsetTimer {
+                offset_inc,
+                timer: INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_TIMER,
+            },
         );
         let top_indicators = top_positions
             .into_iter()
             .map(|pos| (
-                Ui,
-                ScrollIndicator::Up,
-                Position(pos),
-                spr.clone_sprite()
-                    .with_offset(INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC * 1.6),
-                SpriteOffsetTimer {
-                    offset_inc: INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC,
-                    timer: INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_TIMER,
-                },
-            ));
+                ScrollIndicator::Up, 
+                pos, 
+                spr.clone().with_offset(INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC * 1.6),
+                INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC
+            ))
+            .map(indicator_entity);
 
         let bot_indicators = bot_positions
             .into_iter()
             .map(|pos| (
-                Ui,
                 ScrollIndicator::Down,
-                Position(pos),
+                pos,
                 spr.clone_sprite()
                     .with_flip_y(true)
                     .with_offset(-INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC * 1.6),
-                SpriteOffsetTimer {
-                    offset_inc: -INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC,
-                    timer: INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_TIMER,
-                },
-            ));
+                -INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_INC,
+            ))
+            .map(indicator_entity);
 
         ctx.world.spawn_batch(std::iter::chain(top_indicators, bot_indicators));
     }
