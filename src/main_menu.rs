@@ -125,7 +125,12 @@ mod components {
 
 mod entities {
     use macroquad::math::Vec2;
-    use crate::{context::Context, draw::draw_buffer::Text, common::Position, gui::components::*};
+    use crate::{
+        context::Context, 
+        draw::draw_buffer::Text, 
+        common::Position, 
+        gui::{components::*, consts::GuiDrawLayers},
+    };
     use super::{
         GRID_POSITIONS, 
         CARD_LABELS_THUMBNAILS, 
@@ -149,7 +154,7 @@ mod entities {
                         text_box: CARD_LABEL_TEXTBOX, 
                         text: Text::Str(label_name), 
                     },
-                    UiRect(CARD_RECT),
+                    UiRect(CARD_RECT, GuiDrawLayers::Button.order()),
                     HighlightOnMouseover,
                     Thumbnail(ctx.assets.get_sprite(spr_name))
                 )

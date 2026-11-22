@@ -227,6 +227,7 @@ impl TextBox {
         let (font, font_size) = fonts.get_font(font_size);
         let font_scale = font_scale as f32;
         let TextDimensions { width, height, offset_y } = measure_text(text, font, font_size, font_scale);
+        let width = width - font_scale; // removing the last char's trailing whitespace.
         let text_rect = Rect::new(0.0, -offset_y, width, height);
         let text_size = vec2(width, height);
         let box_size = text_size + padding * 2.0;

@@ -5,33 +5,34 @@ use macroquad::prelude::{
 };
 use hecs::{ Entity };
 use crate::{
-    FRAMERATE, 
-    Context, 
-    audio::SoundName, 
-    common::{ 
+    Context, FRAMERATE, audio::SoundName, common::{ 
         Position, 
         Velocity, 
         apply_velocity, 
         update_sprites,
-    }, 
-    draw::{
-        DrawOrder,
-        Sprite,
-        TextBox,
+    }, draw::{
+        DrawOrder, 
+        FontSize, 
+        Sprite, 
+        TextBox, 
         draw_buffer::Text,
-    }, 
-    utils::{ 
+    }, gui::{
+        consts::GuiDrawLayers,
+        components::UiSimpleButtonType,
+        entities::{
+            spawn_default_gameover_screen_entities, 
+            spawn_default_title_screen_entities
+        }, 
+        systems::{
+            draw_title_screen_schedule, 
+            handle_simple_button_press, 
+            press_ui_buttons, 
+            update_title_screen_schedule,
+        },
+    }, utils::{ 
         Timer, 
         TimerBuilder,
         TimerResult,
-    },
-    gui::{
-        entities::spawn_default_title_screen_entities,
-        components::UiSimpleButtonType,
-        systems::{
-            update_title_screen_schedule,
-            draw_title_screen_schedule,
-        },
     },
 };
 
@@ -52,9 +53,12 @@ const GROUND_RECT: Rect = {
     Rect::new(PLAY_AREA.x, y, PLAY_AREA.w, h)
 };
 const TEXT_BOX: TextBox = TextBox::new()
+    .font_size(FontSize::Small)
+    .font_scale(2)
     .background(Some(BLACK))
     .padding(Vec2::splat(2.0))
     .draw_order(DrawLayer::Text.order());
+const SCORE_TEXT_BOX: TextBox = TEXT_BOX.border(Some(WHITE));
 const GRAVITY: f32 = 9.0 * FRAMERATE;
 const TERMINAL_VELOCITY: f32 = 4.0 * FRAMERATE;
 const JUMP_BTN: KeyCode = KeyCode::Space;
@@ -226,35 +230,28 @@ fn spawn_ground(ctx: &mut Context) {
     ctx.world.spawn_batch(ground_pieces);
 }
 
-fn spawn_gameover_text(ctx: &mut Context) {
-    let t = (
-        Position(PLAY_AREA.center()),
-        Text::Str("Game Over"),
-        TEXT_BOX.font_scale(2),
-    );
-    ctx.world.spawn(t);
-}
-
-fn spawn_play_again_text(ctx: &mut Context) {
-    let Vec2 { x, y } = PLAY_AREA.center();
-    let y = y + 48.0;
-    let text = (
-        Position(vec2(x, y)),
-        Text::Str("Spacebar to play again"),
-        TEXT_BOX,
-    );
-    ctx.world.spawn(text);
+fn transition_to_gameover_play_again(ctx: &mut Context) {
+    ctx.world
+        .query_mut::<(&mut Position, &mut TextBox)>()
+        .with::<&Score>()
+        .into_iter()
+        .for_each(|(Position(pos), text_box)| {
+            *pos = PLAY_AREA.center();
+            *text_box = text_box.border(None).draw_order(GuiDrawLayers::Text.order());
+        });
+    spawn_default_gameover_screen_entities(ctx);
 }
 
 fn spawn_scoreboard(ctx: &mut Context) {
     let Vec2 { x, y } = PLAY_AREA.center();
     let y = y * 0.25;
+    let score = 0;
     
     let scoreboard = (
-        Score(0),
+        Score(score),
         Position(vec2(x, y)),
-        Text::string("Score: 0"),
-        TEXT_BOX,
+        Text::string(score.to_string()),
+        SCORE_TEXT_BOX,
     );
     ctx.world.spawn(scoreboard);
 }
@@ -264,7 +261,7 @@ fn spawn_title_text(ctx: &mut Context) {
         Title,
         Position(PLAY_AREA.center()),
         Text::Str("Flappy Bird"),
-        TEXT_BOX.font_scale(2),
+        TEXT_BOX,
     );
     ctx.world.spawn(title_text);
 }
@@ -355,7 +352,7 @@ impl FlappyBird {
                 clamp_bird_to_ceiling(ctx, player_id);
                 clamp_bird_to_ground(ctx, player_id);
                 if let TimerResult::Elapsed = play_again_timer.update() {
-                    spawn_play_again_text(ctx);
+                    transition_to_gameover_play_again(ctx);
                     self.state = State::GameOverPlayAgain;
                 }
             },
@@ -365,8 +362,11 @@ impl FlappyBird {
                 apply_velocity(ctx);
                 clamp_bird_to_ceiling(ctx, player_id);
                 clamp_bird_to_ground(ctx, player_id);
-                if is_key_pressed(KeyCode::Space) {
-                    self.state = State::Init;
+                press_ui_buttons(&mut ctx.world);
+                match handle_simple_button_press(ctx) {
+                    Some(UiSimpleButtonType::Yes) => self.state = State::Init,
+                    Some(UiSimpleButtonType::No) => return Some("MainMenu"),
+                    None => (),
                 }
             }
 		};
@@ -379,6 +379,7 @@ impl FlappyBird {
                 draw_sprites(ctx);
                 draw_ground_bg(ctx);
                 draw_text(ctx);
+                draw_title_screen_schedule(ctx);
             }
         }        
 		
@@ -397,7 +398,7 @@ fn draw_sprites(ctx: &mut Context) {
     ctx.world
         .query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>()
         .into_iter()
-        .for_each(|(Position(ref pos), spr, ord)| ctx.draw.sprite(spr, *pos, *ord));
+        .for_each(|(&Position(pos), spr, ord)| ctx.draw.sprite(spr, pos, *ord));
 }
 
 fn draw_ground_bg(ctx: &mut Context) {
@@ -542,7 +543,7 @@ fn score_passed_pipes(ctx: &mut Context, player_id: Entity) {
             .into_iter()
             .for_each(|(Score(score), text)| {
                 *score += score_increase;
-                text.set(format!("Score: {}", *score));
+                text.set(score.to_string());
             });
     }
 
@@ -582,12 +583,6 @@ fn transition_to_gameover(ctx: &mut Context, player_id: Entity) -> State {
     spr.set_flip_y(true);
     spr.set_animating(false);
     *spr.get_rotation_mut() = 0.0;
-    
-    // Spawn Game over text, move scoreboard text below it
-    spawn_gameover_text(ctx);
-    for Position(ref mut pos) in ctx.world.query_mut::<&mut Position>().with::<&Score>() {
-        pos.y = PLAY_AREA.center().y + 24.0;
-    }
     
     State::GameOver(Timer::new(PLAY_AGAIN_TIMER, true))
 }

@@ -1,13 +1,63 @@
-mod consts {
-    use macroquad::math::Vec2;
-    
+pub mod consts {
+    use macroquad::{color::BLACK, math::{Rect, Vec2, vec2}};
+    use crate::{SCREEN_RECT, draw::{DrawOrder, FontSize, TextBox}, utils::rect};    
+
+    pub const DEFAULT_BTN_RECT: Rect = rect(vec2(54.0, 20.0));
+    pub const DEFAULT_BTN_Y_POS: f32 = SCREEN_RECT.bottom() - DEFAULT_BTN_RECT.h;
+    pub const PLAY_BTN_POS: Vec2 = Vec2 {
+        x: SCREEN_RECT.right() * 0.65,
+        y: DEFAULT_BTN_Y_POS,
+    };
+    pub const BACK_BTN_POS: Vec2 = Vec2 {
+        x: SCREEN_RECT.right() * 0.35,
+        y: DEFAULT_BTN_Y_POS,
+    };
+    pub const INSTRUCTIONS_POSITION: Vec2 = Vec2 { 
+        x: SCREEN_RECT.x + SCREEN_RECT.w * 0.5, 
+        y: SCREEN_RECT.y + SCREEN_RECT.h * 0.44
+    };
+    pub const INSTRUCTIONS_SIZE: Vec2 = vec2(192.0, 120.0);
+    pub const INSTRUCTIONS_SOURCE_RECT: Rect = Rect::new(0.0, 0.0, INSTRUCTIONS_SIZE.x, INSTRUCTIONS_SIZE.y);
+    pub const BUTTON_TEXT_BOX: TextBox = TextBox::new()
+        .font_size(FontSize::Big)
+        .draw_order(GuiDrawLayers::Text.order());
     pub const SLIDER_KNOB_SIZE: Vec2 = Vec2::new(5.0, 8.0);
+    pub const UI_TITLE_TEXT_TEXTBOX: TextBox = TextBox::new()
+        .align(vec2(0.5, 0.0))
+        .font_size(FontSize::Big)
+        .font_scale(2)
+        .padding(Vec2::splat(5.0))
+        .draw_order(GuiDrawLayers::Text.order());
+    pub const GAMEOVER_UI_POSITION: Vec2 = SCREEN_RECT.center();
+    pub const GAMEOVER_UI_BG_RECT_SIZE: Vec2 = vec2(140.0, 100.0);
+    pub const GAMEOVER_UI_RECT: Rect = rect(GAMEOVER_UI_BG_RECT_SIZE).offset(GAMEOVER_UI_POSITION);
+    pub const GAMEOVER_BTN_Y_POS: f32 = GAMEOVER_UI_RECT.bottom() - DEFAULT_BTN_RECT.h;
+    pub const GAMEOVER_PLAY_BTN_POS: Vec2 = vec2(PLAY_BTN_POS.x, GAMEOVER_BTN_Y_POS);
+    pub const GAMEOVER_BACK_BTN_POS: Vec2 = vec2(BACK_BTN_POS.x, GAMEOVER_BTN_Y_POS);
+    pub const RADIO_BTN_TEXT_BOX: TextBox = TextBox::new()
+        .font_size(FontSize::Big)
+        .draw_order(GuiDrawLayers::Text.order())
+        .background(Some(BLACK));
+
+    pub enum GuiDrawLayers {
+        Background,
+        Button,
+        Text,
+        InstructionTexture,
+        InstructionScrollIndicator, 
+    }
+
+    impl GuiDrawLayers {
+        pub const fn order(self) -> Option<DrawOrder> {
+            Some(DrawOrder(u32::MAX, self as u32))
+        }
+    }
 }
 
 pub mod components {
     use hecs::Entity;
-    use macroquad::math::{Rect, Vec2};
-    use crate::{draw::{TextBox, draw_buffer::Text}, utils::{Timer, rect}};
+    use macroquad::{input::{KeyCode, is_key_pressed}, math::{Rect, Vec2}};
+    use crate::{draw::{DrawOrder, TextBox, draw_buffer::Text}, utils::{Timer, rect}};
     use super::consts::SLIDER_KNOB_SIZE;
 
     pub use crate::common::Position;
@@ -15,7 +65,7 @@ pub mod components {
     pub struct Ui;
     pub struct HighlightOnMouseover;
     pub struct Instructions;
-    pub struct UiRect(pub Rect);
+    pub struct UiRect(pub Rect, pub Option<DrawOrder>);
 
     pub struct SpriteOffsetTimer {
         pub offset_inc: Vec2,
@@ -56,6 +106,16 @@ pub mod components {
     pub enum UiSimpleButtonType {
         Yes,
         No,
+    }
+
+    impl UiSimpleButtonType {
+        pub fn get_key_pressed() -> Option<Self> {
+            match (is_key_pressed(KeyCode::Space), is_key_pressed(KeyCode::Backspace)) {
+                (true, false) => Some(UiSimpleButtonType::Yes),
+                (false, true) => Some(UiSimpleButtonType::No),
+                _ => None
+            }
+        }
     }
 
     pub enum ScrollIndicator {
@@ -118,10 +178,7 @@ use hecs::World;
         time::get_frame_time,
     };
     use crate::{
-        context::Context, 
-        draw::{Sprite, draw_buffer::DrawBuffer}, 
-        get_virtual_mouse, 
-        utils::{rect, rect_outline},
+        context::Context, draw::{DrawOrder, Sprite, draw_buffer::DrawBuffer}, get_virtual_mouse, utils::{rect, rect_outline},
     };
     use super::components::*;
 
@@ -129,8 +186,11 @@ use hecs::World;
         world 
             .query_mut::<(&Position, &UiRect)>()
             .into_iter()
-            .map(|(&Position(pos), &UiRect(rect))| rect.offset(pos))
-            .for_each(|rect| draw.rect_lines(rect, 1.0, WHITE, None));
+            .map(|(&Position(pos), &UiRect(rect, ord))| (rect.offset(pos), ord))
+            .for_each(|(rect, ord)| {
+                draw.rect(rect, BLACK, ord);
+                draw.rect_lines(rect, 1.0, WHITE, ord);
+            });
     }
 
     pub fn draw_ui_text(world: &mut World, draw: &mut DrawBuffer) {
@@ -169,12 +229,12 @@ use hecs::World;
             .query_mut::<(&Position, &UiRect)>()
             .with::<&HighlightOnMouseover>()
             .into_iter()
-            .map(|(&Position(pos), &UiRect(rect))| rect.offset(pos))
-            .find_map(|btn_rect| match btn_rect.contains(mouse) {
-                true => Some(rect_outline(btn_rect, 2.0)),
+            .map(|(&Position(pos), &UiRect(rect, ord))| (rect.offset(pos), ord))
+            .find_map(|(btn_rect, ord)| match btn_rect.contains(mouse) {
+                true => Some((rect_outline(btn_rect, 2.0), ord)),
                 false => None,
             })
-            .map(|rect| draw.rect_lines(rect, 1.0, WHITE, None));
+            .map(|(rect, ord)| draw.rect_lines(rect, 1.0, WHITE, ord));
     }
 
     pub fn grab_slider(world: &mut World) {
@@ -226,7 +286,7 @@ use hecs::World;
         world 
             .query_mut::<(&UiRect, &Position, &mut UiButton)>()
             .into_iter()
-            .find_map(|(&UiRect(r), &Position(p), btn)| match r.offset(p).contains(mouse) {
+            .find_map(|(&UiRect(r, _), &Position(p), btn)| match r.offset(p).contains(mouse) {
                 true => Some(btn),
                 false => None,
             })
@@ -280,6 +340,7 @@ use hecs::World;
                 true => Some(*btn_type),
                 false => None,
             })
+            .or_else(UiSimpleButtonType::get_key_pressed)
     }
 
     pub fn handle_radio_button_press(ctx: &mut Context) {
@@ -330,35 +391,26 @@ use hecs::World;
         draw_ui_text(world, draw);
         highlight_mouseover_ui_rect(world, draw);
     }
+
+    pub fn draw_ui_sprites(world: &mut World, draw: &mut DrawBuffer) {
+        world
+            .query_mut::<(&Position, &Sprite, &Option<DrawOrder>)>()
+            .with::<&Ui>()
+            .into_iter()
+            .for_each(|(&Position(pos), spr, &ord)| draw.sprite(spr, pos, ord));
+    }
 }
 
 pub mod entities {
     use hecs::{Entity, Bundle, EntityBuilder};
-    use macroquad::{color::BLACK, math::{Rect, Vec2, vec2}};
+    use macroquad::math::{Vec2, vec2};
     use crate::{
-        context::Context, 
-        draw::{FontSize, Sprite, TextBox, draw_buffer::Text}, 
-        shmup::PLAY_AREA, 
+        SCREEN_RECT,        
+        context::Context,         
+        draw::{Sprite, draw_buffer::Text},
         utils::{Timer, TimerBuilder, rect},
     };
-    use super::components::*;
-
-    const DEFAULT_BTN_RECT: Rect = rect(vec2(54.0, 20.0));
-    const DEFAULT_BTN_Y_POS: f32 = PLAY_AREA.bottom() * 0.9;
-    const PLAY_BTN_POS: Vec2 = Vec2 {
-        x: PLAY_AREA.right() * 0.65,
-        y: DEFAULT_BTN_Y_POS,
-    };
-    const BACK_BTN_POS: Vec2 = Vec2 {
-        x: PLAY_AREA.right() * 0.35,
-        y: DEFAULT_BTN_Y_POS,
-    };
-    const INSTRUCTIONS_POSITION: Vec2 = Vec2 { 
-        x: PLAY_AREA.x + PLAY_AREA.w * 0.5, 
-        y: PLAY_AREA.y + PLAY_AREA.h * 0.44
-    };
-    const INSTRUCTIONS_SIZE: Vec2 = vec2(192.0, 120.0);
-    const INSTRUCTIONS_SOURCE_RECT: Rect = Rect::new(0.0, 0.0, INSTRUCTIONS_SIZE.x, INSTRUCTIONS_SIZE.y);
+    use super::{components::*, consts::*};
 
     pub fn new_main_menu_button_builder(position: Vec2) -> EntityBuilder {
         new_button_builder(position, "Main Menu")
@@ -379,12 +431,12 @@ pub mod entities {
             (
                 Ui,
                 UiButton::default(),
-                UiRect(DEFAULT_BTN_RECT),
+                UiRect(DEFAULT_BTN_RECT, GuiDrawLayers::Button.order()),
                 HighlightOnMouseover,
                 Position(position),
                 UiText {
                     pos: Vec2::ZERO, 
-                    text_box: TextBox::new().font_size(FontSize::Big),
+                    text_box: BUTTON_TEXT_BOX,
                     text: Text::Str(label),
                 },
             )
@@ -401,20 +453,15 @@ pub mod entities {
             Instructions,
             Position(INSTRUCTIONS_POSITION),
             instructions_sprite,
-            UiRect(rect(INSTRUCTIONS_SIZE)),
+            GuiDrawLayers::InstructionTexture.order(),
+            UiRect(rect(INSTRUCTIONS_SIZE), GuiDrawLayers::Background.order()),
         )
     }
 
     pub fn new_ui_title_text_bundle(title: &'static str) -> impl Bundle {
-        const UI_TITLE_TEXT_TEXTBOX: TextBox = TextBox::new()
-            .align(vec2(0.5, 0.0))
-            .font_size(FontSize::Big)
-            .font_scale(2)
-            .padding(Vec2::splat(5.0));
-
         (
             Ui,
-            Position(vec2(PLAY_AREA.right() * 0.5, PLAY_AREA.top())),
+            Position(vec2(SCREEN_RECT.right() * 0.5, SCREEN_RECT.top())),
             UiText {
                 pos: Vec2::ZERO,
                 text_box: UI_TITLE_TEXT_TEXTBOX,
@@ -436,14 +483,15 @@ pub mod entities {
     }
 
     pub fn spawn_default_gameover_menu_buttons(ctx: &mut Context) {
-        let mut play_btn_bundle = new_button_builder(PLAY_BTN_POS, " Play Again");
+        let mut play_btn_bundle = new_button_builder(GAMEOVER_PLAY_BTN_POS, "Play Again");
         let play_btn = play_btn_bundle.add(UiSimpleButtonType::Yes).build();
         ctx.world.spawn(play_btn);
 
-        let mut back_btn_bundle = new_button_builder(BACK_BTN_POS, "Main Menu");
+        let mut back_btn_bundle = new_button_builder(GAMEOVER_BACK_BTN_POS, "Main Menu");
         let back_btn = back_btn_bundle.add(UiSimpleButtonType::No).build();
         ctx.world.spawn(back_btn);
     }
+
     pub fn spawn_insctruction_scroll_indicators(ctx: &mut Context) {
         let [x, y] = INSTRUCTIONS_POSITION.to_array();
         let [w, h] = INSTRUCTIONS_SIZE.to_array();
@@ -462,6 +510,13 @@ pub mod entities {
         pub const INSTRUCTIONS_SCROLL_INDICATOR_OFFSET_TIMER: Timer = TimerBuilder::new(0.5).build();
 
         let spr = ctx.assets.get_sprite("instructions_scroll_indicator");
+        let indicator_entity = |(ind, spr, pos)| (
+            Ui,
+            ind,
+            Position(pos),
+            spr,
+            GuiDrawLayers::InstructionScrollIndicator.order(),
+        );
         let top_indicators = top_positions
             .into_iter()
             .map(|pos| (
@@ -509,6 +564,18 @@ pub mod entities {
         spawn_insctruction_scroll_indicators(ctx);
     }
 
+    pub fn spawn_default_gameover_screen_entities(ctx: &mut Context) {
+        let gameover_bg = (
+            Ui,
+            UiRect(rect(GAMEOVER_UI_BG_RECT_SIZE), GuiDrawLayers::Background.order()),
+            Position(GAMEOVER_UI_POSITION),
+        );
+
+        ctx.world.spawn(gameover_bg);
+
+        spawn_default_gameover_menu_buttons(ctx);
+    }
+
     pub fn spawn_radio_buttons(
         ctx: &mut Context, 
         top_btn_label: &'static str,
@@ -516,52 +583,35 @@ pub mod entities {
         position: Vec2,
         is_top_selected: bool,
     ) -> [Entity; 2] {
-        const RADIO_BTN_TEXT_BOX: TextBox = TextBox::new()
-            .font_size(FontSize::Big)
-            .background(Some(BLACK));
-
         let btn_ids = ctx.world.reserve_entities(2).collect::<Vec<_>>();
         let top_btn_id = btn_ids[0];
         let bot_btn_id = btn_ids[1];
+
+        let btn_entity = |pos, (selected, sibling), label| (
+            Ui,
+            Position(pos),
+            UiRadioButton {
+                selected,
+                sibling,
+            },
+            UiButton::default(),
+            UiRect(DEFAULT_BTN_RECT, GuiDrawLayers::Button.order()),
+            HighlightOnMouseover,
+            UiText {
+                pos: Vec2::ZERO, 
+                text_box: RADIO_BTN_TEXT_BOX,
+                text: Text::Str(label),
+            },
+        );
         
         ctx.world.insert(
             top_btn_id, 
-            (
-                Ui,
-                Position(position + vec2(0.0, -16.0)),
-                UiRadioButton {
-                    selected: is_top_selected,
-                    sibling: bot_btn_id,
-                },
-                UiButton::default(),
-                UiRect(DEFAULT_BTN_RECT),
-                HighlightOnMouseover,
-                UiText {
-                    pos: Vec2::ZERO, 
-                    text_box: RADIO_BTN_TEXT_BOX,
-                    text: Text::Str(top_btn_label),
-                },
-            )
+            btn_entity(position + vec2(0.0, -16.0), (is_top_selected, bot_btn_id), top_btn_label),
         ).unwrap();
 
         ctx.world.insert(
             bot_btn_id, 
-            (
-                Ui,
-                Position(position + vec2(0.0, 16.0)),
-                UiRadioButton {
-                    selected: !is_top_selected,
-                    sibling: top_btn_id,
-                },
-                UiButton::default(),
-                UiRect(DEFAULT_BTN_RECT),
-                HighlightOnMouseover,
-                UiText {
-                    pos: Vec2::ZERO, 
-                    text_box: RADIO_BTN_TEXT_BOX,
-                    text: Text::Str(bot_btn_label),
-                },
-            )
+            btn_entity(position + vec2(0.0, 16.0), (!is_top_selected, top_btn_id), bot_btn_label),
         ).unwrap();
 
         [top_btn_id, bot_btn_id]
