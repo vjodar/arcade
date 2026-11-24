@@ -12,7 +12,6 @@ use crate::{
     draw::draw_buffer::Text, 
     particles::{emitters::EmitterName, systems as particle_systems}, 
     utils::{ TimerResult, shuffle },
-    get_virtual_mouse, 
     gui::{
         components::UiSimpleButtonType,
         systems::{update_title_screen_schedule, draw_title_screen_schedule},
@@ -159,9 +158,9 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) -> Option<&'static str> {
             run_despawn_queue(ctx, phys, &mut score_inc, drop_rate);
             ctx.particle_emitter.run_on(&mut ctx.world);
             
-            #[cfg(debug_assertions)]
-            {
+            #[cfg(debug_assertions)] {
                 use macroquad::input::{KeyCode, is_key_pressed};
+                use crate::get_virtual_mouse;
 
                 let selected = if is_key_pressed(KeyCode::Key1) { Some(PowerupType::Ball)        
                     } else if is_key_pressed(KeyCode::Key2) { Some(PowerupType::Barrier) 
@@ -265,11 +264,12 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             draw_text(ctx);
             draw_ui_bars(ctx);
             
-            #[cfg(debug_assertions)]
-            if false {
-                use macroquad::prelude::GREEN;
-                phys.iter_rects().for_each(|r| ctx.draw.rect_lines(r, 1.0, GREEN, None));
-            }            
+            #[cfg(debug_assertions)] {
+                if false {
+                    use macroquad::prelude::GREEN;
+                    phys.iter_rects().for_each(|r| ctx.draw.rect_lines(r, 1.0, GREEN, None));
+                }
+            }
         },
         
         State::GameOver { msg, final_score, levels_completed } => {
@@ -1286,8 +1286,7 @@ fn run_despawn_queue(ctx: &mut Context, phys: &mut PhysicsWorld, score_inc: &mut
                 }
             },
         }
-        
-        // TODO: Don't need buffer, update spawns to go directly to world.                
+                       
         ctx.command_buffer.run_on(&mut ctx.world); 
         
         ctx.world.despawn(id).unwrap();                

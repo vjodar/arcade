@@ -29,7 +29,7 @@ struct Item<I, F> {
 #[derive(Copy, Clone)]
 pub struct Collision<I> {
     pub id: I,
-    #[allow(dead_code)] // TODO
+    #[allow(dead_code)]
     pub position: Vec2,
 }
 

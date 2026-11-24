@@ -66,14 +66,14 @@ impl App {
 			"MainMenu" => MainMenuApp(MainMenu::new(ctx)),
 			"FlappyBird" => FlappyBirdApp(FlappyBird::new(ctx)),
 			"Pong" => PongApp(Pong::new(ctx)),
-			"Breakout" => BreakoutApp(Breakout::new(ctx)),
-			"Roguelike" => RoguelikeApp(Roguelike::new()),
-			"Match3" => Match3App(Match3::new(ctx)),
-			"Shmup" => ShmupApp(Shmup::new(ctx)),
-			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
-            "ParticleEditor" => ParticleEditorApp(ParticleEditor::new(ctx)),
             "Asteroids" => AsteroidsApp(Asteroids::new(ctx)),
             "Bejeweled" => BejeweledApp(Bejeweled::new(ctx)),
+			"Breakout" => BreakoutApp(Breakout::new(ctx)),
+			"Shmup" => ShmupApp(Shmup::new(ctx)),
+			"Roguelike" => RoguelikeApp(Roguelike::new()),
+			"Match3" => Match3App(Match3::new(ctx)),
+			"ShmupConstructionKit" => ShmupConstructionKitApp(ShmupConstructionKit::new(ctx)),
+            "ParticleEditor" => ParticleEditorApp(ParticleEditor::new(ctx)),
 			
 			&_ => panic!("\n'{name}' is not a valid app name!\n"),
 		}
@@ -86,14 +86,14 @@ impl App {
 			MainMenuApp(app) => app.update(ctx),
 			FlappyBirdApp(app) => app.update(ctx),
 			PongApp(app) => app.update(ctx),
-			BreakoutApp(app) => app.update(ctx),
-			RoguelikeApp(app) => app.update(),
-			Match3App(app) => app.update(ctx),
-			ShmupApp(app) => app.update(ctx),
-			ShmupConstructionKitApp(app) => app.update(ctx),
-            ParticleEditorApp(app) => app.update(ctx),
             AsteroidsApp(app) => app.update(ctx),
             BejeweledApp(app) => app.update(ctx),
+			BreakoutApp(app) => app.update(ctx),
+			ShmupApp(app) => app.update(ctx),
+			RoguelikeApp(app) => app.update(),
+			Match3App(app) => app.update(ctx),
+			ShmupConstructionKitApp(app) => app.update(ctx),
+            ParticleEditorApp(app) => app.update(ctx),
 		}
 	}
 }
@@ -146,9 +146,6 @@ async fn main() {
     let mut pause_menu = pause_menu::PauseMenu::new();
     
 	loop {
-        // Close program
-		if is_key_pressed(KeyCode::Escape) { return }
-
         // ------------------------------------------------------------------------
         // Begin drawing the virtual screen to 'render_target'
         // ------------------------------------------------------------------------
@@ -195,10 +192,14 @@ async fn main() {
             },
         );
 
-        if is_key_down(KeyCode::M) && is_key_pressed(KeyCode::N) {
-            let path = "assets/texture/screenshot.png";
-            macroquad::texture::get_screen_data().export_png(path);
-            println!("{path} saved successfully");
+        #[cfg(debug_assertions)] {
+            if is_key_pressed(KeyCode::Escape) { return }
+            
+            if is_key_down(KeyCode::M) && is_key_pressed(KeyCode::N) {
+                let path = "assets/texture/screenshot.png";
+                macroquad::texture::get_screen_data().export_png(path);
+                println!("{path} saved successfully");
+            }
         }
 		
 		next_frame().await
