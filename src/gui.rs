@@ -34,6 +34,10 @@ pub mod consts {
     pub const GAMEOVER_BTN_Y_POS: f32 = GAMEOVER_UI_RECT.bottom() - DEFAULT_BTN_RECT.h;
     pub const GAMEOVER_PLAY_BTN_POS: Vec2 = vec2(PLAY_BTN_POS.x, GAMEOVER_BTN_Y_POS);
     pub const GAMEOVER_BACK_BTN_POS: Vec2 = vec2(BACK_BTN_POS.x, GAMEOVER_BTN_Y_POS);
+    pub const GAMEOVER_TEXT_TEXTBOX: TextBox = TextBox::new()
+        .font_size(FontSize::Big)
+        .align(vec2(0.5, 0.0))
+        .draw_order(GuiDrawLayers::Text.order());
     pub const RADIO_BTN_TEXT_BOX: TextBox = TextBox::new()
         .font_size(FontSize::Big)
         .draw_order(GuiDrawLayers::Text.order())
@@ -554,13 +558,18 @@ pub mod entities {
     }
 
     pub fn spawn_default_gameover_screen_entities(ctx: &mut Context) {
-        let gameover_bg = (
+        let gameover_board = (
             Ui,
             UiRect(rect(GAMEOVER_UI_BG_RECT_SIZE), GuiDrawLayers::Background.order()),
             Position(GAMEOVER_UI_POSITION),
+            UiText {
+                pos: vec2(0.0, -GAMEOVER_UI_BG_RECT_SIZE.y * 0.5 + 8.0),
+                text_box: GAMEOVER_TEXT_TEXTBOX,
+                text: Text::Str("Game Over!"),
+            },
         );
 
-        ctx.world.spawn(gameover_bg);
+        ctx.world.spawn(gameover_board);
 
         spawn_default_gameover_menu_buttons(ctx);
     }

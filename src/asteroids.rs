@@ -1,15 +1,17 @@
 use std::collections::HashSet;
 use hecs::Entity;
-use macroquad::input::{KeyCode, is_key_pressed};
 use crate::{
-    Context, draw::draw_buffer::Text, gui::{components::UiSimpleButtonType, systems::draw_title_screen_schedule}, utils::{Timer, TimerResult},
+    Context, 
+    draw::draw_buffer::Text, 
+    gui::{components::UiSimpleButtonType, systems as gui_systems, entities as gui_entities}, 
+    utils::{Timer, TimerResult},
 };
 use consts::*;
 
 mod consts {
     use std::f32::consts::PI;
     use macroquad::math::{Circle, Rect, Vec2, vec2};
-    use crate::{draw::{FontSize, TextBox}, utils::{Timer, TimerBuilder}};
+    use crate::{draw::{FontSize, TextBox}, gui::consts::GuiDrawLayers, utils::{Timer, TimerBuilder}};
 
     pub const PLAY_AREA: Rect = crate::SCREEN_RECT;
     pub const MIN_ASTEROID_COUNT: usize = 2;
@@ -39,16 +41,9 @@ mod consts {
         let x = -w * 0.5;
         Rect::new(x, y, w, h)
     };
-    pub const UI_GAMEOVER_TEXT_BOX: TextBox = TextBox::new().font_size(FontSize::Big);
-    pub const UI_GAMEOVER_TEXT: &'static str = "Game Over!";
-    pub const UI_GAMEOVER_TOP_TEXT_POS: Vec2 = Vec2 {
-        x: PLAY_AREA.x + PLAY_AREA.w * 0.5,
-        y: PLAY_AREA.y + PLAY_AREA.h * 0.5,
-    };
-    pub const UI_GAMEOVER_BOTTOM_TEXT_POS: Vec2 = Vec2 {
-        x: UI_GAMEOVER_TOP_TEXT_POS.x,
-        y: UI_GAMEOVER_TOP_TEXT_POS.y + 10.0,
-    };
+    pub const GAMEOVER_SCORE_TEXT_TEXTBOX: TextBox = TextBox::new()
+        .font_size(FontSize::Big)
+        .draw_order(GuiDrawLayers::Text.order());
 
     pub const GAMEOVER_ACCEPT_INPUT_DELAY: Timer = TimerBuilder::new(1.5).build();
 
@@ -364,6 +359,8 @@ impl Asteroids {
                     self.waves_cleared_count += 1;
                     self.state = State::SetupLevel(SETUP_LEVEL_DELAY);
                 } else if player_lives.1 == 0 {
+                    gui_entities::spawn_default_gameover_screen_entities(ctx);
+                    ctx.world.spawn(entities::spawn_gameover_score_text(self.player_score.1));
                     self.state = State::Gameover(GAMEOVER_ACCEPT_INPUT_DELAY);
                 }
                 
@@ -387,19 +384,23 @@ impl Asteroids {
                 systems::flush_events(ctx, events, player_score, player_lives, false);
 
                 match timer.update() {
+                    TimerResult::Running => (),
                     TimerResult::Elapsed => timer.stop(),
-                    _ => (),
-                }
-                
-                if timer.is_running() == false && is_key_pressed(KeyCode::Space) {
-                    self.state = State::Init;
+                    TimerResult::Stopped => {
+                        gui_systems::press_ui_buttons(&mut ctx.world);
+                        match gui_systems::handle_simple_button_press(ctx) {
+                            Some(UiSimpleButtonType::Yes) => self.state = State::Init,
+                            Some(UiSimpleButtonType::No) => return Some("MainMenu"),
+                            None => (),
+                        }
+                    },
                 }
             }
         }
 
         match &self.state {
             State::Title => {
-                draw_title_screen_schedule(ctx);
+                gui_systems::draw_title_screen_schedule(ctx);
                 // systems::_draw_saucer_spawn_positions(ctx);
                 // systems::_draw_hyperspace_positions(ctx);
             },
@@ -419,14 +420,7 @@ impl Asteroids {
                 systems::draw_lines(ctx);
 
                 if timer.is_running() == false {
-                    ctx.draw.text(
-                        &UI_GAMEOVER_TEXT_BOX, 
-                        &Text::Str(UI_GAMEOVER_TEXT), 
-                        UI_GAMEOVER_TOP_TEXT_POS
-                    );
-
-                    let (score_text, _) = &self.player_score;
-                    ctx.draw.text(&UI_GAMEOVER_TEXT_BOX, score_text, UI_GAMEOVER_BOTTOM_TEXT_POS);
+                    gui_systems::draw_title_screen_schedule(ctx);
                 }                
             },
         }
@@ -613,9 +607,9 @@ mod entities {
         rand::gen_range as rnd,
         math::{ vec2, Vec2, Circle },
     };
-    use crate::utils::{Timer, TimerBuilder};
+    use crate::{utils::{Timer, TimerBuilder}, draw::draw_buffer::Text};
     use super::{components::*, consts::*};
-    pub use crate::gui::entities::*;
+    pub use crate::gui::{entities::*, components::UiText};
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
         (
@@ -761,6 +755,17 @@ mod entities {
             Position(p0),
             Line(Vec2::ZERO, p1 - p0),
             LineShrinkRate(HYPERSPACE_LINE_SHRINK_RATE),
+        )
+    }
+
+    pub fn spawn_gameover_score_text(player_score: u32) -> impl Bundle {
+        (
+            Position(PLAY_AREA.center()),
+            UiText {
+                pos: Vec2::ZERO,
+                text_box: GAMEOVER_SCORE_TEXT_TEXTBOX,
+                text: Text::string(player_score.to_string()),
+            },
         )
     }
 }
