@@ -182,7 +182,10 @@ use hecs::World;
         time::get_frame_time,
     };
     use crate::{
-        context::Context, draw::{DrawOrder, Sprite, draw_buffer::DrawBuffer}, get_virtual_mouse, utils::{rect, rect_outline},
+        get_virtual_mouse, 
+        context::Context, 
+        draw::{DrawOrder, Sprite, draw_buffer::DrawBuffer}, 
+        utils::{rect, rect_outline},
     };
     use super::components::*;
 
