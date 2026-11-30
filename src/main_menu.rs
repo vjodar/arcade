@@ -74,13 +74,13 @@ pub fn menu_select() -> Option<&'static str> {
         KeyCode::Key1 => Some("FlappyBird"),
         KeyCode::Key2 => Some("Pong"),
         KeyCode::Key3 => Some("Asteroids"),
-        KeyCode::Key4 => Some("Match3"),
-        KeyCode::Key5 => Some("Roguelike"),
+        // KeyCode::Key4 => Some("Match3"),
+        // KeyCode::Key5 => Some("Roguelike"),
         KeyCode::Q => Some("Bejeweled"),
         KeyCode::W => Some("Breakout"),
         KeyCode::E => Some("Shmup"),
-        KeyCode::A => Some("ParticleEditor"),
-        KeyCode::S => Some("ShmupConstructionKit"),
+        // KeyCode::A => Some("ParticleEditor"),
+        // KeyCode::S => Some("ShmupConstructionKit"),
         _ => None,
     })
 }

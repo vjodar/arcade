@@ -890,7 +890,7 @@ mod systems {
     }
 
     pub fn enter_hyperspace(ctx: &mut Context, obstacles: &[Circle]) {
-        if is_key_pressed(KeyCode::LeftShift) == false { return }
+        if is_key_pressed(KeyCode::Down) == false { return }
 
         ctx.world
             .query_mut::<(&ShipState, &mut Hyperspace, &mut Position, &mut Velocity, &Poly, &Rotation)>()
