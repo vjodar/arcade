@@ -7,13 +7,15 @@ use macroquad::prelude::{
 };
 use hecs::{ Entity, World, CommandBuffer };
 use crate::{ 
-    Context, SCREEN_RECT, draw::draw_buffer::Text
+    Context, 
+    bejeweled::scoreboard::ScoreBoard, 
+    draw::draw_buffer::Text,
 };
 use super::{
     components::*,
     grid::GridPosition,
 };
-pub use crate::gui::entities::*;
+pub use crate::gui::{entities::*, components::*};
 
 pub fn spawn_piece(ctx: &mut Context, g_pos: GridPosition, piece_id: Option<usize>) -> Entity {
     let sprite_names = ctx.assets.get_sprite_names("bejeweled_pieces");        
@@ -67,10 +69,10 @@ pub fn spawn_star_rays(cmd: &mut CommandBuffer, g_pos: GridPosition) {
 pub fn spawn_activator(cmd: &mut CommandBuffer, pos: Vec2, ray_vel: Vec2) {
     let Vec2 { x, y } = ray_vel;
     let target = match (x.total_cmp(&0.0_f32), y.total_cmp(&0.0_f32)) {
-        (Ordering::Equal, Ordering::Less) => Vec2::new(pos.x, SCREEN_RECT.top()),
-        (Ordering::Equal, Ordering::Greater) => Vec2::new(pos.x, SCREEN_RECT.bottom()),
-        (Ordering::Less, Ordering::Equal) => Vec2::new(SCREEN_RECT.left(), pos.y),
-        (Ordering::Greater, Ordering::Equal) => Vec2::new(SCREEN_RECT.right(), pos.y),
+        (Ordering::Equal, Ordering::Less) => Vec2::new(pos.x, PLAY_AREA.top()),
+        (Ordering::Equal, Ordering::Greater) => Vec2::new(pos.x, PLAY_AREA.bottom()),
+        (Ordering::Less, Ordering::Equal) => Vec2::new(PLAY_AREA.left(), pos.y),
+        (Ordering::Greater, Ordering::Equal) => Vec2::new(PLAY_AREA.right(), pos.y),
         _ => unreachable!(),
     };
     
@@ -133,8 +135,8 @@ pub fn spawn_score_text(cmd: &mut CommandBuffer, score: &'static str, pos: Vec2)
 }
 
 pub fn spawn_text_bar(ctx: &mut Context, text: &'static str) {
-    let w = SCREEN_RECT.w;
-    let center = SCREEN_RECT.center();
+    let w = PLAY_AREA.w;
+    let center = PLAY_AREA.center();
     let rect = Rect::new(-1.0, center.y, w + 2.0, 0.0);
     let (font, font_size) = ctx.assets.get_font(TEXT_BAR_TEXT.font_size);
     let TextDimensions { width, .. } = measure_text(text, font, font_size, 1.0);
@@ -146,4 +148,28 @@ pub fn spawn_text_bar(ctx: &mut Context, text: &'static str) {
     );
     
     ctx.world.spawn(text_bar);
+}
+
+pub fn spawn_gameover_ui_entities(ctx: &mut Context, scoreboard: &ScoreBoard) {
+    let levels_text = (
+        Ui,
+        Position(GAMEOVER_UI_LEVELS_TEXT_POS),
+        UiText {
+            pos: Vec2::ZERO,
+            text_box: GAMEOVER_UI_TEXTBOX,
+            text: Text::string(format!("Levels Completed: {}", scoreboard.levels_completed)),
+        }
+    );
+
+    let score_text = (
+        Ui,
+        Position(GAMEOVER_UI_SCORE_TEXT_POS),
+        UiText {
+            pos: Vec2::ZERO,
+            text_box: GAMEOVER_UI_TEXTBOX,
+            text: scoreboard.score_text.clone(),
+        },
+    );
+
+    ctx.world.spawn_batch([levels_text, score_text]);
 }

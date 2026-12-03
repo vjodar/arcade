@@ -14,7 +14,7 @@ use crate::{
     utils::{ TimerResult, shuffle },
     gui::{
         components::UiSimpleButtonType,
-        systems::{update_title_screen_schedule, draw_title_screen_schedule},
+        systems::{update_title_screen_schedule, draw_default_ui_screen_schedule},
     },
 };
 use super::{
@@ -232,7 +232,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     
     match &game.state {
         State::Title => {
-            draw_title_screen_schedule(ctx);
+            draw_default_ui_screen_schedule(ctx);
         },
 
         State::Init => (),

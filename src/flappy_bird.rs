@@ -24,10 +24,9 @@ use crate::{
             spawn_default_title_screen_entities
         }, 
         systems::{
-            draw_title_screen_schedule, 
-            handle_simple_button_press, 
-            press_ui_buttons, 
+            draw_default_ui_screen_schedule, 
             update_title_screen_schedule,
+            press_and_handle_simple_ui_buttons,
         },
     }, utils::{ 
         Timer, 
@@ -256,11 +255,11 @@ fn spawn_scoreboard(ctx: &mut Context) {
     ctx.world.spawn(scoreboard);
 }
 
-fn spawn_title_text(ctx: &mut Context) {    
+fn spawn_ready_text(ctx: &mut Context) {    
     let title_text = (
         Title,
         Position(PLAY_AREA.center()),
-        Text::Str("Flappy Bird"),
+        Text::Str("READY!"),
         TEXT_BOX,
     );
     ctx.world.spawn(title_text);
@@ -305,7 +304,7 @@ impl FlappyBird {
             State::Init => {
                 ctx.world.clear();
                 self.player_id = spawn_bird(ctx);
-                spawn_title_text(ctx);
+                spawn_ready_text(ctx);
                 spawn_ground(ctx);
                 self.state = State::AwaitInputToPlay;
             },
@@ -362,8 +361,7 @@ impl FlappyBird {
                 apply_velocity(ctx);
                 clamp_bird_to_ceiling(ctx, player_id);
                 clamp_bird_to_ground(ctx, player_id);
-                press_ui_buttons(&mut ctx.world);
-                match handle_simple_button_press(ctx) {
+                match press_and_handle_simple_ui_buttons(ctx) {
                     Some(UiSimpleButtonType::Yes) => self.state = State::Init,
                     Some(UiSimpleButtonType::No) => return Some("MainMenu"),
                     None => (),
@@ -372,14 +370,14 @@ impl FlappyBird {
 		};
 
         match self.state {
-            State::Title => draw_title_screen_schedule(ctx),
+            State::Title => draw_default_ui_screen_schedule(ctx),
             State::Init => (),
             _ => {
                 update_sprites(ctx);
                 draw_sprites(ctx);
                 draw_ground_bg(ctx);
                 draw_text(ctx);
-                draw_title_screen_schedule(ctx);
+                draw_default_ui_screen_schedule(ctx);
             }
         }        
 		

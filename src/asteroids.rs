@@ -387,8 +387,7 @@ impl Asteroids {
                     TimerResult::Running => (),
                     TimerResult::Elapsed => timer.stop(),
                     TimerResult::Stopped => {
-                        gui_systems::press_ui_buttons(&mut ctx.world);
-                        match gui_systems::handle_simple_button_press(ctx) {
+                        match gui_systems::press_and_handle_simple_ui_buttons(ctx) {
                             Some(UiSimpleButtonType::Yes) => self.state = State::Init,
                             Some(UiSimpleButtonType::No) => return Some("MainMenu"),
                             None => (),
@@ -400,7 +399,7 @@ impl Asteroids {
 
         match &self.state {
             State::Title => {
-                gui_systems::draw_title_screen_schedule(ctx);
+                gui_systems::draw_default_ui_screen_schedule(ctx);
                 // systems::_draw_saucer_spawn_positions(ctx);
                 // systems::_draw_hyperspace_positions(ctx);
             },
@@ -420,7 +419,7 @@ impl Asteroids {
                 systems::draw_lines(ctx);
 
                 if timer.is_running() == false {
-                    gui_systems::draw_title_screen_schedule(ctx);
+                    gui_systems::draw_default_ui_screen_schedule(ctx);
                 }                
             },
         }

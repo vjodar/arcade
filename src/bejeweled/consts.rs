@@ -1,8 +1,9 @@
-use macroquad::prelude::{ Vec2, Rect, BLACK, WHITE };
+use macroquad::prelude::{ Vec2, vec2, Rect, BLACK, WHITE };
 use crate::{
     SCREEN_RECT,
-    utils::{ Timer, TimerBuilder },
+    utils::{ Timer, TimerBuilder, vec2_add },
     draw::{ TextBox, FontSize, DrawOrder },
+    gui::consts::{GuiDrawLayers, GAMEOVER_UI_RECT},
     particles::emitters::EmitterName,
 };
 
@@ -10,14 +11,15 @@ pub const GRID_W: i32 = 8;
 pub const GRID_H: i32 = 8;
 pub const GRID_SIZE: usize = (GRID_W * GRID_H) as usize;
 pub const ADJACENT_GRID_POSITIONS: [(i32, i32); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
+pub const PLAY_AREA: Rect = SCREEN_RECT;
 
 pub const CELL_SIZE: Vec2 = Vec2::splat(22.0);
 pub const CELL_OFFSET: Vec2 = {
     let bounds_w = GRID_W as f32 * CELL_SIZE.x;
     let bounds_h = GRID_H as f32 * CELL_SIZE.y;
-    let Rect { w, h, .. } = SCREEN_RECT;
+    let Rect { w, h, .. } = PLAY_AREA;
     let (diff_w, diff_h) = (w - bounds_w, h - bounds_h);
-    Vec2::new((diff_w + CELL_SIZE.x) * 0.5, (diff_h + CELL_SIZE.y) * 0.5)
+    vec2((diff_w + CELL_SIZE.x) * 0.5, (diff_h + CELL_SIZE.y) * 0.5)
 };
 
 pub const PIECE_RECT: Rect = Rect {
@@ -39,13 +41,13 @@ pub const RAY_MOVESPEED: f32 = 8.0 * 60.0;
 pub const RAY_THIN_RATE: f32 = RAY_MOVESPEED * 0.1;
 pub const RAY_THICKNESS: Vec2 = {
     let size_fraction = 0.5;
-    Vec2::new(CELL_SIZE.x * size_fraction, CELL_SIZE.y * size_fraction)
+    vec2(CELL_SIZE.x * size_fraction, CELL_SIZE.y * size_fraction)
 };
 pub const RAY_SHOOT_DURATION: Vec2 = {
     let dist_fraction = 1.2;
     let dist_x = CELL_SIZE.x * GRID_W as f32 * dist_fraction;
     let dist_y = CELL_SIZE.y * GRID_H as f32 * dist_fraction;
-    Vec2::new(dist_x / RAY_MOVESPEED, dist_y / RAY_MOVESPEED)
+    vec2(dist_x / RAY_MOVESPEED, dist_y / RAY_MOVESPEED)
 };
 pub const ACTIVATOR_MOVESPEED: f32 = 4.0 * 60.0;
 pub const ADAPT_MISSILE_SPEED: f32 = 10.0 * 60.0;
@@ -53,7 +55,7 @@ pub const ADAPT_MISSILE_EMITTER_TIMER: Timer = TimerBuilder::new(0.01).elapse().
 pub const ADAPT_MISSILE_EMITTER_NAME: EmitterName = EmitterName::BejeweledAdaptMissile;
 
 pub const BOMB_EXPLOSION_RECT: Rect = {
-    let [w, h] = Vec2::new(CELL_SIZE.x * 2.6, CELL_SIZE.y * 2.6).to_array();
+    let [w, h] = vec2(CELL_SIZE.x * 2.6, CELL_SIZE.y * 2.6).to_array();
     Rect { x: w * -0.5, y: h * -0.5, w, h }
 };
 pub const BOMB_EXPLOSION_EMITTER_NAME: EmitterName = EmitterName::BejeweledBombExplosion;
@@ -95,15 +97,15 @@ pub const SCOREBOARD_MULTIPLIER_MAX: f32 = 5.0;
 pub const SCOREBOARD_NEXT_LEVEL_MAX_MULTIPLIER: f32 = 1.1;
 pub const SCOREBOARD_PROGRESS_BAR: Rect = {
     let h = 10.0;
-    Rect { x: 1.0, y: SCREEN_RECT.h - h - 1.0, w: SCREEN_RECT.w - 2.0, h }
+    Rect { x: 1.0, y: PLAY_AREA.h - h - 1.0, w: PLAY_AREA.w - 2.0, h }
 };
 pub const SCOREBOARD_TEXT_BOX: TextBox = TEXT_BOX
     .font_size(FontSize::Big)
     .padding(Vec2::splat(1.0))
     .background(Some(BLACK))
-    .align(Vec2::new(0.5, 0.0));
+    .align(vec2(0.5, 0.0));
 
-pub const SCORE_TEXT_MOVE_TARGET_OFFSET: Vec2 = Vec2::new(0.0, -PIECE_RECT.h * 0.8);
+pub const SCORE_TEXT_MOVE_TARGET_OFFSET: Vec2 = vec2(0.0, -PIECE_RECT.h * 0.8);
 pub const SCORE_TEXT_MOVESPEED: f32 = 1.0 * 60.0;
 pub const SCORE_TEXT_HANG_TIME: f32 = 0.5;
 pub const SCORE_TEXT_BOX: TextBox = TEXT_BOX
@@ -116,7 +118,7 @@ pub const TEXT_BAR_TEXT: TextBox = TEXT_BOX.font_size(FontSize::Big);
 pub const TEXT_BAR_GROW_RATE_SPAWN: f32 = 60.0;
 pub const TEXT_BAR_GROW_RATE_COVER: f32 = TEXT_BAR_GROW_RATE_SPAWN * 6.0;
 pub const TEXT_BAR_MAX_HEIGHT: f32 = 20.0;
-pub const TEXT_BAR_TEXT_MOVESPEED: f32 = 60.0 * 4.0;
+pub const TEXT_BAR_TEXT_MOVESPEED: f32 = 60.0 * 5.0;
 pub const TEXT_BAR_TEXT_PAUSE_DURATION: f32 = 0.5;
 
 pub const PARTICLE_EMIITER_TIMER_BOMB: Timer = TimerBuilder::new(0.2).elapse().build();
@@ -126,11 +128,17 @@ pub const PARTICLE_EMITTER_NAME_BOMB: EmitterName= EmitterName::BejeweledEffectB
 pub const PARTICLE_EMITTER_NAME_ADAPT: EmitterName = EmitterName::BejeweledEffectAdapt;
 pub const PARTICLE_EMITTER_NAME_STAR: EmitterName = EmitterName::BejeweledEffectStar;
 
-pub const DROP_PIECE_BASE_SPEED: f32 = 5.0 * 60.0;
-pub const DROP_PIECE_ACCELERATION: f32 = 3.0 * 60.0;
+pub const DROP_PIECE_BASE_SPEED: f32 = 6.0 * 60.0;
+pub const DROP_PIECE_ACCELERATION: f32 = 4.0 * 60.0;
 
 pub const HINT_REVEAL_TIMER: Timer = TimerBuilder::new(10.0).build();
 pub const HINT_BLINK_TIMER: Timer = TimerBuilder::new(0.5).build();
+
+pub const GAMEOVER_UI_TEXTBOX: TextBox = TextBox::new()
+    .font_size(FontSize::Big)
+    .draw_order(GuiDrawLayers::Text.order());
+pub const GAMEOVER_UI_SCORE_TEXT_POS: Vec2 = GAMEOVER_UI_RECT.center();
+pub const GAMEOVER_UI_LEVELS_TEXT_POS: Vec2 = vec2_add(GAMEOVER_UI_SCORE_TEXT_POS, vec2(0.0, -12.0));
 
 pub enum DrawOrders {
     ParticleBackground,

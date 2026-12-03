@@ -7,17 +7,16 @@ mod match_3;
 mod scoreboard;
 mod hint;
 
-use macroquad::{
-    input::{KeyCode, is_key_pressed}, 
-    math::vec2,
-    rand::gen_range,
-};
+use macroquad::rand::gen_range;
 use hecs::Entity;
 use crate::{
     Context, 
-    SCREEN_RECT, 
-    gui::components::UiSimpleButtonType,
-    draw::{ Sprite, TextBox, draw_buffer::Text }, 
+    draw::Sprite, 
+    gui::{
+        components::UiSimpleButtonType, 
+        entities as gui_entities, 
+        systems as gui_systems,
+    }, 
     particles::systems as particle_systems, 
     utils::Timer,
 };
@@ -40,10 +39,7 @@ enum State {
     },
     LevelTransition,
     GameOverTransition,
-    GameOver { 
-        levels_completed: Text,
-        score: Text,
-    },
+    GameOver,
 }
 
 impl State {
@@ -219,22 +215,21 @@ impl Bejeweled {
                 move_text_bar_text_offscreen(ctx);
                 cover_screen_with_text_bar(ctx);
                 if text_bar_cleared(ctx) {
-                    let scoreboard = &mut self.scoreboard;
-                    let levels_completed = Text::string(
-                        format!("Levels Completed: {}", scoreboard.levels_completed)
-                    );
-                    let score = scoreboard.score_text.clone();
-                    self.state = State::GameOver { levels_completed, score };
+                    gui_entities::spawn_default_gameover_screen_entities(ctx);
+                    entities::spawn_gameover_ui_entities(ctx, &self.scoreboard);
+                    self.state = State::GameOver;
                 }
             }
             
-            State::GameOver {..} => if is_key_pressed(KeyCode::Space) {
-                self.state = State::Init;
+            State::GameOver {..} => match gui_systems::press_and_handle_simple_ui_buttons(ctx) {
+                Some(UiSimpleButtonType::Yes) => self.state = State::Init,
+                Some(UiSimpleButtonType::No) => return Some("MainMenu"),
+                None => (),
             },
         }
         
         match &self.state {
-            State::Title => draw_title_screen_schedule(ctx),
+            State::Title => draw_default_ui_screen_schedule(ctx),
             State::Init => (),
 
             State::Play { hint, .. } => {
@@ -256,12 +251,8 @@ impl Bejeweled {
                 particle_systems::draw_particles(ctx);
             },
             
-            State::GameOver { levels_completed, score } => {
-                let x = SCREEN_RECT.center().x;
-                let h = SCREEN_RECT.h;
-                ctx.draw.text(&TextBox::new(), &Text::Str("Game Over!"), vec2(x, h * 0.4));
-                ctx.draw.text(&TextBox::new(), levels_completed, vec2(x, h * 0.5));
-                ctx.draw.text(&TextBox::new(), score, vec2(x, h * 0.6));
+            State::GameOver => {
+                gui_systems::draw_default_ui_screen_schedule(ctx);
             },
         }
         

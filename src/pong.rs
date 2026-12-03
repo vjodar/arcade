@@ -173,9 +173,8 @@ impl Pong {
             },
 
             State::PlayerSelect => {    
-                press_ui_buttons(&mut ctx.world);
                 handle_radio_button_press(ctx);
-                match handle_simple_button_press(ctx) {
+                match press_and_handle_simple_ui_buttons(ctx) {
                     Some(UiSimpleButtonType::No) => return Some("Pong"),
                     Some(UiSimpleButtonType::Yes) => {
                         self.players = get_selected_players(ctx);
@@ -233,8 +232,7 @@ impl Pong {
             },
             
             State::GameOver => {
-                press_ui_buttons(&mut ctx.world);
-                match handle_simple_button_press(ctx) {
+                match press_and_handle_simple_ui_buttons(ctx) {
                     Some(UiSimpleButtonType::Yes) => self.state = State::Init,
                     Some(UiSimpleButtonType::No) => return Some("MainMenu"),
                     None => (),
@@ -243,11 +241,11 @@ impl Pong {
 		};
         
         match self.state {
-            State::Title => draw_title_screen_schedule(ctx),
+            State::Title => draw_default_ui_screen_schedule(ctx),
             State::Init => (),
             State::PlayerSelect => {
                 draw_player_select_connect_lines(ctx);
-                draw_title_screen_schedule(ctx);
+                draw_default_ui_screen_schedule(ctx);
             }
             State::Play => {
                 draw_rects(ctx);
@@ -256,7 +254,7 @@ impl Pong {
             State::GameOver => {
                 draw_rects(ctx);
                 draw_text(ctx);
-                draw_title_screen_schedule(ctx);
+                draw_default_ui_screen_schedule(ctx);
             }
         }
 		

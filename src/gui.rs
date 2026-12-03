@@ -342,6 +342,11 @@ use hecs::World;
             .or_else(UiSimpleButtonType::get_key_pressed)
     }
 
+    pub fn press_and_handle_simple_ui_buttons(ctx: &mut Context) -> Option<UiSimpleButtonType> {
+        press_ui_buttons(&mut ctx.world);
+        handle_simple_button_press(ctx)
+    }
+
     pub fn handle_radio_button_press(ctx: &mut Context) {
         let siblings_to_deselect = ctx.world 
             .query_mut::<(&mut UiRadioButton, &mut UiButton)>()
@@ -383,7 +388,7 @@ use hecs::World;
     }
 
     /// Convenice function that bundles systems which draw title screen entities.
-    pub fn draw_title_screen_schedule(ctx: &mut Context) {
+    pub fn draw_default_ui_screen_schedule(ctx: &mut Context) {
         let Context { world, draw, .. } = ctx;
         draw_ui_sprites(world, draw);
         draw_ui_rects(world, draw);
@@ -566,7 +571,7 @@ pub mod entities {
             UiRect(rect(GAMEOVER_UI_BG_RECT_SIZE), GuiDrawLayers::Background.order()),
             Position(GAMEOVER_UI_POSITION),
             UiText {
-                pos: vec2(0.0, -GAMEOVER_UI_BG_RECT_SIZE.y * 0.5 + 8.0),
+                pos: vec2(0.0, -GAMEOVER_UI_BG_RECT_SIZE.y * 0.5 + 10.0),
                 text_box: GAMEOVER_TEXT_TEXTBOX,
                 text: Text::Str("Game Over!"),
             },

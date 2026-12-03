@@ -17,7 +17,6 @@ use hecs::{
     World,
 };
 use crate::{
-    SCREEN_RECT, 
     draw::TextBox, 
     utils::TimerResult,
     get_virtual_mouse, 
@@ -976,8 +975,8 @@ pub fn move_text_bar_text_to_center(ctx: &mut Context) {
         .into_iter()
         .for_each(|(state, TextBar { pos, .. })| {
             if let &mut TextBarState::MoveTextToCenter = state {
-                *pos = pos.move_towards(SCREEN_RECT.center(), vel);
-                if *pos == SCREEN_RECT.center() {
+                *pos = pos.move_towards(PLAY_AREA.center(), vel);
+                if *pos == PLAY_AREA.center() {
                     *state = TextBarState::HoldText(
                         Timer::new(TEXT_BAR_TEXT_PAUSE_DURATION, true)
                     );
@@ -1005,7 +1004,7 @@ pub fn move_text_bar_text_offscreen(ctx: &mut Context) {
         .into_iter()
         .for_each(|(state, TextBar { pos, width, .. })| {
             if let &mut TextBarState::MoveTextOffscreen = state {
-                let target = Vec2::new(*width * -0.5, SCREEN_RECT.center().y);
+                let target = Vec2::new(*width * -0.5, PLAY_AREA.center().y);
                 *pos = pos.move_towards(target, vel);
                 if *pos == target {
                     *state = TextBarState::CoverScreen;
@@ -1027,7 +1026,7 @@ pub fn cover_screen_with_text_bar(ctx: &mut Context) {
         .for_each(|(id, rect)| {
             rect.h += dh;
             rect.y -= dh * 0.5;
-            if rect.h >= SCREEN_RECT.h + 2.0 {
+            if rect.h >= PLAY_AREA.h + 10.0 {
                 ctx.command_buffer.despawn(id);
             }
         });
@@ -1134,7 +1133,7 @@ pub fn update_adapt_missile_emitter_timers(ctx: &mut Context) {
 
 pub fn raise_pieces_for_drop_state(ctx: &mut Context) {
     let piece_h = PIECE_RECT.h;
-    let screen_h = SCREEN_RECT.h;
+    let screen_h = PLAY_AREA.h;
 
     ctx.world 
         .query_mut::<(&mut Position, &GridPosition, &mut PieceState)>()

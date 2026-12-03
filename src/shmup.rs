@@ -437,7 +437,7 @@ pub mod systems {
     pub fn draw(game: &Shmup, ctx: &mut Context) {
         match &game.state {
             GameState::Title => {
-                draw_title_screen_schedule(ctx);
+                draw_default_ui_screen_schedule(ctx);
             },
             GameState::Init => (),
             GameState::Play => {
