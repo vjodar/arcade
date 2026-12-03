@@ -12,8 +12,9 @@ use super::{
     components::*, 
     PhysicsWorld,
     collision::CollisionType,
+    Levels,
 };
-pub use crate::gui::entities::*;
+pub use crate::gui::{components::*, entities::*};
 
 pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'static str) {
     fn to_pos(i: usize) -> Vec2 {
@@ -354,4 +355,34 @@ pub fn spawn_score_counter(ctx: &mut Context) {
     );
     
     ctx.world.spawn(score);
+}
+
+pub fn spawn_gameover_ui_entities(ctx: &mut Context, final_score: i32, levels: &Levels) {
+    let levels_completed = levels.levels_completed();
+    let text = match levels_completed == super::levels::BRICK_GRIDS.len() {
+        true => format!("All Levels Completed!"),
+        false => format!("Levels Completed: {levels_completed}"),
+    };
+
+    let levels_text = (
+        Ui,
+        Position(GAMEOVER_UI_LEVELS_TEXT_POS),
+        UiText {
+            pos: Vec2::ZERO,
+            text_box: GAMEOVER_UI_TEXTBOX,
+            text: Text::string(text),
+        },
+    );
+
+    let score_text = (
+        Ui,
+        Position(GAMEOVER_UI_SCORE_TEXT_POS),
+        UiText {
+            pos: Vec2::ZERO,
+            text_box: GAMEOVER_UI_TEXTBOX,
+            text: Text::string(format!("Score: {final_score}")),
+        },
+    );
+
+    ctx.world.spawn_batch([levels_text, score_text]);
 }

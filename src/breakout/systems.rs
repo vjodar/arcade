@@ -6,16 +6,18 @@ use macroquad::{
 };
 use hecs::Entity;
 use crate::{ 
-    SCREEN_RECT, 
     Context, 
+    SCREEN_RECT, 
     audio::SoundName, 
+    breakout::IsGameOver, 
     draw::draw_buffer::Text, 
+    gui::{
+        components::UiSimpleButtonType, 
+        systems as gui_systems,
+        entities as gui_entities,
+    }, 
     particles::{emitters::EmitterName, systems as particle_systems}, 
     utils::{ TimerResult, shuffle },
-    gui::{
-        components::UiSimpleButtonType,
-        systems::{update_title_screen_schedule, draw_default_ui_screen_schedule},
-    },
 };
 use super::{
     Breakout,
@@ -41,7 +43,7 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) -> Option<&'static str> {
     } = game;
     
     match state {
-        State::Title => match update_title_screen_schedule(ctx) {
+        State::Title => match gui_systems::update_title_screen_schedule(ctx) {
             Some(UiSimpleButtonType::No) => return Some("MainMenu"),
             Some(UiSimpleButtonType::Yes) => *state = State::Init,
             None => (),
@@ -132,27 +134,23 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) -> Option<&'static str> {
             update_score_counter(ctx, score_inc);
             
             if powerup_counter.death > 0 || no_remaining_main_balls(ctx) {
-                match update_lives_counter(ctx, -1) {
-                    ..0 => *state = State::game_over(get_current_score(ctx), levels),
-                    0.. => {
-                        despawn_on_death(ctx);
-                        ctx.audio.play_sound(SoundName::BreakoutDeath);
-                        *ball_spd_mod = 1.0;
-                        *state = State::death_pause();
-                    },
-                }
+                despawn_on_death(ctx);
+                ctx.audio.play_sound(SoundName::BreakoutDeath);
+                *ball_spd_mod = 1.0;
+                let is_gameover = update_lives_counter(ctx, -1);
+                *state = State::death_pause(is_gameover);
             }
             
             if level_complete(ctx) {
-                match levels.next() {
-                    None => *state = State::game_over(get_current_score(ctx), levels),
+                *state = match levels.next() {
+                    None => State::game_complete_pause(),
                     Some(lvl) => {
                         despawn_on_level_complete(ctx);
                         *ball_spd_mod = 1.0;
                         *drop_rate = DropRate::default();
-                        *state = State::level_transition(lvl);
-                    }
-                }
+                        State::level_transition(lvl)
+                    },
+                };
             }
             
             run_despawn_queue(ctx, phys, &mut score_inc, drop_rate);
@@ -199,11 +197,14 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) -> Option<&'static str> {
             }
         },
 
-        State::DeathPause(timer) => {
+        State::DeathPause(pause_timer, is_gameover) => {
             particle_systems::update_particles(ctx);
             
-            if let TimerResult::Elapsed = timer.update() {
-                *state = State::spawn_paddle();
+            if let TimerResult::Elapsed = pause_timer.update() {
+                *state = match is_gameover {
+                    IsGameOver(true) => transition_to_gameover(ctx, levels),
+                    IsGameOver(false) => State::spawn_paddle(),
+                };
             }
         },
         
@@ -216,11 +217,20 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) -> Option<&'static str> {
                 *state = State::spawn_paddle();
             }
         }
-        
-        State::GameOver { .. } => {
-            if is_key_pressed(KeyCode::Space) {
-                *state = State::Init;
+
+        State::GameCompletePause(timer) => {
+            shrink_bricks(ctx);
+            particle_systems::update_particles(ctx); 
+            
+            if let TimerResult::Elapsed = timer.update() {
+                *state = transition_to_gameover(ctx, levels);
             }
+        },
+        
+        State::GameOver { .. } => match gui_systems::press_and_handle_simple_ui_buttons(ctx) {
+            Some(UiSimpleButtonType::Yes) => *state = State::Init,
+            Some(UiSimpleButtonType::No) => return Some("MainMenu"),
+            None => (),
         },
     } 
 
@@ -232,7 +242,7 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
     
     match &game.state {
         State::Title => {
-            draw_default_ui_screen_schedule(ctx);
+            gui_systems::draw_default_ui_screen_schedule(ctx);
         },
 
         State::Init => (),
@@ -251,7 +261,10 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             draw_ui_bars(ctx);
         },
         
-        State::Play | State::DeathPause(..) | State::LevelTransition(..) => {
+        State::Play 
+        | State::DeathPause {..} 
+        | State::LevelTransition(..) 
+        | State::GameCompletePause(..) => {
             draw_ui_rects(ctx);
             draw_walls(ctx, phys);
             particle_systems::draw_particles(ctx);
@@ -272,15 +285,28 @@ pub fn draw(game: &Breakout, ctx: &mut Context) {
             }
         },
         
-        State::GameOver { msg, final_score, levels_completed } => {
-            let text_box = TextBox::new().font_size(crate::draw::FontSize::Big);
-            let x = SCREEN_RECT.center().x;
-            let h = SCREEN_RECT.h;
-            ctx.draw.text(&text_box, msg, Vec2::new(x, h * 0.4));
-            ctx.draw.text(&text_box, levels_completed, Vec2::new(x, h * 0.5));
-            ctx.draw.text(&text_box, final_score, Vec2::new(x, h * 0.6));
+        State::GameOver { .. } => {
+            draw_ui_rects(ctx);
+            draw_walls(ctx, phys);
+            particle_systems::draw_particles(ctx);
+            draw_shrinking_bricks(ctx);
+            draw_sprites(ctx);
+            draw_blinking_bricks(ctx);
+            draw_item_sprites(ctx);
+            draw_barrier(ctx, phys);
+            draw_paddle(ctx, phys);
+            draw_text(ctx);
+            draw_ui_bars(ctx);
+            gui_systems::draw_default_ui_screen_schedule(ctx);
         },
     }    
+}
+
+fn transition_to_gameover(ctx: &mut Context, levels: &Levels) -> State {
+    let final_score = get_current_score(ctx);
+    gui_entities::spawn_default_gameover_screen_entities(ctx);
+    entities::spawn_gameover_ui_entities(ctx, final_score, levels);
+    State::GameOver
 }
 
 fn draw_spawning_paddle(ctx: &mut Context, progress: f32) {
@@ -681,14 +707,14 @@ fn activate_life_powerup(&PowerupCounter { life, .. }: &PowerupCounter, ctx: &mu
     }
 }
 
-fn update_lives_counter(ctx: &mut Context, inc: i32) -> i32 {
+fn update_lives_counter(ctx: &mut Context, inc: i32) -> IsGameOver {
     ctx.world 
         .query_mut::<(&mut Lives, &mut Text)>()
         .into_iter()
         .find_map(|(Lives(count), text)| {
             *count += inc;
-            text.set(format!("Lives: {count}"));
-            Some(*count)
+            text.set(format!("Lives: {}", i32::max(*count, 0)));
+            Some(IsGameOver(*count < 0))
         })
         .unwrap()
 }

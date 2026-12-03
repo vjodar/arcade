@@ -8,7 +8,7 @@ mod drop_rate;
 
 use hecs::Entity;
 use crate::{ 
-    Context, draw::draw_buffer::Text, physics, utils::Timer,
+    Context, physics, utils::Timer,
 };
 use consts::*;
 use drop_rate::DropRate;
@@ -16,18 +16,17 @@ use levels::Levels;
 
 pub type PhysicsWorld = physics::PhysicsWorld<Entity, collision::CollisionType>;
 
+pub struct IsGameOver(pub bool);
+
 enum State {
     Title,
     Init,
     SpawnPaddle(Timer),
     Play,
-    DeathPause(Timer),
+    DeathPause(Timer, IsGameOver),
     LevelTransition(Timer, &'static str),
-    GameOver {
-        msg: Text,
-        final_score: Text,
-        levels_completed: Text,
-    },
+    GameCompletePause(Timer),
+    GameOver,
 }
 
 impl State {
@@ -35,22 +34,16 @@ impl State {
         Self::SpawnPaddle(SPAWN_PADDLE_TIMER)
     }
     
-    fn death_pause() -> Self {
-        Self::DeathPause(DEATH_PAUSE_TIMER)
+    fn death_pause(is_gameover: IsGameOver) -> Self {
+        Self::DeathPause(DEATH_PAUSE_TIMER, is_gameover)
     }
     
     fn level_transition(lvl: &'static str) -> Self {
         Self::LevelTransition(LEVEL_TRANSITION_PAUSE_TIMER, lvl)
     }
-    
-    fn game_over(final_score: i32, levels: &Levels) -> Self {
-        let lvls = levels.levels_completed();
-        
-        Self::GameOver {
-            msg: Text::Str("Game Over!"),
-            final_score: Text::string(format!("Score: {final_score}")),
-            levels_completed: Text::string(format!("Levels Completed: {lvls}")),
-        }
+
+    fn game_complete_pause() -> Self {
+        Self::GameCompletePause(LEVEL_TRANSITION_PAUSE_TIMER)
     }
 }
 
