@@ -11,7 +11,7 @@ use consts::*;
 mod consts {
     use std::f32::consts::PI;
     use macroquad::math::{Circle, Rect, Vec2, vec2};
-    use crate::{draw::{FontSize, TextBox}, gui::consts::GuiDrawLayers, utils::{Timer, TimerBuilder}};
+    use crate::{draw::{FontSize, TextBox}, utils::{Timer, TimerBuilder}};
 
     pub const PLAY_AREA: Rect = crate::SCREEN_RECT;
     pub const MIN_ASTEROID_COUNT: usize = 2;
@@ -41,9 +41,6 @@ mod consts {
         let x = -w * 0.5;
         Rect::new(x, y, w, h)
     };
-    pub const GAMEOVER_SCORE_TEXT_TEXTBOX: TextBox = TextBox::new()
-        .font_size(FontSize::Big)
-        .draw_order(GuiDrawLayers::Text.order());
 
     pub const GAMEOVER_ACCEPT_INPUT_DELAY: Timer = TimerBuilder::new(1.5).build();
 
@@ -608,7 +605,7 @@ mod entities {
     };
     use crate::{utils::{Timer, TimerBuilder}, draw::draw_buffer::Text};
     use super::{components::*, consts::*};
-    pub use crate::gui::{entities::*, components::UiText};
+    pub use crate::gui::{entities::*, components::UiText, consts::GAMEOVER_UI_TEXTBOX};
     
     pub fn spawn_missile(pos: Vec2, angle: f32) -> impl Bundle {
         (
@@ -762,7 +759,7 @@ mod entities {
             Position(PLAY_AREA.center()),
             UiText {
                 pos: Vec2::ZERO,
-                text_box: GAMEOVER_SCORE_TEXT_TEXTBOX,
+                text_box: GAMEOVER_UI_TEXTBOX,
                 text: Text::string(player_score.to_string()),
             },
         )

@@ -14,7 +14,7 @@ use macroquad::math::{Rect, Vec2};
 use crate::{
     audio::SoundName, 
     context::Context, 
-    draw::{DrawOrder, draw_buffer::Text}, 
+    draw::DrawOrder, 
     particles::emitters::EmitterName, 
     shmup::player::FireHoldTimer, 
     utils::BlinkTimer,
@@ -125,24 +125,7 @@ enum GameState {
     Title,
     Init,
 	Play,
-    GameOver {
-        score: Text,
-        lives: Option<Text>, // None for no lives (player lost)
-    },
-}
-
-impl GameState {
-    pub fn game_over(ctx: &mut Context, player_id: Entity) -> Self {        
-        let (score, lives) = ctx.world.query_one_mut::<(&Score, &Lives)>(player_id).unwrap();
-
-        Self::GameOver { 
-            score: score.completed_text(), 
-            lives: match lives.num > 0 {
-                true => Some(lives.text.clone()),
-                false => None,
-            }
-        }
-    }
+    GameOver,
 }
 
 pub struct Shmup {
@@ -293,10 +276,20 @@ pub mod components {
 }
 
 pub mod entities {
-    use hecs::Bundle;
+    use hecs::{Bundle, Entity};
     use macroquad::{math::Vec2, rand::gen_range};
-    use crate::shmup::PLAY_AREA;
-    use super::components::*;
+    use crate::{
+        context::Context, 
+        draw::draw_buffer::Text, 
+        gui::{components::{Ui, UiText}, consts::{GAMEOVER_UI_POSITION, GAMEOVER_UI_TEXTBOX}}
+    };
+    use super::{components::*, PLAY_AREA};
+
+    const GAMEOVER_UI_SCORE_TEXT_POS: Vec2 = GAMEOVER_UI_POSITION;
+    const GAMEOVER_UI_LIVES_TEXT_POS: Vec2 = Vec2 {
+        x: GAMEOVER_UI_SCORE_TEXT_POS.x, 
+        y: GAMEOVER_UI_SCORE_TEXT_POS.y - 12.0,
+    };
 
     pub fn spawn_stars() -> impl Iterator<Item=impl Bundle> {
         const STAR_VELOCITY: Vec2 = Vec2::new(0.0, 50.0);
@@ -314,13 +307,44 @@ pub mod entities {
             )
         }))
     }
+
+    pub fn spawn_gameover_ui_entities(ctx: &mut Context, player_id: Entity) {
+        let (score, lives) = ctx.world.query_one_mut::<(&Score, &Lives)>(player_id).unwrap();
+        let lives_num = lives.num;       
+
+        let score_text = (
+            Ui,
+            Position(GAMEOVER_UI_SCORE_TEXT_POS),
+            UiText {
+                pos: Vec2::ZERO,
+                text_box: GAMEOVER_UI_TEXTBOX,
+                text: score.completed_text(),
+            },
+        );
+
+        ctx.world.spawn(score_text);
+
+        if lives_num <= 0 { return }
+
+        let lives_text = (
+            Ui,
+            Position(GAMEOVER_UI_LIVES_TEXT_POS),
+            UiText {
+                pos: Vec2::ZERO,
+                text_box: GAMEOVER_UI_TEXTBOX,
+                text: Text::string(format!("Extra Lives: {lives_num}")),
+            },
+        );
+
+        ctx.world.spawn(lives_text);
+    }
 }
 
 pub mod systems {
     use hecs::Entity;
     use macroquad::{
         color::{LIME, WHITE}, 
-        input::{KeyCode, is_key_down, is_key_pressed}, 
+        input::{KeyCode, is_key_down}, 
         math::{Rect, Vec2, vec2}, 
         time::get_frame_time,
         rand::gen_range,
@@ -330,16 +354,16 @@ pub mod systems {
         collision, 
         common::update_sprites, 
         context::Context, 
-        draw::{DrawOrder, FontSize, Sprite, TextBox, draw_buffer::Text}, 
+        draw::{DrawOrder, Sprite}, 
         particles::{components::Particle, emitters::EmitterName, systems as particle_systems}, 
         utils::{BlinkTimer, BlinkTimerResult, TimerResult},
-        gui::{components::UiSimpleButtonType, systems::*},
+        gui::{components::UiSimpleButtonType, systems as gui_systems, entities as gui_entities},
     };
     use super::{
         PLAY_AREA,
         GameState, 
         Shmup, 
-        entities::spawn_stars,
+        entities,
         ai::Ai, 
         scheduler::Scheduler,
         DrawLayers, Events, components::SpawnInvulnerability,
@@ -349,22 +373,18 @@ pub mod systems {
         player::{FireHoldTimer, Player, PlayerState, Beam}
     };
 
-    const GAME_OVER_TEXT_BOX: TextBox = TextBox::new()
-        .font_size(FontSize::Big)
-        .draw_order(DrawLayers::Ui.order(0));
-
     struct NoMorePlayerLives;
 
     pub fn update(game: &mut Shmup, ctx: &mut Context) -> Option<&'static str> {
         match &mut game.state { 
-            GameState::Title => match update_title_screen_schedule(ctx) {
+            GameState::Title => match gui_systems::update_title_screen_schedule(ctx) {
                 Some(UiSimpleButtonType::No) => return Some("MainMenu"),
                 Some(UiSimpleButtonType::Yes) => game.state = GameState::Init,
                 None => (),
             },
             GameState::Init => {
                 ctx.world.clear();
-                ctx.world.spawn_batch(spawn_stars());
+                ctx.world.spawn_batch(entities::spawn_stars());
 
                 let schedule_start_y = {
                     let _start = 0.0;
@@ -404,7 +424,7 @@ pub mod systems {
                 update_score(ctx);
                 reset_star_position(ctx);
                 if let Some(NoMorePlayerLives) = run_dead_player_timer(ctx, player) {
-                    game.state = GameState::game_over(ctx, player);
+                    game.state = transition_to_gameover(ctx, player);
                 }
                 despawn_offscreen_bullets(ctx, events);
                 despawn_completed_ai_enemies(ctx, events);
@@ -417,15 +437,36 @@ pub mod systems {
                 ctx.particle_emitter.run_on(&mut ctx.world);
 
                 if is_game_complete(ctx, &game.scheduler) {
-                    game.state = GameState::game_over(ctx, player);
+                    game.state = transition_to_gameover(ctx, player);
                 }
 			},
-            GameState::GameOver {..} => if is_key_pressed(KeyCode::Space) {
-                game.state = GameState::Init;
+            GameState::GameOver => {
+                let player = game.player;
+                let events = &mut game.events;
+
+                apply_velocity(ctx);
+                update_enemy_ai(ctx, player);
+                update_sprites(ctx);
+                reset_star_position(ctx);
+                despawn_offscreen_bullets(ctx, events);
+                despawn_completed_ai_enemies(ctx, events);
+                particle_systems::update_particles(ctx);
+
+                match gui_systems::press_and_handle_simple_ui_buttons(ctx) {
+                    Some(UiSimpleButtonType::No) => return Some("MainMenu"),
+                    Some(UiSimpleButtonType::Yes) => game.state = GameState::Init,
+                    None => (),
+                };
             },
 		}
 
         None
+    }
+
+    fn transition_to_gameover(ctx: &mut Context, player_id: Entity) -> GameState { 
+        entities::spawn_gameover_ui_entities(ctx, player_id);
+        gui_entities::spawn_default_gameover_screen_entities(ctx);
+        GameState::GameOver
     }
 
     fn is_game_complete(ctx: &mut Context, scheduler: &Scheduler) -> bool {
@@ -437,7 +478,7 @@ pub mod systems {
     pub fn draw(game: &Shmup, ctx: &mut Context) {
         match &game.state {
             GameState::Title => {
-                draw_default_ui_screen_schedule(ctx);
+                gui_systems::draw_default_ui_screen_schedule(ctx);
             },
             GameState::Init => (),
             GameState::Play => {
@@ -449,13 +490,11 @@ pub mod systems {
                 particle_systems::draw_particles(ctx);
                 // _draw_hitboxes(ctx);
             },
-            GameState::GameOver { score, lives } => {                
-                let Vec2 { x, y } = PLAY_AREA.center();
-                ctx.draw.text(&GAME_OVER_TEXT_BOX, &Text::Str("Game Over"), vec2(x, y * 0.9));
-                ctx.draw.text(&GAME_OVER_TEXT_BOX, score, vec2(x, y));
-                if let Some(lives) = lives {
-                    ctx.draw.text(&GAME_OVER_TEXT_BOX, lives, vec2(x, y * 1.1));
-                }
+            GameState::GameOver => {
+                draw_stars(ctx);
+                draw_sprites(ctx);
+                particle_systems::draw_particles(ctx);
+                gui_systems::draw_default_ui_screen_schedule(ctx);
             },
         }
     }

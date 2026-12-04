@@ -1,9 +1,9 @@
 use macroquad::prelude::{ Vec2, vec2, Rect, BLACK, WHITE };
 use crate::{
     SCREEN_RECT,
-    utils::{ Timer, TimerBuilder, vec2_add },
+    utils::{ Timer, TimerBuilder },
     draw::{ TextBox, FontSize, DrawOrder },
-    gui::consts::{GuiDrawLayers, GAMEOVER_UI_RECT},
+    gui::consts::GAMEOVER_UI_POSITION,
     particles::emitters::EmitterName,
 };
 
@@ -134,11 +134,11 @@ pub const DROP_PIECE_ACCELERATION: f32 = 4.0 * 60.0;
 pub const HINT_REVEAL_TIMER: Timer = TimerBuilder::new(10.0).build();
 pub const HINT_BLINK_TIMER: Timer = TimerBuilder::new(0.5).build();
 
-pub const GAMEOVER_UI_TEXTBOX: TextBox = TextBox::new()
-    .font_size(FontSize::Big)
-    .draw_order(GuiDrawLayers::Text.order());
-pub const GAMEOVER_UI_SCORE_TEXT_POS: Vec2 = GAMEOVER_UI_RECT.center();
-pub const GAMEOVER_UI_LEVELS_TEXT_POS: Vec2 = vec2_add(GAMEOVER_UI_SCORE_TEXT_POS, vec2(0.0, -12.0));
+pub const GAMEOVER_UI_SCORE_TEXT_POS: Vec2 = GAMEOVER_UI_POSITION;
+pub const GAMEOVER_UI_LEVELS_TEXT_POS: Vec2 = Vec2 {
+    x: GAMEOVER_UI_SCORE_TEXT_POS.x, 
+    y: GAMEOVER_UI_SCORE_TEXT_POS.y - 12.0,
+};
 
 pub enum DrawOrders {
     ParticleBackground,

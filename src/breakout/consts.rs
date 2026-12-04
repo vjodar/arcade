@@ -4,7 +4,7 @@ use crate::{
     draw::{ FontSize, TextBox }, 
     particles::emitters::EmitterName, 
     utils::Timer,
-    gui::consts::{GuiDrawLayers, GAMEOVER_UI_RECT},
+    gui::consts::GAMEOVER_UI_POSITION,
 };
 use super::components::EmissionTimer;
 
@@ -60,7 +60,7 @@ pub const FLOOR: Rect = {
     let Rect { x, y, w, h } = PLAY_AREA;
     Rect { x, y: y + h, w, h: 1.0 }
 };
-pub const LIVES_DEFAULT_COUNT: i32 = 0;
+pub const LIVES_DEFAULT_COUNT: i32 = 3;
 pub const PADDLE_MOVESPEED: f32 = 3.0 * 60.0;
 pub const BALL_MOVESPEED_MAIN: f32 = PADDLE_MOVESPEED * 0.80;
 pub const BALL_MOVESPEED_MINI: f32 = PADDLE_MOVESPEED;
@@ -137,10 +137,7 @@ pub const LEVEL_TRANSITION_PAUSE_TIMER: Timer = Timer::new(LEVEL_TRANSITION_PAUS
 pub const BOUNCE_DIRECTION_INFLUENCE: Vec2 = Vec2::new(1.7, 0.0);
 pub const BOUNCE_DIRECTION_MIN_RAD: f32 = -2.8797932;
 pub const BOUNCE_DIRECTION_MAX_RAD: f32 = -0.2617994;
-pub const GAMEOVER_UI_TEXTBOX: TextBox = TextBox::new()
-    .font_size(FontSize::Big)
-    .draw_order(GuiDrawLayers::Text.order());
-pub const GAMEOVER_UI_SCORE_TEXT_POS: Vec2 = GAMEOVER_UI_RECT.center();
+pub const GAMEOVER_UI_SCORE_TEXT_POS: Vec2 = GAMEOVER_UI_POSITION;
 pub const GAMEOVER_UI_LEVELS_TEXT_POS: Vec2 = Vec2 {
     x: GAMEOVER_UI_SCORE_TEXT_POS.x,
     y: GAMEOVER_UI_SCORE_TEXT_POS.x - 12.0,

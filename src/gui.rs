@@ -3,7 +3,7 @@ pub mod consts {
     use crate::{SCREEN_RECT, draw::{DrawOrder, FontSize, TextBox}, utils::rect};    
 
     pub const DEFAULT_BTN_RECT: Rect = rect(vec2(54.0, 20.0));
-    pub const DEFAULT_BTN_Y_POS: f32 = SCREEN_RECT.bottom() - DEFAULT_BTN_RECT.h;
+    pub const DEFAULT_BTN_Y_POS: f32 = SCREEN_RECT.bottom() - DEFAULT_BTN_RECT.h - 8.0;
     pub const PLAY_BTN_POS: Vec2 = Vec2 {
         x: SCREEN_RECT.right() * 0.65,
         y: DEFAULT_BTN_Y_POS,
@@ -42,6 +42,9 @@ pub mod consts {
         .font_size(FontSize::Big)
         .draw_order(GuiDrawLayers::Text.order())
         .background(Some(BLACK));
+    pub const GAMEOVER_UI_TEXTBOX: TextBox = TextBox::new()
+        .font_size(FontSize::Big)
+        .draw_order(GuiDrawLayers::Text.order());
 
     pub enum GuiDrawLayers {
         Background,
@@ -168,8 +171,7 @@ pub mod components {
 
 pub mod systems {
     use std::cmp::Ordering;
-
-use hecs::World;
+    use hecs::World;
     use macroquad::{
         color::{BLACK, WHITE}, 
         input::{

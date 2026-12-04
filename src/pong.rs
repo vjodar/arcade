@@ -13,7 +13,12 @@ use crate::{
     common::Position, 
     context::Context, 
     draw::{ FontSize, DrawOrder, TextBox, draw_buffer::Text}, 
-    gui::{ consts::GuiDrawLayers, components::*, entities::*, systems::* }, 
+    gui::{ 
+        consts::{GuiDrawLayers, GAMEOVER_UI_POSITION, GAMEOVER_UI_TEXTBOX}, 
+        components::*, 
+        entities::*, 
+        systems::*,
+    }, 
     physics::{ self, CollisionFilter, CollisionResponse }, 
     utils::{ Timer, TimerResult, rnd_sign, vec2_add, rect },
 };
@@ -67,6 +72,11 @@ const RADIO_BUTTON_LEFT_POS: Vec2 = vec2_add(SCREEN_RECT.center(), vec2(-50.0, 0
 const RADIO_BUTTON_RIGHT_POS: Vec2 = vec2_add(SCREEN_RECT.center(), vec2(50.0, 0.0));
 const PLAYER_SELECT_CONNECT_LINE_LEFT_X: f32 = SCREEN_RECT.center().x - 11.0;
 const PLAYER_SELECT_CONNECT_LINE_RIGHT_X: f32 = SCREEN_RECT.center().x + 11.0;
+pub const GAMEOVER_UI_SCORE_TEXT_POS: Vec2 = GAMEOVER_UI_POSITION;
+pub const GAMEOVER_UI_WINNER_TEXT_POS: Vec2 = Vec2 {
+    x: GAMEOVER_UI_SCORE_TEXT_POS.x, 
+    y: GAMEOVER_UI_SCORE_TEXT_POS.y - 12.0,
+};
 
 struct Paddle;
 struct Wall;
@@ -226,8 +236,9 @@ impl Pong {
                 score_offscreen_balls(ctx);
                 update_scoreboards(ctx);
                 reset_scored_balls(ctx, phys);
-                if let Some(winner_string) = check_for_winner(ctx, &self.players) {
-                    self.transition_to_gameover(ctx, winner_string);
+                if let Some(winner) = check_for_winner(ctx, &self.players) {
+                    let (winner_str, left_score, right_score) = winner;
+                    self.transition_to_gameover(ctx, winner_str, left_score, right_score);
                 }
             },
             
@@ -261,21 +272,34 @@ impl Pong {
 		None
 	}
     
-    fn transition_to_gameover(&mut self, ctx: &mut Context, winner_string: &'static str) {
-        let text_box = TextBox::new()
-            .font_size(FontSize::Big)
-            .draw_order(GuiDrawLayers::Text.order());
-        
+    fn transition_to_gameover(
+        &mut self, 
+        ctx: &mut Context, 
+        winner_string: &'static str, 
+        left_score: u32,
+        right_score: u32,
+    ) {
         let winner_text = (
-            Position(SCREEN_RECT.center()),
+            Ui,
+            Position(GAMEOVER_UI_WINNER_TEXT_POS),
             UiText {
                 pos: Vec2::ZERO,
                 text: Text::Str(winner_string),
-                text_box,
+                text_box: GAMEOVER_UI_TEXTBOX,
+            }
+        );
+
+        let score_text = (
+            Ui,
+            Position(GAMEOVER_UI_SCORE_TEXT_POS),
+            UiText {
+                pos: Vec2::ZERO,
+                text: Text::string(format!("{left_score} - {right_score}")),
+                text_box: GAMEOVER_UI_TEXTBOX,
             }
         );
         
-        ctx.world.spawn(winner_text);
+        ctx.world.spawn_batch([winner_text, score_text]);
         spawn_default_gameover_screen_entities(ctx);
         
         self.state = State::GameOver;
@@ -332,7 +356,7 @@ fn draw_player_select_connect_lines(ctx: &mut Context) {
         .for_each(|(p0, p1)| ctx.draw.line(p0, p1, 1.0, WHITE, GuiDrawLayers::Button.order()));
 }
 
-fn check_for_winner(ctx: &mut Context, players: &(PlayerType, PlayerType)) -> Option<&'static str> {
+fn check_for_winner(ctx: &mut Context, players: &(PlayerType, PlayerType)) -> Option<(&'static str, u32, u32)> {
     let UVec2 { x: left_score, y: right_score } = ctx.world 
         .query_mut::<(&Scoreboard, &Side)>()
         .into_iter()
@@ -342,7 +366,7 @@ fn check_for_winner(ctx: &mut Context, players: &(PlayerType, PlayerType)) -> Op
         })
         .sum();
     
-    match (left_score >= GAMEPOINT, right_score >= GAMEPOINT, players) {
+    let winner_str = match (left_score >= GAMEPOINT, right_score >= GAMEPOINT, players) {
         (true, true, _) => Some("Draw!"),
         (true, false, (PlayerType::Player, PlayerType::Player)) => Some("Left Player Wins!"),
         (true, false, (PlayerType::Computer, PlayerType::Computer)) => Some("Left Computer Wins!"),
@@ -353,8 +377,9 @@ fn check_for_winner(ctx: &mut Context, players: &(PlayerType, PlayerType)) -> Op
         (false, true, (PlayerType::Player, PlayerType::Computer)) => Some("Computer Wins!"),
         (false, true, (PlayerType::Computer, PlayerType::Player)) => Some("Player Wins!"),
         (false, false, _) => None,
-    }
+    };
     
+    winner_str.map(|s| (s, left_score, right_score))
 }
 
 fn run_paddle_ai_move_timers(ctx: &mut Context) {

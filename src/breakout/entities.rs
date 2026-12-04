@@ -14,7 +14,7 @@ use super::{
     collision::CollisionType,
     Levels,
 };
-pub use crate::gui::{components::*, entities::*};
+pub use crate::gui::{components::*, entities::*, consts::GAMEOVER_UI_TEXTBOX};
 
 pub fn spawn_brick_grid(ctx: &mut Context, phys: &mut PhysicsWorld, level: &'static str) {
     fn to_pos(i: usize) -> Vec2 {
