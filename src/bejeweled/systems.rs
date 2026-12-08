@@ -21,6 +21,7 @@ use crate::{
     utils::TimerResult,
     get_virtual_mouse, 
     particles::EmitParams,
+    audio::SoundName,
 };
 use crate::Context;
 use super::{
@@ -153,6 +154,7 @@ fn handle_mouse_pressed(
         (None, Some((id, _))) => {
             ctx.world.get_state_mut(id).to_selected();
             *cur_piece = new_piece;
+            ctx.audio.play_sound(SoundName::BejeweledSelectPiece);
             None
         },
         // Deselect current piece
@@ -169,6 +171,7 @@ fn handle_mouse_pressed(
                 ctx.world.get_state_mut(id_a).to_idle();
                 ctx.world.get_state_mut(id_b).to_selected();
                 *cur_piece = new_piece;
+                ctx.audio.play_sound(SoundName::BejeweledSelectPiece);
                 None
             }
         },
@@ -367,6 +370,7 @@ pub fn accelerate_falling_pieces(ctx: &mut Context) {
 // around the arbitrary iteration order of ECS.
 pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     let (world, cmd) = (&mut ctx.world, &mut ctx.command_buffer);
+    let mut piece_landed = false;
     
     world 
         .query_mut::<(Entity, &mut PieceState, &mut GridPosition)>()
@@ -379,6 +383,7 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         .filter_map(|(id, state, below, g_pos)| match grid.try_get(below) {
             Err(_) => {
                 state.to_check_fall();
+                piece_landed = true;
                 None 
             },
             Ok(None) => {
@@ -394,11 +399,19 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
         .for_each(|(id, below_id)| match world.get_state(below_id) {
             &PieceState::Idle 
             | &PieceState::CheckFall 
-            | &PieceState::Selected => world.get_state_mut(id).to_check_fall(),
+            | &PieceState::Selected => {
+                world.get_state_mut(id).to_check_fall();
+                piece_landed = true;
+            },
             _ => (),
         });
         
     cmd.run_on(world);
+
+    if piece_landed {
+        ctx.audio.stop_sound(SoundName::BejeweledPieceLanding);
+        ctx.audio.play_sound(SoundName::BejeweledPieceLanding);
+    }
 }
 
 pub fn check_fallen_pieces(ctx: &mut Context, grid: &Grid<Entity>, score_board: &mut ScoreBoard) {
@@ -1151,6 +1164,8 @@ pub fn raise_pieces_for_drop_state(ctx: &mut Context) {
 
 // Drop pieces into place (for State::DropPieces)
 pub fn drop_pieces(ctx: &mut Context) {
+    let mut piece_landed = false;
+
     ctx.world 
         .query_mut::<(&mut Position, &GridPosition, &mut PieceState)>()
         .into_iter()
@@ -1161,8 +1176,14 @@ pub fn drop_pieces(ctx: &mut Context) {
             *speed += DROP_PIECE_ACCELERATION * get_frame_time();            
             if *pos == target {
                 state.to_idle();
+                piece_landed = true;
             }
         });
+
+    if piece_landed {
+        ctx.audio.stop_sound(SoundName::BejeweledPieceLanding);
+        ctx.audio.play_sound(SoundName::BejeweledPieceLanding);
+    }
 }
 
 pub fn has_dropping_pieces(ctx: &mut Context) -> bool {

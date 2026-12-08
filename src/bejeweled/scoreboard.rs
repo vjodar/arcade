@@ -39,6 +39,7 @@ impl ScoreBoard {
 
     pub fn next_level(&mut self) {
         self.current = 0.0;
+        self.score_multiplier = SCOREBOARD_MULTIPLIER_MIN;
         self.max *= SCOREBOARD_NEXT_LEVEL_MAX_MULTIPLIER;
         self.levels_completed += 1;
     }

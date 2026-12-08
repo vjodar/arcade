@@ -6,15 +6,21 @@ pub const SOUND_FILENAMES: &[&'static str] = &[
     "flappy_goal",
     "flappy_hurt",
     "flappy_jump",
+
     "pong_bounce_paddle",
     "pong_bounce_wall",
     "pong_goal",
+
     "asteroids_boom",
     "asteroids_laser",
     "asteroids_one_up",
     "asteroids_teleport",
     "asteroids_ufo_big",
     "asteroids_ufo_small",
+
+    "bejeweled_select_piece",
+    "bejeweled_piece_landing",
+
     "breakout_ball_launch",
     "breakout_ball_spawn",
     "breakout_balloon_despawn",
@@ -34,6 +40,7 @@ pub const SOUND_FILENAMES: &[&'static str] = &[
     "breakout_slow_down",
     "breakout_speed_up",
     "breakout_split",
+
     "shmup_fire_player_bullet",
     "shmup_fire_player_lazer",
     "shmup_player_death",
@@ -44,15 +51,21 @@ pub enum SoundName {
     FlappyGoal,
     FlappyHurt,
     FlappyJump,
+
     PongBouncePaddle,
     PongBounceWall,
     PongGoal,
+
     AsteroidsBoom,
     AsteroidsLaser,
     AsteroidsOneUp,
     AsteroidsTeleport,
     AsteroidsSaucerLarge,
     AsteroidsSaucerSmall,
+
+    BejeweledSelectPiece,
+    BejeweledPieceLanding,
+
     BreakoutBallLaunch,
     BreakoutBallSpawn,
     BreakoutBalloonDespawn,
@@ -72,6 +85,7 @@ pub enum SoundName {
     BreakoutSlowDown,
     BreakoutSpeedUp,
     BreakoutSplit,
+
     ShmupFirePlayerBullet,
     ShmupFirePlayerLazer,
     ShmupPlayerDeath,
