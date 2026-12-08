@@ -153,7 +153,7 @@ async fn main() {
 		
 		clear_background(BLACK);
 		
-        if is_key_pressed(KeyCode::GraveAccent) || is_key_pressed(KeyCode::Backslash) { pause_menu.toggle() }
+        if is_key_pressed(KeyCode::Tab) { pause_menu.toggle() }
         
         let update_result = match pause_menu.is_active() {
             true => pause_menu.update(&mut ctx),
