@@ -644,7 +644,6 @@ pub mod systems {
             },
             (PlayerState::Beam, _, true) => {
                 if sfx_timer.elapsed() {
-                    ctx.audio.stop_sound(SoundName::ShmupFirePlayerLazer);
                     ctx.audio.play_sound(SoundName::ShmupFirePlayerLazer);
                 }
                 None

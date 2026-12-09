@@ -20,6 +20,8 @@ pub const SOUND_FILENAMES: &[&'static str] = &[
 
     "bejeweled_select_piece",
     "bejeweled_piece_landing",
+    "bejeweled_swap",
+    "bejeweled_swap_back",
 
     "breakout_ball_launch",
     "breakout_ball_spawn",
@@ -65,6 +67,8 @@ pub enum SoundName {
 
     BejeweledSelectPiece,
     BejeweledPieceLanding,
+    BejeweledSwap,
+    BejeweledSwapBack,
 
     BreakoutBallLaunch,
     BreakoutBallSpawn,
@@ -107,11 +111,13 @@ impl Audio {
         }
     }
 
+    /// Queues a sound. Sound will play when flush() is called
     pub fn play_sound(&mut self, name: SoundName) {
         if self.volume == 0.0 { return }
         self.play_sound_queue[name as usize] = true;
     }
 
+    /// Stops a sound immediately. This is automatically called for each sound during .flush()
     pub fn stop_sound(&mut self, name: SoundName) {
         if self.volume == 0.0 { return }
         macroquad::audio::stop_sound(&self.sounds[name as usize]);
@@ -121,11 +127,14 @@ impl Audio {
         self.volume = volume.clamp(0.0, 1.0);
     }
 
+    /// Flushes and plays all audio from queue. Will stop the sound before playing to cancel 
+    /// prevent multiple instances of the same sound overlapping.
     pub fn flush(&mut self) {
         self.play_sound_queue.iter_mut().enumerate().for_each(|(i, will_play)| if *will_play {
             *will_play = false;
             let sound = &self.sounds[i];
             let params = PlaySoundParams { looped: false, volume: self.volume };
+            macroquad::audio::stop_sound(sound);
             macroquad::audio::play_sound(sound, params);
         })
     }

@@ -108,6 +108,7 @@ pub fn handle_player_input(
             world.insert_one(id_a, mov).unwrap();
             let mov = world.get_state_mut(id_b).to_swap(pos_a, id_a);
             world.insert_one(id_b, mov).unwrap();
+            ctx.audio.play_sound(SoundName::BejeweledSwap);
         },
     } 
     
@@ -267,6 +268,7 @@ pub fn check_swapped_pieces(
                 false => {
                     let mov = state.to_swap_back();
                     ctx.world.insert_one(id, mov).unwrap();
+                    ctx.audio.play_sound(SoundName::BejeweledSwapBack);
                 },
             }
         });
@@ -409,7 +411,6 @@ pub fn transition_fallen_pieces(ctx: &mut Context, grid: &mut Grid<Entity>) {
     cmd.run_on(world);
 
     if piece_landed {
-        ctx.audio.stop_sound(SoundName::BejeweledPieceLanding);
         ctx.audio.play_sound(SoundName::BejeweledPieceLanding);
     }
 }
@@ -1181,7 +1182,6 @@ pub fn drop_pieces(ctx: &mut Context) {
         });
 
     if piece_landed {
-        ctx.audio.stop_sound(SoundName::BejeweledPieceLanding);
         ctx.audio.play_sound(SoundName::BejeweledPieceLanding);
     }
 }

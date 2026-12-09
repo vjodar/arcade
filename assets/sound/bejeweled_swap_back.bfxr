@@ -1,0 +1,40 @@
+{
+  "synth_type": "Transfxr",
+  "version": "1.0.0",
+  "file_name": "bejeweled_swap_back",
+  "params": {
+    "masterVolume": 0.5,
+    "waveType": 1,
+    "duration": 0.11,
+    "pitch": {
+      "start": 0.6333333333333333,
+      "end": 0.3333333333333333,
+      "curve": "Smooth"
+    },
+    "tone": {
+      "start": 1,
+      "end": 1,
+      "curve": "Smooth"
+    },
+    "vibrato": {
+      "start": 0,
+      "end": 0.8,
+      "curve": "Linear"
+    },
+    "level": {
+      "start": 0.7333333333333333,
+      "end": 1,
+      "curve": "Smooth"
+    },
+    "attack": 0.09,
+    "release": 0.05,
+    "resonance": 0.11,
+    "echo": 0,
+    "waveTo": -1,
+    "morph": {
+      "start": 0.005385294980442285,
+      "end": 1,
+      "curve": "Smooth"
+    }
+  }
+}
