@@ -1219,6 +1219,7 @@ fn transition_match3_pieces(
                 .for_each(|(id, p)| {
                     activate(world.get_state_mut(id), None, cmd, p.into(), score_board);
                 });
+            ctx.audio.play_sound(SoundName::BejeweledMatch3);
             return;
         },
         MatchShape::FourLine => SpecialPiece::bomb(),
@@ -1246,6 +1247,13 @@ fn transition_match3_pieces(
         };
         activate(world.get_state_mut(id), activation_behavior, cmd, g_pos.into(), score_board);
     });
+
+    let sound = match special_piece {
+        SpecialPiece::Bomb { .. } => SoundName::BejeweledMatchBomb,
+        SpecialPiece::Star { .. } => SoundName::BejeweledMatchStar,
+        SpecialPiece::Adapt { .. } => SoundName::BejeweledMatchAdapt,
+    };
+    ctx.audio.play_sound(sound);
     
     cmd.run_on(world);
 }
