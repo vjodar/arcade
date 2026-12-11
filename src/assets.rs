@@ -198,7 +198,7 @@ pub struct Assets {
     fonts: Fonts,
     sprite_names: SpriteNames,
     sprites: SpriteMap,
-    sounds: Vec<Sound>,
+    sounds: [Sound; SOUND_FILENAMES.len()],
 }
 
 impl Assets {    
@@ -209,11 +209,15 @@ impl Assets {
         };
         let (sprites, sprite_names) = create_sprites().await;
         
-        let mut sounds = Vec::with_capacity(SOUND_FILENAMES.len());
+        let sounds = {
+            let mut sound_vec = Vec::with_capacity(SOUND_FILENAMES.len());
 
-        for name in SOUND_FILENAMES {
-            sounds.push(load_sound(&format!("assets/sound/{name}.wav")).await.unwrap());
-        }
+            for name in SOUND_FILENAMES {
+                sound_vec.push(load_sound(&format!("assets/sound/{name}.wav")).await.unwrap());
+            }
+
+            sound_vec.try_into().unwrap()
+        };
         
         Self {
             fonts,

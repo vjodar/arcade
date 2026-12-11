@@ -487,7 +487,10 @@ pub fn activate_regular_pieces(ctx: &mut Context) {
             &&mut PieceState::Activated(_) => Some(state),
             _ => None,
         })
-        .for_each(|state| state.to_transition(0.0));
+        .for_each(|state| {
+            state.to_transition(0.0);
+            ctx.audio.play_sound(SoundName::BejeweledPieceActivate);
+        });
 }
 
 pub fn activate_bomb_pieces(ctx: &mut Context, score_board: &mut ScoreBoard) {
@@ -522,6 +525,8 @@ pub fn activate_bomb_pieces(ctx: &mut Context, score_board: &mut ScoreBoard) {
             activate(state, None, cmd, piece.center(), score_board);
         });
 
+    ctx.audio.play_sound(SoundName::BejeweledBombExplosion);
+
     cmd.run_on(world);
 }
 
@@ -535,7 +540,8 @@ pub fn activate_star_pieces(ctx: &mut Context) {
         })
         .for_each(|(state, g_pos)| {
             entities::spawn_star_rays(&mut ctx.command_buffer, g_pos);
-            state.to_transition(RAY_SHOOT_DURATION.max_element())
+            state.to_transition(RAY_SHOOT_DURATION.max_element());
+            ctx.audio.play_sound(SoundName::BejeweledStarRay);
         });
         
     ctx.command_buffer.run_on(&mut ctx.world)
@@ -556,7 +562,10 @@ pub fn activate_adapt_piece(ctx: &mut Context, grid: &Grid<Entity>) {
         .for_each(|(g_pos, t_id)| {
             t_id.or_else(|| random_adjacent_piece(g_pos, world, grid))
                 .or_else(|| world.get_rnd_piece())
-                .map(|id| entities::spawn_adapt_missile(world, g_pos, id));
+                .map(|id| {
+                    entities::spawn_adapt_missile(world, g_pos, id);
+                    ctx.audio.play_sound(SoundName::BejeweledAdaptActivate);
+                });
             world.get_state_mut(grid.get(g_pos).unwrap()).to_transition(0.0);
         });
 }

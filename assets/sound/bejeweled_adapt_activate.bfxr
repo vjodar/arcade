@@ -1,0 +1,40 @@
+{
+  "synth_type": "Transfxr",
+  "version": "1.0.0",
+  "file_name": "bejeweled_adapt_activate",
+  "params": {
+    "masterVolume": 0.5,
+    "waveType": 6,
+    "duration": 0.24,
+    "pitch": {
+      "start": 0.2518713041946311,
+      "end": 0.8,
+      "curve": "Steps"
+    },
+    "tone": {
+      "start": 1,
+      "end": 1,
+      "curve": "Linear"
+    },
+    "vibrato": {
+      "start": 0,
+      "end": 0,
+      "curve": "Linear"
+    },
+    "level": {
+      "start": 0.8088669188776704,
+      "end": 0.5422121679882225,
+      "curve": "Linear"
+    },
+    "attack": 0.002572000935248816,
+    "release": 0.19,
+    "resonance": 0.11,
+    "echo": 0.8,
+    "waveTo": -1,
+    "morph": {
+      "start": 0.006237668440750782,
+      "end": 1,
+      "curve": "Smooth"
+    }
+  }
+}
