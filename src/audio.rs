@@ -20,6 +20,7 @@ pub const SOUND_FILENAMES: &[&'static str] = &[
 
     "bejeweled_adapt_activate",
     "bejeweled_bomb_explosion",
+    "bejeweled_bomb_shatter",
     "bejeweled_match_3",
     "bejeweled_match_adapt",
     "bejeweled_match_bomb",
@@ -51,10 +52,12 @@ pub const SOUND_FILENAMES: &[&'static str] = &[
     "breakout_speed_up",
     "breakout_split",
 
-    "shmup_fire_player_bullet",
-    "shmup_fire_player_lazer",
+    "shmup_player_bullet",
     "shmup_player_death",
-    "shmup_ship_explode",
+    "shmup_player_lazer",
+    "shmup_ship_explode_1",
+    "shmup_ship_explode_2",
+    "shmup_ship_explode_3",
 ];
 
 pub enum SoundName {
@@ -75,6 +78,7 @@ pub enum SoundName {
 
     BejeweledAdaptActivate,
     BejeweledBombExplosion,
+    BejeweledBombShatter,
     BejeweledMatch3,
     BejeweledMatchAdapt,
     BejeweledMatchBomb,
@@ -106,15 +110,17 @@ pub enum SoundName {
     BreakoutSpeedUp,
     BreakoutSplit,
 
-    ShmupFirePlayerBullet,
-    ShmupFirePlayerLazer,
+    ShmupPlayerBullet,
     ShmupPlayerDeath,
-    ShmupShipExplode,
+    ShmupPlayerLazer,
+    ShmupShipExplode1,
+    ShmupShipExplode2,
+    ShmupShipExplode3,
 }
 
 pub struct Audio {
     volume: f32,
-    sounds: Vec<Sound>,
+    sounds: [Sound; SOUND_FILENAMES.len()],
     play_sound_queue: [bool; SOUND_FILENAMES.len()],
 }
 
@@ -122,9 +128,15 @@ impl Audio {
     pub fn new(assets: &Assets) -> Self {
         Self {
             volume: 1.0,
-            sounds: assets.get_sounds().to_vec(),
+            sounds: assets.get_sounds(),
             play_sound_queue: [false; SOUND_FILENAMES.len()],
         }
+    }
+    
+    pub fn stop_sound(&mut self, name: SoundName) {
+        if self.volume == 0.0 { return }
+        let sound = &self.sounds[name as usize];
+        macroquad::audio::stop_sound(sound);
     }
 
     /// Queues a sound. Sound will play when flush() is called

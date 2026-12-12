@@ -246,7 +246,7 @@ impl Assets {
         self.fonts.clone()
     }
 
-    pub fn get_sounds(&self) -> &[Sound] {
-        &self.sounds
+    pub fn get_sounds(&self) -> [Sound; SOUND_FILENAMES.len()] {
+        self.sounds.clone()
     }
 }

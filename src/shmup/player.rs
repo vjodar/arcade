@@ -13,7 +13,8 @@ use super::{
 pub struct Beam(pub Rect, pub Timer);
 pub struct FireHoldTimer {
     pub hold_timer: Timer,
-    pub sfx_timer: Timer,
+    pub bullet_sfx_timer: Timer,
+    pub beam_sfx_timer: Timer,
 }
 pub enum PlayerState {
 	Idle,
@@ -40,7 +41,8 @@ impl Player {
     const START_POS: Vec2 = vec2(Self::START_POS_X, Self::START_POS_Y);
     const HITBOX: Rect = Rect { x: -1.0, y: -5.0, w: 2.0, h: 2.0 };
     const FIRE_HOLD_TIMER: Timer = TimerBuilder::new(0.5).elapse().stopped().build();
-    const FIRE_HOLD_SFX_TIMER: Timer = TimerBuilder::new(0.08).elapse().build();
+    const BULLET_SFX_TIMER: Timer = TimerBuilder::new(0.08).elapse().build();
+    const BEAM_SFX_TIMER: Timer = TimerBuilder::new(0.65).elapse().build();
     const BEAM_PARTICLE_EMISSION_TIMER: Timer = TimerBuilder::new(0.05).elapse().build();
     const STARTING_LIVES: i8 = 3;
     
@@ -59,7 +61,8 @@ impl Player {
                 bullet_pattern,
                 FireHoldTimer {
                     hold_timer: Self::FIRE_HOLD_TIMER,
-                    sfx_timer: Self::FIRE_HOLD_SFX_TIMER,
+                    bullet_sfx_timer: Self::BULLET_SFX_TIMER,
+                    beam_sfx_timer: Self::BEAM_SFX_TIMER,
                 },
                 Beam(Rect::default(), Self::BEAM_PARTICLE_EMISSION_TIMER),
                 BlinkTimer::default(),

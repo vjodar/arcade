@@ -1,0 +1,22 @@
+{
+  "synth_type": "Boomr",
+  "version": "1.0.0",
+  "file_name": "bejeweled_bomb_explosion",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.52,
+    "duration": 1.12,
+    "size": 0.5,
+    "pressure": 0.7,
+    "blast": 0.66,
+    "debris": 0,
+    "gas": 0,
+    "aftershock": 0.19,
+    "rubbleSize": 0.5,
+    "spread": 0.5,
+    "tail": 0.41,
+    "muffle": 0.7,
+    "mechanism": 3,
+    "space": 0.5
+  }
+}

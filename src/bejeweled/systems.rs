@@ -526,6 +526,7 @@ pub fn activate_bomb_pieces(ctx: &mut Context, score_board: &mut ScoreBoard) {
         });
 
     ctx.audio.play_sound(SoundName::BejeweledBombExplosion);
+    ctx.audio.play_sound(SoundName::BejeweledBombShatter);
 
     cmd.run_on(world);
 }

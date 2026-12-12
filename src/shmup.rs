@@ -87,7 +87,7 @@ impl Events {
             *vel = Vec2::ZERO;
             *blink_timer = Player::RESPAWN_BLINK_TIMER;
             hold_timer.stop();
-            ctx.audio.play_sound(SoundName::ShmupShipExplode);
+            ctx.audio.play_sound(SoundName::ShmupShipExplode1);
             ctx.audio.play_sound(SoundName::ShmupPlayerDeath);
             
             self.despawn.extend(systems::clear_enemy_bullets(ctx));
@@ -620,7 +620,8 @@ pub mod systems {
     
     fn process_player_attack_input(ctx: &mut Context, player: Entity) {
         let query = ctx.world.query_one_mut::<(&mut PlayerState, &mut FireHoldTimer)>(player);
-        let (player_state, FireHoldTimer { hold_timer, sfx_timer }) = query.unwrap();
+        let (player_state, fire_hold_timer) = query.unwrap();
+        let FireHoldTimer { hold_timer, bullet_sfx_timer, beam_sfx_timer: lazer_sfx_timer } = fire_hold_timer;
         
         let (shot_btn, beam_btn) = (is_key_down(KeyCode::Z), is_key_down(KeyCode::X));
         let next_state = match (&player_state, shot_btn, beam_btn) {
@@ -643,17 +644,21 @@ pub mod systems {
                 TimerResult::Stopped => Some(PlayerState::Idle),
             },
             (PlayerState::Beam, _, true) => {
-                if sfx_timer.elapsed() {
-                    ctx.audio.play_sound(SoundName::ShmupFirePlayerLazer);
+                if lazer_sfx_timer.elapsed() {
+                    ctx.audio.play_sound(SoundName::ShmupPlayerLazer);
                 }
                 None
             },
-            (PlayerState::Beam, _, false) => Some(PlayerState::Idle),
+            (PlayerState::Beam, _, false) => {
+                lazer_sfx_timer.elapse();
+                ctx.audio.stop_sound(SoundName::ShmupPlayerLazer);
+                Some(PlayerState::Idle)
+            },
             (PlayerState::Spawn(..) | PlayerState::Dead(..), ..) => None,
         };
 
-        if hold_timer.is_running() && sfx_timer.elapsed() {
-            ctx.audio.play_sound(SoundName::ShmupFirePlayerBullet);
+        if hold_timer.is_running() && bullet_sfx_timer.elapsed() {
+            ctx.audio.play_sound(SoundName::ShmupPlayerBullet);
         }
         
         if let Some(state) = next_state {
@@ -847,6 +852,7 @@ pub mod systems {
                             let (min, max) = (pos - size * 0.5, pos + size * 0.5);
                             let pos = vec2(gen_range(min.x, max.x), gen_range(min.y, max.y));
                             ctx.particle_emitter.emit(*emitter, pos, draw_order);
+                            ctx.audio.play_sound(SoundName::ShmupShipExplode1);
                         }
 
                         duration.elapsed()
@@ -856,7 +862,13 @@ pub mod systems {
 
                 if completed {
                     ctx.particle_emitter.emit(death.final_explosion, pos, draw_order);
-                    ctx.audio.play_sound(SoundName::ShmupShipExplode);
+                    let sound = match death.final_explosion {
+                        EmitterName::ShmupExplosionSmall => SoundName::ShmupShipExplode1,
+                        EmitterName::ShmupExplosionBig => SoundName::ShmupShipExplode2,
+                        EmitterName::ShmupExplosionBoss => SoundName::ShmupShipExplode3,
+                        _ => SoundName::ShmupShipExplode1,
+                    };
+                    ctx.audio.play_sound(sound);
                     events.despawn(id);
                 }
             });

@@ -1,0 +1,22 @@
+{
+  "synth_type": "Boomr",
+  "version": "1.0.0",
+  "file_name": "shmup_ship_explode_1",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.61,
+    "duration": 0.64,
+    "size": 0.2,
+    "pressure": 0.7,
+    "blast": 0,
+    "debris": 0,
+    "gas": 0,
+    "aftershock": 0,
+    "rubbleSize": 0,
+    "spread": 0,
+    "tail": 0,
+    "muffle": 0.6,
+    "mechanism": 0,
+    "space": 0.2
+  }
+}

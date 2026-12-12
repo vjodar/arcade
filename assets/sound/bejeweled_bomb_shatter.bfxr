@@ -1,0 +1,20 @@
+{
+  "synth_type": "Fractr",
+  "version": "1.0.0",
+  "file_name": "bejeweled_bomb_shatter",
+  "params": {
+    "masterVolume": 0.5,
+    "seed": 0.01,
+    "material": 2,
+    "duration": 1.14,
+    "fragments": 8,
+    "fragmentSize": 0.1,
+    "spread": 0.26,
+    "decay": 0.29,
+    "gravity": 0.41,
+    "bounce": 0.5,
+    "stress": 0.41,
+    "shards": 0.51,
+    "fracture": 0.5
+  }
+}
