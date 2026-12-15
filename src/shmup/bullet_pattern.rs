@@ -48,7 +48,7 @@ impl BulletPattern {
         target: Vec2, 
         cmd: &mut CommandBuffer,
     ) {
-		let BulletPattern(ref mut pattern) = self;
+		let BulletPattern(pattern) = self;
 		
 		for (emitter, pos, timer) in pattern.iter_mut() {
 			match timer.update() {

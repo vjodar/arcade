@@ -16,7 +16,7 @@ impl Rasterizer {
 	}
 	
 	// Bresenham's line rasterization algorithm. Returns an iterator of all point within a line.
-	pub fn line(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> impl Iterator<Item=Point> {
+	pub fn line(&self, x1: i32, y1: i32, x2: i32, y2: i32) -> impl Iterator<Item=Point> + use<> {
 		let ((sx, dx), (sy, dy)) = match ((x1 < x2), (y1 < y2)) {
 			(true, true) => ((1, x2 - x1), (1, y2 - y1)),
 			(true, false) => ((1, x2 - x1), (-1, y1 - y2)),
@@ -194,7 +194,7 @@ impl Perimeter {
 				(1, 1) => br,
 				_ => panic!("Delta must be in range [-1:1]")
 			},
-			Self::Line(ref offsets) => offsets,
+			Self::Line(offsets) => offsets,
 		}
 	}
 	
@@ -202,7 +202,7 @@ impl Perimeter {
 	fn get_all(&self) -> &Vec<Point> {
 		return match self {
 			Self::Rect { all, .. } => all,
-			Self::Line(ref offsets) => offsets,
+			Self::Line(offsets) => offsets,
 		}
 	}
 	

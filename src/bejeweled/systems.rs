@@ -187,7 +187,7 @@ pub fn move_entities(ctx: &mut Context) {
     ctx.world
         .query_mut::<(Entity, &mut Position, &Move)>()
         .into_iter()
-        .filter_map(|(id, Position(ref mut pos), &Move { target, speed })| {
+        .filter_map(|(id, Position(pos), &Move { target, speed })| {
             *pos = pos.move_towards(target, speed * dt);
             match *pos == target {
                 true => Some(id),

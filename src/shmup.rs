@@ -602,7 +602,7 @@ pub mod systems {
     
     fn process_player_movement_input(ctx: &mut Context, player: Entity) {
         let query = ctx.world.query_one_mut::<(&PlayerState, &mut Velocity)>(player);
-        let (player_state, Velocity(ref mut vel)) = query.unwrap();
+        let (player_state, Velocity(vel)) = query.unwrap();
         
         let speed = match player_state {
             PlayerState::Beam => Player::BEAM_MOVESPEED,
@@ -734,7 +734,7 @@ pub mod systems {
     
     fn clamp_player_to_screen(ctx: &mut Context, player: Entity) {
         let query = ctx.world.query_one_mut::<(&PlayerState, &mut Position, &Sprite)>(player);
-        let (state, Position(ref mut pos), spr) = query.unwrap();
+        let (state, Position(pos), spr) = query.unwrap();
         match state {
             PlayerState::Idle | PlayerState::Beam | PlayerState::Spreadshot => (),
             PlayerState::Dead(..) | PlayerState::Spawn(..) => return,

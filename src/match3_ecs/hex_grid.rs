@@ -44,7 +44,7 @@ impl GridPosition {
     }    
 
     /// Returns the 6 positions surrounding given GridPosition 
-    pub fn get_adjacent_positions(&self) -> impl Iterator<Item=GridPosition> {        
+    pub fn get_adjacent_positions(&self) -> impl Iterator<Item=GridPosition> + use<> {        
         let GridPosition(gx, gy) = *self;
         let offsets = match gx % 2 == 0 {
             true => [
@@ -60,7 +60,7 @@ impl GridPosition {
         offsets.into_iter().map(move |(ox, oy)| GridPosition(gx + ox, gy + oy))
     }
     
-    pub fn get_bottom_positions(&self) -> impl Iterator<Item=GridPosition> {
+    pub fn get_bottom_positions(&self) -> impl Iterator<Item=GridPosition> + use<> {
         self.get_adjacent_positions().take(3)
     }
     

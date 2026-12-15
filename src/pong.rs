@@ -386,8 +386,8 @@ fn run_paddle_ai_move_timers(ctx: &mut Context) {
     let balls = ctx.world
         .query_mut::<(&BallState, &Position)>()
         .into_iter()
-        .filter_map(|(s, Position(ref pos))| match s {
-            BallState::Move(ref vel, ..) => Some((*pos, *vel)),
+        .filter_map(|(s, Position(pos))| match s {
+            BallState::Move(vel, ..) => Some((*pos, *vel)),
             _ => None,
         })
         .collect::<Vec<_>>();
@@ -460,7 +460,7 @@ fn update_scoreboards(ctx: &mut Context) {
         .query_mut::<&BallState>()
         .into_iter()
         .filter_map(|ball_state| match ball_state {
-            BallState::Scored(ref side) => Some(*side),
+            BallState::Scored(side) => Some(*side),
             _ => None,
         })
         .collect::<Vec<_>>();

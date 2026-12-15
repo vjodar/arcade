@@ -105,7 +105,7 @@ impl Emitter {
         &self,
         pos: Vec2, 
         draw_order: Option<DrawOrder>,
-    ) -> impl Iterator<Item = impl Bundle> + use<'_> {
+    ) -> impl Iterator<Item = impl Bundle + use<>> {
         self.emit_ex(pos, draw_order, EmitParams::default())
     }
 
@@ -114,7 +114,7 @@ impl Emitter {
         pos: Vec2, 
         draw_order: Option<DrawOrder>,
         params: EmitParams,
-    ) -> impl Iterator<Item = impl Bundle> + use<'_> {
+    ) -> impl Iterator<Item = impl Bundle + use<>> {
         (0..self.emission_count.get()).map(move |_| {
             let lifespan = self.particle_lifespan.get();                
             let (size, size_delta) = {

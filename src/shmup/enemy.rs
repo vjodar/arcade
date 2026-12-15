@@ -120,7 +120,7 @@ impl Enemy {
         position: Vec2,
         defs: &ShmupDefinitions,
         assets: &Assets,        
-    ) -> impl hecs::Bundle {
+    ) -> impl hecs::Bundle + use<> {
         let base_data = &defs.enemy_base_data[base_data_id];
         let sprite = assets.get_sprite(base_data.sprite_id).with_flip_y(true);
 		

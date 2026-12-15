@@ -73,9 +73,9 @@ impl<T> GenerationalArray<T> {
 	
 	// Frees the GenerationalEntry corresponding to the given (valid) GenerationalId
 	pub fn deallocate(&mut self, id: GenerationalId) {
-		let (index, gen) = (id.index, id.generation);
+		let (index, generation) = (id.index, id.generation);
 		let entry = self.array.get_mut(index).unwrap();		
-		assert_eq!(entry.generation, gen);
+		assert_eq!(entry.generation, generation);
 		
 		entry.set(None);
 		self.free_indexes.push(index);
@@ -84,10 +84,10 @@ impl<T> GenerationalArray<T> {
 	// Returns an option to an immutable reference to an entry given a GenerationalId.
 	// Returns None if the id is invalid or the index has not been allocated to.
 	pub fn get_entry(&self, id: GenerationalId) -> Option<&T> {
-		let (index, gen) = (id.index, id.generation);
+		let (index, generation) = (id.index, id.generation);
 		let entry = self.array.get(index).unwrap(); 	
 		
-		if entry.generation != gen { return None }
+		if entry.generation != generation { return None }
 		
 		return entry.value.as_ref();
 	}
@@ -95,10 +95,10 @@ impl<T> GenerationalArray<T> {
 	// Returns an option to a mutable reference to an entry given a GenerationalId.
 	// Returns None if the id is invalid or the index has not been allocated to.
 	pub fn get_entry_mut(&mut self, id: GenerationalId) -> Option<&mut T> {
-		let (index, gen) = (id.index, id.generation);
+		let (index, generation) = (id.index, id.generation);
 		let entry = self.array.get_mut(index).unwrap(); 	
 		
-		if entry.generation != gen { return None }
+		if entry.generation != generation { return None }
 		
 		return entry.value.as_mut();
 	}

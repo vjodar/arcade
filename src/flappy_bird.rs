@@ -570,13 +570,13 @@ fn _draw_debug(ctx: &mut Context) {
 fn transition_to_gameover(ctx: &mut Context, player_id: Entity) -> State {    
     // Stop all entities' velocities
     let query = ctx.world.query_mut::<&mut Velocity>();
-    for Velocity(ref mut vel) in query {
+    for Velocity(vel) in query {
         *vel = Vec2::ZERO;
     }
     
     // Mario like death bounce for bird and stop animation
     let query = ctx.world.query_one_mut::<(&mut Velocity, &mut Sprite)>(player_id);
-    let (Velocity(ref mut vel), spr) = query.unwrap();
+    let (Velocity(vel), spr) = query.unwrap();
     vel.y = DEATH_JUMP_VEL;
     spr.set_flip_y(true);
     spr.set_animating(false);

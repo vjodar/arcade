@@ -76,7 +76,7 @@ impl ShmupConstructionKit {
         let Context { world, shmup_definitions, assets, command_buffer, draw, .. } = ctx;
         
         let query = world.query_one_mut::<(&mut Position, &mut Velocity)>(self.preview_player);
-		let (Position(ref mut pos), Velocity(ref mut vel)) = query.unwrap();
+		let (Position(pos), Velocity(vel)) = query.unwrap();
 		if pos.x < 0.0 || pos.x > SCREEN_RECT.right() {
 			pos.x = pos.x.clamp(0.0, SCREEN_RECT.right());
 			*vel *= -1.0;
@@ -303,7 +303,7 @@ impl ShmupConstructionKit {
                         });
                         if back_btn(ui) { *substate = S::SelectEmitter }
                     },
-                    S::EditBulletSplit(ref mut edit_bullet_split_state) => {
+                    S::EditBulletSplit(edit_bullet_split_state) => {
                         let bullet_split = &mut emitter_data[current_i].bullet_split;
 						ui.label(&format!("bullet_split: {bullet_split:?}"));
                         use EditBulletSplitState as ES;
@@ -354,10 +354,10 @@ impl ShmupConstructionKit {
                                 if back_btn(ui) { *substate = S::SelectEmitter }  
                             },
                             ES::EditCount => if let Some(count) = bullet_split.as_mut().map(|b| match b {
-								BS::Spread { ref mut count, .. } => count,
-								BS::Circle { ref mut count, .. } => count,
-								BS::Burst { ref mut count, .. } => count,
-								BS::Line { ref mut count, .. } => count,
+								BS::Spread { count, .. } => count,
+								BS::Circle { count, .. } => count,
+								BS::Burst { count, .. } => count,
+								BS::Line { count, .. } => count,
 							}) {
 								if adjust_bounded_i32(ui, "count", count, 1, 1) { rebuild = true }
 								if back_btn(ui) {
@@ -365,8 +365,8 @@ impl ShmupConstructionKit {
 								} 
 							},
                             ES::EditAngle => if let Some(angle) = bullet_split.as_mut().map(|b| match b {
-								BS::Spread { ref mut angle, .. } => angle,
-								BS::Line { ref mut angle, .. } => angle,
+								BS::Spread { angle, .. } => angle,
+								BS::Line { angle, .. } => angle,
 								_ => panic!(),
 							}) {
 								if adjust_angle(ui, "angle", angle) { rebuild = true }
@@ -375,8 +375,8 @@ impl ShmupConstructionKit {
 								} 
 							},
                             ES::EditRadius => if let Some(radius) = bullet_split.as_mut().map(|b| match b {
-								BS::Circle { ref mut radius, .. } => radius,
-								BS::Burst { ref mut radius, .. } => radius,
+								BS::Circle { radius, .. } => radius,
+								BS::Burst { radius, .. } => radius,
 								_ => panic!(),
 							}) {
 								if adjust_bounded_f32(ui, "radius", radius, 1.0, 1.0) { rebuild = true }
@@ -384,7 +384,7 @@ impl ShmupConstructionKit {
 									*substate = S::EditBulletSplit(ES::SelectSplit);
 								} 
 							},
-                            ES::EditLength => if let Some(BS::Line { ref mut length, .. }) = bullet_split {
+                            ES::EditLength => if let Some(BS::Line { length, .. }) = bullet_split {
 								if adjust_bounded_f32(ui, "length", length, 1.0, 1.0) { rebuild = true }
                                 if back_btn(ui) {
 									*substate = S::EditBulletSplit(ES::SelectSplit);
@@ -472,7 +472,7 @@ impl ShmupConstructionKit {
                         });
 						if back_btn(ui) { *substate = S::SelectPattern }
                     },
-					S::EditEmitterEntry { ref mut entry_i, ref mut edit_emitter_entry_state } => {
+					S::EditEmitterEntry { entry_i, edit_emitter_entry_state } => {
                         let emitter_entries = &mut pattern_data[current_i].emitter_entries;
                         let entry = &mut emitter_entries[*entry_i];
                         let emitter = &pattern.0[*entry_i].0;
@@ -643,7 +643,7 @@ impl ShmupConstructionKit {
                         });
 						if back_btn(ui) { *substate = S::SelectAi }
 					},
-					S::EditSequence { ref mut sequence_i, ref mut edit_substate } => match edit_substate {
+					S::EditSequence { sequence_i, edit_substate } => match edit_substate {
                         ES::SelectAction => {
                             let sequence = &mut ai_data[current_i].sequence;
                             
@@ -676,7 +676,7 @@ impl ShmupConstructionKit {
                             });
                             if back_btn(ui) { *substate = S::SelectAi }
                         },
-                        ES::NewAction(ref operation) => {
+                        &mut ES::NewAction(ref operation) => {
                             let sequence = &mut ai_data[current_i].sequence;                            
                             let mut action = None;
                             let mut back_to_selection = false;
@@ -724,7 +724,7 @@ impl ShmupConstructionKit {
                                 *edit_substate = ES::SelectAction;
                             }
                         },
-                        ES::EditAction(ref mut ea_state) => match ai_data[current_i].sequence[*sequence_i] {
+                        ES::EditAction(ea_state) => match ai_data[current_i].sequence[*sequence_i] {
                             AiAction::MoveToDestination { 
                                 ref mut destination, 
                                 ref mut curve_handle, 
@@ -763,7 +763,7 @@ impl ShmupConstructionKit {
                                                 };
                                                 rebuild = true;
                                             }                             
-                                            if let Some(ref mut handle_pos) = curve_handle {
+                                            if let Some(handle_pos) = curve_handle {
                                                 let (x, y) = handle_pos;
                                                 if adjust_position(ui, "Handle Position", x, y, None) { 
                                                     rebuild = true 
@@ -838,7 +838,7 @@ impl ShmupConstructionKit {
                                                 };
                                                 rebuild = true;
                                             }
-                                            if let Some(ref mut c) = count {
+                                            if let Some(c) = count {
                                                 let mut c_i32 = *c as i32;
                                                 if adjust_bounded_i32(ui, "Amount", &mut c_i32, 1, 1) {
                                                     *c = (c_i32 as u8).max(1);
@@ -860,7 +860,7 @@ impl ShmupConstructionKit {
                             },
                             AiAction::StopFiring => unreachable!(),
                         },
-                        ES::InsertAI(ref mut other_ai_i) => {
+                        ES::InsertAI(other_ai_i) => {
                             ui.tree(&format!("Insert AI #{other_ai_i}"), |ui| {
                                 let max_i = ai_data.len() - 1;
                                 cycle_index(ui, other_ai_i, max_i);
@@ -912,7 +912,7 @@ impl ShmupConstructionKit {
                 }
                 fn recalculate_jump_i(sequence: &mut [AiAction], skip: usize, offset: UsizeOp) {
                     for action in sequence.iter_mut().skip(skip) {
-                        if let AiAction::Loop { ref mut jump_i, .. } = action {
+                        if let AiAction::Loop { jump_i, .. } = action {
                             match offset {
                                 UsizeOp::Add(n) => *jump_i += n,
                                 UsizeOp::Sub(n) => *jump_i = match *jump_i < n {
@@ -1187,11 +1187,11 @@ impl ShmupConstructionKit {
                             *substate = ESS::Stamp(StampState::Position, lines);
                         }
                     },
-                    ESS::Select(ref mut select_state) => {
+                    ESS::Select(select_state) => {
                         match select_state {
-                            SS::EditSelectionRect(ref mut esrs) => {
+                            SS::EditSelectionRect(esrs) => {
                                 match esrs {
-                                    ESRS::RectTopLeft(ref mut p1) => {
+                                    ESRS::RectTopLeft(p1) => {
                                         let Vec2 { x, y } = *p1;
                                         draw.line(vec2(x, y), vec2(x + 8.0, y), 1.0, LIME, LINE_DRAW_ORDER);
                                         draw.line(vec2(x, y), vec2(x, y + 8.0), 1.0, LIME, LINE_DRAW_ORDER);
@@ -1204,7 +1204,7 @@ impl ShmupConstructionKit {
                                             *esrs = ESRS::RectBottomRight(*p1, *p1 + vec2(1.0, 1.0));
                                         }
                                     },
-                                    ESRS::RectBottomRight(ref mut p1, ref mut p2) => {
+                                    ESRS::RectBottomRight(p1, p2) => {
                                         let (x, y) = (&mut p2.x, &mut p2.y);
                                         adjust_position(ui, "Draw Selection Area", x, y, Some(5.0));
                                         p1.y += scroll_clamp(world, x, y, scroll, enemies);
@@ -1292,7 +1292,7 @@ impl ShmupConstructionKit {
                         
                         if back_btn(ui) { *substate = ESS::Scroll }
                     },
-                    ESS::Stamp(ref mut stamp_state, movement_lines) => {
+                    ESS::Stamp(stamp_state, movement_lines) => {
                         stamp_grid.position_iter().for_each(|pos| Systems::draw_movement_lines(draw, movement_lines, pos));
                         stamp_grid.draw(&mut ctx.draw);
                         
@@ -1386,13 +1386,13 @@ impl ShmupConstructionKit {
 				
 				fn move_enemy(world: &mut World, enemy: &Entity, delta: Vec2) {
 					let query = world.query_one_mut::<&mut Position>(*enemy);
-					let Position(ref mut pos) = query.unwrap();
+					let Position(pos) = query.unwrap();
 					*pos += delta;
 				}
 				
 				fn enemy_body(world: &mut World, enemy: &Entity) -> Rect {
 					let query = world.query_one_mut::<(&Position, &Sprite)>(*enemy);
-					let (Position(ref pos), spr) = query.unwrap();
+					let (Position(pos), spr) = query.unwrap();
 					let size = spr.size();
 					Rect::new(pos.x, pos.y, size.x, size.y).offset(size * -0.5)					
 				}
@@ -1460,14 +1460,14 @@ impl Systems {
 
 	fn draw_hitbox(draw: &mut DrawBuffer, world: &mut World, enemy: &Entity, offset: Vec2) {
         let query = world.query_one_mut::<(&Hitbox, &Position)>(*enemy);
-        let (Hitbox(ref rect), Position(ref pos)) = query.expect(&format!("unwrap failed for {enemy:?}"));
+        let (Hitbox(rect), Position(pos)) = query.expect(&format!("unwrap failed for {enemy:?}"));
         let Color { r, g, b, .. } = RED;
         draw.rect(rect.offset(*pos + offset), Color::new(r, g, b, 0.5), LINE_DRAW_ORDER);
 	}
 	
 	fn get_enemy_ai<'a>(world: &'a mut World, enemy: &'a Entity) -> (&'a mut Ai, &'a mut Vec2) {
 		let query = world.query_one_mut::<(&mut Ai, &mut Position)>(*enemy);
-		let (ai, Position(ref mut pos)) = query.unwrap();
+		let (ai, Position(pos)) = query.unwrap();
 		(ai, pos)
 	}
 	
@@ -1479,12 +1479,12 @@ impl Systems {
 	
 	fn update_positions(ctx: &mut Context) {
 		let query = ctx.world.query_mut::<(&mut Position, &Velocity)>();
-		for (Position(ref mut pos), Velocity(ref vel)) in query {
+		for (Position(pos), Velocity(vel)) in query {
 			*pos += *vel * get_frame_time();
 		}
         
         let query = ctx.world.query_mut::<(&mut Position, &TunnelingVelocity)>();
-        for (Position(ref mut pos), TunnelingVelocity(ref vel)) in query {
+        for (Position(pos), TunnelingVelocity(vel)) in query {
             *pos += *vel * get_frame_time();
         }
 	}
@@ -1493,7 +1493,7 @@ impl Systems {
         let Rect { x, y, w, h } = SCREEN_RECT;
         let screen_with_camera = Rect::new(x - w, y, w * 3.0, h);
         let query = ctx.world.query_mut::<(Entity, &Position)>().with::<&BulletSize>();
-        for (id, Position(ref pos)) in query {
+        for (id, Position(pos)) in query {
             if screen_with_camera.contains(*pos) == false {
                 ctx.command_buffer.despawn(id);
             }
@@ -1716,8 +1716,8 @@ fn draw_pattern_trajectory(
     target_position: Vec2,
     offset: Vec2,
 ) {
-    let BulletPattern(ref entries) = pattern;
-    for (ref emitter, pos, _) in entries.iter() {
+    let BulletPattern(entries) = pattern;
+    for (emitter, pos, _) in entries.iter() {
         draw_bullet_trajectory(draw, emitter, *pos, enemy_position, target_position, offset);
     }
 }
