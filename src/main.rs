@@ -153,7 +153,7 @@ async fn main() {
 		
 		clear_background(BLACK);
 		
-        if is_key_pressed(KeyCode::Tab) { pause_menu.toggle() }
+        if is_key_pressed(KeyCode::Tab) { pause_menu.toggle(&mut ctx.audio) }
         
         let update_result = match pause_menu.is_active() {
             true => pause_menu.update(&mut ctx),

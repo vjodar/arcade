@@ -7,6 +7,10 @@ pub const SOUND_FILENAMES: &[&'static str] = &[
     "flappy_hurt",
     "flappy_jump",
 
+    "gui_no",
+    "gui_pause",
+    "gui_yes",
+
     "pong_bounce_paddle",
     "pong_bounce_wall",
     "pong_goal",
@@ -64,6 +68,10 @@ pub enum SoundName {
     FlappyGoal,
     FlappyHurt,
     FlappyJump,
+
+    GuiNo,
+    GuiPause,
+    GuiYes,
 
     PongBouncePaddle,
     PongBounceWall,

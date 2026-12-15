@@ -65,7 +65,7 @@ impl MainMenu {
         gui_systems::draw_ui_text(world, draw);
         gui_systems::highlight_mouseover_ui_rect(world, draw);
         systems::draw_card_thumbnails(world, draw);
-        systems::handle_menu_card_mouse_press(world).or_else(menu_select)
+        systems::handle_menu_card_mouse_press(world, &mut ctx.audio).or_else(menu_select)
 	}
 }
 
@@ -88,18 +88,22 @@ pub fn menu_select() -> Option<&'static str> {
 mod systems {
     use hecs::World;
     use crate::{
+        audio::{Audio, SoundName},
         draw::draw_buffer::{DrawBuffer, Text}, 
         common::Position,
         gui::components::*,
     };
     use super::{THUMBNAIL_OFFSET, components::*};
 
-    pub fn handle_menu_card_mouse_press(world: &mut World) -> Option<&'static str> {
+    pub fn handle_menu_card_mouse_press(world: &mut World, audio: &mut Audio) -> Option<&'static str> {
         world 
             .query_mut::<(&mut UiButton, &UiText)>()
             .into_iter()
             .find_map(|(btn, UiText { text, .. })| match btn.is_pressed() {
-                true => Some(text),
+                true => {
+                    audio.play_sound(SoundName::GuiYes);
+                    Some(text)
+                },
                 false => None,
             })
             .and_then(|label| match label {

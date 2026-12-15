@@ -188,6 +188,7 @@ pub mod systems {
         context::Context, 
         draw::{DrawOrder, Sprite, draw_buffer::DrawBuffer}, 
         utils::{rect, rect_outline},
+        audio::SoundName,
     };
     use super::components::*;
 
@@ -342,6 +343,13 @@ pub mod systems {
                 false => None,
             })
             .or_else(UiSimpleButtonType::get_key_pressed)
+            .inspect(|btn| {
+                let sound = match btn {
+                    UiSimpleButtonType::Yes => SoundName::GuiYes,
+                    UiSimpleButtonType::No => SoundName::GuiNo,
+                };
+                ctx.audio.play_sound(sound);
+            })
     }
 
     pub fn press_and_handle_simple_ui_buttons(ctx: &mut Context) -> Option<UiSimpleButtonType> {
@@ -356,6 +364,7 @@ pub mod systems {
             .filter_map(|(radio_btn, btn)| match btn.is_pressed() && !radio_btn.selected {
                 true => { 
                     radio_btn.selected = true;
+                    ctx.audio.play_sound(SoundName::GuiNo);
                     Some(radio_btn.sibling)
                 },
                 false => None,

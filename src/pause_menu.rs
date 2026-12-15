@@ -1,5 +1,7 @@
 use crate::{
-    audio::Audio, context::Context, gui::{
+    audio::{Audio, SoundName}, 
+    context::Context, 
+    gui::{
         components::*,
         systems::*,
     },
@@ -48,8 +50,13 @@ impl PauseMenu {
         self.is_active
     }
     
-    pub fn toggle(&mut self) {
+    pub fn toggle(&mut self, audio: &mut Audio) {
         self.is_active = !self.is_active;
+        let sound = match self.is_active {
+            true => SoundName::GuiPause,
+            false => SoundName::GuiNo,
+        };
+        audio.play_sound(sound);
     }
 
     pub fn update(&mut self, ctx: &mut Context) -> Option<&'static str> {
@@ -61,7 +68,7 @@ impl PauseMenu {
         update_grabbed_slider_position(pause_menu_world);
         release_grabbed_slider(pause_menu_world);
         self.adjust_volume(audio);
-        let res = self.handle_button_mouse_press();
+        let res = self.handle_button_mouse_press(audio);
 
         let pause_menu_world = &mut self.pause_menu_world;
         draw_ui_rects(pause_menu_world, draw);
@@ -72,16 +79,16 @@ impl PauseMenu {
         res
     }
 
-    fn handle_button_mouse_press(&mut self) -> Option<&'static str> {        
+    fn handle_button_mouse_press(&mut self, audio: &mut Audio) -> Option<&'static str> {        
         self.pause_menu_world 
             .query_mut::<(&mut UiButton, &PauseMenuButton)>()
             .into_iter()
-            .find_map(|(btn, elem)| match btn.is_pressed() {
+            .find_map(|(btn, &elem)| match btn.is_pressed() {
                 true => Some(elem),
                 false => None,
             })
             .and_then(|elem| {
-                self.is_active = !self.is_active;
+                self.toggle(audio);
                 match elem {
                     PauseMenuButton::MainMenu => Some("MainMenu"),
                     _ => None,
@@ -101,6 +108,7 @@ impl PauseMenu {
             .map(|slider| {
                 slider.state = SliderState::Idle;
                 audio.set_volume(slider.percent);
+                audio.play_sound(SoundName::GuiPause);
             });
     }
 }
@@ -108,6 +116,7 @@ impl PauseMenu {
 mod components {
     pub struct PauseMenu;
     pub struct VolumeControl;
+    #[derive(Copy, Clone)]
     pub enum PauseMenuButton {
         MainMenu,
         Back,
