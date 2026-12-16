@@ -7,245 +7,93 @@ use crate::{
     audio::SOUND_BYTES,
 };
 
-const TEXTURE_BYTES: &[&[u8]] = &[
-    include_bytes!("../assets/texture/flappy_bird.png"),
-    include_bytes!("../assets/texture/flappy_pipe_end.png"),
-    include_bytes!("../assets/texture/flappy_pipe_base.png"),
-    include_bytes!("../assets/texture/flappy_ground_piece.png"),
-    include_bytes!("../assets/texture/match3_bubble_1.png"),
-    include_bytes!("../assets/texture/match3_bubble_2.png"),
-    include_bytes!("../assets/texture/match3_bubble_3.png"),
-    include_bytes!("../assets/texture/match3_bubble_4.png"),
-    include_bytes!("../assets/texture/match3_bubble_5.png"),
-    include_bytes!("../assets/texture/match3_bubble_6.png"),
-    include_bytes!("../assets/texture/bejeweled_piece_1.png"),
-    include_bytes!("../assets/texture/bejeweled_piece_2.png"),
-    include_bytes!("../assets/texture/bejeweled_piece_3.png"),
-    include_bytes!("../assets/texture/bejeweled_piece_4.png"),
-    include_bytes!("../assets/texture/bejeweled_piece_5.png"),
-    include_bytes!("../assets/texture/bejeweled_piece_6.png"),
-    include_bytes!("../assets/texture/bejeweled_adapt.png"),
-    include_bytes!("../assets/texture/bejeweled_select.png"),
-    include_bytes!("../assets/texture/shmup_bullet_small.png"),
-    include_bytes!("../assets/texture/shmup_bullet_medium.png"),
-    include_bytes!("../assets/texture/shmup_bullet_large.png"),
-    include_bytes!("../assets/texture/shmup_bullet_player.png"),
-    include_bytes!("../assets/texture/shmup_enemy_00.png"),
-    include_bytes!("../assets/texture/shmup_enemy_01.png"),
-    include_bytes!("../assets/texture/shmup_enemy_02.png"),
-    include_bytes!("../assets/texture/shmup_enemy_03.png"),
-    include_bytes!("../assets/texture/shmup_enemy_04.png"),
-    include_bytes!("../assets/texture/shmup_enemy_05.png"),
-    include_bytes!("../assets/texture/shmup_enemy_06.png"),
-    include_bytes!("../assets/texture/shmup_enemy_07.png"),
-    include_bytes!("../assets/texture/shmup_enemy_08.png"),
-    include_bytes!("../assets/texture/shmup_enemy_09.png"),
-    include_bytes!("../assets/texture/shmup_enemy_10.png"),
-    include_bytes!("../assets/texture/shmup_enemy_11.png"),
-    include_bytes!("../assets/texture/shmup_enemy_12.png"),
-    include_bytes!("../assets/texture/shmup_boss.png"),
-    include_bytes!("../assets/texture/shmup_player.png"),
-    include_bytes!("../assets/texture/breakout_brick_00.png"),
-    include_bytes!("../assets/texture/breakout_brick_01.png"),
-    include_bytes!("../assets/texture/breakout_brick_02.png"),
-    include_bytes!("../assets/texture/breakout_brick_03.png"),
-    include_bytes!("../assets/texture/breakout_ball_main.png"),
-    include_bytes!("../assets/texture/breakout_ball_mini.png"),
-    include_bytes!("../assets/texture/breakout_ball_balloon.png"),
-    include_bytes!("../assets/texture/breakout_powerup_barrier.png"),
-    include_bytes!("../assets/texture/breakout_powerup_ball.png"),
-    include_bytes!("../assets/texture/breakout_powerup_death.png"),
-    include_bytes!("../assets/texture/breakout_powerup_expand.png"),
-    include_bytes!("../assets/texture/breakout_powerup_life.png"),
-    include_bytes!("../assets/texture/breakout_powerup_speed.png"),
-    include_bytes!("../assets/texture/breakout_powerup_slow.png"),
-    include_bytes!("../assets/texture/breakout_powerup_split.png"),
-    include_bytes!("../assets/texture/breakout_powerup_brick.png"),
-    include_bytes!("../assets/texture/breakout_enemy_base.png"),
-    include_bytes!("../assets/texture/breakout_enemy_balloon.png"),
-    include_bytes!("../assets/texture/flappy_thumbnail.png"),
-    include_bytes!("../assets/texture/pong_thumbnail.png"),
-    include_bytes!("../assets/texture/asteroids_thumbnail.png"),
-    include_bytes!("../assets/texture/bejeweled_thumbnail.png"),
-    include_bytes!("../assets/texture/breakout_thumbnail.png"),
-    include_bytes!("../assets/texture/shmup_thumbnail.png"),
-    include_bytes!("../assets/texture/instructions_flappy.png"),
-    include_bytes!("../assets/texture/instructions_pong.png"),
-    include_bytes!("../assets/texture/instructions_asteroids.png"),
-    include_bytes!("../assets/texture/instructions_bejeweled.png"),
-    include_bytes!("../assets/texture/instructions_breakout.png"),
-    include_bytes!("../assets/texture/instructions_shmup.png"),
-    include_bytes!("../assets/texture/instructions_scroll_indicator.png"),
+const TEXTURE_DATA: &[(&[u8], &'static str, &'static str, Option<[u32; 4]>)] = &[
+    (include_bytes!("../assets/texture/flappy_bird.png"), "flappy_bird", "flappy_bird", Some([17, 12, 4, 24])),
+    (include_bytes!("../assets/texture/flappy_pipe_end.png"), "flappy_pipe_end", "flappy_bird", None),
+    (include_bytes!("../assets/texture/flappy_pipe_base.png"), "flappy_pipe_base", "flappy_bird", None),
+    (include_bytes!("../assets/texture/flappy_ground_piece.png"), "flappy_ground_piece", "flappy_bird", None),
+    (include_bytes!("../assets/texture/match3_bubble_1.png"), "match3_bubble_1", "match_3", None),
+    (include_bytes!("../assets/texture/match3_bubble_2.png"), "match3_bubble_2", "match_3", None),
+    (include_bytes!("../assets/texture/match3_bubble_3.png"), "match3_bubble_3", "match_3", None),
+    (include_bytes!("../assets/texture/match3_bubble_4.png"), "match3_bubble_4", "match_3", None),
+    (include_bytes!("../assets/texture/match3_bubble_5.png"), "match3_bubble_5", "match_3", None),
+    (include_bytes!("../assets/texture/match3_bubble_6.png"), "match3_bubble_6", "match_3", None),
+    (include_bytes!("../assets/texture/bejeweled_piece_1.png"), "bejeweled_piece_1", "bejeweled_pieces", None),
+    (include_bytes!("../assets/texture/bejeweled_piece_2.png"), "bejeweled_piece_2", "bejeweled_pieces", None),
+    (include_bytes!("../assets/texture/bejeweled_piece_3.png"), "bejeweled_piece_3", "bejeweled_pieces", None),
+    (include_bytes!("../assets/texture/bejeweled_piece_4.png"), "bejeweled_piece_4", "bejeweled_pieces", None),
+    (include_bytes!("../assets/texture/bejeweled_piece_5.png"), "bejeweled_piece_5", "bejeweled_pieces", None),
+    (include_bytes!("../assets/texture/bejeweled_piece_6.png"), "bejeweled_piece_6", "bejeweled_pieces", None),
+    (include_bytes!("../assets/texture/bejeweled_adapt.png"), "bejeweled_adapt", "bejeweled_special_pieces", Some([22, 22, 18, 12])),
+    (include_bytes!("../assets/texture/bejeweled_select.png"), "bejeweled_select", "shmup_bullet", None),
+    (include_bytes!("../assets/texture/shmup_bullet_small.png"), "shmup_bullet_small", "shmup_bullet", Some([5, 5, 2, 12])),
+    (include_bytes!("../assets/texture/shmup_bullet_medium.png"), "shmup_bullet_medium", "shmup_bullet", Some([7, 7, 2, 12])),
+    (include_bytes!("../assets/texture/shmup_bullet_large.png"), "shmup_bullet_large", "shmup_bullet", Some([8, 8, 2, 12])),
+    (include_bytes!("../assets/texture/shmup_bullet_player.png"), "shmup_bullet_player", "shmup_bullet", Some([9, 12, 2, 60])),
+    (include_bytes!("../assets/texture/shmup_enemy_00.png"), "shmup_enemy_00", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_01.png"), "shmup_enemy_01", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_02.png"), "shmup_enemy_02", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_03.png"), "shmup_enemy_03", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_04.png"), "shmup_enemy_04", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_05.png"), "shmup_enemy_05", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_06.png"), "shmup_enemy_06", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_07.png"), "shmup_enemy_07", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_08.png"), "shmup_enemy_08", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_09.png"), "shmup_enemy_09", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_10.png"), "shmup_enemy_10", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_11.png"), "shmup_enemy_11", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_enemy_12.png"), "shmup_enemy_12", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_boss.png"), "shmup_boss", "shmup_enemy", None),
+    (include_bytes!("../assets/texture/shmup_player.png"), "shmup_player", "shmup_player", None),
+    (include_bytes!("../assets/texture/breakout_brick_00.png"), "breakout_brick_00", "breakout_break", None),
+    (include_bytes!("../assets/texture/breakout_brick_01.png"), "breakout_brick_01", "breakout_break", None),
+    (include_bytes!("../assets/texture/breakout_brick_02.png"), "breakout_brick_02", "breakout_break", None),
+    (include_bytes!("../assets/texture/breakout_brick_03.png"), "breakout_brick_03", "breakout_break", None),
+    (include_bytes!("../assets/texture/breakout_ball_main.png"), "breakout_ball_main", "breakout_ball", None),
+    (include_bytes!("../assets/texture/breakout_ball_mini.png"), "breakout_ball_mini", "breakout_ball", None),
+    (include_bytes!("../assets/texture/breakout_ball_balloon.png"), "breakout_ball_balloon", "breakout_ball", None),
+    (include_bytes!("../assets/texture/breakout_powerup_barrier.png"), "breakout_powerup_barrier", "breakout_powerup", None),
+    (include_bytes!("../assets/texture/breakout_powerup_ball.png"), "breakout_powerup_ball", "breakout_powerup", None),
+    (include_bytes!("../assets/texture/breakout_powerup_death.png"), "breakout_powerup_death", "breakout_powerup", None),
+    (include_bytes!("../assets/texture/breakout_powerup_expand.png"), "breakout_powerup_expand", "breakout_powerup", None),
+    (include_bytes!("../assets/texture/breakout_powerup_life.png"), "breakout_powerup_life", "breakout_powerup", None),
+    (include_bytes!("../assets/texture/breakout_powerup_speed.png"), "breakout_powerup_speed", "breakout_powerup", None),
+    (include_bytes!("../assets/texture/breakout_powerup_slow.png"), "breakout_powerup_slow", "breakout_powerup", None),
+    (include_bytes!("../assets/texture/breakout_powerup_split.png"), "breakout_powerup_split", "breakout_powerup", None),
+    (include_bytes!("../assets/texture/breakout_powerup_brick.png"), "breakout_powerup_brick", "breakout_powerup", None),
+    (include_bytes!("../assets/texture/breakout_enemy_base.png"), "breakout_enemy_base", "breakout_enemy", None),
+    (include_bytes!("../assets/texture/breakout_enemy_balloon.png"), "breakout_enemy_balloon", "breakout_enemy", None),
+    (include_bytes!("../assets/texture/flappy_thumbnail.png"), "flappy_thumbnail", "thumbnail", None),
+    (include_bytes!("../assets/texture/pong_thumbnail.png"), "pong_thumbnail", "thumbnail", None),
+    (include_bytes!("../assets/texture/asteroids_thumbnail.png"), "asteroids_thumbnail", "thumbnail", None),
+    (include_bytes!("../assets/texture/bejeweled_thumbnail.png"), "bejeweled_thumbnail", "thumbnail", None),
+    (include_bytes!("../assets/texture/breakout_thumbnail.png"), "breakout_thumbnail", "thumbnail", None),
+    (include_bytes!("../assets/texture/shmup_thumbnail.png"), "shmup_thumbnail", "thumbnail", None),
+    (include_bytes!("../assets/texture/instructions_flappy.png"), "instructions_flappy", "instructions", None),
+    (include_bytes!("../assets/texture/instructions_pong.png"), "instructions_pong", "instructions", None),
+    (include_bytes!("../assets/texture/instructions_asteroids.png"), "instructions_asteroids", "instructions", None),
+    (include_bytes!("../assets/texture/instructions_bejeweled.png"), "instructions_bejeweled", "instructions", None),
+    (include_bytes!("../assets/texture/instructions_breakout.png"), "instructions_breakout", "instructions", None),
+    (include_bytes!("../assets/texture/instructions_shmup.png"), "instructions_shmup", "instructions", None),
+    (include_bytes!("../assets/texture/instructions_scroll_indicator.png"), "instructions_scroll_indicator", "instructions", None),
 ];
 
 type SpriteNames = HashMap<&'static str, Vec<&'static str>>;
 type SpriteMap = HashMap<&'static str, Sprite>;
 
-// Sprite Definitions. Organized into categories so that, in addition to the HashMap of sprites,
-// users can also get lists of names within categories. 
-// EX: assets.sprite_names["shmup_bullet"] -> &["shmup_bullet_small", "shmup_bullet_medium", "shmup_bullet_large"]
-async fn create_sprites() -> (SpriteMap, SpriteNames) { 
-    let mut defs = HashMap::new();
-    
-    {
-        defs.insert("flappy_bird", vec![
-            ("flappy_bird", 0, Some(
-                AnimatedSprite::new(
-                    17, 12, 
-                    &[Animation { name: String::new(), row: 0, frames: 4, fps: 24 }],
-                    true
-                )
-            )),
-            ("flappy_pipe_end", 1, None),
-            ("flappy_pipe_base", 2, None),
-            ("flappy_ground_piece", 3, None),
-        ]);         
-    }
-    
-    {
-        defs.insert("match3", vec![
-            ("match3_bubble_1", 4, None),
-            ("match3_bubble_2", 5, None),
-            ("match3_bubble_3", 6, None),
-            ("match3_bubble_4", 7, None),
-            ("match3_bubble_5", 8, None),
-            ("match3_bubble_6", 9, None),
-        ]);
-    }
-    
-    {
-        defs.insert("bejeweled_pieces", vec![
-            ("bejeweled_piece_1", 10, None),
-            ("bejeweled_piece_2", 11, None),
-            ("bejeweled_piece_3", 12, None),
-            ("bejeweled_piece_4", 13, None),
-            ("bejeweled_piece_5", 14, None),
-            ("bejeweled_piece_6", 15, None),
-        ]);
-        
-        defs.insert("bejeweled_special_pieces", vec![
-            ("bejeweled_adapt", 16, Some(
-                AnimatedSprite::new(
-                    22, 22, 
-                    &[Animation { name: String::new(), row: 0, frames: 18, fps: 12 }],
-                    true
-                )
-            )),
-        ]);
-        
-        defs.insert("bejeweled_icons", vec![
-            ("bejeweled_select", 17, None),
-        ]);
+fn load_textures() -> (SpriteMap, SpriteNames) {
+    let mut sprites = HashMap::with_capacity(TEXTURE_DATA.len());
+    let mut sprite_names = HashMap::new();
+
+    for &(bytes, name, group, anim) in TEXTURE_DATA {
+        let texture = Texture2D::from_file_with_format(bytes, None);
+        let animation = anim.map(|[w, h, frames, fps]| AnimatedSprite::new(w, h, &[Animation {name: String::new(), row: 0, frames, fps}], true));
+        let sprite = Sprite::new(texture, animation);
+        sprites.insert(name, sprite);
+        sprite_names.entry(group).or_insert(Vec::new()).push(name);
     }
 
-    {
-        let shmup_bullet_animation_def = |w, h, fps| AnimatedSprite::new(
-            w, h, &[
-                Animation {
-                    name: String::new(),
-                    row: 0,
-                    frames: 2,
-                    fps,
-                }
-            ], true
-        );
-        
-        defs.insert("shmup_bullet", vec![
-            ("shmup_bullet_small", 18, Some(shmup_bullet_animation_def(5, 5, 12))),
-            ("shmup_bullet_medium", 19, Some(shmup_bullet_animation_def(7, 7, 12))),
-            ("shmup_bullet_large", 20, Some(shmup_bullet_animation_def(8, 8, 12))),
-            ("shmup_bullet_player", 21, Some(shmup_bullet_animation_def(9, 12, 60))),
-        ]);
-        
-        defs.insert("shmup_enemy", vec![
-            ("shmup_enemy_00", 22, None),
-            ("shmup_enemy_01", 23, None),
-            ("shmup_enemy_02", 24, None),
-            ("shmup_enemy_03", 25, None),
-            ("shmup_enemy_04", 26, None),
-            ("shmup_enemy_05", 27, None),
-            ("shmup_enemy_06", 28, None),
-            ("shmup_enemy_07", 29, None),
-            ("shmup_enemy_08", 30, None),
-            ("shmup_enemy_09", 31, None),
-            ("shmup_enemy_10", 32, None),
-            ("shmup_enemy_11", 33, None),
-            ("shmup_enemy_12", 34, None),
-            ("shmup_boss", 35, None),
-        ]);
-        
-        defs.insert("shmup_player", vec![
-            ("shmup_player", 36, None),
-        ]); 
-    }
-    
-    {
-        defs.insert("breakout_brick", vec![
-            ("breakout_brick_00", 37, None),
-            ("breakout_brick_01", 38, None),
-            ("breakout_brick_02", 39, None),
-            ("breakout_brick_03", 40, None),
-        ]);
-        
-        defs.insert("breakout_ball", vec![
-            ("breakout_ball_main", 41, None),
-            ("breakout_ball_mini", 42, None),
-            ("breakout_ball_balloon", 43, None),
-        ]);
-        
-        defs.insert("breakout_powerup", vec![
-            ("breakout_powerup_barrier", 44, None),
-            ("breakout_powerup_ball", 45, None),
-            ("breakout_powerup_death", 46, None),
-            ("breakout_powerup_expand", 47, None),
-            ("breakout_powerup_life", 48, None),
-            ("breakout_powerup_speed", 49, None),
-            ("breakout_powerup_slow", 50, None),
-            ("breakout_powerup_split", 51, None),
-            ("breakout_powerup_brick", 52, None),
-        ]);
-        
-        defs.insert("breakout_enemy", vec![
-            ("breakout_enemy_base", 53, None),
-            ("breakout_enemy_balloon", 54, None),
-        ]);
-
-        defs.insert("thumbnail", vec![
-            ("flappy_thumbnail", 55, None),
-            ("pong_thumbnail", 56, None),
-            ("asteroids_thumbnail", 57, None),
-            ("bejeweled_thumbnail", 58, None),
-            ("breakout_thumbnail", 59, None),
-            ("shmup_thumbnail", 60, None),
-        ]);
-
-        defs.insert("instructions", vec![
-            ("instructions_flappy", 61, None),
-            ("instructions_pong", 62, None),
-            ("instructions_asteroids", 63, None),
-            ("instructions_bejeweled", 64, None),
-            ("instructions_breakout", 65, None),
-            ("instructions_shmup", 66, None),
-            ("instructions_scroll_indicator", 67, None),
-        ]);
-    }
-    
-    let mut sprites: SpriteMap = HashMap::new();
-    let mut names: SpriteNames = HashMap::new();
-    
-    for (category, def) in defs.into_iter() {
-        names.insert(category, def.iter().map(|(name, ..)| *name).collect());
-		
-        for (name, texture_index, mut opt_anim) in def.into_iter() {
-            // let texture = load_texture(&format!("assets/texture/{name}.png")).await.unwrap();
-            let texture = Texture2D::from_file_with_format(TEXTURE_BYTES[texture_index], None);
-            let sprite = Sprite::new(texture, opt_anim.take());
-			
-            sprites.insert(name, sprite);
-        }
-    }
-    
-    (sprites, names)
+    (sprites, sprite_names)
 }
 
 #[derive(Clone)]
@@ -279,7 +127,7 @@ impl Assets {
             small: (load_ttf_font_from_bytes(include_bytes!("../assets/font/pico-8-mono.ttf")).unwrap(), 4),
             big: (load_ttf_font_from_bytes(include_bytes!("../assets/font/MinecraftStandard.otf")).unwrap(), 6),
         };
-        let (sprites, sprite_names) = create_sprites().await;
+        let (sprites, sprite_names) = load_textures();
         
         let sounds = {
             let mut sound_vec = Vec::with_capacity(SOUND_BYTES.len());
