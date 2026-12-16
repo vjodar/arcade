@@ -5,5 +5,5 @@ mkdir %root_dir%
 mkdir %wasm_dir%
 copy "target\wasm32-unknown-unknown\release\arcade.wasm" %wasm_dir%
 copy "index.html" %root_dir%
-powershell -Command "Compress-Archive -Path '%root_dir%\*' -DestinationPath '%root_dir%.zip' -Force"
+tar.exe -a -c -f "%root_dir%.zip" -C %root_dir% *
 rmdir /S /Q %root_dir%
