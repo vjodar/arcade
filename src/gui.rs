@@ -117,7 +117,9 @@ pub mod components {
 
     impl UiSimpleButtonType {
         pub fn get_key_pressed() -> Option<Self> {
-            match (is_key_pressed(KeyCode::X), is_key_pressed(KeyCode::Z)) {
+            let yes_press = is_key_pressed(KeyCode::X) || is_key_pressed(KeyCode::Space);
+            let no_press = is_key_pressed(KeyCode::Z);
+            match (yes_press, no_press) {
                 (true, false) => Some(UiSimpleButtonType::Yes),
                 (false, true) => Some(UiSimpleButtonType::No),
                 _ => None

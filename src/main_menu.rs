@@ -50,11 +50,13 @@ const TITLE_TEXTBOX: TextBox = TextBox::new()
     .align(vec2(0.5, 0.0))
     .padding(vec2(0.0, 2.0));
 const TITLE_TEXT_POS: Vec2 = vec2(SCREEN_RECT.center().x, 0.0);
+const AUTHOR_TEXTBOX: TextBox = TITLE_TEXTBOX.font_size(FontSize::Small).font_scale(1);
+const AUTHOR_TEXT_POS: Vec2 = vec2(TITLE_TEXT_POS.x, TITLE_TEXT_POS.y + 20.0);
 
 pub struct MainMenu; 
 impl MainMenu {	
     pub fn new(ctx: &mut Context) -> Self {
-        entities::spawn_title_text(ctx);
+        entities::spawn_text(ctx);
         entities::spawn_menu_cards(ctx);
         Self
     }
@@ -130,10 +132,7 @@ mod components {
 mod entities {
     use macroquad::math::Vec2;
     use crate::{
-        context::Context, 
-        draw::draw_buffer::Text, 
-        common::Position, 
-        gui::{components::*, consts::GuiDrawLayers},
+        common::Position, context::Context, draw::draw_buffer::Text, gui::{components::*, consts::GuiDrawLayers}, main_menu::{AUTHOR_TEXT_POS, AUTHOR_TEXTBOX},
     };
     use super::{
         GRID_POSITIONS, 
@@ -167,16 +166,27 @@ mod entities {
         ctx.world.spawn_batch(menu_cards);
     }
 
-    pub fn spawn_title_text(ctx: &mut Context) {
+    pub fn spawn_text(ctx: &mut Context) {
         let title_text = (
+            Ui,
             Position(TITLE_TEXT_POS),
             UiText {
                 pos: Vec2::ZERO,
                 text_box: TITLE_TEXTBOX,
-                text: Text::Str("Arcade 52!"),
+                text: Text::Str("Arcade52"),
             }
         );
 
-        ctx.world.spawn(title_text);
+        let author_text = (
+            Ui,
+            Position(AUTHOR_TEXT_POS),
+            UiText {
+                pos: Vec2::ZERO, 
+                text_box: AUTHOR_TEXTBOX,
+                text: Text::Str("TheRetroPaul"),
+            },
+        );
+
+        ctx.world.spawn_batch([title_text, author_text]);
     }
 }
