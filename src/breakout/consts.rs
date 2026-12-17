@@ -142,3 +142,4 @@ pub const GAMEOVER_UI_LEVELS_TEXT_POS: Vec2 = Vec2 {
     x: GAMEOVER_UI_SCORE_TEXT_POS.x,
     y: GAMEOVER_UI_SCORE_TEXT_POS.x - 12.0,
 };
+pub const MAX_ENEMY_COUNT: usize = 50;

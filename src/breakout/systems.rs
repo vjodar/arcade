@@ -189,6 +189,8 @@ pub fn update(game: &mut Breakout, ctx: &mut Context) -> Option<&'static str> {
                             bomb.light();
                         }
                     };
+                } else if is_key_pressed(KeyCode::R) {
+                    entities::spawn_enemy(ctx, phys, HeldItem::Powerup(PowerupType::Life));
                 }
                 
                 if is_key_pressed(KeyCode::F) {
@@ -1060,6 +1062,17 @@ fn run_enemy_spawn_timer(
     drop_rate: &mut DropRate,
 ) {
     let TimerResult::Elapsed = enemy_spawn_timer.update() else { return };
+    if ctx.world.query_mut::<&EnemyState>().into_iter().count() > MAX_ENEMY_COUNT {
+        ctx.world
+            .query_mut::<&mut DespawnQueue>()
+            .with::<&EnemyState>()
+            .into_iter()
+            .next()
+            .map(|despawn| {
+                despawn.on();
+                ctx.audio.play_sound(SoundName::BreakoutEnemyHit);
+            });
+    }
     let full_drop_table = || {
         3 < ctx.world
             .query_mut::<&Brick>()
