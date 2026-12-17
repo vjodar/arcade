@@ -1342,14 +1342,14 @@ function() {
 }(),
 function() {
     function i() {}
-    register_plugin = function(e) {
-        e.env.ws_connect = r, e.env.ws_is_connected = a, e.env.ws_send = c, e.env.ws_try_recv = l, e.env.http_make_request = u, e.env.http_try_recv = d
-    }, miniquad_add_plugin({
-        register_plugin,
-        on_init: i,
-        version: 1,
-        name: "quad_net"
-    });
+    // register_plugin = function(e) {
+    //     e.env.ws_connect = r, e.env.ws_is_connected = a, e.env.ws_send = c, e.env.ws_try_recv = l, e.env.http_make_request = u, e.env.http_try_recv = d
+    // }, miniquad_add_plugin({
+    //     register_plugin,
+    //     on_init: i,
+    //     version: 1,
+    //     name: "quad_net"
+    // });
     var e, t, s, o = 0,
         n = [];
 
