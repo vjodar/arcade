@@ -1,5 +1,5 @@
 
-#!/bin/bash
+# !/bin/bash
 set -e
 
 # Build the WASM release
@@ -15,16 +15,12 @@ mkdir -p "$wasm_dir"
 # Copy WASM binary
 cp target/wasm32-unknown-unknown/release/arcade.wasm "$wasm_dir/"
 
-# Copy index.html
+# Copy index.html and mq_js_bundle.js
 cp index.html "$root_dir/"
+cp mq_js_bundle.js "$root_dir/"
 
 # Compress into ZIP archive
-(
-    cd target
-    zip -r arcade.zip arcade
-)
+tar -a -c -f "${root_dir}.zip" -C "$root_dir" .
 
 # Remove temporary build directory
 rm -rf "$root_dir"
-
-echo "Build packaged successfully: target/arcade.zip"
