@@ -43,6 +43,7 @@ const FRAMERATE: f32 = 60.0;
 const VIRTUAL_WIDTH: f32 = 200.0;
 const VIRTUAL_HEIGHT: f32 = 200.0;
 const SCREEN_RECT: Rect = Rect { x: 0.0, y: 0.0, w: VIRTUAL_WIDTH, h: VIRTUAL_HEIGHT };
+const LETTERBOX_COLOR: Color = Color::from_hex(0x141414);
 
 enum App {
 	MainMenuApp(MainMenu),
@@ -173,7 +174,7 @@ async fn main() {
         // ------------------------------------------------------------------------
         set_default_camera();
 
-        clear_background(DARKGRAY); // Will be the letterbox color
+        clear_background(LETTERBOX_COLOR); // Will be the letterbox color
 		
 		// Get required scaling value
         let scale = get_scale();
