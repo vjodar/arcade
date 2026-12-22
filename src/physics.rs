@@ -2,7 +2,7 @@ use std::{ hash::Hash, collections::HashMap };
 use macroquad::prelude::{ Vec2, Rect };
 
 const ERROR_MARGIN: f32 = 1.0e-6;
-const MAX_COLLISION_COUNT: usize = 3;
+const MAX_COLLISION_COUNT: usize = 10;
 
 #[derive(Copy, Clone)]
 pub enum CollisionResponse {
@@ -29,8 +29,6 @@ struct Item<I, F> {
 #[derive(Copy, Clone)]
 pub struct Collision<I> {
     pub id: I,
-    #[allow(dead_code)]
-    pub position: Vec2,
 }
 
 pub struct MoveResult<I> {
@@ -181,7 +179,7 @@ fn resolve<I: Copy, F: CollisionFilter>(
                 p2 = p1 + next_vel * remaining_time;
                 vel_signum *= next_vel_signum;
                 
-                collisions[current_substep] = Some(Collision { id, position: p1 });
+                collisions[current_substep] = Some(Collision { id });
             },
             None => {
                 p1 = p2;
@@ -294,10 +292,9 @@ pub mod test {
         
         let collision_count = result
             .collisions()
-            .map(|c| (world.get_rect(c.id), c.position))
-            .inspect(|&(r, p)| {
+            .map(|c| world.get_rect(c.id))
+            .inspect(|&r| {
                ctx.draw.rect_lines(r, 1.0, RED, None);
-               ctx.draw.rect(Rect::new(p.x, p.y, 1.0, 1.0), GREEN, None);
             })
             .count();
             
